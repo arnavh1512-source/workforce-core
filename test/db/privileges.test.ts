@@ -141,11 +141,12 @@ describe("function hardening (SECURITY DEFINER rules)", () => {
     expect(rows.map((r) => r.proname)).toContain("objective_guard");
   });
 
-  it("future functions in wf do not get PUBLIC execute by default", async () => {
+  it("future functions in wf do not get PUBLIC execute by default (called for real as each role)", async () => {
     await db.pool.query(`CREATE FUNCTION wf.tmp_probe() RETURNS int LANGUAGE sql SET search_path = pg_catalog AS 'SELECT 1'`);
     try {
-      const r = await db.pool.query(`SELECT has_function_privilege('wf_worker', 'wf.tmp_probe()', 'EXECUTE') AS can`);
-      expect(r.rows[0].can).toBe(false);
+      for (const role of ["wf_worker", "wf_orchestrator", "wf_verifier", "wf_human"]) {
+        expect(await asRole(db.pool, role, (c) => pgCode(c.query(`SELECT wf.tmp_probe()`))), role).toBe(PERMISSION_DENIED);
+      }
     } finally {
       await db.pool.query(`DROP FUNCTION wf.tmp_probe()`);
     }
