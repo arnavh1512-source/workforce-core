@@ -1,4 +1,5 @@
 import Anthropic, {
+  CredentialsError,
   APIConnectionError,
   APIConnectionTimeoutError,
   APIError,
@@ -28,6 +29,8 @@ import {
   type ToolChoice,
 } from "./types.ts";
 
+export const OFFICIAL_ENDPOINT = "https://api.anthropic.com";
+
 export type AnthropicProviderOptions = {
   /** Optional: absent in M0. The SDK reads ANTHROPIC_API_KEY when omitted. */
   apiKey?: string;
@@ -44,19 +47,27 @@ export type AnthropicProviderOptions = {
  */
 export class AnthropicProvider implements ModelProvider {
   readonly id = "anthropic";
-  /** An injected fetch means fixtures or a test double, so not live. */
+  /**
+   * Live only when requests go, unmodified, to the official endpoint. An
+   * injected fetch or any other base URL (passed in, or inherited by the SDK
+   * from a profile) may be a fake, so its output can never be "recorded" (R5).
+   */
   readonly live: boolean;
+  /** The base URL the SDK actually resolved. */
+  readonly endpoint: string;
   private readonly client: Anthropic;
 
   constructor(options: AnthropicProviderOptions = {}) {
-    this.live = options.fetch === undefined;
     this.client = new Anthropic({
       apiKey: options.apiKey ?? process.env.ANTHROPIC_API_KEY ?? null,
+      // Explicit null stops the SDK from reading ANTHROPIC_BASE_URL silently.
       baseURL: options.baseURL ?? null,
       timeout: options.timeoutMs ?? 120_000,
       maxRetries: 0,
       fetch: options.fetch,
     });
+    this.endpoint = this.client.baseURL.replace(/\/+$/, "");
+    this.live = options.fetch === undefined && this.endpoint === OFFICIAL_ENDPOINT;
   }
 
   async generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse> {
@@ -158,6 +169,8 @@ const SPEND_LIMIT_CODES = new Set(["contract_spend_limit_reached", "enforced_spe
 
 export function toProviderError(err: unknown): ProviderError {
   if (err instanceof ProviderError) return err;
+  // R8: no usable credentials is an auth problem, not an unknown one.
+  if (err instanceof CredentialsError) return new ProviderError("auth", err.message, { cause: err });
   if (err instanceof APIUserAbortError) return new ProviderError("cancelled", "request aborted", { cause: err });
   if (err instanceof APIConnectionTimeoutError) return new ProviderError("timeout", "request timed out", { cause: err });
   if (err instanceof APIConnectionError) return new ProviderError("outage", "connection error", { cause: err });

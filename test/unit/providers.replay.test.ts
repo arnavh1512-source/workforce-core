@@ -87,6 +87,13 @@ describe("ReplayProvider", () => {
     await expect(r.generate(req("q"))).rejects.toMatchObject({ kind: "overloaded", status: 529 });
   });
 
+  it("R9: refuses a cassette whose stored fingerprint does not match its stored request", () => {
+    const tampered = synthesizedCassette([
+      { requestFingerprint: requestFingerprint(req("q")), request: req("edited by hand"), outcome: { response: resp("x") } },
+    ]);
+    expect(() => new ReplayProvider(tampered)).toThrow(/fingerprint does not match/);
+  });
+
   it("rejects cassettes without a valid provenance label", () => {
     const bad = { ...synthesizedCassette([]), provenance: "real" } as unknown as Cassette;
     expect(() => new ReplayProvider(bad)).toThrow();

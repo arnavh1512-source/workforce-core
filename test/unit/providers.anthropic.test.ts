@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AnthropicProvider } from "../../src/providers/anthropic.ts";
+import { AnthropicProvider, OFFICIAL_ENDPOINT } from "../../src/providers/anthropic.ts";
+import { RecordingProvider } from "../../src/providers/replay.ts";
 import { ProviderError, type GenerateRequest } from "../../src/providers/types.ts";
 import * as fx from "../fixtures/synthesized/anthropic/fixtures.ts";
 
@@ -184,5 +185,39 @@ describe("AnthropicProvider against synthesized fixtures", () => {
       }),
     ).rejects.toMatchObject({ kind: "invalid_request" });
     expect(captured).toHaveLength(0);
+  });
+
+  it("R5: only the unmodified official endpoint is live; a base-URL override can never be recorded", () => {
+    const official = new AnthropicProvider({ apiKey: "synthetic-placeholder-not-a-key" });
+    expect(official.endpoint).toBe(OFFICIAL_ENDPOINT);
+    expect(official.live).toBe(true);
+    const fake = new AnthropicProvider({ apiKey: "synthetic-placeholder-not-a-key", baseURL: "http://127.0.0.1:9" });
+    expect(fake.live).toBe(false);
+    expect(() => new RecordingProvider(fake)).toThrow(/non-live/);
+  });
+
+  it("R5: ANTHROPIC_BASE_URL in the environment is ignored rather than silently used", () => {
+    const saved = process.env.ANTHROPIC_BASE_URL;
+    process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9";
+    try {
+      const p = new AnthropicProvider({ apiKey: "synthetic-placeholder-not-a-key" });
+      expect(p.endpoint).toBe(OFFICIAL_ENDPOINT);
+    } finally {
+      if (saved === undefined) delete process.env.ANTHROPIC_BASE_URL;
+      else process.env.ANTHROPIC_BASE_URL = saved;
+    }
+  });
+
+  it("R8: missing credentials are an auth error, and nothing is sent", async () => {
+    const saved = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      const { fetchImpl, captured } = fixtureFetch([{ status: 200, body: fx.textMessage }]);
+      const err = await new AnthropicProvider({ fetch: fetchImpl }).generate(simpleRequest).catch((e: unknown) => e);
+      expect(err).toMatchObject({ kind: "auth", retryable: false });
+      expect(captured).toHaveLength(0);
+    } finally {
+      if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+    }
   });
 });

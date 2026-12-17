@@ -16,11 +16,17 @@ export class ReplayProvider implements ModelProvider {
   constructor(cassette: Cassette) {
     const parsed = Cassette.parse(cassette);
     this.provenance = parsed.provenance;
-    for (const entry of parsed.entries) {
+    parsed.entries.forEach((entry, i) => {
+      // R9: a stored fingerprint must match its stored request, or the
+      // cassette was edited or corrupted and cannot be trusted.
+      const actual = requestFingerprint(entry.request as GenerateRequest);
+      if (actual !== entry.requestFingerprint) {
+        throw new Error(`ReplayProvider: cassette entry ${i} fingerprint does not match its request (stored ${entry.requestFingerprint}, computed ${actual})`);
+      }
       const list = this.byFingerprint.get(entry.requestFingerprint) ?? [];
       list.push(entry);
       this.byFingerprint.set(entry.requestFingerprint, list);
-    }
+    });
   }
 
   static async fromFile(path: string): Promise<ReplayProvider> {
