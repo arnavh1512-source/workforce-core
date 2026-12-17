@@ -21,6 +21,16 @@ export class ArtifactConflictError extends WorkforceError {
   }
 }
 
+/** A document write named a version that is no longer current (WF098). */
+export class DocumentConflictError extends WorkforceError {
+  readonly currentVersion: number | null;
+  constructor(message: string, currentVersion: number | null, options?: { cause?: unknown }) {
+    super("document_conflict", message, options);
+    this.name = "DocumentConflictError";
+    this.currentVersion = currentVersion;
+  }
+}
+
 /** Any refusal from a database guard, with its WF code. */
 export class QueueRefusal extends WorkforceError {
   readonly sqlState: string;
@@ -251,6 +261,37 @@ export class Queue {
   async inbox(c: Claim, worker: string, after = 0): Promise<TaskMessage[]> {
     const r = await this.w1(`SELECT * FROM wf.inbox($1, $2, $3, $4)`, [c.taskId, worker, c.fenceToken, after]);
     return r.rows.map((x) => ({ id: Number(x.id), from: x.sender, type: x.type, payload: x.payload, correlationId: x.correlation_id }));
+  }
+
+  // ---- worker: project documents, tool costs, own objective --------------
+  async documentPut(c: Claim, worker: string, kind: string, key: string, expectedVersion: number, content: unknown, trust: "trusted" | "untrusted" = "trusted"): Promise<number> {
+    const r = await this.w1(`SELECT wf.document_put($1, $2, $3, $4, $5, $6, $7, $8) AS v`, [c.taskId, worker, c.fenceToken, kind, key, expectedVersion, JSON.stringify(content), trust]);
+    return r.rows[0].v;
+  }
+
+  async documentGet(c: Claim, worker: string, kind: string, key: string, version?: number): Promise<import("../tools/types.ts").ProjectDocument | null> {
+    const r = await this.w1(`SELECT wf.document_get($1, $2, $3, $4, $5, $6) AS d`, [c.taskId, worker, c.fenceToken, kind, key, version ?? null]);
+    return r.rows[0].d;
+  }
+
+  async documentList(c: Claim, worker: string, kind: string, keyPrefix = ""): Promise<Array<{ key: string; version: number; createdAt: string }>> {
+    const r = await this.w1(`SELECT * FROM wf.document_list($1, $2, $3, $4, $5)`, [c.taskId, worker, c.fenceToken, kind, keyPrefix]);
+    return r.rows.map((x) => ({ key: x.key, version: x.version, createdAt: new Date(x.created_at).toISOString() }));
+  }
+
+  async recordToolCost(c: Claim, worker: string, tool: string, costUsd: number, detail: Record<string, unknown> = {}): Promise<number> {
+    const r = await this.w1(`SELECT wf.record_tool_cost($1, $2, $3, $4, $5, $6) AS id`, [c.taskId, worker, c.fenceToken, tool, costUsd.toFixed(8), JSON.stringify(detail)]);
+    return Number(r.rows[0].id);
+  }
+
+  async objectiveSpend(c: Claim, worker: string): Promise<import("../tools/types.ts").ObjectiveSpend> {
+    const r = await this.w1(`SELECT wf.objective_spend($1, $2, $3) AS s`, [c.taskId, worker, c.fenceToken]);
+    return r.rows[0].s;
+  }
+
+  async objectiveVerdicts(c: Claim, worker: string): Promise<import("../tools/types.ts").ObjectiveVerdict[]> {
+    const r = await this.w1(`SELECT wf.objective_verdicts($1, $2, $3) AS v`, [c.taskId, worker, c.fenceToken]);
+    return r.rows[0].v;
   }
 
   /** Ask a person to approve something. Returns the approval id, or null if the approval cap was reached (the task is then escalated). */
@@ -553,6 +594,15 @@ function translate(err: unknown): unknown {
       current = null;
     }
     return new ArtifactConflictError((err as Error).message, current, { cause: err });
+  }
+  if (code === "WF098") {
+    let current: number | null = null;
+    try {
+      current = JSON.parse((err as { detail?: string }).detail ?? "null")?.current_version ?? null;
+    } catch {
+      current = null;
+    }
+    return new DocumentConflictError((err as Error).message, current, { cause: err });
   }
   if (code && /^WF\d{3}$/.test(code)) return new QueueRefusal(code, (err as Error).message, { cause: err });
   return err;

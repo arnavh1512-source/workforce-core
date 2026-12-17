@@ -56,7 +56,30 @@ export type TaskServices = {
   messages?: {
     send(m: { to: string; type: "question" | "answer" | "handoff" | "artifact_notice"; payload: Record<string, unknown>; inReplyTo?: number }): Promise<{ id: number }>;
   };
+  /** Versioned documents of the task's own project (the project is never a parameter). */
+  documents?: {
+    put(kind: string, key: string, expectedVersion: number, content: unknown): Promise<{ version: number }>;
+    get(kind: string, key: string, version?: number): Promise<ProjectDocument | null>;
+    list(kind: string, keyPrefix?: string): Promise<Array<{ key: string; version: number; createdAt: string }>>;
+  };
+  /** Outside-call costs, and the spend of the task's own objective. */
+  costs?: {
+    record(tool: string, costUsd: number, detail?: Record<string, unknown>): Promise<void>;
+    objectiveSpend(): Promise<ObjectiveSpend>;
+  };
+  /** Verdicts on the task's own objective. */
+  verdicts?: { objective(): Promise<ObjectiveVerdict[]> };
+  /** Approvals for actions of this task's objective (ADR-0023). */
+  approvals?: {
+    find(actionHash: string): Promise<{ id: string; status: "PENDING" | "APPROVED" | "REJECTED"; consumedAt: string | null; result: unknown } | null>;
+    request(actionHash: string, tool: string, summary: string): Promise<{ id: string | null }>;
+    consume(approvalId: string, result: unknown): Promise<void>;
+  };
 };
+
+export type ProjectDocument = { kind: string; key: string; version: number; content: unknown; checksum: string; trust: OutputTrust; objectiveId: string; sourceTask: string; createdAt: string };
+export type ObjectiveSpend = { objectiveId: string; usage: Array<{ id: number; agent: string; model: string; costUsd: string }>; toolCosts: Array<{ id: number; tool: string; costUsd: string }> };
+export type ObjectiveVerdict = { id: number; taskId: string; outputVersion: number; gate: string | null; enforced: boolean; decision: string | null; failedCriteria: string[]; reasons: string[]; createdAt: string };
 
 /** Result of checking whether an in-doubt operation already took effect. */
 export type Reconciliation = { found: true; result: unknown } | { found: false };

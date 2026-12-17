@@ -41,3 +41,18 @@ export class BiHost {
     return this.clients.has(clientId);
   }
 }
+
+/**
+ * Run fn for a client and record the cost of the outside calls it made, as a
+ * fenced tool-cost row of the task (when the run has cost services).
+ */
+export async function withCostRecording<T>(client: ClientRuntime, ctx: { services?: { costs?: { record(tool: string, usd: number, detail?: Record<string, unknown>): Promise<void> } } }, tool: string, fn: () => Promise<T>): Promise<T> {
+  const before = client.calls.length;
+  const out = await fn();
+  const made = client.calls.slice(before);
+  if (made.length && ctx.services?.costs) {
+    const usd = made.reduce((s, c) => s + c.costUsd, 0);
+    await ctx.services.costs.record(tool, Math.round(usd * 1e8) / 1e8, { calls: made.map((c) => `${c.source}.${c.endpoint}`) });
+  }
+  return out;
+}

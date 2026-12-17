@@ -289,35 +289,60 @@ export class WorkerEngine {
    * so whoever reads them later is tainted (ADR-0007, ADR-0022).
    */
   private services(claim: Claim, ctx: TaskContext): TaskServices {
-    const { queue, workerId } = this.o;
-    const writeTrust = envelopeTrust(ctx);
-    return {
-      artifacts: {
-        create: async (name, content) => {
-          if (this.killed) throw new LeaseLostError();
-          return { version: (await queue.artifactCreate(claim, workerId, name, content, writeTrust)).version };
-        },
-        write: async (name, expected, content) => {
-          if (this.killed) throw new LeaseLostError();
-          return { version: await queue.artifactWrite(claim, workerId, name, expected, content, writeTrust) };
-        },
-        read: async (name, version) => {
-          const a = await queue.artifactRead(claim, workerId, name, version);
-          return { name: a.name, version: a.version, headVersion: a.headVersion, content: a.content, trust: a.trust };
-        },
-      },
-      messages: {
-        send: async (m) => {
-          if (this.killed) throw new LeaseLostError();
-          return { id: await queue.sendMessage(claim, workerId, m) };
-        },
-      },
-    };
+    return buildTaskServices(this.o.queue, claim, this.o.workerId, ctx, () => this.killed);
   }
 
   private emit(e: EngineEvent): void {
     this.o.onEvent?.(e);
   }
+}
+
+/**
+ * Fenced shared-artifact, message, document, cost and verdict calls for one
+ * claim. Artifact versions and documents written by a task that was given
+ * untrusted content are marked untrusted, so whoever reads them later is
+ * tainted (ADR-0007, ADR-0022). killed() true = a crashed process: write nothing.
+ */
+export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, ctx: TaskContext, killed: () => boolean = () => false): TaskServices {
+  const writeTrust = envelopeTrust(ctx);
+  return {
+    artifacts: {
+      create: async (name, content) => {
+        if (killed()) throw new LeaseLostError();
+        return { version: (await queue.artifactCreate(claim, workerId, name, content, writeTrust)).version };
+      },
+      write: async (name, expected, content) => {
+        if (killed()) throw new LeaseLostError();
+        return { version: await queue.artifactWrite(claim, workerId, name, expected, content, writeTrust) };
+      },
+      read: async (name, version) => {
+        const a = await queue.artifactRead(claim, workerId, name, version);
+        return { name: a.name, version: a.version, headVersion: a.headVersion, content: a.content, trust: a.trust };
+      },
+    },
+    messages: {
+      send: async (m) => {
+        if (killed()) throw new LeaseLostError();
+        return { id: await queue.sendMessage(claim, workerId, m) };
+      },
+    },
+    documents: {
+      put: async (kind, key, expected, content) => {
+        if (killed()) throw new LeaseLostError();
+        return { version: await queue.documentPut(claim, workerId, kind, key, expected, content, writeTrust) };
+      },
+      get: (kind, key, version) => queue.documentGet(claim, workerId, kind, key, version),
+      list: (kind, prefix) => queue.documentList(claim, workerId, kind, prefix),
+    },
+    costs: {
+      record: async (tool, usd, detail) => {
+        if (killed()) return;
+        await queue.recordToolCost(claim, workerId, tool, usd, detail);
+      },
+      objectiveSpend: () => queue.objectiveSpend(claim, workerId),
+    },
+    verdicts: { objective: () => queue.objectiveVerdicts(claim, workerId) },
+  };
 }
 
 /** The standard input every task agent receives: objective and hard constraints verbatim, plus task context. */

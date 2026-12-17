@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { ToolAdapter } from "../../../../src/tools/types.ts";
 import { COMPUTATION_NAMES, COMPUTATIONS, runComputation, type ComputationName } from "../compute/registry.ts";
-import type { BiHost } from "../host.ts";
+import { withCostRecording, type BiHost } from "../host.ts";
 import type { ClientSources } from "../sources.ts";
 
 /**
@@ -64,7 +64,7 @@ export function computeTools(host: BiHost, opts: { guard?: boolean } = {}): Tool
       timeoutMs: 30_000,
       async execute(input, ctx) {
         const client = host.forIdentity(ctx.identity);
-        const result = await runComputation(name, input, client.sources);
+        const result = await withCostRecording(client, ctx, name, () => runComputation(name, input, client.sources));
         if (opts.guard !== false) assertNoUntrustedText(name, result, await untrustedStrings(client.sources));
         return { computation: name, params: input, result };
       },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ToolAdapter } from "../../../../src/tools/types.ts";
-import type { BiHost } from "../host.ts";
+import { withCostRecording, type BiHost } from "../host.ts";
 import { RangeInput, type DayRange } from "../model.ts";
 import { isUnavailable, type ClientSources, type Result } from "../sources.ts";
 
@@ -54,7 +54,7 @@ function rangeTool<O>(
     timeoutMs: 20_000,
     async execute(input, ctx) {
       const c = host.forIdentity(ctx.identity);
-      return run(c.sources, { from: input.from, to: input.to }, input);
+      return withCostRecording(c, ctx, spec.name, () => run(c.sources, { from: input.from, to: input.to }, input));
     },
   };
 }
@@ -77,8 +77,9 @@ export function readTools(host: BiHost): ToolAdapter[] {
     interruptible: true,
     timeoutMs: 20_000,
     async execute(_input, ctx) {
-      const s = host.forIdentity(ctx.identity).sources;
-      return fetchFrom("shopify.products", s.shopify ? () => s.shopify!.products() : undefined, null);
+      const c = host.forIdentity(ctx.identity);
+      const s = c.sources;
+      return withCostRecording(c, ctx, "shopify_read_products_inventory", () => fetchFrom("shopify.products", s.shopify ? () => s.shopify!.products() : undefined, null));
     },
   };
 
@@ -105,7 +106,11 @@ export function readTools(host: BiHost): ToolAdapter[] {
       return null;
     },
     async execute(input, ctx) {
-      const s = host.forIdentity(ctx.identity).sources;
+      const c = host.forIdentity(ctx.identity);
+      return withCostRecording(c, ctx, "shopify_read_customers", () => customers(c.sources, input));
+    },
+  };
+  async function customers(s: ClientSources, input: z.infer<typeof customersInput>): Promise<ReadOutput<unknown>> {
       if (!s.shopify) return unavailable("shopify.customers", "shopify is not connected for this client");
       const [customers, orders] = await Promise.all([s.shopify.customers(), s.shopify.orders({ from: input.from, to: input.to })]);
       if (isUnavailable(customers)) return unavailable("shopify.customers", customers.reason);
@@ -124,8 +129,7 @@ export function readTools(host: BiHost): ToolAdapter[] {
         };
       });
       return { status: "ok", source: "shopify.customers", range: { from: input.from, to: input.to }, count: rows.length, truncated: rows.length > MAX_RECORDS, records: rows.slice(0, MAX_RECORDS) };
-    },
-  };
+  }
 
   const abandonedTool = rangeTool(host, { name: "shopify_read_abandoned_checkouts", description: "Read abandoned checkouts (value, products, whether recovered).", permission: "shopify:read_checkouts" }, (s, r) =>
     fetchFrom("shopify.abandoned_checkouts", s.shopify ? () => s.shopify!.abandonedCheckouts(r) : undefined, r),
