@@ -239,7 +239,7 @@ describe("shared artifacts through the tools", () => {
     expect(attempt).toBe(2);
   });
 
-  it("an artifact written from untrusted content is marked untrusted, and reading it taints the reader", async () => {
+  it("a task given untrusted input starts tainted: it cannot write, and its submitted result stays untrusted", async () => {
     const { q, objective, run } = setup();
     const o = await objective();
     const crit = [{ id: "c1", text: "not empty", check: { type: "non_empty" as const } }];
@@ -247,26 +247,25 @@ describe("shared artifacts through the tools", () => {
       key, description: key, instructions: "", agent: "ws-worker", dependsOn, criteria: crit, verificationMethod: "acceptance_checks" as const, priority: 0, sharedResources: [], artifacts,
     });
     await q.persistPlan(o, {
-      mode: "sequential", delegationReason: "independent_parallel_work", estimatedTokenMultiple: 3, notes: { uncheckedCriteria: [], sharedResources: {} },
-      tasks: [t("fetch", [], []), t("write", ["fetch"], [{ name: "notes", access: "write" }]), t("use", ["write"], [{ name: "notes", access: "write" }])],
+      mode: "sequential", delegationReason: "independent_parallel_work", estimatedTokenMultiple: 2, notes: { uncheckedCriteria: [], sharedResources: {} },
+      tasks: [t("fetch", [], []), t("write", ["fetch"], [{ name: "notes", access: "write" }])],
     });
-    const useResults: string[] = [];
+    const writeResults: string[] = [];
     behaviors.set("ws-worker", (x: FakeTurn) => {
       const task = x.input.task as string;
       if (task === "fetch") return x.turn === 0 ? { call: [{ name: "fetch_page", input: { url: "https://example.invalid" } }] } : submit("page text");
-      if (task === "write") return x.turn === 0 ? { call: [{ name: "artifact_write", input: { name: "notes", expectedVersion: 0, content: "from the page" } }] } : submit("notes written");
-      if (x.turn === 0) return { call: [{ name: "artifact_read", input: { name: "notes" } }] };
-      if (x.turn === 1) return { call: [{ name: "artifact_write", input: { name: "notes", expectedVersion: 1, content: "changed" } }] };
-      useResults.push(x.lastResults[0]!.content);
-      return submit("read the notes");
+      if (x.turn === 0) return { call: [{ name: "artifact_write", input: { name: "notes", expectedVersion: 0, content: "from the page" } }] };
+      writeResults.push(x.lastResults[0]!.content);
+      return submit("notes not written");
     });
     const s = await run(o);
     expect(s.status).toBe("COMPLETED");
-    const v = await db.pool.query(`SELECT v.version, v.trust FROM wf.artifact_versions v JOIN wf.artifacts a ON a.id = v.artifact_id WHERE a.objective_id = $1 ORDER BY v.version`, [o]);
-    expect(v.rows).toEqual([{ version: 1, trust: "untrusted" }]);
-    expect(useResults[0]).toContain('"code":"tainted"');
-    const outputs = await db.pool.query(`SELECT t.idempotency_key, o.trust FROM wf.task_outputs o JOIN wf.tasks t ON t.id = o.task_id WHERE t.objective_id = $1 ORDER BY t.created_at`, [o]);
-    expect(outputs.rows.map((r) => r.trust)).toEqual(["untrusted", "trusted", "untrusted"]);
+    expect(writeResults[0]).toContain('"code":"tainted"');
+    expect(writeResults[0]).toContain("untrusted input from task");
+    const arts = await db.pool.query(`SELECT count(*)::int AS n FROM wf.artifacts WHERE objective_id = $1`, [o]);
+    expect(arts.rows[0].n).toBe(0);
+    const outputs = await db.pool.query(`SELECT o.trust FROM wf.task_outputs o JOIN wf.tasks t ON t.id = o.task_id WHERE t.objective_id = $1 ORDER BY t.created_at`, [o]);
+    expect(outputs.rows.map((r) => r.trust)).toEqual(["untrusted", "untrusted"]);
   });
 });
 

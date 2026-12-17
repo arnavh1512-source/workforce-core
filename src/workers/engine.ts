@@ -200,7 +200,7 @@ export class WorkerEngine {
         { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
         def.tools,
         def.outputSchema,
-        { ledger, taintedBy: sameAgentCheckpoint?.taint.tainted ? sameAgentCheckpoint.taint.by ?? "checkpoint" : null, services: this.services(claim, ctx) },
+        { ledger, taintedBy: initialTaint(ctx, sameAgentCheckpoint), services: this.services(claim, ctx) },
       );
 
       stage("run");
@@ -346,6 +346,21 @@ export function taskEnvelope(ctx: TaskContext): Record<string, unknown> {
     env.messages = msgs.map((m) => ({ id: m.id, from: m.from, type: m.type, trust: m.from.startsWith("task:") ? "untrusted" : "trusted", payload: JSON.stringify(m.payload) }));
   }
   return env;
+}
+
+/**
+ * A task that starts from untrusted content (an untrusted input, or a message
+ * from another task) starts tainted: its state-changing tools are disabled
+ * from the first call, exactly as if it had read that content through a tool
+ * (ADR-0007, ADR-0023). Taint restored from a checkpoint is kept.
+ */
+export function initialTaint(ctx: TaskContext, checkpoint: { taint: { tainted: boolean; by?: string } } | null): string | null {
+  if (checkpoint?.taint.tainted) return checkpoint.taint.by ?? "checkpoint";
+  const input = ctx.inputs.find((i) => i.trust === "untrusted");
+  if (input) return `untrusted input from task ${input.fromTask}`;
+  const msg = (ctx.messages ?? []).find((m) => m.from.startsWith("task:"));
+  if (msg) return `message ${msg.id} from ${msg.from}`;
+  return null;
 }
 
 /** Whether the task was given any untrusted content to work from. */

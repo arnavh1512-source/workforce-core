@@ -299,12 +299,14 @@ export class Queue {
     maxAgentSpawns?: number;
     maxApprovalRequests?: number;
     deadline?: Date | null;
+    /** Escalate when the same criteria fail this many correction rounds running (2-10, default 2). */
+    repeatFailureLimit?: number;
   }): Promise<string> {
     const r = await this.o((x) =>
       x.query(
-        `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd, max_tasks, max_agents, max_agent_spawns, max_approval_requests, deadline)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-        [o.projectId, o.statement, JSON.stringify(o.hardConstraints), o.maxCostUsd, o.maxTasks ?? 50, o.maxConcurrentAgents ?? 5, o.maxAgentSpawns ?? 100, o.maxApprovalRequests ?? 5, o.deadline ?? null],
+        `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd, max_tasks, max_agents, max_agent_spawns, max_approval_requests, deadline, repeat_failure_limit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [o.projectId, o.statement, JSON.stringify(o.hardConstraints), o.maxCostUsd, o.maxTasks ?? 50, o.maxConcurrentAgents ?? 5, o.maxAgentSpawns ?? 100, o.maxApprovalRequests ?? 5, o.deadline ?? null, o.repeatFailureLimit ?? 2],
       ),
     );
     return r.rows[0].id;

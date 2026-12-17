@@ -251,3 +251,40 @@ describe("gates", () => {
     await expect(q.reviewVersion({ taskId: t, outputVersion: 1, gate: "nope", decision: "pass", method: "acceptance_checks", reasons: [], failedCriteria: [] })).rejects.toMatchObject({ sqlState: "WF095" });
   });
 });
+
+describe("configurable repeated-failure threshold", () => {
+  it("with repeat_failure_limit 3, the same criteria must fail three rounds running before escalating", async () => {
+    const id = await q.createObjective({ projectId: `rfl-${process.pid}`, statement: "s", hardConstraints: [], maxCostUsd: 1, maxConcurrentAgents: 10, repeatFailureLimit: 3 });
+    const ids = await q.persistPlan(id, await persist({ mode: "single_agent", delegationReason: "none", tasks: [{ key: "only", description: "d", dependsOn: [], acceptanceCriteria: THREE }] }));
+    const t = ids.get("only")!;
+    const statuses: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const c = await q.claim("w", 30, { project: `rfl-${process.pid}` });
+      await q.start(c!, "w");
+      await q.submitOutput(c!, "w", { status: "completed", result: `no figure, attempt ${i}` }, "trusted");
+      statuses.push(await rv(t, i + 1, "fail", ["c1"]));
+    }
+    expect(statuses).toEqual(["READY", "READY", "BLOCKED"]);
+    expect((await q.messages(id, { type: "escalation" }))[0]?.payload).toMatchObject({ kind: "repeated_failure" });
+    expect((await q.messages(id, { type: "escalation" }))[0]?.payload.reasons).toEqual(expect.arrayContaining([expect.stringContaining("in 3 rounds running")]));
+  });
+
+  it("a different failure in between resets the streak; the limit is validated and immutable", async () => {
+    const id = await q.createObjective({ projectId: `rfl2-${process.pid}`, statement: "s", hardConstraints: [], maxCostUsd: 1, maxConcurrentAgents: 10, repeatFailureLimit: 3 });
+    const ids = await q.persistPlan(id, await persist({ mode: "single_agent", delegationReason: "none", tasks: [{ key: "only", description: "d", dependsOn: [], acceptanceCriteria: THREE }] }));
+    const t = ids.get("only")!;
+    const rounds = [["c1"], ["c2"], ["c1"], ["c1"]];
+    const statuses: string[] = [];
+    for (const [i, f] of rounds.entries()) {
+      const c = await q.claim("w", 30, { project: `rfl2-${process.pid}` });
+      await q.start(c!, "w");
+      await q.submitOutput(c!, "w", { status: "completed", result: `attempt ${i}` }, "trusted");
+      statuses.push(await rv(t, i + 1, "fail", f));
+    }
+    // c1 failed in rounds 3 and 4 only: two in a row, below the limit of 3; round 4 hits the round limit instead.
+    expect(statuses).toEqual(["READY", "READY", "READY", "BLOCKED"]);
+    expect((await q.messages(id, { type: "escalation" }))[0]?.payload).toMatchObject({ kind: "correction_limit" });
+    await expect(q.createObjective({ projectId: "x", statement: "s", hardConstraints: [], maxCostUsd: 1, repeatFailureLimit: 1 })).rejects.toMatchObject({ code: "23514" });
+    expect(await pgCode(db.pool.query(`UPDATE wf.objectives SET repeat_failure_limit = 5 WHERE id = $1`, [id]))).toBe("WF002");
+  });
+});

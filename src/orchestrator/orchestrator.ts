@@ -45,6 +45,7 @@ export type ObjectiveSpec = {
   maxAgentSpawns?: number;
   maxApprovalRequests?: number;
   deadline?: Date | null;
+  repeatFailureLimit?: number;
 };
 
 export type ObjectiveSummary = {
