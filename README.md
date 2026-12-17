@@ -2,7 +2,7 @@
 
 Reusable infrastructure for coordinating AI agents: a durable task queue, an orchestrator, workers, shared state and independent verification. It uses no orchestration framework; it is built from the standard library, PostgreSQL and model SDKs.
 
-**Status: M0 (foundations).** It has no orchestrator, queue workers or agent runtime loop yet; see `docs/milestones/m0-report.md` for what exists, what was tested, and what is still open.
+**Status: M0.1 (foundations plus review fixes).** It has no orchestrator, queue workers or agent runtime loop yet; see `docs/milestones/m0-report.md` and `docs/reviews/m0-review.md` for what exists, what was tested, and what is still open.
 
 ## What M0 contains
 
@@ -15,7 +15,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue, an orc
 | Agent definitions as data, and the generic loader | `definitions/agents/`, `src/agents/loader.ts` |
 | Structured output validation and bounded re-ask policy | `src/agents/schema.ts`, `src/agents/output-policy.ts` |
 | Tool adapter interface, registry and gateway (permissions, quarantine, taint) | `src/tools/` |
-| Migration runner and migrations, each with a rollback | `src/db/migrate.ts`, `migrations/` |
+| Migration runner and migrations (0001–0003), each with a rollback | `src/db/migrate.ts`, `migrations/` |
 | Task state machine enforced by a PostgreSQL trigger | `migrations/0001_core_schema.up.sql` |
 | Database roles and privileges | `migrations/0002_roles.up.sql` |
 | Blocked-task listing CLI | `src/cli/blocked.ts` |
