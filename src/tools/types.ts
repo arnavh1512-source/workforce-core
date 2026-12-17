@@ -60,10 +60,23 @@ export interface ToolAdapter<I = unknown, O = unknown> {
 export type ToolOutcome =
   | { status: "ok"; data: unknown; trust: OutputTrust }
   | { status: "refused"; refusal: Refusal }
-  | { status: "error"; message: string; retryable: boolean };
+  | { status: "error"; message: string; retryable: boolean }
+  /**
+   * A side-effecting call was interrupted (timeout or cancellation) after it
+   * started. It may or may not have taken effect, so it is never retryable:
+   * the outcome must be reconciled first, or the task escalated (ADR-0018).
+   */
+  | { status: "ambiguous"; message: string; retryable: false };
 
 export type GatewayEvent = {
-  type: "tool_refused" | "tool_started" | "tool_succeeded" | "tool_failed" | "taint_applied" | "uninterruptible_timeout";
+  type:
+    | "tool_refused"
+    | "tool_started"
+    | "tool_succeeded"
+    | "tool_failed"
+    | "taint_applied"
+    | "uninterruptible_timeout"
+    | "ambiguous_outcome";
   at: string;
   agentId: string;
   projectId: string;

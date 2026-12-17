@@ -21,3 +21,4 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0015](0015-crash-reclaim-and-poison-pill.md) | Crash-reclaim rules and poison-pill guard | Implemented in DB (M0); reaper M2/M3 |
 | [0016](0016-verifier-boundary.md) | Verifier has its own identity, permissions and budget; sees artifacts and criteria only | Definition (M0); enforcement M1/M4 |
 | [0017](0017-migrations-and-rollback.md) | Paired up/down migrations, checksums, advisory lock; roles kept on rollback | Implemented (M0) |
+| [0018](0018-ambiguous-tool-outcomes.md) | An interrupted side-effecting tool call is ambiguous and never retryable | Implemented in gateway (M0.1); reconciliation M2 |

@@ -86,7 +86,32 @@ const slow: ToolAdapter<Record<string, never>> = {
 };
 const hang: ToolAdapter<Record<string, never>> = { ...slow, name: "hang", interruptible: true, timeoutMs: 5000 } as ToolAdapter<Record<string, never>>;
 
-const registry = new ToolRegistry().register(readDoc).register(calc).register(saveNote).register(deploy).register(slow).register(hang);
+let charges = 0;
+const slowCharge: ToolAdapter<Record<string, never>> = {
+  name: "slow_charge",
+  description: "A non-idempotent write that is slow and ignores cancellation.",
+  intent: "write",
+  inputSchema: z.strictObject({}),
+  requiredPermissions: [],
+  sideEffects: "internal_write",
+  idempotency: "none",
+  outputTrust: "trusted",
+  interruptible: false,
+  timeoutMs: 30,
+  execute: () => new Promise((r) => setTimeout(() => r(++charges), 120)),
+};
+const nativeSlowWrite: ToolAdapter<Record<string, never>> = { ...slowCharge, name: "native_slow_write", idempotency: "native" } as ToolAdapter<Record<string, never>>;
+let approvalWrites = 0;
+const gatedWrite: ToolAdapter<{ text: string }> = {
+  ...saveNote,
+  name: "gated_write",
+  requiresApproval: true,
+  execute: async () => ++approvalWrites,
+} as ToolAdapter<{ text: string }>;
+
+const registry = new ToolRegistry()
+  .register(readDoc).register(calc).register(saveNote).register(deploy).register(slow).register(hang)
+  .register(slowCharge).register(nativeSlowWrite).register(gatedWrite);
 
 const identity = (over: Partial<ExecutionIdentity> = {}): ExecutionIdentity => ({
   agentId: "worker",
@@ -98,7 +123,7 @@ const identity = (over: Partial<ExecutionIdentity> = {}): ExecutionIdentity => (
   ...over,
 });
 
-const ALL = ["read_doc", "add", "save_note", "deploy", "slow", "hang"];
+const ALL = ["read_doc", "add", "save_note", "deploy", "slow", "hang", "slow_charge", "native_slow_write", "gated_write"];
 
 describe("tool registry", () => {
   it("rejects reserved, duplicate, badly named and non-strict tools", () => {
@@ -209,5 +234,41 @@ describe("tool gateway", () => {
     const pre = new AbortController();
     pre.abort();
     expect(await s.invoke("add", { a: 1, b: 1 }, { signal: pre.signal })).toMatchObject({ refusal: { code: "cancelled" } });
+  });
+
+  it("R2: a side-effecting call that times out is ambiguous and never retryable, even though its effect lands", async () => {
+    const { gw, sink } = gateway();
+    const s = gw.openSession(identity(), ALL, outputSchema);
+    const before = charges;
+    for (const name of ["slow_charge", "native_slow_write"]) {
+      const out = await s.invoke(name, {});
+      expect(out).toMatchObject({ status: "ambiguous", retryable: false });
+      if (out.status === "ambiguous") expect(out.message).toMatch(/Do not retry/);
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    expect(charges).toBe(before + 2); // the effects really happened: retrying would have duplicated them
+    expect(sink.events.filter((e) => e.type === "ambiguous_outcome").map((e) => e.tool)).toEqual(["slow_charge", "native_slow_write"]);
+  });
+
+  it("R2: cancelling a side-effecting call mid-flight is ambiguous; cancelling before it starts is a clean refusal", async () => {
+    const { gw } = gateway();
+    const s = gw.openSession(identity(), ALL, outputSchema);
+    const ac = new AbortController();
+    const p = s.invoke("slow_charge", {}, { signal: ac.signal });
+    setTimeout(() => ac.abort(), 5);
+    expect(await p).toMatchObject({ status: "ambiguous", retryable: false });
+    const pre = new AbortController();
+    pre.abort();
+    const before = charges;
+    expect(await s.invoke("slow_charge", {}, { signal: pre.signal })).toMatchObject({ status: "refused", refusal: { code: "cancelled" } });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(charges).toBe(before + 1); // only the mid-flight call ran
+  });
+
+  it("T3: a reversible write that declares requiresApproval is refused and never executed", async () => {
+    const { gw } = gateway();
+    const s = gw.openSession(identity(), ALL, outputSchema);
+    expect(await s.invoke("gated_write", { text: "x" })).toMatchObject({ status: "refused", refusal: { code: "approval_required" } });
+    expect(approvalWrites).toBe(0);
   });
 });

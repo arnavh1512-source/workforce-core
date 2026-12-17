@@ -106,7 +106,19 @@ export class ToolSession {
       // Error text from an untrusted source can carry injected content too.
       await this.applyTaint(tool);
       await this.emit("tool_failed", tool.name, { message: (err as Error).message, timedOut, cancelled });
+      if ((timedOut || cancelled) && tool.sideEffects !== "none") {
+        // R2: the effect may still land. Retrying could duplicate it, so this is
+        // never retryable, whatever the tool's idempotency class: no stable
+        // idempotency key is passed until the ledger exists (M2).
+        await this.emit("ambiguous_outcome", tool.name, { timedOut, cancelled, idempotency: tool.idempotency });
+        return {
+          status: "ambiguous",
+          message: `"${toolName}" was ${timedOut ? "timed out" : "cancelled"} after it started, so it may or may not have taken effect. Do not retry it; its outcome has to be checked first.`,
+          retryable: false,
+        };
+      }
       if (cancelled) return this.refuse(toolName, "cancelled", "The task was cancelled while this call was running.");
+      // Only side-effect-free calls reach here on timeout, so retrying them is safe.
       return { status: "error", message: timedOut ? `"${toolName}" timed out` : `"${toolName}" failed: ${(err as Error).message}`, retryable: timedOut };
     } finally {
       options.signal?.removeEventListener("abort", onAbort);
