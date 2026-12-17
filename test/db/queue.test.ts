@@ -78,10 +78,10 @@ describe("lease fencing (the specification's five-step test)", () => {
       ledger: q.ledgerBegin(a!, "worker-a", "a".repeat(64), "tool", "h"),
       context: q.context(a!, "worker-a"),
     };
-    // 5. Every write is rejected as stale.
-    for (const [name, p] of Object.entries(attempts)) {
-      await expect(p, name).rejects.toBeInstanceOf(StaleWriteError);
-    }
+    // 5. Every write is rejected as stale. (A handler is attached to each attempt
+    // at once; awaiting them one by one left early rejections unhandled.)
+    const settled = await Promise.all(Object.entries(attempts).map(([name, p]) => p.then(() => [name, "accepted"] as const, (e: unknown) => [name, e] as const)));
+    for (const [name, outcome] of settled) expect(outcome, name).toBeInstanceOf(StaleWriteError);
     expect(await q.heartbeat(a!, "worker-a", 30)).toBe("lost");
     // B is unaffected and its write lands.
     expect(await q.submitOutput(b!, "worker-b", { status: "completed", result: "fresh" }, "trusted")).toBe(1);

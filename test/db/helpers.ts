@@ -28,6 +28,9 @@ export async function freshDb(opts: { fromTemplate?: boolean } = {}): Promise<Te
   const template = opts.fromTemplate === false ? "template0" : TEMPLATE_DB;
   await adminQuery(`CREATE DATABASE ${name} TEMPLATE ${template}`);
   const pool = new pg.Pool({ ...baseConfig(), database: name, max: 8 });
+  // Teardown drops the database WITH (FORCE), which terminates connections still
+  // open (57P01). Like production pools (createPool), test pools must listen.
+  pool.on("error", () => {});
   return {
     name,
     pool,

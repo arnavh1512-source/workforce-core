@@ -25,7 +25,9 @@ beforeAll(async () => {
     const password = randomBytes(24).toString("base64url"); // per run, never logged
     await provisionLogin(db.pool, { name, memberOf: role, password });
     const config = { host: "127.0.0.1", port: 5432, database: db.name, user: name, password };
-    logins.set(role, { name, config, pool: new pg.Pool({ ...config, max: 4 }) });
+    const pool = new pg.Pool({ ...config, max: 4 });
+    pool.on("error", () => {}); // the database is dropped WITH (FORCE) at teardown
+    logins.set(role, { name, config, pool });
   }
 });
 afterAll(async () => {
