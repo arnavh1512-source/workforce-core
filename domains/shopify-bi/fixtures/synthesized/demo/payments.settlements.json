@@ -1,0 +1,181 @@
+{
+ "provenance": "synthesized",
+ "client": "demo",
+ "source": "payments",
+ "endpoint": "settlements",
+ "capturedAt": "n/a (synthesized)",
+ "data": [
+  {
+   "id": "stl_demo-0",
+   "date": "2026-11-01",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-1",
+    "ord_demo-4",
+    "ord_demo-5",
+    "ord_demo-6"
+   ],
+   "gross": 1516430,
+   "fees": 30329,
+   "net": 1486101
+  },
+  {
+   "id": "stl_demo-1",
+   "date": "2026-11-02",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-8",
+    "ord_demo-9",
+    "ord_demo-11",
+    "ord_demo-13"
+   ],
+   "gross": 1021730,
+   "fees": 20435,
+   "net": 1001295
+  },
+  {
+   "id": "stl_demo-2",
+   "date": "2026-11-03",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-15",
+    "ord_demo-19",
+    "ord_demo-20"
+   ],
+   "gross": 658330,
+   "fees": 13167,
+   "net": 645163
+  },
+  {
+   "id": "stl_demo-3",
+   "date": "2026-11-04",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-24"
+   ],
+   "gross": 49810,
+   "fees": 996,
+   "net": 48814
+  },
+  {
+   "id": "stl_demo-4",
+   "date": "2026-11-05",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-28",
+    "ord_demo-29"
+   ],
+   "gross": 849500,
+   "fees": 16990,
+   "net": 832510
+  },
+  {
+   "id": "stl_demo-5",
+   "date": "2026-11-06",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-33",
+    "ord_demo-38"
+   ],
+   "gross": 599400,
+   "fees": 11988,
+   "net": 587412
+  },
+  {
+   "id": "stl_demo-6",
+   "date": "2026-11-07",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-40",
+    "ord_demo-42"
+   ],
+   "gross": 774500,
+   "fees": 15490,
+   "net": 759010
+  },
+  {
+   "id": "stl_demo-7",
+   "date": "2026-11-08",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-47",
+    "ord_demo-48"
+   ],
+   "gross": 499600,
+   "fees": 9992,
+   "net": 489608
+  },
+  {
+   "id": "stl_demo-8",
+   "date": "2026-11-09",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-54"
+   ],
+   "gross": 154900,
+   "fees": 3098,
+   "net": 151802
+  },
+  {
+   "id": "stl_demo-9",
+   "date": "2026-11-10",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-57"
+   ],
+   "gross": 419700,
+   "fees": 8394,
+   "net": 411306
+  },
+  {
+   "id": "stl_demo-10",
+   "date": "2026-11-11",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-63",
+    "ord_demo-66",
+    "ord_demo-67"
+   ],
+   "gross": 614400,
+   "fees": 12288,
+   "net": 602112
+  },
+  {
+   "id": "stl_demo-11",
+   "date": "2026-11-12",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-72"
+   ],
+   "gross": 76810,
+   "fees": 1536,
+   "net": 75274
+  },
+  {
+   "id": "stl_demo-12",
+   "date": "2026-11-13",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-74",
+    "ord_demo-76",
+    "ord_demo-79"
+   ],
+   "gross": 731220,
+   "fees": 14624,
+   "net": 716596
+  },
+  {
+   "id": "stl_demo-13",
+   "date": "2026-11-14",
+   "gateway": "razorpay",
+   "orderIds": [
+    "ord_demo-81",
+    "ord_demo-82",
+    "ord_demo-83"
+   ],
+   "gross": 1042330,
+   "fees": 20847,
+   "net": 1021483
+  }
+ ]
+}
