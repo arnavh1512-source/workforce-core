@@ -8,7 +8,7 @@ import { QueueRefusal, type Claim, type Queue } from "../../src/queue/queue.ts";
 import { FakeAgentProvider, echoWorker, scriptedPlanner } from "../../src/testing/fake-agents.ts";
 import { ToolRegistry } from "../../src/tools/registry.ts";
 import { WorkerEngine } from "../../src/workers/engine.ts";
-import { asRole, asRoleCommit, freshDb, pgCode, type TestDb } from "./helpers.ts";
+import { ADMIN_USER, asRole, asRoleCommit, freshDb, pgCode, type TestDb } from "./helpers.ts";
 import * as H from "./queue-helpers.ts";
 
 let db: TestDb;
@@ -145,7 +145,7 @@ describe("approval-request cap (max_approval_requests)", () => {
     const c = await inProgress("stamper");
     await q.requestApproval(c, "stamper", "deployment", "ship it");
     const req = await db.pool.query(`SELECT requested_by FROM wf.approvals WHERE objective_id = $1`, [o]);
-    expect(req.rows[0].requested_by).toBe("root/request_approval/stamper");
+    expect(req.rows[0].requested_by).toBe(`${ADMIN_USER}/request_approval/stamper`);
     expect(await asRole(db.pool, "wf_orchestrator", (x) => pgCode(x.query(`INSERT INTO wf.approvals (objective_id, kind, summary) VALUES ($1, 'deployment', 'sneaky')`, [o])))).toBe("WF025");
   });
 });

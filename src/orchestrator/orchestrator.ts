@@ -162,11 +162,10 @@ export class Orchestrator {
     }
   }
 
+  /** One consistent snapshot of the objective, its tasks and its budget. */
   async summary(objectiveId: string): Promise<ObjectiveSummary> {
-    const { queue } = this.o;
-    const o = await queue.getObjective(objectiveId);
-    const tasks = (await queue.taskStatuses(objectiveId)).map((t) => ({ key: t.key.replace(/^plan:/, ""), status: t.status, completionKind: t.completionKind, blockedReason: t.blockedReason }));
-    const b = await queue.objectiveBudget(objectiveId);
-    return { objectiveId, status: o.status, tasks, spentUsd: b.spentUsd, capUsd: b.capUsd };
+    const snap = await this.o.queue.objectiveSnapshot(objectiveId);
+    const tasks = snap.tasks.map((t) => ({ key: t.key.replace(/^plan:/, ""), status: t.status, completionKind: t.completionKind, blockedReason: t.blockedReason }));
+    return { objectiveId, status: snap.objective.status, tasks, spentUsd: snap.budget.spentUsd, capUsd: snap.budget.capUsd };
   }
 }

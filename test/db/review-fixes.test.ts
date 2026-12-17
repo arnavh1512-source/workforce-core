@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asRole, asRoleCommit, createObjective, createTask, freshDb, pgCode, setStatus, status, type TestDb } from "./helpers.ts";
+import { ADMIN_USER, asRole, asRoleCommit, createObjective, createTask, freshDb, pgCode, setStatus, status, type TestDb } from "./helpers.ts";
 
 let db: TestDb;
 beforeAll(async () => {
@@ -15,12 +15,12 @@ describe("M0 review fixes (database)", () => {
     const ev = await db.pool.query(`SELECT event, actor FROM wf.task_events WHERE task_id = $1 ORDER BY id`, [t]);
     expect(ev.rows).toEqual([
       { event: "created", actor: "wf_orchestrator" },
-      { event: "transition", actor: "root" },
+      { event: "transition", actor: ADMIN_USER },
     ]);
     // A caller cannot pick its own actor name.
     await db.pool.query(`UPDATE wf.tasks SET status = 'CANCELLED', cancel_reason = 'x', last_actor = 'someone-else' WHERE id = $1`, [t]);
     const last = await db.pool.query(`SELECT actor FROM wf.task_events WHERE task_id = $1 ORDER BY id DESC LIMIT 1`, [t]);
-    expect(last.rows[0].actor).toBe("root");
+    expect(last.rows[0].actor).toBe(ADMIN_USER);
   });
 
   it("R4: objective statement, constraints, scope and budgets are immutable; lifecycle fields are not", async () => {

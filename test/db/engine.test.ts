@@ -237,7 +237,7 @@ describe("end to end with scripted fake agents (no model calls)", () => {
     const s = await orch.runUntilSettled(o);
     await e.stop();
     expect(s.spentUsd).toBeLessThanOrEqual(s.capUsd);
-    expect(["FAILED", "CANCELLED", "COMPLETED"]).toContain(s.status);
+    expect(s).toMatchObject({ status: "FAILED", tasks: [{ status: "FAILED" }] }); // a consistent snapshot: never an ACTIVE objective over a FAILED-only plan
     expect(e.finished.map((f) => f.outcome)).toContain("budget_exhausted");
   });
 

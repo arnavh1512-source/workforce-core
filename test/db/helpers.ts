@@ -1,14 +1,51 @@
 import { randomBytes } from "node:crypto";
+import os from "node:os";
 import { resolve } from "node:path";
 import pg from "pg";
 
 export const MIGRATIONS = resolve(import.meta.dirname, "../../migrations");
 export const TEMPLATE_DB = "wf_test_template";
 
-export const baseConfig = (): pg.PoolConfig => ({
-  host: process.env.PGHOST ?? "/var/run/postgresql",
-  user: process.env.PGUSER ?? "root",
-});
+/**
+ * Admin connection for tests, following libpq conventions: PGHOST, PGPORT,
+ * PGUSER and PGPASSWORD (or DATABASE_URL's host/user/port/password). With no
+ * PGUSER the OS user is used, as libpq does. Nothing is assumed about the user
+ * name, host or port. The admin user must be able to create databases and roles.
+ */
+export function adminConfig(): pg.ClientConfig {
+  if (process.env.DATABASE_URL) {
+    const u = new URL(process.env.DATABASE_URL);
+    return { host: u.hostname, port: u.port ? Number(u.port) : undefined, user: decodeURIComponent(u.username), password: u.password ? decodeURIComponent(u.password) : undefined };
+  }
+  return {
+    host: process.env.PGHOST, // undefined -> node-postgres defaults (localhost)
+    port: process.env.PGPORT ? Number(process.env.PGPORT) : undefined,
+    user: process.env.PGUSER ?? os.userInfo().username,
+    password: process.env.PGPASSWORD,
+  };
+}
+export const baseConfig = (): pg.PoolConfig => adminConfig();
+
+/** The user name the admin connection is known as (for expected actor strings). */
+export const ADMIN_USER = adminConfig().user!;
+
+/**
+ * Where to reach the server over TCP (login and proxy tests need TCP and
+ * password authentication). The port is asked of the server itself; the host
+ * is PGHOST when that is a host name, otherwise loopback; WF_TEST_PG_TCP_HOST
+ * overrides it.
+ */
+export async function tcpTarget(): Promise<{ host: string; port: number }> {
+  const c = new pg.Client({ ...adminConfig(), database: "postgres" });
+  await c.connect();
+  try {
+    const port = Number((await c.query<{ port: string }>(`SHOW port`)).rows[0]!.port);
+    const envHost = process.env.WF_TEST_PG_TCP_HOST ?? (process.env.PGHOST && !process.env.PGHOST.startsWith("/") ? process.env.PGHOST : undefined);
+    return { host: envHost ?? "127.0.0.1", port };
+  } finally {
+    await c.end();
+  }
+}
 
 export async function adminQuery(sql: string): Promise<void> {
   const c = new pg.Client({ ...baseConfig(), database: "postgres" });

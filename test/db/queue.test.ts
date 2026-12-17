@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { QueueRefusal, StaleWriteError, type Claim, type Queue } from "../../src/queue/queue.ts";
-import { freshDb, pgCode, sleep, type TestDb } from "./helpers.ts";
+import { ADMIN_USER, freshDb, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { newObjective, plan, queueFor, projectOf } from "./queue-helpers.ts";
 import * as H from "./queue-helpers.ts";
 
@@ -369,10 +369,10 @@ describe("roles", () => {
     const ev = await db.pool.query(`SELECT to_status, actor FROM wf.task_events WHERE task_id = $1 ORDER BY id`, [ids.get("only")]);
     expect(ev.rows.map((r) => `${r.to_status}:${r.actor}`)).toEqual([
       "PENDING:wf_orchestrator",
-      "READY:root/promote_roots",
-      "CLAIMED:root/claim_task/named-worker",
-      "IN_PROGRESS:root/start_task/named-worker",
-      "REVIEW:root/submit_output/named-worker",
+      `READY:${ADMIN_USER}/promote_roots`,
+      `CLAIMED:${ADMIN_USER}/claim_task/named-worker`,
+      `IN_PROGRESS:${ADMIN_USER}/start_task/named-worker`,
+      `REVIEW:${ADMIN_USER}/submit_output/named-worker`,
     ]);
   });
 });

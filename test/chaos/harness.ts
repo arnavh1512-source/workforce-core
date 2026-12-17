@@ -11,7 +11,7 @@ import { ANTHROPIC_PRICES, PriceTable } from "../../src/providers/pricing.ts";
 import { Queue } from "../../src/queue/queue.ts";
 import { FakeAgentProvider } from "../../src/testing/fake-agents.ts";
 import { ToolRegistry } from "../../src/tools/registry.ts";
-import { freshDb, MIGRATIONS, type TestDb } from "../db/helpers.ts";
+import { adminConfig, freshDb, MIGRATIONS, tcpTarget, type TestDb } from "../db/helpers.ts";
 import { ROLES } from "../db/queue-helpers.ts";
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -28,10 +28,10 @@ export async function chaosDb(): Promise<{ db: TestDb; worker: PgSettings; clean
   await provisionLogin(db.pool, { name: user, memberOf: "wf_worker", password });
   return {
     db,
-    worker: { host: "127.0.0.1", port: 5432, database: db.name, user, password },
+    worker: { ...(await tcpTarget()), database: db.name, user, password },
     cleanup: async () => {
       await db.drop();
-      const admin = new pg.Client({ host: process.env.PGHOST ?? "/var/run/postgresql", user: process.env.PGUSER ?? "root", database: "postgres" });
+      const admin = new pg.Client({ ...adminConfig(), database: "postgres" });
       await admin.connect();
       await dropLogin(admin, user);
       await admin.end();

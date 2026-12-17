@@ -29,7 +29,7 @@ beforeAll(async () => {
   ({ queue: q, orch } = await orchestratorFor(db));
   await effects.start();
   await model.start();
-  proxy = new TcpFaultProxy({ host: "127.0.0.1", port: 5432 });
+  proxy = new TcpFaultProxy({ host: workerPg.host, port: workerPg.port }); // the same server the workers reach directly
   await proxy.start();
 });
 afterEach(async (ctx) => {

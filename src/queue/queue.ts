@@ -320,6 +320,44 @@ export class Queue {
     return r.rows.map((x) => ({ taskId: x.id, key: x.idempotency_key, status: x.status, completionKind: x.completion_kind, blockedReason: x.blocked_reason }));
   }
 
+  /**
+   * The objective, its tasks and its budget from ONE consistent snapshot.
+   * Reading them in separate transactions could pair an old objective status
+   * with newer task statuses (found when the suite ran over TCP: a FAILED task
+   * under an ACTIVE objective that the database never held).
+   */
+  async objectiveSnapshot(objectiveId: string): Promise<{
+    objective: { status: string };
+    tasks: Array<{ taskId: string; key: string; status: TaskStatus; completionKind: string | null; blockedReason: string | null }>;
+    budget: { spentUsd: number; capUsd: number };
+  }> {
+    const c = await this.pool.connect();
+    let broken: Error | undefined;
+    const onError = (err: Error) => {
+      broken = err;
+    };
+    c.on("error", onError);
+    try {
+      await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      if (this.roles.orchestrator) await c.query(`SET LOCAL ROLE ${quoteIdent(this.roles.orchestrator)}`);
+      const o = await c.query(`SELECT status FROM wf.objectives WHERE id = $1`, [objectiveId]);
+      const t = await c.query(`SELECT id, idempotency_key, status, completion_kind, blocked_reason FROM wf.tasks WHERE objective_id = $1 ORDER BY created_at, id`, [objectiveId]);
+      const b = await c.query(`SELECT * FROM wf.objective_budget($1)`, [objectiveId]);
+      await c.query("COMMIT");
+      return {
+        objective: { status: o.rows[0].status },
+        tasks: t.rows.map((x) => ({ taskId: x.id, key: x.idempotency_key, status: x.status, completionKind: x.completion_kind, blockedReason: x.blocked_reason })),
+        budget: { spentUsd: Number(b.rows[0].spent_usd), capUsd: Number(b.rows[0].cap_usd) },
+      };
+    } catch (err) {
+      if (!broken) await c.query("ROLLBACK").catch(() => {});
+      throw translate(err);
+    } finally {
+      c.off("error", onError);
+      c.release(broken);
+    }
+  }
+
   // ---- human ------------------------------------------------------------
   async resolveBlocked(taskId: string, decision: "retry" | "cancel" | "fail" | "accept_with_caveats", note: string): Promise<TaskStatus> {
     const r = await this.tx(this.roles.human, (x) => x.query(`SELECT wf.resolve_blocked($1, $2, $3) AS s`, [taskId, decision, note]));

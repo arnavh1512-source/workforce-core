@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dropLogin, provisionLogin, type BaseRole } from "../../src/db/logins.ts";
 import { Queue } from "../../src/queue/queue.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
-import { asRole, freshDb, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
+import { adminConfig, asRole, freshDb, MIGRATIONS, pgCode, tcpTarget, type TestDb } from "./helpers.ts";
 import { plan } from "./queue-helpers.ts";
 
 /**
@@ -20,11 +20,12 @@ beforeAll(async () => {
   // are stored per database and are NOT carried over by CREATE DATABASE ... TEMPLATE.
   db = await freshDb({ fromTemplate: false });
   await migrateUp(db.pool, MIGRATIONS);
+  const tcp = await tcpTarget();
   for (const role of ["wf_worker", "wf_orchestrator", "wf_human", "wf_verifier"] as BaseRole[]) {
     const name = `${role.replace("wf_", "login_")}_${suffix}`;
     const password = randomBytes(24).toString("base64url"); // per run, never logged
     await provisionLogin(db.pool, { name, memberOf: role, password });
-    const config = { host: "127.0.0.1", port: 5432, database: db.name, user: name, password };
+    const config = { ...tcp, database: db.name, user: name, password };
     const pool = new pg.Pool({ ...config, max: 4 });
     pool.on("error", () => {}); // the database is dropped WITH (FORCE) at teardown
     logins.set(role, { name, config, pool });
@@ -33,7 +34,7 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const { pool } of logins.values()) await pool.end();
   await db?.drop(); // drop the database first: it holds the logins' grants
-  const admin = new pg.Client({ host: process.env.PGHOST ?? "/var/run/postgresql", user: process.env.PGUSER ?? "root", database: "postgres" });
+  const admin = new pg.Client({ ...adminConfig(), database: "postgres" });
   await admin.connect();
   for (const { name } of logins.values()) await dropLogin(admin, name);
   await admin.end();
