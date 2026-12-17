@@ -1,0 +1,38 @@
+{
+  "id": "worker",
+  "version": 1,
+  "role": "worker",
+  "description": "Does one self-contained piece of work and returns a compact result.",
+  "instructionsFile": "instructions/worker.md",
+  "model": { "provider": "anthropic", "tiers": { "small": "claude-haiku-5-5" }, "defaultTier": "small", "maxOutputTokensPerCall": 4096 },
+  "tools": [],
+  "permissions": [],
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["objective", "hardConstraints", "task", "acceptanceCriteria"],
+    "properties": {
+      "objective": { "type": "string", "minLength": 1, "maxLength": 8000 },
+      "hardConstraints": { "type": "array", "items": { "type": "string", "maxLength": 2000 }, "maxItems": 50 },
+      "task": { "type": "string", "minLength": 1, "maxLength": 8000 },
+      "acceptanceCriteria": { "type": "array", "minItems": 1, "items": { "type": "string", "maxLength": 1000 }, "maxItems": 20 },
+      "inputs": { "type": "array", "items": { "type": "string", "maxLength": 20000 }, "maxItems": 20 }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["status", "result"],
+    "properties": {
+      "status": { "enum": ["completed", "partial", "infeasible"] },
+      "result": { "type": "string", "maxLength": 20000 },
+      "unmetCriteria": { "type": "array", "items": { "type": "string", "maxLength": 1000 }, "maxItems": 20 }
+    }
+  },
+  "limits": { "maxTurns": 8, "maxToolCalls": 20, "maxInputTokens": 60000, "maxOutputTokens": 12000, "maxCostUsd": 0.5 },
+  "timeoutMs": 300000,
+  "evaluationCriteria": [
+    { "id": "schema-valid", "description": "Output matches the result schema.", "method": "schema" },
+    { "id": "criteria-met", "description": "The deliverable meets every acceptance criterion of its task.", "method": "rubric" }
+  ]
+}

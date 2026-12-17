@@ -1,0 +1,58 @@
+{
+  "id": "verifier",
+  "version": 1,
+  "role": "verifier",
+  "description": "Judges a deliverable against stored acceptance criteria. Sees the artifact and the criteria only.",
+  "instructionsFile": "instructions/verifier.md",
+  "model": { "provider": "anthropic", "tiers": { "small": "claude-haiku-5-5" }, "defaultTier": "small", "maxOutputTokensPerCall": 2048 },
+  "tools": [],
+  "permissions": [],
+  "quarantined": true,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["artifact", "acceptanceCriteria"],
+    "properties": {
+      "artifact": { "type": "string", "maxLength": 40000 },
+      "acceptanceCriteria": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "text"],
+          "properties": { "id": { "type": "string", "maxLength": 64 }, "text": { "type": "string", "maxLength": 1000 } }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["verdict", "findings"],
+    "properties": {
+      "verdict": { "enum": ["pass", "fail"] },
+      "findings": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["criterionId", "met", "reason"],
+          "properties": {
+            "criterionId": { "type": "string", "maxLength": 64 },
+            "met": { "type": "boolean" },
+            "reason": { "type": "string", "maxLength": 2000 }
+          }
+        }
+      }
+    }
+  },
+  "limits": { "maxTurns": 3, "maxToolCalls": 0, "maxInputTokens": 40000, "maxOutputTokens": 4000, "maxCostUsd": 0.2 },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    { "id": "schema-valid", "description": "Output matches the verdict schema.", "method": "schema" },
+    { "id": "known-bad-recall", "description": "Flags seeded known-bad deliverables (measured in M4).", "method": "executable" }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "planner",
+  "version": 1,
+  "role": "planner",
+  "description": "Proposes a task graph for an objective. The orchestrator validates and persists it; the planner never does.",
+  "instructionsFile": "instructions/planner.md",
+  "model": { "provider": "anthropic", "tiers": { "small": "claude-haiku-5-5" }, "defaultTier": "small", "maxOutputTokensPerCall": 2048 },
+  "tools": [],
+  "permissions": [],
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["objective", "hardConstraints"],
+    "properties": {
+      "objective": { "type": "string", "minLength": 1, "maxLength": 8000 },
+      "hardConstraints": { "type": "array", "items": { "type": "string", "maxLength": 2000 }, "maxItems": 50 }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["mode", "delegationReason", "tasks"],
+    "properties": {
+      "mode": { "enum": ["single_agent", "sequential", "fan_out_synthesis"] },
+      "delegationReason": { "enum": ["none", "context_bloat", "independent_parallel_work", "conflicting_instructions_or_tool_overload"] },
+      "estimatedTokenMultiple": { "type": "number", "minimum": 1, "maximum": 20 },
+      "tasks": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "description", "dependsOn", "acceptanceCriteria"],
+          "properties": {
+            "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+            "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
+            "dependsOn": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+            "acceptanceCriteria": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+            "sharedResources": { "type": "array", "items": { "type": "string" }, "maxItems": 20 }
+          }
+        }
+      }
+    }
+  },
+  "limits": { "maxTurns": 4, "maxToolCalls": 0, "maxInputTokens": 40000, "maxOutputTokens": 8000, "maxCostUsd": 0.25 },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    { "id": "schema-valid", "description": "Output matches the task-graph schema.", "method": "schema" },
+    { "id": "graph-valid", "description": "Graph is acyclic and every dependency names a task in the plan.", "method": "executable" }
+  ]
+}
