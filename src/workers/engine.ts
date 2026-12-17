@@ -24,6 +24,8 @@ export type WorkerEngineOptions = {
   agents?: string[];
   project?: string;
   onEvent?: (e: EngineEvent) => void;
+  /** Test hook: replace the runtime's backoff sleep and jitter source. */
+  runtime?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number };
 };
 
 export type EngineEvent =
@@ -176,6 +178,8 @@ export class WorkerEngine {
         model,
         prices: this.o.prices,
         signal: abort.signal,
+        ...(this.o.runtime?.sleep ? { sleep: this.o.runtime.sleep } : {}),
+        ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
         remainingBudgetUsd: async () => {
           const b = await queue.objectiveBudget(ctx.objectiveId).catch(() => null);

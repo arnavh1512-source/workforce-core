@@ -142,7 +142,9 @@ export class Orchestrator {
       const s = await this.summary(objectiveId);
       const active = s.tasks.some((t) => ["READY", "CLAIMED", "IN_PROGRESS", "REVIEW"].includes(t.status));
       if (["COMPLETED", "FAILED", "CANCELLED"].includes(s.status)) return s;
-      if (s.status === "PARTIAL" && !active) return s;
+      // Nothing is running or waiting to run: what is left needs a decision
+      // (blocked tasks) or is waiting on them. Report instead of waiting forever.
+      if (!active) return s;
       if (Date.now() > deadline) throw new Error(`objective ${objectiveId} did not settle in time: ${JSON.stringify(s)}`);
       await new Promise((r) => setTimeout(r, opts.pollMs ?? 25));
     }

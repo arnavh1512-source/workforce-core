@@ -73,7 +73,8 @@ export class FakeAgentProvider implements ModelProvider {
           ? action.call.map((c, i) => ({ type: "tool_call" as const, id: `call-${turn}-${i}`, name: c.name, input: c.input }))
           : [{ type: "text", text: action.text }];
     return {
-      model: FAKE_MODEL,
+      // Report the requested model, so runs are priced through the real price table.
+      model: request.model,
       content,
       stopReason: "text" in action ? "end" : "tool_use",
       rawStopReason: null,
