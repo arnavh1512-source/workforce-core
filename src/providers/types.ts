@@ -1,0 +1,104 @@
+/**
+ * Vendor-neutral provider interface. Nothing in here names a vendor; adapters
+ * translate to and from their own wire format.
+ */
+
+export type JsonSchemaObject = {
+  type: "object";
+  properties?: Record<string, unknown>;
+  required?: string[];
+  additionalProperties?: boolean;
+  [k: string]: unknown;
+};
+
+export type TextPart = { type: "text"; text: string };
+export type ToolCallPart = { type: "tool_call"; id: string; name: string; input: unknown };
+export type ToolResultPart = { type: "tool_result"; callId: string; content: string; isError: boolean };
+export type ContentPart = TextPart | ToolCallPart | ToolResultPart;
+
+export type ChatMessage =
+  | { role: "user"; content: ContentPart[] }
+  | { role: "assistant"; content: ContentPart[] };
+
+export type ToolSpec = { name: string; description: string; inputSchema: JsonSchemaObject };
+
+export type ToolChoice = { type: "auto" } | { type: "any" } | { type: "none" } | { type: "tool"; name: string };
+
+export type GenerateRequest = {
+  model: string;
+  system?: string;
+  messages: ChatMessage[];
+  tools?: ToolSpec[];
+  toolChoice?: ToolChoice;
+  maxOutputTokens: number;
+  stopSequences?: string[];
+};
+
+export type StopReason = "end" | "tool_use" | "max_tokens" | "stop_sequence" | "refusal" | "context_exceeded" | "other";
+
+export type Usage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+};
+
+export type GenerateResponse = {
+  /** The model the provider says it actually served. */
+  model: string;
+  content: Array<TextPart | ToolCallPart>;
+  stopReason: StopReason;
+  /** Provider-native stop reason, kept for diagnostics. */
+  rawStopReason: string | null;
+  usage: Usage;
+  providerRequestId: string | null;
+};
+
+/**
+ * Failure categories drive the provider_attempt counter. They never consume
+ * task_attempt directly (see ADR-0012 and ADR-0009).
+ */
+export type ProviderErrorKind =
+  | "rate_limit"
+  | "overloaded"
+  | "outage"
+  | "timeout"
+  | "cancelled"
+  | "auth"
+  | "invalid_request"
+  | "billing"
+  | "unknown";
+
+const RETRYABLE: ReadonlySet<ProviderErrorKind> = new Set(["rate_limit", "overloaded", "outage", "timeout"]);
+
+export class ProviderError extends Error {
+  readonly kind: ProviderErrorKind;
+  readonly retryable: boolean;
+  readonly status: number | null;
+  readonly retryAfterMs: number | null;
+  readonly providerRequestId: string | null;
+  constructor(
+    kind: ProviderErrorKind,
+    message: string,
+    opts: { status?: number | null; retryAfterMs?: number | null; providerRequestId?: string | null; cause?: unknown } = {},
+  ) {
+    super(message, { cause: opts.cause });
+    this.name = "ProviderError";
+    this.kind = kind;
+    this.retryable = RETRYABLE.has(kind);
+    this.status = opts.status ?? null;
+    this.retryAfterMs = opts.retryAfterMs ?? null;
+    this.providerRequestId = opts.providerRequestId ?? null;
+  }
+}
+
+export interface ModelProvider {
+  /** Stable identifier, e.g. "mock", "replay", "anthropic". */
+  readonly id: string;
+  /**
+   * True only when calls reach a real model. Mock, replay and fixture-backed
+   * providers are not live, and their output can never be labelled "recorded".
+   */
+  readonly live: boolean;
+  generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse>;
+}
