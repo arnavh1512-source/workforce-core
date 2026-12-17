@@ -1,30 +1,45 @@
 # workforce-core
 
-Reusable infrastructure for coordinating AI agents: a durable task queue, an orchestrator, workers, shared state and independent verification. It uses no orchestration framework; it is built from the standard library, PostgreSQL and model SDKs.
+Reusable infrastructure for coordinating AI agents: a durable task queue in PostgreSQL, an orchestrator, parallel workers, a generic agent runtime, a tool gateway, and verification. It is built on Node.js, PostgreSQL and the Anthropic SDK, with no orchestration framework.
 
-**Status: M0.1 (foundations plus review fixes).** It has no orchestrator, queue workers or agent runtime loop yet; see `docs/milestones/m0-report.md` and `docs/reviews/m0-review.md` for what exists, what was tested, and what is still open.
+## Status
 
-## What M0 contains
+| Milestone | State |
+|---|---|
+| M0 / M0.1: providers, agent definitions, tool gateway, schema, state machine | Done; review findings fixed |
+| **M1: real-provider runs** | **Open.** Blocked until an API key is supplied. See `docs/milestones/m1-checklist.md` |
+| M2: durable queue, orchestrator, basic acceptance checks | Done |
+| M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
+| M4: shared artifacts, messaging, full verification | In progress |
+
+**Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
+
+## What is here
 
 | Area | Where |
 |---|---|
-| Vendor-neutral provider interface | `src/providers/types.ts` |
-| Deterministic mock provider | `src/providers/mock.ts` |
-| Replay provider and recorder (provenance-labelled cassettes) | `src/providers/replay.ts`, `src/providers/cassette.ts` |
-| Anthropic adapter (tested only against **synthesized** fixtures so far) | `src/providers/anthropic.ts`, `test/fixtures/synthesized/` |
-| Agent definitions as data, and the generic loader | `definitions/agents/`, `src/agents/loader.ts` |
-| Structured output validation and bounded re-ask policy | `src/agents/schema.ts`, `src/agents/output-policy.ts` |
-| Tool adapter interface, registry and gateway (permissions, quarantine, taint) | `src/tools/` |
-| Migration runner and migrations (0001–0003), each with a rollback | `src/db/migrate.ts`, `migrations/` |
-| Task state machine enforced by a PostgreSQL trigger | `migrations/0001_core_schema.up.sql` |
-| Database roles and privileges | `migrations/0002_roles.up.sql` |
-| Blocked-task listing CLI | `src/cli/blocked.ts` |
-| Architecture decisions | `docs/adr/` |
+| Vendor-neutral provider interface (text, tool calls, opaque thinking blocks) | `src/providers/types.ts` |
+| Anthropic adapter (SDK retries off; errors classified; thinking blocks carried back unchanged) | `src/providers/anthropic.ts` |
+| Mock, replay and recording providers (provenance-labelled cassettes) | `src/providers/mock.ts`, `replay.ts`, `cassette.ts` |
+| Price table (verified Haiku 5.5 rates; unknown models refused) | `src/providers/pricing.ts` |
+| Agent definitions as data; one generic loader | `definitions/agents/`, `src/agents/loader.ts` |
+| Generic runtime: budgets shown to the agent, worst-case spend guard, retries, bounded re-ask, checkpoints | `src/agents/runtime.ts` |
+| Tool registry and gateway: permissions, quarantine, taint, approvals, idempotency ledger | `src/tools/` |
+| Durable queue: fenced SECURITY DEFINER functions, leases, reaper, caps | `migrations/0004`–`0008`, `src/queue/queue.ts` |
+| Task state machine enforced by a trigger | `migrations/0001_core_schema.up.sql` |
+| Database roles and login provisioning | `migrations/0002_roles.up.sql`, `src/db/logins.ts` |
+| Orchestrator (plans, validates and persists; reviews; never does the work) | `src/orchestrator/` |
+| Worker engine (concurrency cap, heartbeats, crash-safe) | `src/workers/engine.ts` |
+| Basic acceptance checks | `src/verification/` |
+| Test infrastructure: fake agents, fake Messages API, effect service, database fault proxy, worker process | `src/testing/` |
+| CLIs: migrations, blocked-task list | `src/cli/` |
 
 ## Requirements
-- Node.js ≥ 22.12 (developed on 22.23.5) and pnpm 10.28
-- PostgreSQL 16, reachable through the standard `PGHOST`, `PGUSER`, `PGDATABASE` variables or `DATABASE_URL`. The test user must be able to create databases and roles.
-- No provider API key is needed for M0.
+- Node.js ≥ 22.12 and pnpm 10.28 (exact versions are pinned in `package.json`).
+- PostgreSQL 16.
+- The tests connect with the standard libpq variables `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD`, or with `DATABASE_URL`. With no `PGUSER`, the OS user is used. That admin user must be able to create databases and roles; the tests create and drop their own.
+- The login and chaos tests also connect over **TCP with password authentication**, as the login roles they create. The port is read from the server. The host is `PGHOST` when that is a host name, otherwise `127.0.0.1`; set `WF_TEST_PG_TCP_HOST` to change it. `pg_hba.conf` must allow password (scram) logins from that host.
+- No provider API key is needed for any test.
 
 ## Commands
 ```bash
@@ -34,10 +49,16 @@ pnpm install --frozen-lockfile
 pnpm typecheck
 ```
 ```bash
+pnpm test
+```
+```bash
 pnpm test:unit
 ```
 ```bash
-PGHOST=/var/run/postgresql PGUSER=$USER pnpm test:db
+pnpm test:db
+```
+```bash
+pnpm test:chaos
 ```
 ```bash
 PGDATABASE=mydb pnpm migrate up
@@ -46,8 +67,16 @@ PGDATABASE=mydb pnpm migrate up
 PGDATABASE=mydb pnpm blocked --project my-project
 ```
 
-The DB tests build one migrated template database (`wf_test_template`), clone a private database from it per test file, and drop everything at the end.
+- `pnpm test` runs all three projects: unit (no database), db, and chaos (real worker processes, signals, fault injection; about 2 minutes).
+- The db and chaos projects build a migrated template database, give each test file its own database, and drop everything at the end.
+- A run is clean only with **no failed tests and no "Unhandled Errors"** in Vitest's output.
+
+## Documentation
+- `docs/adr/`: one decision record per decision (`README.md` indexes them).
+- `docs/milestones/`: the M0, M2 and M3 reports with actual test output, and the M1 checklist.
+- `docs/reviews/m0-review.md`: the M0 review and its resolution.
 
 ## Security notes
-- M0 runs agents, tools and credentials in one Node process. **This is NOT a sandbox.**
-- No secrets are stored in this repository. Fixtures use the placeholder key `synthetic-placeholder-not-a-key`.
+- Agent processes are **not sandboxed**: agents, tools and credentials share a Node process. Real sandboxing is deferred until the threat model needs it.
+- Permissions, identity, fencing, caps and approvals are enforced outside the model, in the gateway and the database. No approval is granted automatically.
+- No secrets are stored in this repository. `.env` and `.env.*` are ignored. Test passwords are generated per run and never logged.
