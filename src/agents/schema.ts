@@ -6,7 +6,7 @@ import { ConfigError } from "../core/errors.ts";
  * deliberately small subset and fail closed on anything else, so a schema we
  * do not fully enforce can never look as if it were enforced.
  */
-const ALLOWED_KEYWORDS = new Set([
+export const ALLOWED_KEYWORDS: ReadonlySet<string> = new Set([
   "type",
   "properties",
   "required",
