@@ -1,0 +1,309 @@
+import { WorkforceError } from "../core/errors.ts";
+import { ProviderError, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type TextPart, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
+import type { PriceTable } from "../providers/pricing.ts";
+import type { ToolSession } from "../tools/gateway.ts";
+import { SUBMIT_RESULT, toToolSpec } from "../tools/registry.ts";
+import type { AgentDefinition } from "./loader.ts";
+import type { ModelChoice } from "./model-selector.ts";
+import { decideOnInvalidOutput, reaskMessage } from "./output-policy.ts";
+import { validateAgainst } from "./schema.ts";
+
+/** Everything needed to resume a run; written at every checkpoint. */
+export type RuntimeState = {
+  messages: ChatMessage[];
+  turns: number;
+  toolCalls: number;
+  schemaReasks: number;
+  providerAttempts: number;
+  usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
+  costUsd: number;
+};
+
+export type RunOutcome =
+  | { status: "submitted"; output: unknown; trust: "trusted" | "untrusted" }
+  | { status: "failed"; reason: FailureReason; detail: string; retryable: boolean }
+  | { status: "provider_exhausted"; detail: string }
+  | { status: "budget_exhausted"; detail: string }
+  | { status: "ambiguous_side_effect"; detail: string }
+  | { status: "cancelled" }
+  | { status: "lost" }
+  | { status: "timeout" };
+
+export type FailureReason =
+  | "invalid_input"
+  | "schema_reasks_exhausted"
+  | "turn_limit"
+  | "token_limit"
+  | "refusal"
+  | "provider_error"
+  | "context_exceeded"
+  | "internal_error";
+
+export type RunResult = RunOutcome & {
+  state: RuntimeState;
+  model: ModelChoice;
+  durationMs: number;
+};
+
+/** Thrown by onCheckpoint when the lease is gone; the run stops without writing anything else. */
+export class LeaseLostError extends WorkforceError {
+  constructor(message = "lease lost") {
+    super("lease_lost", message);
+  }
+}
+
+export type RunOptions = {
+  definition: AgentDefinition;
+  input: unknown;
+  provider: ModelProvider;
+  session: ToolSession;
+  model: ModelChoice;
+  prices: PriceTable;
+  signal?: AbortSignal;
+  /** Remaining objective budget in USD, checked before every call. */
+  remainingBudgetUsd?: () => Promise<number> | number;
+  resume?: RuntimeState | null;
+  onCheckpoint?: (state: RuntimeState, taint: { tainted: boolean; by?: string }) => Promise<void>;
+  onUsage?: (u: { model: string; usage: RuntimeState["usage"]; costUsd: number; turn: number }) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  random?: () => number;
+  now?: () => number;
+};
+
+/** Tokens and fixed overhead the guard adds to the byte count of a request. */
+const REQUEST_OVERHEAD_TOKENS = 1000;
+
+/**
+ * The generic agent runtime. Any definition runs through this one loop; the
+ * role of an agent is only in its data. The run ends when the agent submits a
+ * schema-valid result through submit_result, or on a limit, a failure,
+ * cancellation, or loss of the lease.
+ */
+export async function runAgent(opts: RunOptions): Promise<RunResult> {
+  const { definition: def, session, model } = opts;
+  const now = opts.now ?? (() => Date.now());
+  const started = now();
+  const sleep = opts.sleep ?? defaultSleep;
+  const random = opts.random ?? Math.random;
+  const limits = def.limits;
+  const policy = def.retryPolicy;
+
+  // Overall timeout and outside cancellation share one signal; the reason says which.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort("timeout"), def.timeoutMs);
+  const onOuter = () => controller.abort(opts.signal?.reason ?? "cancelled");
+  if (opts.signal?.aborted) onOuter();
+  opts.signal?.addEventListener("abort", onOuter, { once: true });
+  const signal = controller.signal;
+
+  const state: RuntimeState = opts.resume
+    ? structuredClone(opts.resume)
+    : { messages: [], turns: 0, toolCalls: 0, schemaReasks: 0, providerAttempts: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsd: 0 };
+
+  const finish = (outcome: RunOutcome): RunResult => {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", onOuter);
+    return { ...outcome, state, model, durationMs: now() - started };
+  };
+  const stopped = (): RunOutcome => {
+    const r = signal.reason;
+    return r === "timeout" ? { status: "timeout" } : r === "lost" ? { status: "lost" } : { status: "cancelled" };
+  };
+
+  if (!opts.resume) {
+    const v = validateAgainst(def.inputSchema, opts.input);
+    if (!v.ok) return finish({ status: "failed", reason: "invalid_input", detail: v.issues.join("; "), retryable: false });
+    state.messages.push({ role: "user", content: [{ type: "text", text: `Your task input, as JSON:\n${JSON.stringify(opts.input)}` }] });
+  }
+
+  if (def.outputSchema.json.type !== "object") {
+    return finish({ status: "failed", reason: "internal_error", detail: "output schema must be an object to be submitted as a tool", retryable: false });
+  }
+  const tools: ToolSpec[] = [
+    ...def.resolvedTools.map(toToolSpec),
+    {
+      name: SUBMIT_RESULT,
+      description: "Submit your final result. Call this exactly once when you are done; the input must match the result schema.",
+      inputSchema: def.outputSchema.json as ToolSpec["inputSchema"],
+    },
+  ];
+  const system = systemPrompt(def);
+
+  // A resumed run whose last checkpoint holds tool calls without results
+  // re-issues those calls first (same call ids and arguments, so the ledger
+  // recognises side-effecting ones).
+  const last = state.messages.at(-1);
+  if (last?.role === "assistant") {
+    const r = await handleAssistant(last.content.filter((p): p is TextPart | ToolCallPart => p.type !== "tool_result"));
+    if (r) return finish(r);
+  }
+
+  for (;;) {
+    if (signal.aborted) return finish(stopped());
+    if (state.turns >= limits.maxTurns) return finish({ status: "failed", reason: "turn_limit", detail: `used all ${limits.maxTurns} turns without submitting`, retryable: true });
+    const outputLeft = limits.maxOutputTokens - state.usage.outputTokens;
+    if (outputLeft <= 0) return finish({ status: "failed", reason: "token_limit", detail: "output token budget used up", retryable: true });
+
+    const request: GenerateRequest = {
+      model: model.model,
+      system,
+      messages: state.messages,
+      tools,
+      toolChoice: { type: "auto" },
+      maxOutputTokens: Math.min(def.model.maxOutputTokensPerCall, outputLeft),
+    };
+    if (state.usage.inputTokens >= limits.maxInputTokens) {
+      return finish({ status: "failed", reason: "token_limit", detail: "input token budget used up", retryable: true });
+    }
+    // Bytes of the serialised request bound its token count from above (ADR-0019, A5).
+    const inputUpper = Buffer.byteLength(JSON.stringify(request), "utf8") + REQUEST_OVERHEAD_TOKENS;
+    // Spend guard: refuse a call whose worst case could exceed what is left.
+    let worst: number;
+    try {
+      worst = opts.prices.worstCase(model.model, inputUpper, request.maxOutputTokens);
+    } catch (err) {
+      return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
+    }
+    const runLeft = limits.maxCostUsd - state.costUsd;
+    const objectiveLeft = opts.remainingBudgetUsd ? await opts.remainingBudgetUsd() : Infinity;
+    const left = Math.min(runLeft, objectiveLeft);
+    if (worst > left) {
+      return finish({ status: "budget_exhausted", detail: `next call could cost up to $${worst.toFixed(6)}; $${Math.max(0, left).toFixed(6)} left (run cap $${limits.maxCostUsd}, objective ${objectiveLeft === Infinity ? "uncapped" : "$" + objectiveLeft.toFixed(6)})` });
+    }
+
+    let response;
+    try {
+      response = await opts.provider.generate(request, { signal });
+    } catch (err) {
+      if (signal.aborted) return finish(stopped());
+      const pe = err instanceof ProviderError ? err : new ProviderError("unknown", (err as Error).message, { cause: err });
+      if (!pe.retryable) return finish({ status: "failed", reason: "provider_error", detail: `${pe.kind}: ${pe.message}`, retryable: false });
+      state.providerAttempts++;
+      if (state.providerAttempts >= policy.maxProviderAttempts) {
+        return finish({ status: "provider_exhausted", detail: `${state.providerAttempts} provider failures; last: ${pe.kind}: ${pe.message}` });
+      }
+      const cap = Math.min(policy.backoff.maxMs, policy.backoff.baseMs * 2 ** (state.providerAttempts - 1));
+      const delay = Math.max(policy.backoff.jitter === "full" ? random() * cap : cap, pe.retryAfterMs ?? 0);
+      try {
+        await sleep(delay, signal);
+      } catch {
+        return finish(stopped());
+      }
+      continue;
+    }
+
+    state.turns++;
+    let callCost: number;
+    try {
+      callCost = opts.prices.cost(response.model, response.usage);
+    } catch (err) {
+      return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
+    }
+    state.usage.inputTokens += response.usage.inputTokens;
+    state.usage.outputTokens += response.usage.outputTokens;
+    state.usage.cacheReadTokens += response.usage.cacheReadTokens;
+    state.usage.cacheWriteTokens += response.usage.cacheWriteTokens;
+    state.costUsd += callCost;
+    await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
+
+    state.messages.push({ role: "assistant", content: response.content });
+    try {
+      await opts.onCheckpoint?.(structuredClone(state), session.taint);
+    } catch (err) {
+      if (err instanceof LeaseLostError) return finish({ status: "lost" });
+      throw err;
+    }
+    if (response.stopReason === "refusal") return finish({ status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false });
+    if (response.stopReason === "context_exceeded") return finish({ status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false });
+
+    const r = await handleAssistant(response.content);
+    if (r) return finish(r);
+  }
+
+  /** Process one assistant message; returns an outcome to stop, or null to continue. */
+  async function handleAssistant(content: Array<TextPart | ToolCallPart>): Promise<RunOutcome | null> {
+    const calls = content.filter((p): p is ToolCallPart => p.type === "tool_call");
+    const results: ContentPart[] = [];
+    if (calls.length === 0) {
+      const invalid = await invalidOutput(["you ended your turn without calling submit_result"]);
+      if (invalid.stop) return invalid.stop;
+      results.push({ type: "text", text: invalid.message! });
+    }
+    for (const call of calls) {
+      if (signal.aborted) return stopped();
+      if (call.name === SUBMIT_RESULT) {
+        const sub = session.submit(call.input);
+        if (sub.status === "accepted") return { status: "submitted", output: sub.value, trust: sub.trust };
+        const invalid = await invalidOutput(sub.issues);
+        if (invalid.stop) return invalid.stop;
+        results.push({ type: "tool_result", callId: call.id, content: invalid.message!, isError: true });
+        continue;
+      }
+      if (state.toolCalls >= limits.maxToolCalls) {
+        results.push({ type: "tool_result", callId: call.id, content: `Tool call limit (${limits.maxToolCalls}) reached; this call was not run. Submit your result now.`, isError: true });
+        continue;
+      }
+      state.toolCalls++;
+      const out = await session.invoke(call.name, call.input, { signal, callId: call.id });
+      if (out.status === "ambiguous") return { status: "ambiguous_side_effect", detail: `${call.name}: ${out.message}` };
+      if (signal.aborted) return stopped();
+      const isError = out.status !== "ok";
+      const payload = out.status === "ok" ? { trust: out.trust, data: out.data } : out.status === "refused" ? out.refusal : { error: out.message, retryable: out.retryable };
+      results.push({ type: "tool_result", callId: call.id, content: JSON.stringify(payload), isError });
+    }
+    results.push({ type: "text", text: budgetLine() });
+    state.messages.push({ role: "user", content: results });
+    return null;
+  }
+
+  async function invalidOutput(issues: string[]): Promise<{ stop?: RunOutcome; message?: string }> {
+    const d = decideOnInvalidOutput({
+      schemaReasksUsed: state.schemaReasks,
+      maxSchemaReasks: policy.maxSchemaReasks,
+      providerAttempt: state.providerAttempts,
+      maxProviderAttempts: policy.maxProviderAttempts,
+    });
+    if (d.action === "fail_execution") {
+      return { stop: { status: "failed", reason: "schema_reasks_exhausted", detail: `${d.reason}: ${issues.join("; ")}`, retryable: true } };
+    }
+    state.schemaReasks = d.next.schemaReasksUsed;
+    state.providerAttempts = d.next.providerAttempt;
+    return { message: reaskMessage(issues) };
+  }
+
+  function budgetLine(): string {
+    return (
+      `Budget remaining: ${limits.maxTurns - state.turns} turns, ${Math.max(0, limits.maxToolCalls - state.toolCalls)} tool calls, ` +
+      `${Math.max(0, limits.maxInputTokens - state.usage.inputTokens)} input tokens, ${Math.max(0, limits.maxOutputTokens - state.usage.outputTokens)} output tokens, ` +
+      `$${Math.max(0, limits.maxCostUsd - state.costUsd).toFixed(4)}.`
+    );
+  }
+}
+
+function systemPrompt(def: AgentDefinition): string {
+  const l = def.limits;
+  return [
+    def.instructions.trim(),
+    "",
+    "## How to finish",
+    "Call the `submit_result` tool exactly once with your final result. Its input must match the result schema.",
+    "",
+    "## Your budget",
+    `- Up to ${l.maxTurns} model turns and ${l.maxToolCalls} tool calls.`,
+    `- Up to ${l.maxInputTokens} input tokens and ${l.maxOutputTokens} output tokens in total.`,
+    `- Up to $${l.maxCostUsd} in model cost.`,
+    `- Time limit: ${Math.round(def.timeoutMs / 1000)} seconds.`,
+    "After each tool result you are shown what remains. Plan your work to fit.",
+  ].join("\n");
+}
+
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("aborted"));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(t);
+      reject(new Error("aborted"));
+    }, { once: true });
+  });
+}

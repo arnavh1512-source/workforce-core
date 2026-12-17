@@ -1,7 +1,8 @@
 import type { CompiledSchema } from "../agents/schema.ts";
 import { validateAgainst } from "../agents/schema.ts";
+import { fingerprint } from "../core/canonical.ts";
 import { SUBMIT_RESULT, type ToolRegistry } from "./registry.ts";
-import type { ExecutionIdentity, GatewayEvent, GatewayEventSink, ToolAdapter, ToolOutcome } from "./types.ts";
+import type { ExecutionIdentity, GatewayEvent, GatewayEventSink, OperationLedger, ToolAdapter, ToolContext, ToolOutcome } from "./types.ts";
 
 /**
  * Every tool call passes through here. Permissions, quarantine, taint,
@@ -16,9 +17,17 @@ export class ToolGateway {
     this.sink = sink;
   }
 
-  openSession(identity: ExecutionIdentity, boundTools: readonly string[], outputSchema: CompiledSchema): ToolSession {
+  openSession(
+    identity: ExecutionIdentity,
+    boundTools: readonly string[],
+    outputSchema: CompiledSchema,
+    opts: { ledger?: OperationLedger; taintedBy?: string | null } = {},
+  ): ToolSession {
     const frozen = Object.freeze({ ...identity, grantedPermissions: new Set(identity.grantedPermissions) });
-    return new ToolSession(this.registry, this.sink, frozen, new Set(boundTools), outputSchema);
+    const session = new ToolSession(this.registry, this.sink, frozen, new Set(boundTools), outputSchema, opts.ledger ?? null);
+    // Restoring taint from a checkpoint (ADR-0014): taint can be set, never cleared.
+    if (opts.taintedBy) session.restoreTaint(opts.taintedBy);
+    return session;
   }
 }
 
@@ -34,6 +43,7 @@ export class ToolSession {
   readonly identity: ExecutionIdentity;
   private readonly bound: ReadonlySet<string>;
   private readonly outputSchema: CompiledSchema;
+  private readonly ledger: OperationLedger | null;
 
   constructor(
     registry: ToolRegistry,
@@ -41,19 +51,36 @@ export class ToolSession {
     identity: ExecutionIdentity,
     bound: ReadonlySet<string>,
     outputSchema: CompiledSchema,
+    ledger: OperationLedger | null = null,
   ) {
     this.registry = registry;
     this.sink = sink;
     this.identity = identity;
     this.bound = bound;
     this.outputSchema = outputSchema;
+    this.ledger = ledger;
   }
 
   get tainted(): boolean {
     return this.taintedBy !== null;
   }
 
-  async invoke(toolName: string, rawInput: unknown, options: { signal?: AbortSignal } = {}): Promise<ToolOutcome> {
+  /** What a checkpoint must carry so a resumed task keeps its taint. */
+  get taint(): { tainted: boolean; by?: string } {
+    return this.taintedBy ? { tainted: true, by: this.taintedBy } : { tainted: false };
+  }
+
+  restoreTaint(by: string): void {
+    this.taintedBy ??= by;
+  }
+
+  /**
+   * callId identifies the model's tool call. With a ledger, side-effecting
+   * calls are recorded under a key derived from the task and callId, so a
+   * resumed task that re-issues the same call (from its checkpoint) does not
+   * repeat the effect.
+   */
+  async invoke(toolName: string, rawInput: unknown, options: { signal?: AbortSignal; callId?: string } = {}): Promise<ToolOutcome> {
     if (toolName === SUBMIT_RESULT) {
       return this.refuse(toolName, "use_submit", "Submit results through the submit_result step, not as an ordinary tool call.");
     }
@@ -89,14 +116,55 @@ export class ToolSession {
     const controller = new AbortController();
     const onAbort = () => controller.abort(options.signal?.reason);
     options.signal?.addEventListener("abort", onAbort, { once: true });
-    const ctx = { identity: this.identity, signal: controller.signal };
+    const useLedger = tool.sideEffects !== "none" && this.ledger !== null && options.callId !== undefined;
+    const opKey = useLedger ? fingerprint({ task: this.identity.taskId, call: options.callId, tool: tool.name }) : undefined;
+    const ctx: ToolContext = { identity: this.identity, signal: controller.signal, ...(opKey ? { idempotencyKey: opKey } : {}) };
     try {
       const pre = await tool.checkPreconditions?.(parsed.data, ctx);
       if (pre) return this.refuse(toolName, pre.code, pre.message);
+      if (useLedger && opKey) {
+        const begun = await this.ledger!.begin(opKey, tool.name, fingerprint(parsed.data));
+        if (begun.state === "done") {
+          await this.emit("ledger_replayed", tool.name, { opKey });
+          await this.applyTaint(tool);
+          return { status: "ok", data: begun.result, trust: tool.outputTrust };
+        }
+        if (begun.state === "in_doubt") {
+          if (tool.idempotency === "reconcilable" && tool.reconcile) {
+            const r = await tool.reconcile(parsed.data, ctx);
+            if (r.found) {
+              await this.ledger!.finish(opKey, "SUCCEEDED", r.result, null);
+              await this.emit("ledger_reconciled", tool.name, { opKey, found: true });
+              await this.applyTaint(tool);
+              return { status: "ok", data: r.result, trust: tool.outputTrust };
+            }
+            await this.emit("ledger_reconciled", tool.name, { opKey, found: false });
+          } else if (tool.idempotency !== "native") {
+            // Cannot tell whether it happened and cannot safely repeat it: stop and escalate.
+            await this.emit("ambiguous_outcome", tool.name, { opKey, reason: "in_doubt_without_reconciliation" });
+            return {
+              status: "ambiguous",
+              message: `An earlier attempt of this "${toolName}" call may already have taken effect, and there is no way to check. It was not repeated.`,
+              retryable: false,
+            };
+          }
+          // native: safe to repeat with the same idempotency key.
+        }
+      }
       await this.emit("tool_started", tool.name);
-      const data = await runWithTimeout(tool, parsed.data, ctx, controller, async () => {
-        if (!tool.interruptible) await this.emit("uninterruptible_timeout", tool.name, { timeoutMs: tool.timeoutMs });
-      });
+      let data: unknown;
+      try {
+        data = await runWithTimeout(tool, parsed.data, ctx, controller, async () => {
+          if (!tool.interruptible) await this.emit("uninterruptible_timeout", tool.name, { timeoutMs: tool.timeoutMs });
+        });
+      } catch (err) {
+        if (useLedger && opKey) {
+          const interrupted = err instanceof ToolTimeout || options.signal?.aborted === true;
+          await this.ledger!.finish(opKey, interrupted ? "AMBIGUOUS" : "FAILED", null, (err as Error).message).catch(() => {});
+        }
+        throw err;
+      }
+      if (useLedger && opKey) await this.ledger!.finish(opKey, "SUCCEEDED", data ?? null, null);
       await this.applyTaint(tool);
       await this.emit("tool_succeeded", tool.name);
       return { status: "ok", data, trust: tool.outputTrust };
@@ -159,7 +227,7 @@ class ToolTimeout extends Error {}
 async function runWithTimeout(
   tool: ToolAdapter,
   input: unknown,
-  ctx: { identity: ExecutionIdentity; signal: AbortSignal },
+  ctx: ToolContext,
   controller: AbortController,
   onTimeout: () => Promise<void>,
 ): Promise<unknown> {
@@ -187,5 +255,29 @@ export class MemoryEventSink implements GatewayEventSink {
   readonly events: GatewayEvent[] = [];
   record(event: GatewayEvent): void {
     this.events.push(event);
+  }
+}
+
+/** In-memory ledger for unit tests; same semantics as the database ledger. */
+export class MemoryLedger implements OperationLedger {
+  readonly ops = new Map<string, { tool: string; argsHash: string; status: "STARTED" | "SUCCEEDED" | "FAILED" | "AMBIGUOUS"; result: unknown }>();
+  async begin(opKey: string, tool: string, argsHash: string) {
+    const op = this.ops.get(opKey);
+    if (!op) {
+      this.ops.set(opKey, { tool, argsHash, status: "STARTED", result: null });
+      return { state: "new" as const, result: null };
+    }
+    if (op.argsHash !== argsHash) throw new Error(`operation ${opKey} replayed with different arguments`);
+    if (op.status === "SUCCEEDED") return { state: "done" as const, result: op.result };
+    const state = op.status === "FAILED" ? ("retry" as const) : ("in_doubt" as const);
+    op.status = op.status === "FAILED" ? "STARTED" : "AMBIGUOUS";
+    return { state, result: null };
+  }
+  async finish(opKey: string, status: "SUCCEEDED" | "FAILED" | "AMBIGUOUS", result: unknown) {
+    const op = this.ops.get(opKey);
+    if (!op) throw new Error(`unknown operation ${opKey}`);
+    if (op.status === "SUCCEEDED") throw new Error(`operation ${opKey} already succeeded`);
+    op.status = status;
+    op.result = result;
   }
 }

@@ -1,0 +1,65 @@
+import { ConfigError } from "../core/errors.ts";
+import type { Usage } from "./types.ts";
+
+/**
+ * Prices per million tokens. Every entry names its source and the date it
+ * was read; unknown models are refused (fail closed), because a spend cap
+ * with a guessed price is not a cap.
+ */
+export type PriceTier = {
+  /** Applies when the prompt (all input tokens, cached included) is at most this many tokens; null = no upper bound. */
+  maxPromptTokens: number | null;
+  input: number;
+  output: number;
+  cacheRead: number;
+  /** 5-minute cache write. The runtime does not request caching yet. */
+  cacheWrite: number;
+};
+export type PriceEntry = { model: string; source: string; retrievedAt: string; tiers: PriceTier[] };
+
+export class UnknownModelPriceError extends ConfigError {}
+
+export class PriceTable {
+  private readonly entries = new Map<string, PriceEntry>();
+  constructor(entries: PriceEntry[]) {
+    for (const e of entries) {
+      if (!e.tiers.length || e.tiers.at(-1)!.maxPromptTokens !== null) throw new ConfigError(`price entry ${e.model} needs a final unbounded tier`);
+      this.entries.set(e.model, e);
+    }
+  }
+
+  has(model: string): boolean {
+    return this.entries.has(model);
+  }
+
+  private tier(model: string, promptTokens: number): PriceTier {
+    const e = this.entries.get(model);
+    if (!e) throw new UnknownModelPriceError(`no verified price for model "${model}"; refusing to run without a cost cap`);
+    return e.tiers.find((t) => t.maxPromptTokens === null || promptTokens <= t.maxPromptTokens)!;
+  }
+
+  cost(model: string, u: Usage): number {
+    const prompt = u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+    const t = this.tier(model, prompt);
+    return (u.inputTokens * t.input + u.outputTokens * t.output + u.cacheReadTokens * t.cacheRead + u.cacheWriteTokens * t.cacheWrite) / 1_000_000;
+  }
+
+  /** Upper bound on what one call can cost. */
+  worstCase(model: string, inputTokensUpperBound: number, maxOutputTokens: number): number {
+    const t = this.tier(model, inputTokensUpperBound);
+    return (inputTokensUpperBound * t.input + maxOutputTokens * t.output) / 1_000_000;
+  }
+}
+
+/** Verified against platform.claude.com/docs/en/about-claude/pricing on 2026-12-17 (ADR-0019). */
+export const ANTHROPIC_PRICES: PriceEntry[] = [
+  {
+    model: "claude-haiku-5-5",
+    source: "https://platform.claude.com/docs/en/about-claude/pricing",
+    retrievedAt: "2026-12-17",
+    tiers: [
+      { maxPromptTokens: 100_000, input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+      { maxPromptTokens: null, input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 },
+    ],
+  },
+];

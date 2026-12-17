@@ -1,0 +1,278 @@
+import type { AgentDefinition } from "../agents/loader.ts";
+import { selectModel } from "../agents/model-selector.ts";
+import { LeaseLostError, runAgent, type RunResult, type RuntimeState } from "../agents/runtime.ts";
+import type { PriceTable } from "../providers/pricing.ts";
+import type { ModelProvider } from "../providers/types.ts";
+import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../queue/queue.ts";
+import { ToolGateway } from "../tools/gateway.ts";
+import type { ToolRegistry } from "../tools/registry.ts";
+import type { GatewayEvent, GatewayEventSink, OperationLedger } from "../tools/types.ts";
+
+export type WorkerEngineOptions = {
+  queue: Queue;
+  definitions: ReadonlyMap<string, AgentDefinition>;
+  registry: ToolRegistry;
+  providerFor: (def: AgentDefinition, model: string) => ModelProvider;
+  prices: PriceTable;
+  workerId: string;
+  /** Hard cap on tasks in flight in this engine; no unbounded spawning. */
+  concurrency: number;
+  leaseSeconds: number;
+  heartbeatMs: number;
+  pollMs: number;
+  /** Only claim tasks for these agents / this project. */
+  agents?: string[];
+  project?: string;
+  onEvent?: (e: EngineEvent) => void;
+};
+
+export type EngineEvent =
+  | { type: "claimed"; taskId: string; fence: string }
+  | { type: "finished"; taskId: string; outcome: RunResult["status"]; detail?: string }
+  | { type: "stale"; taskId: string; during: string }
+  | { type: "error"; taskId?: string; message: string };
+
+/**
+ * Pulls READY tasks and runs them through the generic runtime, at most
+ * `concurrency` at a time (backpressure: it claims only when a slot is free).
+ * One task's failure never blocks others. A lost lease or a cancellation stops
+ * the task without writing anything further.
+ */
+export class WorkerEngine {
+  private readonly o: WorkerEngineOptions;
+  private readonly gateway: ToolGateway;
+  private readonly inFlight = new Map<string, { promise: Promise<void>; abort: AbortController }>();
+  private running = false;
+  private loop: Promise<void> | null = null;
+  private killed = false;
+  /** Highest number of tasks observed in flight at once. */
+  maxObservedInFlight = 0;
+  readonly finished: Array<{ taskId: string; outcome: string }> = [];
+
+  constructor(o: WorkerEngineOptions) {
+    if (!(o.concurrency >= 1)) throw new Error("concurrency must be at least 1");
+    if (o.heartbeatMs * 2 >= o.leaseSeconds * 1000) throw new Error("heartbeat must be well inside the lease (heartbeatMs < lease/2)");
+    this.o = o;
+    this.gateway = new ToolGateway(o.registry, new AuditSink(o.queue));
+  }
+
+  get inFlightCount(): number {
+    return this.inFlight.size;
+  }
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.loop = this.run();
+  }
+
+  /** Stop claiming and wait for in-flight tasks to finish. */
+  async stop(): Promise<void> {
+    this.running = false;
+    await this.loop;
+    await Promise.allSettled([...this.inFlight.values()].map((x) => x.promise));
+  }
+
+  /**
+   * Simulate a crash: stop at once, abort every task, write nothing more
+   * (no result, no failure, no heartbeat). Leases expire and the reaper
+   * requeues the work.
+   */
+  async kill(): Promise<void> {
+    this.killed = true;
+    this.running = false;
+    for (const x of this.inFlight.values()) x.abort.abort("lost");
+    await this.loop;
+    await Promise.allSettled([...this.inFlight.values()].map((x) => x.promise));
+  }
+
+  private async run(): Promise<void> {
+    while (this.running) {
+      if (this.inFlight.size >= this.o.concurrency) {
+        await Promise.race([...this.inFlight.values()].map((x) => x.promise));
+        continue;
+      }
+      let claim: Claim | null = null;
+      try {
+        claim = await this.o.queue.claim(this.o.workerId, this.o.leaseSeconds, { agents: this.o.agents, project: this.o.project });
+      } catch (err) {
+        this.emit({ type: "error", message: `claim failed: ${(err as Error).message}` });
+      }
+      if (!claim) {
+        await sleep(this.o.pollMs);
+        continue;
+      }
+      if (!this.running) break; // claimed while stopping: the lease will expire and be reclaimed
+      this.emit({ type: "claimed", taskId: claim.taskId, fence: claim.fenceToken });
+      const abort = new AbortController();
+      const c = claim;
+      const promise = this.handle(c, abort).finally(() => this.inFlight.delete(c.taskId));
+      this.inFlight.set(c.taskId, { promise, abort });
+      this.maxObservedInFlight = Math.max(this.maxObservedInFlight, this.inFlight.size);
+    }
+  }
+
+  private async handle(claim: Claim, abort: AbortController): Promise<void> {
+    const { queue, workerId } = this.o;
+    const write = async <T>(during: string, fn: () => Promise<T>): Promise<T | undefined> => {
+      if (this.killed) return undefined;
+      try {
+        return await fn();
+      } catch (err) {
+        if (err instanceof StaleWriteError) {
+          this.emit({ type: "stale", taskId: claim.taskId, during });
+          return undefined;
+        }
+        throw err;
+      }
+    };
+
+    let heartbeat: NodeJS.Timeout | undefined;
+    try {
+      const def = this.o.definitions.get(claim.agent);
+      if (!def) {
+        await write("fail", () => queue.failAttempt(claim, workerId, { reason: "unknown_agent", agent: claim.agent }, false));
+        return;
+      }
+      await write("start", () => queue.start(claim, workerId));
+      const ctx = await write("context", () => queue.context(claim, workerId)); // undefined if the claim went stale
+      if (!ctx) return;
+
+      heartbeat = setInterval(() => {
+        if (this.killed) return;
+        queue.heartbeat(claim, workerId, this.o.leaseSeconds).then(
+          (r) => {
+            if (r === "cancelled") abort.abort("cancelled");
+            else if (r === "lost") abort.abort("lost");
+          },
+          (err) => this.emit({ type: "error", taskId: claim.taskId, message: `heartbeat failed: ${(err as Error).message}` }),
+        );
+      }, this.o.heartbeatMs);
+
+      const model = selectModel(def);
+      const ledger: OperationLedger = {
+        begin: async (k, tool, h) => {
+          if (this.killed) throw new LeaseLostError();
+          return queue.ledgerBegin(claim, workerId, k, tool, h);
+        },
+        finish: async (k, status, result, error) => {
+          if (this.killed) return; // a crashed process records nothing
+          await queue.ledgerFinish(workerId, k, status, result, error);
+        },
+      };
+      const sameAgentCheckpoint = ctx.checkpoint && (ctx.checkpoint.state as RuntimeState | null)?.messages ? ctx.checkpoint : null;
+      const session = this.gateway.openSession(
+        { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
+        def.tools,
+        def.outputSchema,
+        { ledger, taintedBy: sameAgentCheckpoint?.taint.tainted ? sameAgentCheckpoint.taint.by ?? "checkpoint" : null },
+      );
+
+      const result = await runAgent({
+        definition: def,
+        input: taskEnvelope(ctx),
+        provider: this.o.providerFor(def, model.model),
+        session,
+        model,
+        prices: this.o.prices,
+        signal: abort.signal,
+        resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
+        remainingBudgetUsd: async () => {
+          const b = await queue.objectiveBudget(ctx.objectiveId).catch(() => null);
+          return b ? b.capUsd - b.spentUsd : 0;
+        },
+        onCheckpoint: async (state, taint) => {
+          if (this.killed) throw new LeaseLostError();
+          try {
+            await queue.checkpoint(claim, workerId, state, taint);
+          } catch (err) {
+            if (err instanceof StaleWriteError) throw new LeaseLostError(err.message);
+            throw err;
+          }
+        },
+        onUsage: async (u) => {
+          if (this.killed) return;
+          await queue.recordUsage({
+            objectiveId: ctx.objectiveId, taskId: ctx.taskId, fenceToken: claim.fenceToken, agent: def.id, model: u.model,
+            inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens,
+            costUsd: u.costUsd, correlationId: `${ctx.taskId}:${claim.fenceToken}:${u.turn}`,
+          });
+        },
+      });
+      clearInterval(heartbeat);
+      heartbeat = undefined;
+      const pa = result.state.providerAttempts;
+      const detail = "detail" in result ? result.detail : undefined;
+      this.finished.push({ taskId: claim.taskId, outcome: result.status });
+      this.emit({ type: "finished", taskId: claim.taskId, outcome: result.status, ...(detail ? { detail } : {}) });
+
+      switch (result.status) {
+        case "submitted":
+          await write("submit", () => queue.submitOutput(claim, workerId, result.output, result.trust, pa));
+          break;
+        case "failed":
+          await write("fail", () => queue.failAttempt(claim, workerId, { reason: result.reason, detail: result.detail }, result.retryable, pa));
+          break;
+        case "timeout":
+          await write("fail", () => queue.failAttempt(claim, workerId, { reason: "timeout" }, true, pa));
+          break;
+        case "budget_exhausted":
+          await write("fail", () => queue.failAttempt(claim, workerId, { reason: "budget_exhausted", detail: result.detail }, false, pa));
+          break;
+        case "provider_exhausted":
+          await write("block", () => queue.block(claim, workerId, "provider_unavailable", result.detail, pa));
+          break;
+        case "ambiguous_side_effect":
+          await write("block", () => queue.block(claim, workerId, "ambiguous_side_effect", result.detail, pa));
+          break;
+        case "cancelled":
+          await write("audit", () => queue.audit("worker_stopped", claim.taskId, { reason: "cancelled", fence: claim.fenceToken }));
+          break;
+        case "lost":
+          break;
+      }
+    } catch (err) {
+      this.emit({ type: "error", taskId: claim.taskId, message: (err as Error).message });
+      // Bugs and infrastructure errors count as a retryable attempt; attempts are bounded.
+      await write("fail", () => queue.failAttempt(claim, workerId, { reason: "internal_error", detail: (err as Error).message }, true)).catch(() => {});
+    } finally {
+      if (heartbeat) clearInterval(heartbeat);
+    }
+  }
+
+  private emit(e: EngineEvent): void {
+    this.o.onEvent?.(e);
+  }
+}
+
+/** The standard input every task agent receives: objective and hard constraints verbatim, plus task context. */
+export function taskEnvelope(ctx: TaskContext): Record<string, unknown> {
+  const env: Record<string, unknown> = {
+    objective: ctx.objective,
+    hardConstraints: ctx.hardConstraints,
+    task: ctx.description,
+    acceptanceCriteria: ctx.acceptanceCriteria.map((c) => ({ id: c.id, text: c.text })),
+    inputs: ctx.inputs.map((i) => ({
+      fromTask: i.fromTask,
+      description: i.description,
+      trust: i.trust,
+      content: typeof (i.content as { result?: unknown })?.result === "string" ? (i.content as { result: string }).result : JSON.stringify(i.content),
+    })),
+  };
+  if (ctx.instructions) env.instructions = ctx.instructions;
+  if (ctx.lastVerdict && !ctx.lastVerdict.passed) env.feedback = ctx.lastVerdict.reasons;
+  return env;
+}
+
+/** Every gateway event goes to the audit log. */
+class AuditSink implements GatewayEventSink {
+  private readonly queue: Queue;
+  constructor(queue: Queue) {
+    this.queue = queue;
+  }
+  async record(e: GatewayEvent): Promise<void> {
+    await this.queue.audit(`tool:${e.type}`, e.taskId, { agent: e.agentId, tool: e.tool, ...(e.detail ?? {}) }).catch(() => {});
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -33,7 +33,15 @@ export type ToolIntent = "read" | "search" | "compute" | "write" | "communicate"
 export type ToolContext = {
   readonly identity: ExecutionIdentity;
   readonly signal: AbortSignal;
+  /**
+   * Stable key for this logical operation, the same on every retry and resume
+   * (ADR-0018). Natively idempotent adapters pass it to the external system.
+   */
+  readonly idempotencyKey?: string;
 };
+
+/** Result of checking whether an in-doubt operation already took effect. */
+export type Reconciliation = { found: true; result: unknown } | { found: false };
 
 export type Refusal = { code: string; message: string };
 
@@ -55,6 +63,17 @@ export interface ToolAdapter<I = unknown, O = unknown> {
   /** Optional extra checks; return a plain-language refusal to stop the call. */
   checkPreconditions?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
   execute(input: I, ctx: ToolContext): Promise<O>;
+  /** For idempotency "reconcilable": look up whether the operation already happened. */
+  reconcile?(input: I, ctx: ToolContext): Promise<Reconciliation>;
+}
+
+/**
+ * Durable record of side-effecting operations (ADR-0018). The queue-backed
+ * implementation is fenced; an in-memory one exists for unit tests.
+ */
+export interface OperationLedger {
+  begin(opKey: string, tool: string, argsHash: string): Promise<{ state: "new" | "done" | "retry" | "in_doubt"; result: unknown }>;
+  finish(opKey: string, status: "SUCCEEDED" | "FAILED" | "AMBIGUOUS", result: unknown, error: string | null): Promise<void>;
 }
 
 export type ToolOutcome =
@@ -76,7 +95,9 @@ export type GatewayEvent = {
     | "tool_failed"
     | "taint_applied"
     | "uninterruptible_timeout"
-    | "ambiguous_outcome";
+    | "ambiguous_outcome"
+    | "ledger_replayed"
+    | "ledger_reconciled";
   at: string;
   agentId: string;
   projectId: string;

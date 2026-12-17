@@ -1,0 +1,112 @@
+/**
+ * SCRIPTED FAKE AGENTS: deterministic, no model calls (ADR-0019).
+ * They implement ModelProvider, so they drive the real runtime, tool gateway
+ * and queue. Nothing they produce is a benchmark result.
+ */
+import { PriceTable } from "../providers/pricing.ts";
+import { ProviderError, type GenerateRequest, type GenerateResponse, type ModelProvider, type TextPart, type ToolCallPart } from "../providers/types.ts";
+
+export const FAKE_MODEL = "fake-model";
+
+/** Prices for the fake model only, so budget logic is exercised. Not real prices. */
+export const FAKE_PRICES = new PriceTable([
+  { model: FAKE_MODEL, source: "test fixture (not a real price)", retrievedAt: "n/a", tiers: [{ maxPromptTokens: null, input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 }] },
+]);
+
+export type FakeTurn = {
+  /** The task input the runtime sent (parsed from the first user message). */
+  input: any;
+  /** 0 for the first model call of this run (counting calls already in the transcript). */
+  turn: number;
+  /** Tool results and text from the most recent user message. */
+  lastResults: Array<{ callId?: string; content: string; isError?: boolean; text?: string }>;
+  request: GenerateRequest;
+  signal?: AbortSignal;
+};
+
+export type FakeAction =
+  | { submit: unknown }
+  | { call: Array<{ name: string; input: unknown }> }
+  | { text: string }
+  | { fail: ProviderError }
+  | { hang: true }
+  | { delayMs: number; then: FakeAction };
+
+export type FakeBehavior = (t: FakeTurn) => FakeAction | Promise<FakeAction>;
+
+export class FakeAgentProvider implements ModelProvider {
+  readonly id = "fake";
+  readonly live = false;
+  calls = 0;
+  private readonly behavior: FakeBehavior;
+  constructor(behavior: FakeBehavior) {
+    this.behavior = behavior;
+  }
+
+  async generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse> {
+    this.calls++;
+    const first = request.messages[0]?.content.find((p): p is TextPart => p.type === "text")?.text ?? "";
+    const input = JSON.parse(first.slice(first.indexOf("\n") + 1));
+    const turn = request.messages.filter((m) => m.role === "assistant").length;
+    const lastUser = [...request.messages].reverse().find((m) => m.role === "user");
+    const lastResults = (lastUser?.content ?? []).map((p) =>
+      p.type === "tool_result" ? { callId: p.callId, content: p.content, isError: p.isError } : p.type === "text" ? { content: "", text: p.text } : { content: "" },
+    );
+    let action = await this.behavior({ input, turn, lastResults, request, signal: options?.signal });
+    for (;;) {
+      if ("delayMs" in action) {
+        await abortableSleep(action.delayMs, options?.signal);
+        action = action.then;
+        continue;
+      }
+      break;
+    }
+    if ("hang" in action) {
+      await abortableSleep(1e9, options?.signal);
+      throw new ProviderError("cancelled", "unreachable");
+    }
+    if ("fail" in action) throw action.fail;
+    const content: Array<TextPart | ToolCallPart> =
+      "submit" in action
+        ? [{ type: "tool_call", id: `call-${turn}-0`, name: "submit_result", input: action.submit }]
+        : "call" in action
+          ? action.call.map((c, i) => ({ type: "tool_call" as const, id: `call-${turn}-${i}`, name: c.name, input: c.input }))
+          : [{ type: "text", text: action.text }];
+    return {
+      model: FAKE_MODEL,
+      content,
+      stopReason: "text" in action ? "end" : "tool_use",
+      rawStopReason: null,
+      usage: {
+        inputTokens: Math.ceil(Buffer.byteLength(JSON.stringify(request.messages)) / 4),
+        outputTokens: Math.ceil(Buffer.byteLength(JSON.stringify(content)) / 4),
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+      providerRequestId: `fake-${this.calls}`,
+    };
+  }
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new ProviderError("cancelled", "aborted"));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(t);
+      reject(new ProviderError("cancelled", "aborted"));
+    }, { once: true });
+  });
+}
+
+/** A worker that completes any task with a deterministic result naming its inputs. */
+export const echoWorker =
+  (opts: { delayMs?: number } = {}): FakeBehavior =>
+  ({ input }) => {
+    const parts = [`done: ${input.task}`, ...(input.inputs ?? []).map((i: { content: string }) => `<- ${i.content}`)];
+    const submit = { submit: { status: "completed", result: parts.join("\n") } };
+    return opts.delayMs ? { delayMs: opts.delayMs, then: submit } : submit;
+  };
+
+/** A planner that always proposes the given plan. */
+export const scriptedPlanner = (plan: unknown): FakeBehavior => () => ({ submit: plan });

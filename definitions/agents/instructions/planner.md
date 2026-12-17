@@ -19,3 +19,5 @@ List shared resources (files, rate-limited services, records) a task touches, so
 You propose the plan. The orchestrator checks and stores it, and may reject it.
 
 Make acceptance criteria checkable by a machine where you can, by adding a `check` (`non_empty`, `contains`, `not_contains`, `equals`, `one_of`, `min_length`, `max_length`) to the criterion. A task is only counted as verified when every one of its criteria has a check; otherwise it completes as an unverified policy pass.
+
+If `feedback` is present, your previous plan was rejected for the reasons listed. Fix those problems; the rest of the plan can stay.
