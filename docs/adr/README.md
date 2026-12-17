@@ -7,19 +7,20 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0001](0001-stack-and-local-postgres.md) | TypeScript, Node 22, pnpm, local PostgreSQL 16, raw SQL | Implemented (M0) |
 | [0002](0002-synthesized-fixtures.md) | Synthesized fixtures, labelled, replaced by recordings in M1 | Implemented (M0); replacement due M1 |
 | [0003](0003-task-state-machine.md) | Task state machine with added recovery/blocking transitions, enforced in the DB | Implemented (M0) |
-| [0004](0004-blocked-upstream-and-partial-objectives.md) | Failed upstream blocks downstream for a decision; objective partial; blocked CLI | Partly (M0): DB rules + CLI; propagation logic M2 |
+| [0004](0004-blocked-upstream-and-partial-objectives.md) | Failed upstream blocks downstream for a decision; objective partial; blocked CLI | Implemented (M2): propagation, PARTIAL, deadline/budget end, human decisions |
 | [0005](0005-verification-method-none.md) | Method `none` completes as a recorded policy pass, never "verified" | Implemented in DB (M0) |
 | [0006](0006-benchmark-concurrency-set.md) | Benchmarks use N ∈ {1,2,3,5}; orchestrated N=1 and single-agent baseline reported separately | Planned (M3) |
 | [0007](0007-taint-tracking-and-quarantine.md) | Taint tracking; quarantine; submit_result stays available, payload untrusted | Implemented in gateway (M0) |
-| [0008](0008-immutable-versioned-task-outputs.md) | Immutable versioned task outputs before full artifacts | Planned (M2) |
-| [0009](0009-provider-exhaustion-blocks.md) | Provider exhaustion moves the task to BLOCKED | DB transition (M0); runtime M1/M2 |
+| [0008](0008-immutable-versioned-task-outputs.md) | Immutable versioned task outputs before full artifacts | Implemented (M2): `task_outputs`, verdicts bound to a version |
+| [0009](0009-provider-exhaustion-blocks.md) | Provider exhaustion moves the task to BLOCKED | Implemented (M2) |
 | [0010](0010-accepted-with-caveats.md) | `accepted_with_caveats` only via recorded human approval; never a benchmark success | Implemented in DB (M0) |
 | [0011](0011-benchmark-accuracy-sources.md) | Benchmark accuracy only from answer keys or an independent verifier | Planned (M3) |
-| [0012](0012-retry-counters-and-schema-reask.md) | Separate retry counters; bounded schema re-ask charged to provider_attempt | Policy + DB counters (M0); runtime M1 |
+| [0012](0012-retry-counters-and-schema-reask.md) | Separate retry counters; bounded schema re-ask charged to provider_attempt | Implemented (M2 runtime) |
 | [0013](0013-database-roles-and-definer-functions.md) | DB roles, least privilege, SECURITY DEFINER hardening | Implemented (M0) |
-| [0014](0014-fenced-transcript-checkpoints.md) | Transcript checkpoints are fenced writes | Planned (M2) |
-| [0015](0015-crash-reclaim-and-poison-pill.md) | Crash-reclaim rules and poison-pill guard | Implemented in DB (M0); reaper M2/M3 |
+| [0014](0014-fenced-transcript-checkpoints.md) | Transcript checkpoints are fenced writes | Implemented (M2), taint included |
+| [0015](0015-crash-reclaim-and-poison-pill.md) | Crash-reclaim rules and poison-pill guard | Implemented (M2): DB rules and reaper; process-kill chaos test in M3 |
 | [0016](0016-verifier-boundary.md) | Verifier has its own identity, permissions and budget; sees artifacts and criteria only | Definition (M0); enforcement M1/M4 |
 | [0017](0017-migrations-and-rollback.md) | Paired up/down migrations, checksums, advisory lock; roles kept on rollback | Implemented (M0) |
-| [0018](0018-ambiguous-tool-outcomes.md) | An interrupted side-effecting tool call is ambiguous and never retryable | Implemented in gateway (M0.1); reconciliation M2 |
+| [0018](0018-ambiguous-tool-outcomes.md) | An interrupted side-effecting tool call is ambiguous and never retryable | Implemented (M2): ledger, reconcile, native key reuse, in-doubt escalation |
 | [0019](0019-built-without-real-model-validation.md) | M2/M3 infrastructure built with scripted fake agents; assumptions M1 must test | Accepted; M1 blocked until a key is supplied |
+| [0020](0020-queue-lock-order-and-resume-rules.md) | Queue lock order, resume only crashed executions, settling, actor stamping | Implemented (M2) |
