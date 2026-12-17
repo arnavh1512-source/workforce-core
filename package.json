@@ -10,7 +10,10 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "migrate": "node --experimental-strip-types src/cli/migrate.ts"
+    "migrate": "node --experimental-strip-types --no-warnings src/cli/migrate.ts",
+    "blocked": "node --experimental-strip-types --no-warnings src/cli/blocked.ts",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",

@@ -1,0 +1,167 @@
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import pg from "pg";
+
+export const MIGRATIONS = resolve(import.meta.dirname, "../../migrations");
+export const TEMPLATE_DB = "wf_test_template";
+
+export const baseConfig = (): pg.PoolConfig => ({
+  host: process.env.PGHOST ?? "/var/run/postgresql",
+  user: process.env.PGUSER ?? "root",
+});
+
+export async function adminQuery(sql: string): Promise<void> {
+  const c = new pg.Client({ ...baseConfig(), database: "postgres" });
+  await c.connect();
+  try {
+    await c.query(sql);
+  } finally {
+    await c.end();
+  }
+}
+
+export type TestDb = { name: string; pool: pg.Pool; drop: () => Promise<void> };
+
+/** A private database per test file, cloned from the migrated template. */
+export async function freshDb(opts: { fromTemplate?: boolean } = {}): Promise<TestDb> {
+  const name = `wf_t_${randomBytes(6).toString("hex")}`;
+  const template = opts.fromTemplate === false ? "template0" : TEMPLATE_DB;
+  await adminQuery(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+  const pool = new pg.Pool({ ...baseConfig(), database: name, max: 8 });
+  return {
+    name,
+    pool,
+    drop: async () => {
+      await pool.end();
+      await adminQuery(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    },
+  };
+}
+
+/** Run fn as a given database role inside a transaction that is rolled back. */
+export async function asRole<T>(pool: pg.Pool, role: string, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(`SET LOCAL ROLE ${role}`);
+    return await fn(c);
+  } finally {
+    await c.query("ROLLBACK").catch(() => {});
+    c.release();
+  }
+}
+
+/** Run fn as a role and COMMIT, for multi-step scenarios across roles. */
+export async function asRoleCommit<T>(pool: pg.Pool, role: string, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(`SET LOCAL ROLE ${role}`);
+    const out = await fn(c);
+    await c.query("COMMIT");
+    return out;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
+export async function pgCode(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+  } catch (err) {
+    return (err as { code?: string }).code ?? `no-code: ${(err as Error).message}`;
+  }
+  return "no-error";
+}
+
+// ---- domain helpers -------------------------------------------------------
+
+export type Status = "PENDING" | "READY" | "CLAIMED" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "COMPLETED" | "FAILED" | "CANCELLED";
+export const STATUSES: Status[] = ["PENDING", "READY", "CLAIMED", "IN_PROGRESS", "BLOCKED", "REVIEW", "COMPLETED", "FAILED", "CANCELLED"];
+export const TERMINAL: Status[] = ["COMPLETED", "FAILED", "CANCELLED"];
+
+export async function createObjective(q: pg.Pool | pg.PoolClient, project = "proj-a"): Promise<string> {
+  const r = await q.query<{ id: string }>(
+    `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd)
+     VALUES ($1, 'test objective', '["stay within scope"]', 1) RETURNING id`,
+    [project],
+  );
+  return r.rows[0]!.id;
+}
+
+let seq = 0;
+export async function createTask(
+  q: pg.Pool | pg.PoolClient,
+  objectiveId: string,
+  opts: { project?: string; method?: string; maxTaskAttempts?: number; maxUnstarted?: number; maxCorrections?: number; deps?: string[] } = {},
+): Promise<string> {
+  const r = await q.query<{ id: string }>(
+    `INSERT INTO wf.tasks (objective_id, project_id, idempotency_key, description, agent_definition_id, verification_method,
+                           max_task_attempts, max_unstarted_expiries, max_correction_rounds)
+     VALUES ($1, $2, $3, 'do a thing', 'worker', $4, $5, $6, $7) RETURNING id`,
+    [objectiveId, opts.project ?? "proj-a", `k-${++seq}-${randomBytes(3).toString("hex")}`, opts.method ?? "schema",
+     opts.maxTaskAttempts ?? 3, opts.maxUnstarted ?? 3, opts.maxCorrections ?? 3],
+  );
+  const id = r.rows[0]!.id;
+  for (const d of opts.deps ?? []) await q.query(`INSERT INTO wf.task_dependencies (task_id, depends_on) VALUES ($1, $2)`, [id, d]);
+  return id;
+}
+
+export async function status(q: pg.Pool | pg.PoolClient, id: string): Promise<Status> {
+  return (await q.query<{ status: Status }>(`SELECT status FROM wf.tasks WHERE id = $1`, [id])).rows[0]!.status;
+}
+
+/** Column assignments that satisfy the table constraints for entering a status. */
+export function entryPatch(to: Status, opts: { leaseSeconds?: number; owner?: string } = {}): string {
+  const lease = `lease_owner = '${opts.owner ?? "w1"}', lease_expires_at = clock_timestamp() + interval '${opts.leaseSeconds ?? 60} seconds'`;
+  const noLease = `lease_owner = NULL, lease_expires_at = NULL`;
+  switch (to) {
+    case "PENDING":
+    case "READY":
+    case "REVIEW":
+      return `status = '${to}', ${noLease}`;
+    case "CLAIMED":
+      return `status = 'CLAIMED', ${lease}, fence_token = nextval('wf.fence_token_seq'), provider_attempt = 0`;
+    case "IN_PROGRESS":
+      return `status = 'IN_PROGRESS'`;
+    case "BLOCKED":
+      return `status = 'BLOCKED', ${noLease}, blocked_reason = 'provider_unavailable'`;
+    case "COMPLETED":
+      return `status = 'COMPLETED', ${noLease}, completion_kind = 'verified'`;
+    case "FAILED":
+      return `status = 'FAILED', ${noLease}, failure = '{"reason":"test"}'`;
+    case "CANCELLED":
+      return `status = 'CANCELLED', ${noLease}, cancel_reason = 'test'`;
+  }
+}
+
+export async function setStatus(q: pg.Pool | pg.PoolClient, id: string, to: Status, extra = "", opts: { leaseSeconds?: number; owner?: string } = {}): Promise<void> {
+  await q.query(`UPDATE wf.tasks SET ${entryPatch(to, opts)}${extra ? ", " + extra : ""} WHERE id = $1`, [id]);
+}
+
+/** Drive a fresh task into the requested state through legal transitions. */
+export async function driveTo(q: pg.Pool | pg.PoolClient, objectiveId: string, target: Status): Promise<string> {
+  const id = await createTask(q, objectiveId);
+  const paths: Record<Status, Status[]> = {
+    PENDING: [],
+    READY: ["READY"],
+    CLAIMED: ["READY", "CLAIMED"],
+    IN_PROGRESS: ["READY", "CLAIMED", "IN_PROGRESS"],
+    REVIEW: ["READY", "CLAIMED", "IN_PROGRESS", "REVIEW"],
+    BLOCKED: ["READY", "CLAIMED", "IN_PROGRESS", "BLOCKED"],
+    COMPLETED: ["READY", "CLAIMED", "IN_PROGRESS", "REVIEW", "COMPLETED"],
+    FAILED: ["FAILED"],
+    CANCELLED: ["CANCELLED"],
+  };
+  for (const s of paths[target]) await setStatus(q, id, s);
+  return id;
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Short real leases: claim with a 0.15 s lease, then wait past it. No trigger is bypassed. */
+export const SHORT_LEASE = 0.15;
+export const waitPastShortLease = () => sleep(250);
