@@ -23,11 +23,17 @@ function docs(ctx: ToolContext): NonNullable<TaskServices["documents"]> {
 
 const sha = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
 
-/** Put the next version of a document; returns the new version. */
-async function putNext(ctx: ToolContext, kind: string, key: string, content: unknown): Promise<number> {
+/**
+ * Put the next version of a document; returns its version. If the latest
+ * version already has the same content hash, nothing is written and that
+ * version is returned, so a task rerun (for example after an approval)
+ * converges on the same versions instead of creating new ones.
+ */
+async function putNext(ctx: ToolContext, kind: string, key: string, content: { contentHash: string } & Record<string, unknown>): Promise<number> {
   const d = docs(ctx);
-  const head = (await d.get(kind, key))?.version ?? 0;
-  return (await d.put(kind, key, head, content)).version;
+  const latest = await d.get(kind, key);
+  if (latest && (latest.content as { contentHash?: string }).contentHash === content.contentHash) return latest.version;
+  return (await d.put(kind, key, latest?.version ?? 0, content)).version;
 }
 
 /** For reconcilable writes: did this task already write a version with exactly this content? */

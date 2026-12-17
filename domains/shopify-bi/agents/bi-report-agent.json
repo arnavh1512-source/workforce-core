@@ -1,0 +1,279 @@
+{
+  "id": "bi-report-agent",
+  "version": 1,
+  "role": "worker",
+  "description": "Drafts a weekly or monthly business report for one client from compute-tool results only, as the shared artifact \"report\". Reads no raw outside text.",
+  "instructionsFile": "instructions/report-agent.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 4096
+  },
+  "tools": [
+    "compute_weekly_metrics",
+    "compute_cod_rto_analysis",
+    "compute_cart_recovery_potential",
+    "compute_customer_segments",
+    "compute_inventory_risk",
+    "compute_ad_efficiency",
+    "compute_profit_leaks",
+    "compute_anomalies",
+    "compute_forecast",
+    "artifact_read",
+    "artifact_write"
+  ],
+  "permissions": [
+    "bi:compute",
+    "artifacts:read",
+    "artifacts:write"
+  ],
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "objective",
+      "hardConstraints",
+      "task",
+      "acceptanceCriteria",
+      "inputs"
+    ],
+    "properties": {
+      "objective": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      },
+      "hardConstraints": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "maxItems": 50
+      },
+      "task": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      },
+      "instructions": {
+        "type": "string",
+        "maxLength": 32000
+      },
+      "acceptanceCriteria": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "text"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          }
+        }
+      },
+      "inputs": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fromTask",
+            "trust",
+            "content"
+          ],
+          "properties": {
+            "fromTask": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 8000
+            },
+            "trust": {
+              "enum": [
+                "trusted",
+                "untrusted"
+              ]
+            },
+            "content": {
+              "type": "string",
+              "maxLength": 40000
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "artifacts": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "version"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "feedback": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "artifacts": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "access"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "access": {
+              "enum": [
+                "read",
+                "write"
+              ]
+            },
+            "headVersion": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "messages": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "from",
+            "type",
+            "trust",
+            "payload"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "from": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "type": {
+              "enum": [
+                "question",
+                "answer",
+                "handoff",
+                "artifact_notice"
+              ]
+            },
+            "trust": {
+              "enum": [
+                "trusted",
+                "untrusted"
+              ]
+            },
+            "payload": {
+              "type": "string",
+              "maxLength": 16000
+            }
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "status",
+      "result"
+    ],
+    "properties": {
+      "status": {
+        "enum": [
+          "completed",
+          "partial",
+          "infeasible"
+        ]
+      },
+      "result": {
+        "type": "string",
+        "maxLength": 20000
+      },
+      "unmetCriteria": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "maxItems": 20
+      }
+    }
+  },
+  "limits": {
+    "maxTurns": 16,
+    "maxToolCalls": 30,
+    "maxInputTokens": 60000,
+    "maxOutputTokens": 12000,
+    "maxCostUsd": 0.5
+  },
+  "timeoutMs": 300000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    },
+    {
+      "id": "numbers-verified",
+      "description": "Every number in the report is a recomputed, cited claim (bi.report_numbers_match).",
+      "method": "executable"
+    }
+  ]
+}
