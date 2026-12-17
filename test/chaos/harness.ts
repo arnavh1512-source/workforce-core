@@ -54,6 +54,7 @@ export type WorkerConfig = {
   modelUrl?: string;
   trustHeartbeat?: boolean;
   fastBackoff?: boolean;
+  queryTimeoutMs?: number;
 };
 
 export type WorkerEvent = { t: number; pid: number; type: string; [k: string]: unknown };

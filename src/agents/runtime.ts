@@ -245,8 +245,10 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       }
       state.toolCalls++;
       const out = await session.invoke(call.name, call.input, { signal, callId: call.id });
-      if (out.status === "ambiguous") return { status: "ambiguous_side_effect", detail: `${call.name}: ${out.message}` };
+      // Cancellation (or timeout, or a lost lease) wins: the interrupted call is
+      // still recorded as ambiguous in the ledger and the audit log.
       if (signal.aborted) return stopped();
+      if (out.status === "ambiguous") return { status: "ambiguous_side_effect", detail: `${call.name}: ${out.message}` };
       const isError = out.status !== "ok";
       const payload = out.status === "ok" ? { trust: out.trust, data: out.data } : out.status === "refused" ? out.refusal : { error: out.message, retryable: out.retryable };
       results.push({ type: "tool_result", callId: call.id, content: JSON.stringify(payload), isError });

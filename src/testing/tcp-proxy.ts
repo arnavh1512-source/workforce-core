@@ -10,6 +10,7 @@ export class TcpFaultProxy {
   private server: Server | null = null;
   private readonly pairs = new Set<{ client: Socket; upstream: Socket }>();
   private paused = false;
+  private blackholed = false;
   private refusing = false;
   latencyMs = 0;
   port = 0;
@@ -28,6 +29,7 @@ export class TcpFaultProxy {
       this.pairs.add(pair);
       const forward = (from: Socket, to: Socket) => {
         from.on("data", (chunk) => {
+          if (this.blackholed) return; // dropped silently: the socket stays open (half-open)
           const send = () => {
             if (!to.destroyed) to.write(chunk);
           };
@@ -70,6 +72,15 @@ export class TcpFaultProxy {
       client.resume();
       upstream.resume();
     }
+  }
+
+  /**
+   * Silently drop every byte in both directions while keeping sockets open: a
+   * half-open connection (partition, dropped NAT entry). Connections that lose
+   * bytes this way are broken for good; only client-side deadlines detect it.
+   */
+  blackhole(on: boolean): void {
+    this.blackholed = on;
   }
 
   /** Cut every open connection. */

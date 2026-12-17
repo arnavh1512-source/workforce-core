@@ -184,6 +184,9 @@ export function toProviderError(err: unknown): ProviderError {
       cause: err,
     });
   }
+  // A body that is not valid JSON (truncated or corrupted in transit) is a
+  // transient provider fault, not a bug in the request (found by M3 fault tests).
+  if (err instanceof SyntaxError) return new ProviderError("malformed_response", `provider response could not be parsed: ${err.message}`, { cause: err });
   return new ProviderError("unknown", err instanceof Error ? err.message : String(err), { cause: err });
 }
 

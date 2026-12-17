@@ -49,7 +49,7 @@ export type EngineEvent =
 export class WorkerEngine {
   private readonly o: WorkerEngineOptions;
   private readonly gateway: ToolGateway;
-  private readonly inFlight = new Map<string, { promise: Promise<void>; abort: AbortController }>();
+  private readonly inFlight = new Map<string, { promise: Promise<void>; abort: AbortController; stage: string; since: number }>();
   private running = false;
   private loop: Promise<void> | null = null;
   private killed = false;
@@ -115,15 +115,30 @@ export class WorkerEngine {
       const abort = new AbortController();
       const c = claim;
       const promise = this.handle(c, abort).finally(() => this.inFlight.delete(c.taskId));
-      this.inFlight.set(c.taskId, { promise, abort });
+      this.inFlight.set(c.taskId, { promise, abort, stage: "claimed", since: Date.now() });
       this.maxObservedInFlight = Math.max(this.maxObservedInFlight, this.inFlight.size);
+    }
+  }
+
+  /** Diagnostics: what each in-flight task is doing and for how long. */
+  inFlightStages(): Array<{ taskId: string; stage: string; ms: number }> {
+    return [...this.inFlight.entries()].map(([taskId, x]) => ({ taskId, stage: x.stage, ms: Date.now() - x.since }));
+  }
+
+  private setStage(taskId: string, stage: string): void {
+    const x = this.inFlight.get(taskId);
+    if (x) {
+      x.stage = stage;
+      x.since = Date.now();
     }
   }
 
   private async handle(claim: Claim, abort: AbortController): Promise<void> {
     const { queue, workerId } = this.o;
+    const stage = (s: string) => this.setStage(claim.taskId, s);
     const write = async <T>(during: string, fn: () => Promise<T>): Promise<T | undefined> => {
       if (this.killed) return undefined;
+      stage(during);
       try {
         return await fn();
       } catch (err) {
@@ -135,7 +150,7 @@ export class WorkerEngine {
       }
     };
 
-    let heartbeat: NodeJS.Timeout | undefined;
+    let stopHeartbeat: (() => void) | undefined;
     try {
       const def = this.o.definitions.get(claim.agent);
       if (!def) {
@@ -146,17 +161,28 @@ export class WorkerEngine {
       const ctx = await write("context", () => queue.context(claim, workerId)); // undefined if the claim went stale
       if (!ctx) return;
 
-      heartbeat = setInterval(() => {
-        if (this.killed) return;
-        queue.heartbeat(claim, workerId, this.o.leaseSeconds).then(
-          (r) => {
+      // Heartbeats never overlap: each starts only after the previous one
+      // returned (found by the M3 latency test, where overlapping heartbeats
+      // exhausted the connection pool and let leases expire).
+      let beating = true;
+      stopHeartbeat = () => {
+        beating = false;
+      };
+      void (async () => {
+        while (beating && !this.killed) {
+          await sleep(this.o.heartbeatMs);
+          if (!beating || this.killed) break;
+          try {
+            const r = await queue.heartbeat(claim, workerId, this.o.leaseSeconds);
+            if (!beating) break; // the task ended while this heartbeat was in flight
             if (r === "cancelled") abort.abort("cancelled");
             else if (r === "lost" && this.o.trustHeartbeat !== false) abort.abort("lost");
             if (r !== "ok") this.emit({ type: "heartbeat", taskId: claim.taskId, result: r });
-          },
-          (err) => this.emit({ type: "error", taskId: claim.taskId, message: `heartbeat failed: ${(err as Error).message}` }),
-        );
-      }, this.o.heartbeatMs);
+          } catch (err) {
+            if (beating) this.emit({ type: "error", taskId: claim.taskId, message: `heartbeat failed: ${(err as Error).message}` });
+          }
+        }
+      })();
 
       const model = selectModel(def);
       const ledger: OperationLedger = {
@@ -177,6 +203,7 @@ export class WorkerEngine {
         { ledger, taintedBy: sameAgentCheckpoint?.taint.tainted ? sameAgentCheckpoint.taint.by ?? "checkpoint" : null },
       );
 
+      stage("run");
       const result = await runAgent({
         definition: def,
         input: taskEnvelope(ctx),
@@ -216,8 +243,7 @@ export class WorkerEngine {
           });
         },
       });
-      clearInterval(heartbeat);
-      heartbeat = undefined;
+      stopHeartbeat?.();
       const pa = result.state.providerAttempts;
       const detail = "detail" in result ? result.detail : undefined;
       this.finished.push({ taskId: claim.taskId, outcome: result.status });
@@ -253,7 +279,7 @@ export class WorkerEngine {
       // Bugs and infrastructure errors count as a retryable attempt; attempts are bounded.
       await write("fail", () => queue.failAttempt(claim, workerId, { reason: "internal_error", detail: (err as Error).message }, true)).catch(() => {});
     } finally {
-      if (heartbeat) clearInterval(heartbeat);
+      stopHeartbeat?.();
     }
   }
 

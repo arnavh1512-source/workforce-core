@@ -32,7 +32,7 @@ const ResponseSchema = z.object({
 });
 
 const ErrorSchema = z.object({
-  kind: z.enum(["rate_limit", "overloaded", "outage", "timeout", "cancelled", "auth", "invalid_request", "billing", "unknown"]),
+  kind: z.enum(["rate_limit", "overloaded", "outage", "timeout", "cancelled", "auth", "invalid_request", "billing", "malformed_response", "unknown"]),
   message: z.string(),
   status: z.number().int().nullable(),
 });

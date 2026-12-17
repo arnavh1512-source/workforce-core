@@ -67,9 +67,11 @@ export type ProviderErrorKind =
   | "auth"
   | "invalid_request"
   | "billing"
+  /** The provider answered, but the body could not be parsed: transient, counts as provider_attempt. */
+  | "malformed_response"
   | "unknown";
 
-const RETRYABLE: ReadonlySet<ProviderErrorKind> = new Set(["rate_limit", "overloaded", "outage", "timeout"]);
+const RETRYABLE: ReadonlySet<ProviderErrorKind> = new Set(["rate_limit", "overloaded", "outage", "timeout", "malformed_response"]);
 
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;

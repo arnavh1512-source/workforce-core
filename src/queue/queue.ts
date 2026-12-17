@@ -88,68 +88,75 @@ export class Queue {
   private w<T>(fn: (c: PoolClient) => Promise<T>) {
     return this.tx(this.roles.worker, fn);
   }
+
+  /**
+   * One statement as the worker. Without a role to switch to, it runs as a
+   * single implicitly-transactional statement: one round trip instead of
+   * three (BEGIN, statement, COMMIT). Found by the M3 latency test, where the
+   * extra round trips starved heartbeats.
+   */
+  private async w1(sql: string, params: unknown[]): Promise<import("pg").QueryResult> {
+    if (this.roles.worker) return this.tx(this.roles.worker, (c) => c.query(sql, params));
+    try {
+      return await this.pool.query(sql, params);
+    } catch (err) {
+      throw translate(err);
+    }
+  }
   private o<T>(fn: (c: PoolClient) => Promise<T>) {
     return this.tx(this.roles.orchestrator, fn);
   }
 
   // ---- worker -----------------------------------------------------------
   async claim(worker: string, leaseSeconds: number, opts: { agents?: string[]; project?: string } = {}): Promise<Claim | null> {
-    const r = await this.w((c) =>
-      c.query(`SELECT * FROM wf.claim_task($1, $2, $3, $4)`, [worker, leaseSeconds, opts.agents ?? null, opts.project ?? null]),
-    );
+    const r = await this.w1(`SELECT * FROM wf.claim_task($1, $2, $3, $4)`, [worker, leaseSeconds, opts.agents ?? null, opts.project ?? null]);
     const row = r.rows[0];
     if (!row) return null;
     return { taskId: row.task_id, fenceToken: String(row.fence_token), objectiveId: row.objective_id, agent: row.agent_definition_id, leaseExpiresAt: row.lease_expires_at };
   }
 
   async start(c: Claim, worker: string): Promise<void> {
-    await this.w((x) => x.query(`SELECT wf.start_task($1, $2, $3)`, [c.taskId, worker, c.fenceToken]));
+    await this.w1(`SELECT wf.start_task($1, $2, $3)`, [c.taskId, worker, c.fenceToken]);
   }
 
   async heartbeat(c: Claim, worker: string, leaseSeconds: number): Promise<HeartbeatResult> {
-    const r = await this.w((x) => x.query(`SELECT wf.heartbeat($1, $2, $3, $4) AS r`, [c.taskId, worker, c.fenceToken, leaseSeconds]));
+    const r = await this.w1(`SELECT wf.heartbeat($1, $2, $3, $4) AS r`, [c.taskId, worker, c.fenceToken, leaseSeconds]);
     return r.rows[0].r;
   }
 
   async context(c: Claim, worker: string): Promise<TaskContext> {
-    const r = await this.w((x) => x.query(`SELECT wf.task_context($1, $2, $3) AS ctx`, [c.taskId, worker, c.fenceToken]));
+    const r = await this.w1(`SELECT wf.task_context($1, $2, $3) AS ctx`, [c.taskId, worker, c.fenceToken]);
     const ctx = r.rows[0].ctx;
     if (ctx.checkpoint) ctx.checkpoint.fromFence = String(ctx.checkpoint.fromFence);
     return ctx as TaskContext;
   }
 
   async checkpoint(c: Claim, worker: string, state: unknown, taint: { tainted: boolean; by?: string }): Promise<number> {
-    const r = await this.w((x) =>
-      x.query(`SELECT wf.checkpoint($1, $2, $3, $4, $5) AS seq`, [c.taskId, worker, c.fenceToken, JSON.stringify(state), JSON.stringify(taint)]),
-    );
+    const r = await this.w1(`SELECT wf.checkpoint($1, $2, $3, $4, $5) AS seq`, [c.taskId, worker, c.fenceToken, JSON.stringify(state), JSON.stringify(taint)]);
     return r.rows[0].seq;
   }
 
   async submitOutput(c: Claim, worker: string, content: unknown, trust: "trusted" | "untrusted", providerAttempts = 0): Promise<number> {
-    const r = await this.w((x) =>
-      x.query(`SELECT wf.submit_output($1, $2, $3, $4, $5, $6) AS v`, [c.taskId, worker, c.fenceToken, JSON.stringify(content), trust, providerAttempts]),
-    );
+    const r = await this.w1(`SELECT wf.submit_output($1, $2, $3, $4, $5, $6) AS v`, [c.taskId, worker, c.fenceToken, JSON.stringify(content), trust, providerAttempts]);
     return r.rows[0].v;
   }
 
   async failAttempt(c: Claim, worker: string, failure: Record<string, unknown>, retryable: boolean, providerAttempts = 0): Promise<TaskStatus> {
-    const r = await this.w((x) =>
-      x.query(`SELECT wf.fail_attempt($1, $2, $3, $4, $5, $6) AS s`, [c.taskId, worker, c.fenceToken, JSON.stringify(failure), retryable, providerAttempts]),
-    );
+    const r = await this.w1(`SELECT wf.fail_attempt($1, $2, $3, $4, $5, $6) AS s`, [c.taskId, worker, c.fenceToken, JSON.stringify(failure), retryable, providerAttempts]);
     return r.rows[0].s;
   }
 
   async block(c: Claim, worker: string, reason: "provider_unavailable" | "ambiguous_side_effect" | "awaiting_approval", detail: string, providerAttempts = 0): Promise<void> {
-    await this.w((x) => x.query(`SELECT wf.block_task($1, $2, $3, $4, $5, $6)`, [c.taskId, worker, c.fenceToken, reason, detail, providerAttempts]));
+    await this.w1(`SELECT wf.block_task($1, $2, $3, $4, $5, $6)`, [c.taskId, worker, c.fenceToken, reason, detail, providerAttempts]);
   }
 
   async ledgerBegin(c: Claim, worker: string, opKey: string, tool: string, argsHash: string): Promise<{ state: LedgerState; result: unknown; attempts: number }> {
-    const r = await this.w((x) => x.query(`SELECT * FROM wf.ledger_begin($1, $2, $3, $4, $5, $6)`, [opKey, c.taskId, worker, c.fenceToken, tool, argsHash]));
+    const r = await this.w1(`SELECT * FROM wf.ledger_begin($1, $2, $3, $4, $5, $6)`, [opKey, c.taskId, worker, c.fenceToken, tool, argsHash]);
     return r.rows[0];
   }
 
   async ledgerFinish(worker: string, opKey: string, status: "SUCCEEDED" | "FAILED" | "AMBIGUOUS", result: unknown, error: string | null): Promise<void> {
-    await this.w((x) => x.query(`SELECT wf.ledger_finish($1, $2, $3, $4, $5)`, [opKey, worker, status, result === undefined ? null : JSON.stringify(result), error]));
+    await this.w1(`SELECT wf.ledger_finish($1, $2, $3, $4, $5)`, [opKey, worker, status, result === undefined ? null : JSON.stringify(result), error]);
   }
 
   /** Ask a person to approve something. Returns the approval id, or null if the approval cap was reached (the task is then escalated). */

@@ -23,7 +23,7 @@ import { FakeAgentProvider, echoWorker, type FakeBehavior } from "./fake-agents.
 
 const cfg = JSON.parse(process.env.WF_WORKER_CONFIG ?? "{}") as {
   workerId: string; project: string; concurrency: number; leaseSeconds: number; heartbeatMs: number; pollMs: number;
-  behavior: string; delayMs?: number; tool?: string; note?: string; effectUrl?: string; modelUrl?: string; trustHeartbeat?: boolean; fastBackoff?: boolean;
+  behavior: string; delayMs?: number; queryTimeoutMs?: number; tool?: string; note?: string; effectUrl?: string; modelUrl?: string; trustHeartbeat?: boolean; fastBackoff?: boolean;
 };
 const log = (o: Record<string, unknown>) => process.stdout.write(JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + "\n");
 
@@ -71,7 +71,10 @@ const behaviors: Record<string, () => FakeBehavior> = {
 async function main() {
   const pg = JSON.parse(process.env.WF_PG ?? "{}");
   let poolErrors = 0;
-  const pool = createPool({ ...pg, max: Math.max(4, cfg.concurrency * 2 + 2), connectionTimeoutMillis: 3000 }, (err) => {
+  // Short client-side query deadline relative to the lease, so a dead connection costs one lease at most.
+  // queryTimeoutMs: 0 disables client-side deadlines (negative control in the chaos tests only).
+  const queryTimeout = cfg.queryTimeoutMs ?? Math.max(2000, cfg.leaseSeconds * 1000);
+  const pool = createPool({ ...pg, max: Math.max(4, cfg.concurrency * 2 + 2), connectionTimeoutMillis: 3000, query_timeout: queryTimeout || undefined, ...(queryTimeout ? {} : { keepAlive: false }) }, (err) => {
     poolErrors++;
     log({ type: "pool_error", message: err.message });
   });
@@ -100,6 +103,9 @@ async function main() {
     log({ type: "stopped", poolErrors });
     process.exit(0);
   });
+  process.on("SIGUSR2", () =>
+    log({ type: "diagnostics", inFlight: engine.inFlightStages(), pool: { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount } }),
+  );
   process.on("unhandledRejection", (err) => log({ type: "unhandled_rejection", message: String((err as Error)?.message ?? err) }));
   engine.start();
   log({ type: "ready", workerId: cfg.workerId });

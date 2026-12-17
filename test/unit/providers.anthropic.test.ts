@@ -220,4 +220,9 @@ describe("AnthropicProvider against synthesized fixtures", () => {
       if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
     }
   });
+
+  it("a body that is not valid JSON is a retryable malformed_response, not an unknown failure", async () => {
+    const truncated = (async () => new Response('{"id": "msg_x", "content": [', { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    await expect(provider(truncated).generate(simpleRequest)).rejects.toMatchObject({ kind: "malformed_response", retryable: true });
+  });
 });
