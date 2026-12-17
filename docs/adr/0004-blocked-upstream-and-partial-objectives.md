@@ -10,6 +10,8 @@
 - An upstream CANCELLED cancels its downstream tasks.
 - `pnpm blocked [--project p] [--objective id] [--json]` lists blocked tasks with their reason, when they were blocked, and the failed upstream tasks.
 
+A new dependency on a task that has already FAILED or been CANCELLED is refused (`WF053`), so no task can start out unable to run (M0.1, R6).
+
 ## Implemented in M0
 The `BLOCKED` reasons, the guards, and the listing query and CLI (tested, including the CLI as a subprocess).
 

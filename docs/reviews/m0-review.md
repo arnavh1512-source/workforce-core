@@ -1,6 +1,8 @@
 # M0 review
 
-Date: 2026-12-17. Every finding below was reproduced against the M0 code (commit `b8ea72f`) with a script, not inferred from reading. None is fixed yet.
+Date: 2026-12-17. Every finding below was reproduced against the M0 code (commit `b8ea72f`) with a script, not inferred from reading.
+
+**Status: all findings fixed in M0.1** (see Resolution at the end).
 
 ## Important: these break a stated invariant or claim
 
@@ -37,3 +39,28 @@ Date: 2026-12-17. Every finding below was reproduced against the M0 code (commit
 - Heartbeats and result writes are not yet checked against owner and fence token at the trigger level for same-status updates; the fenced SECURITY DEFINER functions arrive in M2 (ADR-0013, ADR-0014).
 - `completion_kind = 'verified'` is accepted without a verdict record until artifact-bound verdicts land in M4.
 - Approvals are not scoped by project, and an approval's objective is not checked against its task's objective. **New, minor:** I propose adding the task/objective consistency check with R6/R7.
+
+## Resolution (M0.1)
+
+All findings are fixed, each with a test that was run. After the fixes, the original reproduction scripts were re-run, and every case is now refused.
+
+| # | Fix | Commit | Test |
+|---|---|---|---|
+| R1 | Dependency trigger locks the dependent task `FOR UPDATE` (migration 0003) | `cc358e5` | `test/db/concurrency.test.ts`: both orderings on two connections |
+| R2 | Interrupted side-effecting calls return `ambiguous`, never retryable (ADR-0018) | `064ad8c` | `tools.gateway.test.ts`: timeout and mid-flight cancel; effects observed landing |
+| R3 | Invoker-rights triggers stamp `last_actor`; history writes it | `cc358e5` | `review-fixes.test.ts`: per-role actor, spoofing ignored |
+| R4 | `objective_guard` trigger; task content fixed once out of PENDING | `cc358e5` | `review-fixes.test.ts` |
+| R5 | `live` requires no injected fetch and the resolved endpoint to be the official one; `ANTHROPIC_BASE_URL` ignored | `b0ae39f` | `providers.anthropic.test.ts` |
+| R6 | Dependency on a FAILED or CANCELLED task refused (`WF053`) | `cc358e5` | `review-fixes.test.ts` |
+| R7 | No promotion or claim for an ended objective (`WF041`); PARTIAL still runs | `cc358e5` | `review-fixes.test.ts` |
+| R8 | `CredentialsError` maps to `auth`; nothing is sent | `b0ae39f` | `providers.anthropic.test.ts` |
+| R9 | Fingerprints are recomputed on load; a mismatch is refused | `b0ae39f` | `providers.replay.test.ts` |
+| approvals | An approval's task must belong to its objective (`WF066`) | `cc358e5` | `review-fixes.test.ts` |
+| T1 | Concurrent-writer tests, including 8 simultaneous claims (exactly one wins) | `cc358e5` | `concurrency.test.ts` |
+| T2 | Table-driven test of every accepted keyword, tied to the source's keyword list | `efbdcc6` | `agents.schema-keywords.test.ts` |
+| T3 | `requiresApproval` on a reversible write: refused and never run | `064ad8c` | `tools.gateway.test.ts` |
+
+Also found while fixing: a second concurrent claim is refused by the fence-token guard (`WF004`), not the owner guard. The test expects the code actually observed.
+
+Rollback: `0003_review_fixes.down.sql` was generated from 0001's own function bodies. A test checks that rolling 0003 back yields function definitions, privileges, columns and triggers identical to a database migrated only to 0002.
+

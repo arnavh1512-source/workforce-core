@@ -20,7 +20,14 @@ The legal transitions are the specification's list plus the proposed additions (
 
 Also enforced: terminal rows never change (`WF001`); identity, scope, verification method and limits are immutable (`WF002`); counters never decrease (`WF003`); fence tokens never decrease and change only on claim (`WF004`); an expired lease cannot be extended (`WF006`); tasks are inserted PENDING only (`WF022`), in their objective's project (`WF020`); tasks cannot be deleted. Lease timing uses the database clock (`clock_timestamp()`), never worker clocks. Every insert and status change is written to the append-only `wf.task_events`.
 
+## Added in M0.1 (migration 0003, review findings)
+- No promotion or claim for a task whose objective is CANCELLED, FAILED or COMPLETED (`WF041`). PARTIAL objectives still run.
+- Task description, instructions and inputs are fixed once the task leaves PENDING (`WF002`). Objectives' statement, hard constraints, scope and budgets are immutable, terminal objectives never change, and a cancellation request cannot be withdrawn (`objective_guard`).
+- A dependency insert locks the dependent task `FOR UPDATE`, so it cannot race a promotion. Dependencies on FAILED or CANCELLED tasks are refused (`WF053`).
+- History records the role that made each change (`last_actor`, stamped by the invoker-rights triggers).
+
 ## Tests
 - Exhaustive illegal-transition test: all 47 illegal (from, to) pairs are attempted and rejected.
 - Guard tests for each row above.
 - Property test (fast-check, real PostgreSQL) of six invariants over random graphs and operation sequences, plus a mutation check showing the test fails when the dependency guard is removed.
+- Concurrency tests on separate connections: dependency insert vs promotion in both orders, and 8 simultaneous claims of one task (exactly one wins).

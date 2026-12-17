@@ -10,5 +10,7 @@
 - Identity comes from the host, is frozen, and is passed to adapters in their context. Tool input schemas are strict, so identity fields smuggled into input are rejected.
 - Tools that are irreversible or declare `requiresApproval` fail closed (`approval_required`) until an approval path exists. Nothing auto-approves.
 
+An interrupted side-effecting call is reported as `ambiguous` and is never retryable (ADR-0018).
+
 ## Not yet
 Crossing the boundary into a privileged agent through typed payloads, and an injected-document escalation test across agents, need the runtime (M1) and orchestrator (M2).

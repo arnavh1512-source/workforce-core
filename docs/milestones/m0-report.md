@@ -1,4 +1,4 @@
-# M0 report
+# M0 report (updated for M0.1)
 
 Date: 2026-12-17. Everything below was run in this environment; nothing is estimated.
 
@@ -7,14 +7,14 @@ Date: 2026-12-17. Everything below was run in this environment; nothing is estim
 - **Fixtures:** synthesized only, type-checked against `@anthropic-ai/sdk` 1.22.0 types and served at the HTTP layer through the real SDK (ADR-0002).
 - **Agents:** definitions as JSON data with Markdown instructions; one generic loader; planner, worker and verifier are default definitions, not code. The supported JSON Schema subset fails closed. Structured-output validation gives plain-language issues, and the bounded re-ask policy is in place (ADR-0012).
 - **Tools:** typed adapter interface (permissions, side effects, idempotency class, output trust, interruptibility, timeout, approval flag); registry with a 30-tool limit per agent and strict input schemas; gateway enforcing binding, permissions, quarantine, taint, approval (fail closed), input validation, preconditions, timeouts and cancellation, with an event sink.
-- **Database:** migration runner with paired rollbacks; 0001 core schema with the state machine in a trigger; 0002 roles and privileges; blocked-task query and CLI.
-- **ADRs:** 17, in `docs/adr/`.
+- **Database:** migration runner with paired rollbacks; 0001 core schema with the state machine in a trigger; 0002 roles and privileges; 0003 review fixes; blocked-task query and CLI.
+- **ADRs:** 18, in `docs/adr/`.
 
 ## Test results (actual)
 ```
-pnpm typecheck            -> OK (tsc 7.0.2, strict, noUncheckedIndexedAccess)
-pnpm test                 -> 10 files, 93 tests passed (54 unit, 39 db)
-repeated 3 more times     -> 93/93 each run
+M0   (b8ea72f): pnpm test -> 10 files, 93 tests passed (54 unit, 39 db); 93/93 on 3 repeat runs
+M0.1 (current): clean install (pnpm install --frozen-lockfile), pnpm typecheck OK,
+                pnpm test -> 13 files, 135 tests passed (85 unit, 50 db); 135/135 on each of 3 runs
 ```
 The suite runs against real PostgreSQL 16.15. Notable tests:
 - Exhaustive illegal transitions: all 47 illegal (from, to) pairs rejected; the rule table has 25 legal transitions.
@@ -29,6 +29,15 @@ The suite runs against real PostgreSQL 16.15. Notable tests:
 3. Per-schema default privileges cannot revoke PUBLIC execute; the role-wide form is used instead.
 4. The rule check ran after field checks, so some illegal jumps reported misleading error codes. The rule check now runs first.
 5. My assumption that the SDK sends `x-api-key` was wrong for SDK 1.22.0, which sends `authorization`. The test now asserts what the SDK was observed to send.
+
+## M0.1: review fixes
+The M0 review (`docs/reviews/m0-review.md`) reproduced 9 defects and 3 test gaps. All are fixed, each with a test:
+- Migration 0003 handles the dependency/promotion race, the event actor, objective and task immutability, dead dependencies, ended objectives, and approval/objective consistency.
+- The gateway reports ambiguous outcomes (ADR-0018).
+- Provider fixes: live endpoint, credentials error, cassette integrity.
+- New tests: concurrent writers and schema-keyword enforcement.
+
+The most serious finding (R1) broke invariant I1 under concurrency. The sequential property test could not see it, which is why concurrent-writer tests now exist.
 
 ## Not done in M0 (by scope), and open issues
 - The agent runtime loop, model selection, budgets shown to agents, spend caps, and the price table come in M1. No pricing has been verified yet.
