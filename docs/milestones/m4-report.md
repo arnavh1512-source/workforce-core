@@ -1,6 +1,6 @@
 # M4 report: shared artifacts, structured messaging, full verification (fake agents only)
 
-Date: 2026-12-17. **Built and tested with scripted fake agents only. No real-model calls, no benchmarks** (ADR-0019). Every number below measures the infrastructure or a scripted fake. None measures a model. What still needs a real model is listed in `m1-checklist.md` ("M4: what still needs a real model").
+Date: 2026-12-17. **Status: approved 2026-12-17.** **Built and tested with scripted fake agents only. No real-model calls, no benchmarks** (ADR-0019). Every number below measures the infrastructure or a scripted fake. None measures a model. What still needs a real model is listed in `m1-checklist.md` ("M4: what still needs a real model").
 
 ## Pre-M4 items (done before M4 started)
 1. Thinking-block handling in the Anthropic adapter, with a multi-turn tool test against the fake Messages API (`7346648`).

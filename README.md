@@ -10,7 +10,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | **M1: real-provider runs** | **Open.** Blocked until an API key is supplied. See `docs/milestones/m1-checklist.md` |
 | M2: durable queue, orchestrator, basic acceptance checks | Done |
 | M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
-| M4: shared artifacts, messaging, full verification | Done with fake agents; awaiting approval. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
+| M4: shared artifacts, messaging, full verification | Done with fake agents, approved 2026-12-17. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
