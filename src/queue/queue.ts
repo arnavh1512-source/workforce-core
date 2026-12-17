@@ -11,6 +11,16 @@ export class StaleWriteError extends WorkforceError {
   }
 }
 
+/** An artifact write named a version that is no longer current (WF091). Never a silent overwrite. */
+export class ArtifactConflictError extends WorkforceError {
+  readonly currentVersion: number | null;
+  constructor(message: string, currentVersion: number | null, options?: { cause?: unknown }) {
+    super("artifact_conflict", message, options);
+    this.name = "ArtifactConflictError";
+    this.currentVersion = currentVersion;
+  }
+}
+
 /** Any refusal from a database guard, with its WF code. */
 export class QueueRefusal extends WorkforceError {
   readonly sqlState: string;
@@ -43,10 +53,50 @@ export type TaskContext = {
   taskAttempt: number;
   correctionRound: number;
   acceptanceCriteria: Criterion[];
-  inputs: Array<{ fromTask: string; description: string; trust: "trusted" | "untrusted"; content: unknown }>;
-  lastVerdict: { outputVersion: number; passed: boolean; reasons: string[] } | null;
+  inputs: Array<{
+    fromTask: string;
+    description: string;
+    trust: "trusted" | "untrusted";
+    content: unknown;
+    /** The delivered output version (passed, or accepted by a person). */
+    version: number;
+    /** Artifact versions bound into that deliverable; readable at exactly these versions. */
+    artifacts: Array<{ name: string; version: number }>;
+  }>;
+  /** The latest ENFORCED verdict; observations never reach the producer. */
+  lastVerdict: { outputVersion: number; passed: boolean; reasons: string[]; decision: string; failedCriteria: string[] } | null;
+  /** Artifacts this task owns or was granted. */
+  artifacts: Array<{ name: string; access: "read" | "write"; headVersion: number | null }>;
+  /** The task's inbox (latest 20). */
+  messages: TaskMessage[];
   checkpoint: { seq: number; state: unknown; taint: { tainted: boolean; by?: string }; fromFence: string } | null;
 };
+
+export type MessageType = "question" | "answer" | "handoff" | "artifact_notice" | "correction_request" | "escalation";
+export type TaskMessage = { id: number; from: string; type: MessageType; payload: Record<string, unknown>; correlationId: string };
+export type ArtifactVersion = {
+  artifactId: string;
+  name: string;
+  version: number;
+  headVersion: number;
+  content: unknown;
+  checksum: string;
+  trust: "trusted" | "untrusted";
+  sourceTask: string;
+  owner: string;
+  createdAt: string;
+};
+export type Deliverable = {
+  taskId: string;
+  version: number;
+  content: unknown;
+  trust: string;
+  /** artifact id -> version bound into this deliverable */
+  artifactVersions: Record<string, number>;
+  /** The bound artifact versions with their contents, by name. */
+  artifacts: Array<{ name: string; version: number; content: unknown }>;
+};
+export type GateMode = "observe" | "enforce";
 
 export type HeartbeatResult = "ok" | "cancelled" | "lost";
 export type LedgerState = "new" | "done" | "retry" | "in_doubt";
@@ -170,6 +220,39 @@ export class Queue {
     await this.w1(`SELECT wf.ledger_finish($1, $2, $3, $4, $5)`, [opKey, worker, status, result === undefined ? null : JSON.stringify(result), error]);
   }
 
+  // ---- worker: shared artifacts and messages ------------------------------
+  async artifactCreate(c: Claim, worker: string, name: string, content: unknown, trust: "trusted" | "untrusted" = "trusted"): Promise<{ artifactId: string; version: number }> {
+    const r = await this.w1(`SELECT * FROM wf.artifact_create($1, $2, $3, $4, $5, $6)`, [c.taskId, worker, c.fenceToken, name, JSON.stringify(content), trust]);
+    return { artifactId: r.rows[0].artifact_id, version: r.rows[0].version };
+  }
+
+  /** Write a new version; expectedVersion is the version the caller read. Throws ArtifactConflictError if it moved. */
+  async artifactWrite(c: Claim, worker: string, name: string, expectedVersion: number, content: unknown, trust: "trusted" | "untrusted" = "trusted"): Promise<number> {
+    const r = await this.w1(`SELECT wf.artifact_write($1, $2, $3, $4, $5, $6, $7) AS v`, [c.taskId, worker, c.fenceToken, name, expectedVersion, JSON.stringify(content), trust]);
+    return r.rows[0].v;
+  }
+
+  async artifactRead(c: Claim, worker: string, name: string, version?: number): Promise<ArtifactVersion> {
+    const r = await this.w1(`SELECT wf.artifact_read($1, $2, $3, $4, $5) AS a`, [c.taskId, worker, c.fenceToken, name, version ?? null]);
+    return r.rows[0].a;
+  }
+
+  async sendMessage(
+    c: Claim,
+    worker: string,
+    m: { to: string; type: "question" | "answer" | "handoff" | "artifact_notice"; payload: Record<string, unknown>; correlationId?: string; inReplyTo?: number },
+  ): Promise<number> {
+    const r = await this.w1(`SELECT wf.send_message($1, $2, $3, $4, $5, $6, $7, $8) AS id`, [
+      c.taskId, worker, c.fenceToken, m.to, m.type, JSON.stringify(m.payload), m.correlationId ?? null, m.inReplyTo ?? null,
+    ]);
+    return Number(r.rows[0].id);
+  }
+
+  async inbox(c: Claim, worker: string, after = 0): Promise<TaskMessage[]> {
+    const r = await this.w1(`SELECT * FROM wf.inbox($1, $2, $3, $4)`, [c.taskId, worker, c.fenceToken, after]);
+    return r.rows.map((x) => ({ id: Number(x.id), from: x.sender, type: x.type, payload: x.payload, correlationId: x.correlation_id }));
+  }
+
   /** Ask a person to approve something. Returns the approval id, or null if the approval cap was reached (the task is then escalated). */
   async requestApproval(c: Claim, worker: string, kind: "accept_with_caveats" | "irreversible_action" | "deployment", summary: string): Promise<string | null> {
     const r = await this.w((x) => x.query(`SELECT wf.request_approval($1, $2, $3, $4, $5) AS id`, [c.taskId, worker, c.fenceToken, kind, summary]));
@@ -256,6 +339,7 @@ export class Queue {
         );
         ids.set(t.key, r.rows[0].id);
         await x.query(`INSERT INTO wf.acceptance_criteria (task_id, criteria) VALUES ($1, $2)`, [r.rows[0].id, JSON.stringify(t.criteria)]);
+        for (const a of t.artifacts ?? []) await x.query(`SELECT wf.artifact_grant($1, $2, $3)`, [r.rows[0].id, a.name, a.access]);
       }
       for (const t of plan.tasks) {
         for (const d of t.dependsOn) await x.query(`INSERT INTO wf.task_dependencies (task_id, depends_on) VALUES ($1, $2)`, [ids.get(t.key), ids.get(d)]);
@@ -285,6 +369,77 @@ export class Queue {
   async review(taskId: string, decision: "pass" | "fail" | "escalate", method: VerificationMethod, reasons: string[]): Promise<TaskStatus> {
     const r = await this.o((x) => x.query(`SELECT wf.review_task($1, $2, $3, $4) AS s`, [taskId, decision, method, JSON.stringify(reasons)]));
     return r.rows[0].s;
+  }
+
+  /** The current deliverable of a task in REVIEW: output version plus the bound artifact versions and contents. */
+  async deliverable(taskId: string): Promise<Deliverable | null> {
+    return this.o(async (x) => {
+      const o = (await x.query(`SELECT version, content, trust, artifact_versions FROM wf.task_outputs WHERE task_id = $1 ORDER BY version DESC LIMIT 1`, [taskId])).rows[0];
+      if (!o) return null;
+      const arts = await x.query(
+        `SELECT a.name, v.version, v.content FROM jsonb_each_text($1::jsonb) b
+           JOIN wf.artifacts a ON a.id::text = b.key JOIN wf.artifact_versions v ON v.artifact_id = a.id AND v.version = b.value::integer
+          ORDER BY a.name`,
+        [JSON.stringify(o.artifact_versions)],
+      );
+      return { taskId, version: o.version, content: o.content, trust: o.trust, artifactVersions: o.artifact_versions, artifacts: arts.rows };
+    });
+  }
+
+  /** An enforcing verdict on a specific output version through a gate (WF094 if the version is not current). */
+  async reviewVersion(v: {
+    taskId: string;
+    outputVersion: number;
+    gate: string;
+    decision: "pass" | "fail" | "escalate";
+    method: VerificationMethod;
+    reasons: string[];
+    failedCriteria: string[];
+  }): Promise<TaskStatus> {
+    const r = await this.o((x) =>
+      x.query(`SELECT wf.review_task($1, $2, $3, $4, $5, $6, $7) AS s`, [v.taskId, v.outputVersion, v.gate, v.decision, v.method, JSON.stringify(v.reasons), v.failedCriteria]),
+    );
+    return r.rows[0].s;
+  }
+
+  /** Record what a gate concluded without acting on it. */
+  async recordObservation(v: { taskId: string; outputVersion: number; gate: string; decision: "pass" | "fail" | "escalate"; reasons: string[]; failedCriteria: string[] }): Promise<number> {
+    const r = await this.o((x) =>
+      x.query(`SELECT wf.record_observation($1, $2, $3, $4, $5, $6) AS id`, [v.taskId, v.outputVersion, v.gate, v.decision, JSON.stringify(v.reasons), v.failedCriteria]),
+    );
+    return Number(r.rows[0].id);
+  }
+
+  async gateMode(gate: string): Promise<GateMode | null> {
+    const r = await this.o((x) => x.query(`SELECT mode FROM wf.gates WHERE id = $1`, [gate]));
+    return r.rows[0]?.mode ?? null;
+  }
+
+  /** New gates always start in observe mode. */
+  async registerGate(gate: string, method: VerificationMethod): Promise<void> {
+    await this.o((x) => x.query(`SELECT wf.register_gate($1, $2)`, [gate, method]));
+  }
+
+  async grantArtifact(taskId: string, name: string, access: "read" | "write"): Promise<void> {
+    await this.o((x) => x.query(`SELECT wf.artifact_grant($1, $2, $3)`, [taskId, name, access]));
+  }
+
+  async postMessage(m: { objectiveId: string; taskId: string | null; to: string; type: "answer" | "artifact_notice" | "handoff"; payload: Record<string, unknown>; correlationId?: string; inReplyTo?: number }): Promise<number> {
+    const r = await this.o((x) =>
+      x.query(`SELECT wf.orchestrator_message($1, $2, $3, $4, $5, $6, $7) AS id`, [m.objectiveId, m.taskId, m.to, m.type, JSON.stringify(m.payload), m.correlationId ?? null, m.inReplyTo ?? null]),
+    );
+    return Number(r.rows[0].id);
+  }
+
+  async messages(objectiveId: string, filter: { to?: string; type?: MessageType } = {}): Promise<Array<TaskMessage & { to: string; taskId: string | null; inReplyTo: number | null }>> {
+    const r = await this.o((x) =>
+      x.query(
+        `SELECT id, task_id, sender, recipient, type, payload, correlation_id, in_reply_to FROM wf.messages
+          WHERE objective_id = $1 AND ($2::text IS NULL OR recipient = $2) AND ($3::wf.message_type IS NULL OR type = $3) ORDER BY id`,
+        [objectiveId, filter.to ?? null, filter.type ?? null],
+      ),
+    );
+    return r.rows.map((m) => ({ id: Number(m.id), taskId: m.task_id, from: m.sender, to: m.recipient, type: m.type, payload: m.payload, correlationId: m.correlation_id, inReplyTo: m.in_reply_to === null ? null : Number(m.in_reply_to) }));
   }
 
   async cancelTask(taskId: string, reason: string): Promise<number> {
@@ -359,9 +514,24 @@ export class Queue {
   }
 
   // ---- human ------------------------------------------------------------
-  async resolveBlocked(taskId: string, decision: "retry" | "cancel" | "fail" | "accept_with_caveats", note: string): Promise<TaskStatus> {
-    const r = await this.tx(this.roles.human, (x) => x.query(`SELECT wf.resolve_blocked($1, $2, $3) AS s`, [taskId, decision, note]));
+  /** A person's decision. accept_with_caveats may name the version to accept (e.g. the proposed best attempt). */
+  async resolveBlocked(taskId: string, decision: "retry" | "cancel" | "fail" | "accept_with_caveats", note: string, version?: number): Promise<TaskStatus> {
+    const r = await this.tx(this.roles.human, (x) =>
+      version === undefined
+        ? x.query(`SELECT wf.resolve_blocked($1, $2, $3) AS s`, [taskId, decision, note])
+        : x.query(`SELECT wf.resolve_blocked($1, $2, $3, $4) AS s`, [taskId, decision, note, version]),
+    );
     return r.rows[0].s;
+  }
+
+  /** Only a person switches a gate between observe and enforce, with a note (e.g. the measured recall). */
+  async setGateMode(gate: string, mode: GateMode, note: string): Promise<void> {
+    await this.tx(this.roles.human, (x) => x.query(`SELECT wf.set_gate_mode($1, $2, $3)`, [gate, mode, note]));
+  }
+
+  async humanAnswer(questionId: number, answer: string): Promise<number> {
+    const r = await this.tx(this.roles.human, (x) => x.query(`SELECT wf.human_answer($1, $2) AS id`, [questionId, answer]));
+    return Number(r.rows[0].id);
   }
 }
 
@@ -373,6 +543,15 @@ function quoteIdent(s: string): string {
 function translate(err: unknown): unknown {
   const code = (err as { code?: string }).code;
   if (code === "WF070") return new StaleWriteError((err as Error).message, { cause: err });
+  if (code === "WF091") {
+    let current: number | null = null;
+    try {
+      current = JSON.parse((err as { detail?: string }).detail ?? "null")?.current_version ?? null;
+    } catch {
+      current = null;
+    }
+    return new ArtifactConflictError((err as Error).message, current, { cause: err });
+  }
   if (code && /^WF\d{3}$/.test(code)) return new QueueRefusal(code, (err as Error).message, { cause: err });
   return err;
 }

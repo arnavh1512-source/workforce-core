@@ -1,6 +1,6 @@
 {
   "id": "worker",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "Does one self-contained piece of work and returns a compact result.",
   "instructionsFile": "instructions/worker.md",
@@ -99,6 +99,32 @@
             "content": {
               "type": "string",
               "maxLength": 40000
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "artifacts": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "version"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
             }
           }
         }
@@ -109,6 +135,78 @@
         "items": {
           "type": "string",
           "maxLength": 2000
+        }
+      },
+      "artifacts": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "access"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "access": {
+              "enum": [
+                "read",
+                "write"
+              ]
+            },
+            "headVersion": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "messages": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "from",
+            "type",
+            "trust",
+            "payload"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "from": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "type": {
+              "enum": [
+                "question",
+                "answer",
+                "handoff",
+                "artifact_notice"
+              ]
+            },
+            "trust": {
+              "enum": [
+                "trusted",
+                "untrusted"
+              ]
+            },
+            "payload": {
+              "type": "string",
+              "maxLength": 16000
+            }
+          }
         }
       }
     }

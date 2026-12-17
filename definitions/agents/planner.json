@@ -1,6 +1,6 @@
 {
   "id": "planner",
-  "version": 2,
+  "version": 3,
   "role": "planner",
   "description": "Proposes a task graph for an objective. The orchestrator validates and persists it; the planner never does.",
   "instructionsFile": "instructions/planner.md",
@@ -246,6 +246,10 @@
                         }
                       }
                     ]
+                  },
+                  "artifact": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9._/-]{0,127}$"
                   }
                 }
               }
@@ -269,6 +273,35 @@
               "type": "integer",
               "minimum": -1000,
               "maximum": 1000
+            },
+            "artifacts": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "access"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9._/-]{0,127}$"
+                  },
+                  "access": {
+                    "enum": [
+                      "read",
+                      "write"
+                    ]
+                  }
+                }
+              }
+            },
+            "verification": {
+              "enum": [
+                "verifier_agent"
+              ]
             }
           }
         }

@@ -11,8 +11,12 @@ export type PlannerTask = {
   instructions?: string;
   agent?: string;
   dependsOn: string[];
-  acceptanceCriteria: Array<{ text: string; check?: unknown }>;
+  acceptanceCriteria: Array<{ text: string; check?: unknown; artifact?: string }>;
   sharedResources?: string[];
+  /** Shared artifacts this task may read or write (granted at persist time). */
+  artifacts?: Array<{ name: string; access: "read" | "write" }>;
+  /** Ask for a verifier-agent review instead of executable checks. */
+  verification?: "verifier_agent";
   priority?: number;
 };
 export type PlannerOutput = {
@@ -29,10 +33,11 @@ export type PlanTask = {
   agent: string;
   dependsOn: string[];
   criteria: Criterion[];
-  /** acceptance_checks only when every criterion is executable (ADR-0005). */
-  verificationMethod: "acceptance_checks" | "none";
+  /** acceptance_checks only when every criterion is executable (ADR-0005); verifier_agent when asked for. */
+  verificationMethod: "acceptance_checks" | "none" | "verifier_agent";
   priority: number;
   sharedResources: string[];
+  artifacts?: Array<{ name: string; access: "read" | "write" }>;
 };
 
 export type ValidatedPlan = {
@@ -43,6 +48,8 @@ export type ValidatedPlan = {
   tasks: PlanTask[];
   notes: { uncheckedCriteria: string[]; sharedResources: Record<string, string[]> };
 };
+
+const ARTIFACT_NAME = /^[a-z0-9][a-z0-9._/-]{0,127}$/;
 
 export type PlanLimits = { maxTasks: number; defaultAgent: string; taskAgents: ReadonlySet<string> };
 
@@ -68,6 +75,12 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
     const agent = t.agent ?? limits.defaultAgent;
     if (!limits.taskAgents.has(agent)) problems.push(`task "${t.key}" names agent "${agent}", which cannot run tasks`);
     if (t.acceptanceCriteria.length === 0) problems.push(`task "${t.key}" has no acceptance criteria`);
+    const artNames = new Set<string>();
+    for (const a of t.artifacts ?? []) {
+      if (!ARTIFACT_NAME.test(a.name)) problems.push(`task "${t.key}" names artifact "${a.name}", which is not a valid artifact name`);
+      if (artNames.has(a.name)) problems.push(`task "${t.key}" lists artifact "${a.name}" twice`);
+      artNames.add(a.name);
+    }
     for (const d of t.dependsOn) {
       if (d === t.key) problems.push(`task "${t.key}" depends on itself`);
       else if (!tasks.some((x) => x.key === d)) problems.push(`task "${t.key}" depends on unknown task "${d}"`);
@@ -123,6 +136,10 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
   };
   const sharedResources: Record<string, string[]> = {};
   for (const t of tasks) for (const r of t.sharedResources ?? []) (sharedResources[r] ??= []).push(t.key);
+  // Two writers of one artifact are a shared resource too: conflicts would be
+  // detected at write time (never a silent overwrite), but a plan that makes
+  // them race is rejected up front.
+  for (const t of tasks) for (const a of t.artifacts ?? []) if (a.access === "write") (sharedResources[`artifact:${a.name}`] ??= []).push(t.key);
   for (const [resource, users] of Object.entries(sharedResources)) {
     for (let i = 0; i < users.length; i++) {
       for (let j = i + 1; j < users.length; j++) {
@@ -141,7 +158,7 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
   for (const t of order) {
     const criteria: Criterion[] = [];
     t.acceptanceCriteria.forEach((c, i) => {
-      const parsed = Criterion.safeParse({ id: `c${i + 1}`, text: c.text, ...(c.check !== undefined ? { check: c.check } : {}) });
+      const parsed = Criterion.safeParse({ id: `c${i + 1}`, text: c.text, ...(c.check !== undefined ? { check: c.check } : {}), ...(c.artifact !== undefined ? { artifact: c.artifact } : {}) });
       if (!parsed.success) problems.push(`task "${t.key}" criterion ${i + 1} is invalid: ${parsed.error.issues[0]?.message}`);
       else {
         criteria.push(parsed.data);
@@ -155,9 +172,10 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
       agent: t.agent ?? limits.defaultAgent,
       dependsOn: [...new Set(t.dependsOn)],
       criteria,
-      verificationMethod: criteria.length > 0 && criteria.every((c) => c.check) ? "acceptance_checks" : "none",
+      verificationMethod: t.verification === "verifier_agent" ? "verifier_agent" : criteria.length > 0 && criteria.every((c) => c.check) ? "acceptance_checks" : "none",
       priority: t.priority ?? 0,
       sharedResources: t.sharedResources ?? [],
+      artifacts: t.artifacts ?? [],
     });
   }
   if (problems.length) return { ok: false, problems };

@@ -20,6 +20,8 @@ export const Criterion = z.strictObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
   text: z.string().min(1).max(1000),
   check: Check.optional(),
+  /** Run the check on this shared artifact (as bound into the deliverable) instead of the result text. */
+  artifact: z.string().regex(/^[a-z0-9][a-z0-9._/-]{0,127}$/).optional(),
 });
 export type Criterion = z.infer<typeof Criterion>;
 

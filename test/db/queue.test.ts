@@ -125,7 +125,7 @@ describe("context, outputs, review and corrections", () => {
     expect(ctx.objective).toBe("Produce the test deliverable.");
     expect(ctx.hardConstraints).toEqual(["Never touch production.", "Stay under budget."]);
     expect(ctx.acceptanceCriteria).toEqual([{ id: "c1", text: "result is not empty", check: { type: "non_empty" } }]);
-    expect(ctx.inputs).toEqual([{ fromTask: ids.get("first"), description: "task first", trust: "untrusted", content: { status: "completed", result: "first result" } }]);
+    expect(ctx.inputs).toEqual([{ fromTask: ids.get("first"), description: "task first", trust: "untrusted", content: { status: "completed", result: "first result" }, version: 1, artifacts: [] }]);
     expect(ctx.lastVerdict).toBeNull();
     expect(ctx.checkpoint).toBeNull();
   });
@@ -139,7 +139,9 @@ describe("context, outputs, review and corrections", () => {
     const c2 = await claimStart("w");
     const ctx = await q.context(c2, "w");
     expect(ctx.correctionRound).toBe(1);
-    expect(ctx.lastVerdict).toEqual({ outputVersion: 1, passed: false, reasons: ["c1: result is empty"] });
+    expect(ctx.lastVerdict).toEqual({ outputVersion: 1, passed: false, reasons: ["c1: result is empty"], decision: "fail", failedCriteria: [] });
+    // The correction request reached the task as a typed message.
+    expect(ctx.messages).toMatchObject([{ from: "orchestrator", type: "correction_request", payload: { outputVersion: 1, round: 1, reasons: ["c1: result is empty"] } }]);
     expect(await q.submitOutput(c2, "w", { status: "completed", result: "done" }, "trusted")).toBe(2);
     expect(await q.review(c2.taskId, "pass", "acceptance_checks", [])).toBe("COMPLETED");
     const t = await db.pool.query(`SELECT completion_kind FROM wf.tasks WHERE id = $1`, [ids.get("only")]);
@@ -165,7 +167,9 @@ describe("context, outputs, review and corrections", () => {
     let status = "";
     for (let round = 0; round <= 3; round++) {
       const c = await claimStart("w");
-      await q.submitOutput(c, "w", { status: "completed", result: "" }, "trusted");
+      // A different (still failing) deliverable each round; resubmitting the
+      // same one is oscillation and escalates earlier (M4, tested separately).
+      await q.submitOutput(c, "w", { status: "completed", result: "", attempt: round }, "trusted");
       status = await q.review(c.taskId, "fail", "acceptance_checks", [`round ${round}: empty`]);
     }
     expect(status).toBe("BLOCKED");

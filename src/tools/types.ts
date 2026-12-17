@@ -38,6 +38,24 @@ export type ToolContext = {
    * (ADR-0018). Natively idempotent adapters pass it to the external system.
    */
   readonly idempotencyKey?: string;
+  /**
+   * Host services bound to the claimed task (fenced shared-artifact and
+   * message calls). Built by the worker engine, never by the model.
+   */
+  readonly services?: TaskServices;
+};
+
+/** Host capabilities a tool may use on behalf of the task that holds the lease. */
+export type TaskServices = {
+  artifacts?: {
+    create(name: string, content: unknown): Promise<{ version: number }>;
+    /** expectedVersion: the version the caller read. Rejects with a conflict if it moved. */
+    write(name: string, expectedVersion: number, content: unknown): Promise<{ version: number }>;
+    read(name: string, version?: number): Promise<{ name: string; version: number; headVersion: number; content: unknown; trust: OutputTrust }>;
+  };
+  messages?: {
+    send(m: { to: string; type: "question" | "answer" | "handoff" | "artifact_notice"; payload: Record<string, unknown>; inReplyTo?: number }): Promise<{ id: number }>;
+  };
 };
 
 /** Result of checking whether an in-doubt operation already took effect. */
@@ -63,6 +81,12 @@ export interface ToolAdapter<I = unknown, O = unknown> {
   /** Optional extra checks; return a plain-language refusal to stop the call. */
   checkPreconditions?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
   execute(input: I, ctx: ToolContext): Promise<O>;
+  /**
+   * Trust of one particular result, for tools whose results vary (for example
+   * a shared artifact written from untrusted content). Can only lower trust:
+   * a tool declared untrusted stays untrusted.
+   */
+  resultTrust?(output: O): OutputTrust;
   /** For idempotency "reconcilable": look up whether the operation already happened. */
   reconcile?(input: I, ctx: ToolContext): Promise<Reconciliation>;
 }

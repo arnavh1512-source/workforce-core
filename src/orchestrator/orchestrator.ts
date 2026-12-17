@@ -3,10 +3,12 @@ import { selectModel } from "../agents/model-selector.ts";
 import { runAgent } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ModelProvider } from "../providers/types.ts";
-import { QueueRefusal, type Queue, type TaskStatus } from "../queue/queue.ts";
+import { QueueRefusal, type Deliverable, type Queue, type TaskStatus, type VerificationMethod } from "../queue/queue.ts";
 import { MemoryEventSink, ToolGateway } from "../tools/gateway.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
-import { evaluateBasic } from "../verification/acceptance.ts";
+import { evaluateBasic, type AcceptanceDecision } from "../verification/acceptance.ts";
+import type { Criterion } from "../verification/checks.ts";
+import { buildVerifierInput, interpretVerifierOutput, type VerifierOutput } from "../verification/verifier.ts";
 import { validatePlan, type PlannerOutput, type ValidatedPlan } from "./plan.ts";
 
 export type OrchestratorOptions = {
@@ -19,7 +21,19 @@ export type OrchestratorOptions = {
   defaultTaskAgent?: string;
   /** Planning attempts in total, including the first; bounded so planning cannot loop. */
   maxPlanningAttempts?: number;
+  /** Definition used for verifier_agent reviews (ADR-0016). */
+  verifierId?: string;
+  /**
+   * Extra gates that only observe: each judges every deliverable and its
+   * conclusion is recorded as an observation, never acted on.
+   */
+  observers?: Array<{ gate: string; judge: Judge }>;
+  /** Also run the verifier agent as an observer (gate "verifier_agent") on tasks verified by other methods. */
+  shadowVerifier?: boolean;
 };
+
+/** A gate's judgement of one deliverable against its stored criteria. */
+export type Judge = (d: Deliverable, criteria: Criterion[], task: { taskId: string; objectiveId: string }) => Promise<AcceptanceDecision>;
 
 export type ObjectiveSpec = {
   projectId: string;
@@ -48,14 +62,20 @@ export type ObjectiveSummary = {
  * deadlines and budgets). Workers do the work.
  */
 export class Orchestrator {
-  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts">> & {
+  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier">> & {
     plannerId: string;
     defaultTaskAgent: string;
     maxPlanningAttempts: number;
+    verifierId: string;
+    observers: Array<{ gate: string; judge: Judge }>;
+    shadowVerifier: boolean;
   };
   constructor(o: OrchestratorOptions) {
-    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, ...o };
+    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, ...o };
   }
+
+  /** Verifier runs so far (for tests and reports). */
+  verifierRuns = 0;
 
   async submit(spec: ObjectiveSpec): Promise<string> {
     return this.o.queue.createObjective({ ...spec, deadline: spec.deadline ?? null });
@@ -121,23 +141,100 @@ export class Orchestrator {
     return { ok: false, problems: feedback };
   }
 
-  /** Review every deliverable waiting in REVIEW (optionally for one objective). */
+  /**
+   * Review every deliverable waiting in REVIEW (optionally for one objective).
+   * Each verdict names the output version it judged; the database refuses it
+   * if that version is no longer current, and voids it if an artifact bound
+   * into the deliverable moved. The enforcing gate is the task's verification
+   * method; while that gate is in observe mode its conclusion is recorded and
+   * the task goes to a person instead. Observer gates are only recorded.
+   */
   async reviewPending(objectiveId?: string): Promise<number> {
     const { queue } = this.o;
     let n = 0;
     for (const t of await queue.tasksInReview(objectiveId)) {
-      const output = await queue.latestOutput(t.taskId);
-      const criteria = await queue.criteria(t.taskId);
-      const d = evaluateBasic(output?.content, criteria, t.method);
       try {
-        await queue.review(t.taskId, d.decision, t.method, d.reasons);
+        const d = await queue.deliverable(t.taskId);
+        if (!d) continue;
+        const criteria = await queue.criteria(t.taskId);
+        const task = { taskId: t.taskId, objectiveId: t.objectiveId };
+        for (const obs of this.observerGates(t.method)) {
+          const r = await obs.judge(d, criteria, task);
+          await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate: obs.gate, decision: r.decision, reasons: r.reasons, failedCriteria: r.failedCriteria });
+        }
+        const judged = t.method === "verifier_agent" ? await this.verifierJudge(d, criteria, task) : evaluateBasic(d.content, criteria, t.method, artifactMap(d));
+        const gate = t.method;
+        if ((await queue.gateMode(gate)) === "enforce") {
+          await queue.reviewVersion({ taskId: t.taskId, outputVersion: d.version, gate, decision: judged.decision, method: t.method, reasons: judged.reasons, failedCriteria: judged.failedCriteria });
+        } else {
+          await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate, decision: judged.decision, reasons: judged.reasons, failedCriteria: judged.failedCriteria });
+          await queue.reviewVersion({
+            taskId: t.taskId, outputVersion: d.version, gate, decision: "escalate", method: t.method,
+            reasons: [`gate ${gate} is in observe mode, so a person decides; it observed: ${judged.decision}`, ...judged.reasons],
+            failedCriteria: judged.failedCriteria,
+          });
+        }
         n++;
-      } catch {
-        // Reviewed concurrently or cancelled meanwhile; the next tick re-reads.
+      } catch (err) {
+        // Reviewed concurrently, cancelled meanwhile, or the output moved on:
+        // the next tick re-reads. Anything else is reported, never hidden.
+        if (err instanceof QueueRefusal && ["WF076", "WF094"].includes(err.sqlState)) continue;
+        await queue.audit("review_error", t.taskId, { message: (err as Error).message }, "orchestrator").catch(() => {});
       }
     }
     return n;
   }
+
+  private observerGates(method: VerificationMethod): Array<{ gate: string; judge: Judge }> {
+    const extra = this.o.shadowVerifier && method !== "verifier_agent" ? [{ gate: "verifier_agent", judge: this.verifierJudge }] : [];
+    return [...this.o.observers, ...extra];
+  }
+
+  /**
+   * Run the verifier definition on the deliverable. Its input is built from the
+   * stored deliverable and criteria only (buildVerifierInput). A run that does
+   * not produce an answer escalates; it never passes.
+   */
+  readonly verifierJudge: Judge = async (d, criteria, task) => {
+    const { queue } = this.o;
+    const def = this.o.definitions.get(this.o.verifierId);
+    if (!def) return { decision: "escalate", reasons: [`verifier definition "${this.o.verifierId}" is not loaded`], failedCriteria: [] };
+    try {
+      await queue.registerSpawn(task.objectiveId, def.id);
+    } catch (err) {
+      if (err instanceof QueueRefusal && err.sqlState === "WF024") return { decision: "escalate", reasons: ["agent spawn cap reached before verification"], failedCriteria: [] };
+      throw err;
+    }
+    this.verifierRuns++;
+    const objective = await queue.getObjective(task.objectiveId);
+    const model = selectModel(def);
+    const runKey = `verify:${task.taskId}:${d.version}:${this.verifierRuns}`;
+    const session = new ToolGateway(this.o.registry, new MemoryEventSink()).openSession(
+      { agentId: def.id, projectId: objective.projectId, objectiveId: task.objectiveId, taskId: runKey, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
+      def.tools,
+      def.outputSchema,
+    );
+    const run = await runAgent({
+      definition: def,
+      input: buildVerifierInput(d, criteria),
+      provider: this.o.providerFor(def, model.model),
+      session,
+      model,
+      prices: this.o.prices,
+      remainingBudgetUsd: async () => {
+        const b = await queue.objectiveBudget(task.objectiveId);
+        return b.capUsd - b.spentUsd;
+      },
+      onUsage: async (u) => {
+        await queue.recordUsage(
+          { objectiveId: task.objectiveId, taskId: null, fenceToken: null, agent: def.id, model: u.model, inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens, costUsd: u.costUsd, correlationId: `${runKey}:${u.turn}` },
+          "orchestrator",
+        );
+      },
+    });
+    if (run.status !== "submitted") return { decision: "escalate", reasons: [`verifier run ended with ${run.status}${"detail" in run && run.detail ? ": " + run.detail : ""}`], failedCriteria: [] };
+    return interpretVerifierOutput(run.output as VerifierOutput, criteria);
+  };
 
   /** One round of coordination. */
   async tick(objectiveId?: string): Promise<void> {
@@ -168,4 +265,8 @@ export class Orchestrator {
     const tasks = snap.tasks.map((t) => ({ key: t.key.replace(/^plan:/, ""), status: t.status, completionKind: t.completionKind, blockedReason: t.blockedReason }));
     return { objectiveId, status: snap.objective.status, tasks, spentUsd: snap.budget.spentUsd, capUsd: snap.budget.capUsd };
   }
+}
+
+function artifactMap(d: Deliverable): Map<string, unknown> {
+  return new Map(d.artifacts.map((a) => [a.name, a.content]));
 }

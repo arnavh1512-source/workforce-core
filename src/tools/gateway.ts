@@ -2,7 +2,7 @@ import type { CompiledSchema } from "../agents/schema.ts";
 import { validateAgainst } from "../agents/schema.ts";
 import { fingerprint } from "../core/canonical.ts";
 import { SUBMIT_RESULT, type ToolRegistry } from "./registry.ts";
-import type { ExecutionIdentity, GatewayEvent, GatewayEventSink, OperationLedger, ToolAdapter, ToolContext, ToolOutcome } from "./types.ts";
+import type { ExecutionIdentity, GatewayEvent, GatewayEventSink, OperationLedger, OutputTrust, TaskServices, ToolAdapter, ToolContext, ToolOutcome } from "./types.ts";
 
 /**
  * Every tool call passes through here. Permissions, quarantine, taint,
@@ -21,10 +21,10 @@ export class ToolGateway {
     identity: ExecutionIdentity,
     boundTools: readonly string[],
     outputSchema: CompiledSchema,
-    opts: { ledger?: OperationLedger; taintedBy?: string | null } = {},
+    opts: { ledger?: OperationLedger; taintedBy?: string | null; services?: TaskServices } = {},
   ): ToolSession {
     const frozen = Object.freeze({ ...identity, grantedPermissions: new Set(identity.grantedPermissions) });
-    const session = new ToolSession(this.registry, this.sink, frozen, new Set(boundTools), outputSchema, opts.ledger ?? null);
+    const session = new ToolSession(this.registry, this.sink, frozen, new Set(boundTools), outputSchema, opts.ledger ?? null, opts.services);
     // Restoring taint from a checkpoint (ADR-0014): taint can be set, never cleared.
     if (opts.taintedBy) session.restoreTaint(opts.taintedBy);
     return session;
@@ -44,6 +44,7 @@ export class ToolSession {
   private readonly bound: ReadonlySet<string>;
   private readonly outputSchema: CompiledSchema;
   private readonly ledger: OperationLedger | null;
+  private readonly services: TaskServices | undefined;
 
   constructor(
     registry: ToolRegistry,
@@ -52,7 +53,9 @@ export class ToolSession {
     bound: ReadonlySet<string>,
     outputSchema: CompiledSchema,
     ledger: OperationLedger | null = null,
+    services?: TaskServices,
   ) {
+    this.services = services;
     this.registry = registry;
     this.sink = sink;
     this.identity = identity;
@@ -118,7 +121,12 @@ export class ToolSession {
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const useLedger = tool.sideEffects !== "none" && this.ledger !== null && options.callId !== undefined;
     const opKey = useLedger ? fingerprint({ task: this.identity.taskId, call: options.callId, tool: tool.name }) : undefined;
-    const ctx: ToolContext = { identity: this.identity, signal: controller.signal, ...(opKey ? { idempotencyKey: opKey } : {}) };
+    const ctx: ToolContext = {
+      identity: this.identity,
+      signal: controller.signal,
+      ...(opKey ? { idempotencyKey: opKey } : {}),
+      ...(this.services ? { services: this.services } : {}),
+    };
     try {
       const pre = await tool.checkPreconditions?.(parsed.data, ctx);
       if (pre) return this.refuse(toolName, pre.code, pre.message);
@@ -126,8 +134,8 @@ export class ToolSession {
         const begun = await this.ledger!.begin(opKey, tool.name, fingerprint(parsed.data));
         if (begun.state === "done") {
           await this.emit("ledger_replayed", tool.name, { opKey });
-          await this.applyTaint(tool);
-          return { status: "ok", data: begun.result, trust: tool.outputTrust };
+          const trust = await this.applyTaint(tool, begun.result);
+          return { status: "ok", data: begun.result, trust };
         }
         if (begun.state === "in_doubt") {
           if (tool.idempotency === "reconcilable" && tool.reconcile) {
@@ -135,8 +143,8 @@ export class ToolSession {
             if (r.found) {
               await this.ledger!.finish(opKey, "SUCCEEDED", r.result, null);
               await this.emit("ledger_reconciled", tool.name, { opKey, found: true });
-              await this.applyTaint(tool);
-              return { status: "ok", data: r.result, trust: tool.outputTrust };
+              const trust = await this.applyTaint(tool, r.result);
+              return { status: "ok", data: r.result, trust };
             }
             await this.emit("ledger_reconciled", tool.name, { opKey, found: false });
           } else if (tool.idempotency !== "native") {
@@ -165,9 +173,9 @@ export class ToolSession {
         throw err;
       }
       if (useLedger && opKey) await this.ledger!.finish(opKey, "SUCCEEDED", data ?? null, null);
-      await this.applyTaint(tool);
+      const trust = await this.applyTaint(tool, data);
       await this.emit("tool_succeeded", tool.name);
-      return { status: "ok", data, trust: tool.outputTrust };
+      return { status: "ok", data, trust };
     } catch (err) {
       const timedOut = err instanceof ToolTimeout;
       const cancelled = !timedOut && options.signal?.aborted === true;
@@ -208,11 +216,21 @@ export class ToolSession {
     return { status: "accepted", value: v.value, trust: this.taintedBy ? "untrusted" : "trusted" };
   }
 
-  private async applyTaint(tool: ToolAdapter): Promise<void> {
-    if (tool.outputTrust === "untrusted" && !this.taintedBy) {
+  /** Taint the session if this result is untrusted; returns the result's trust. */
+  private async applyTaint(tool: ToolAdapter, data?: unknown): Promise<OutputTrust> {
+    let trust: OutputTrust = tool.outputTrust;
+    if (trust === "trusted" && tool.resultTrust && data !== undefined) {
+      try {
+        trust = tool.resultTrust(data);
+      } catch {
+        trust = "untrusted"; // cannot tell: fail closed
+      }
+    }
+    if (trust === "untrusted" && !this.taintedBy) {
       this.taintedBy = tool.name;
       await this.emit("taint_applied", tool.name);
     }
+    return trust;
   }
 
   private async refuse(tool: string, code: string, message: string): Promise<ToolOutcome> {

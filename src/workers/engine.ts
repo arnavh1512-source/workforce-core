@@ -6,7 +6,7 @@ import type { ModelProvider } from "../providers/types.ts";
 import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../queue/queue.ts";
 import { ToolGateway } from "../tools/gateway.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
-import type { GatewayEvent, GatewayEventSink, OperationLedger } from "../tools/types.ts";
+import type { GatewayEvent, GatewayEventSink, OperationLedger, TaskServices } from "../tools/types.ts";
 
 export type WorkerEngineOptions = {
   queue: Queue;
@@ -200,7 +200,7 @@ export class WorkerEngine {
         { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
         def.tools,
         def.outputSchema,
-        { ledger, taintedBy: sameAgentCheckpoint?.taint.tainted ? sameAgentCheckpoint.taint.by ?? "checkpoint" : null },
+        { ledger, taintedBy: sameAgentCheckpoint?.taint.tainted ? sameAgentCheckpoint.taint.by ?? "checkpoint" : null, services: this.services(claim, ctx) },
       );
 
       stage("run");
@@ -283,6 +283,38 @@ export class WorkerEngine {
     }
   }
 
+  /**
+   * Fenced shared-artifact and message calls for one claim. Artifact versions
+   * written by a task that was given untrusted content are marked untrusted,
+   * so whoever reads them later is tainted (ADR-0007, ADR-0022).
+   */
+  private services(claim: Claim, ctx: TaskContext): TaskServices {
+    const { queue, workerId } = this.o;
+    const writeTrust = envelopeTrust(ctx);
+    return {
+      artifacts: {
+        create: async (name, content) => {
+          if (this.killed) throw new LeaseLostError();
+          return { version: (await queue.artifactCreate(claim, workerId, name, content, writeTrust)).version };
+        },
+        write: async (name, expected, content) => {
+          if (this.killed) throw new LeaseLostError();
+          return { version: await queue.artifactWrite(claim, workerId, name, expected, content, writeTrust) };
+        },
+        read: async (name, version) => {
+          const a = await queue.artifactRead(claim, workerId, name, version);
+          return { name: a.name, version: a.version, headVersion: a.headVersion, content: a.content, trust: a.trust };
+        },
+      },
+      messages: {
+        send: async (m) => {
+          if (this.killed) throw new LeaseLostError();
+          return { id: await queue.sendMessage(claim, workerId, m) };
+        },
+      },
+    };
+  }
+
   private emit(e: EngineEvent): void {
     this.o.onEvent?.(e);
   }
@@ -304,7 +336,22 @@ export function taskEnvelope(ctx: TaskContext): Record<string, unknown> {
   };
   if (ctx.instructions) env.instructions = ctx.instructions;
   if (ctx.lastVerdict && !ctx.lastVerdict.passed) env.feedback = ctx.lastVerdict.reasons;
+  const inputArtifacts = ctx.inputs.map((i) => i.artifacts ?? []);
+  if (inputArtifacts.some((a) => a.length)) (env.inputs as Array<Record<string, unknown>>).forEach((x, k) => (x.artifacts = inputArtifacts[k]));
+  if (ctx.artifacts?.length) env.artifacts = ctx.artifacts.map((a) => ({ name: a.name, access: a.access, headVersion: a.headVersion }));
+  // Corrections arrive as feedback above; other typed messages are passed as
+  // data, labelled by who sent them (messages from tasks are untrusted).
+  const msgs = (ctx.messages ?? []).filter((m) => m.type !== "correction_request" && m.type !== "escalation");
+  if (msgs.length) {
+    env.messages = msgs.map((m) => ({ id: m.id, from: m.from, type: m.type, trust: m.from.startsWith("task:") ? "untrusted" : "trusted", payload: JSON.stringify(m.payload) }));
+  }
   return env;
+}
+
+/** Whether the task was given any untrusted content to work from. */
+export function envelopeTrust(ctx: TaskContext): "trusted" | "untrusted" {
+  const untrusted = ctx.inputs.some((i) => i.trust === "untrusted") || (ctx.messages ?? []).some((m) => m.from.startsWith("task:"));
+  return untrusted ? "untrusted" : "trusted";
 }
 
 /** Every gateway event goes to the audit log; a failed audit write is reported, never hidden. */
