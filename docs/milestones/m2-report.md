@@ -20,6 +20,8 @@ Date: 2026-12-17. Built and tested **with scripted fake agents only (no model ca
 - **Price table** with the verified Haiku 5.5 rates; unknown models are refused.
 
 ## Test results (actual)
+> **Correction (M3):** the runs below were checked for pass/fail counts only, not for Vitest's "Unhandled Errors" section. The fencing test, unchanged since M2, produced unhandled rejections when M3 checked for them, so these runs very likely did too. The assertions themselves were valid. See `m3-report.md`.
+
 ```
 pnpm typecheck  -> OK
 pnpm test       -> 17 files, 208 tests passed (115 unit, 92 db as counted by the verbose reporter); 208/208 on 3 consecutive runs
