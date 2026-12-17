@@ -17,3 +17,5 @@ Every task needs acceptance criteria that a reader who did not do the work can c
 List shared resources (files, rate-limited services, records) a task touches, so the orchestrator can tell whether tasks are truly independent.
 
 You propose the plan. The orchestrator checks and stores it, and may reject it.
+
+Make acceptance criteria checkable by a machine where you can, by adding a `check` (`non_empty`, `contains`, `not_contains`, `equals`, `one_of`, `min_length`, `max_length`) to the criterion. A task is only counted as verified when every one of its criteria has a check; otherwise it completes as an unverified policy pass.

@@ -83,11 +83,18 @@ export type Status = "PENDING" | "READY" | "CLAIMED" | "IN_PROGRESS" | "BLOCKED"
 export const STATUSES: Status[] = ["PENDING", "READY", "CLAIMED", "IN_PROGRESS", "BLOCKED", "REVIEW", "COMPLETED", "FAILED", "CANCELLED"];
 export const TERMINAL: Status[] = ["COMPLETED", "FAILED", "CANCELLED"];
 
-export async function createObjective(q: pg.Pool | pg.PoolClient, project = "proj-a"): Promise<string> {
+/** Test objectives allow many tasks (the cap itself is tested separately). */
+export async function createObjective(
+  q: pg.Pool | pg.PoolClient,
+  project = "proj-a",
+  opts: { maxTasks?: number; maxCostUsd?: number; deadlineSeconds?: number } = {},
+): Promise<string> {
   const r = await q.query<{ id: string }>(
-    `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd)
-     VALUES ($1, 'test objective', '["stay within scope"]', 1) RETURNING id`,
-    [project],
+    `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd, max_tasks, deadline)
+     VALUES ($1, 'test objective', '["stay within scope"]', $2, $3,
+             CASE WHEN $4::numeric IS NULL THEN NULL ELSE clock_timestamp() + make_interval(secs => $4::numeric) END)
+     RETURNING id`,
+    [project, opts.maxCostUsd ?? 1, opts.maxTasks ?? 10000, opts.deadlineSeconds ?? null],
   );
   return r.rows[0]!.id;
 }

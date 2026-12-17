@@ -133,9 +133,11 @@ describe("function hardening (SECURITY DEFINER rules)", () => {
     for (const r of rows) {
       expect({ fn: r.proname, pinned: r.pinned, public_exec: r.public_exec }).toEqual({ fn: r.proname, pinned: true, public_exec: false });
     }
-    // M0 has exactly one SECURITY DEFINER function (the event-history trigger).
-    // The checks above apply automatically to the fenced definer functions added in M2.
-    expect(rows.filter((r) => r.definer).map((r) => r.proname)).toEqual(["task_after_change"]);
+    // The checks above cover every SECURITY DEFINER function, including the M2 queue functions.
+    const definers = rows.filter((r) => r.definer).map((r) => r.proname);
+    expect(definers).toContain("task_after_change");
+    expect(definers).toContain("claim_task");
+    expect(definers.length).toBeGreaterThan(20);
     expect(rows.map((r) => r.proname)).toContain("objective_guard");
   });
 

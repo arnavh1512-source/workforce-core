@@ -1,29 +1,71 @@
 {
   "id": "planner",
-  "version": 1,
+  "version": 2,
   "role": "planner",
   "description": "Proposes a task graph for an objective. The orchestrator validates and persists it; the planner never does.",
   "instructionsFile": "instructions/planner.md",
-  "model": { "provider": "anthropic", "tiers": { "small": "claude-haiku-5-5" }, "defaultTier": "small", "maxOutputTokensPerCall": 2048 },
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 2048
+  },
   "tools": [],
   "permissions": [],
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["objective", "hardConstraints"],
+    "required": [
+      "objective",
+      "hardConstraints"
+    ],
     "properties": {
-      "objective": { "type": "string", "minLength": 1, "maxLength": 8000 },
-      "hardConstraints": { "type": "array", "items": { "type": "string", "maxLength": 2000 }, "maxItems": 50 }
+      "objective": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 8000
+      },
+      "hardConstraints": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "maxItems": 50
+      }
     }
   },
   "outputSchema": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["mode", "delegationReason", "tasks"],
+    "required": [
+      "mode",
+      "delegationReason",
+      "tasks"
+    ],
     "properties": {
-      "mode": { "enum": ["single_agent", "sequential", "fan_out_synthesis"] },
-      "delegationReason": { "enum": ["none", "context_bloat", "independent_parallel_work", "conflicting_instructions_or_tool_overload"] },
-      "estimatedTokenMultiple": { "type": "number", "minimum": 1, "maximum": 20 },
+      "mode": {
+        "enum": [
+          "single_agent",
+          "sequential",
+          "fan_out_synthesis"
+        ]
+      },
+      "delegationReason": {
+        "enum": [
+          "none",
+          "context_bloat",
+          "independent_parallel_work",
+          "conflicting_instructions_or_tool_overload"
+        ]
+      },
+      "estimatedTokenMultiple": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 20
+      },
       "tasks": {
         "type": "array",
         "minItems": 1,
@@ -31,22 +73,218 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["key", "description", "dependsOn", "acceptanceCriteria"],
+          "required": [
+            "key",
+            "description",
+            "dependsOn",
+            "acceptanceCriteria"
+          ],
           "properties": {
-            "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
-            "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
-            "dependsOn": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
-            "acceptanceCriteria": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
-            "sharedResources": { "type": "array", "items": { "type": "string" }, "maxItems": 20 }
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,39}$"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "dependsOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            },
+            "acceptanceCriteria": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "check": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "non_empty"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "value"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "contains"
+                          },
+                          "value": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "value"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "not_contains"
+                          },
+                          "value": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "value"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "equals"
+                          },
+                          "value": {
+                            "type": "string",
+                            "maxLength": 2000
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "values"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "one_of"
+                          },
+                          "values": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "items": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "value"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "min_length"
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "value"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "max_length"
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "sharedResources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20
+            },
+            "instructions": {
+              "type": "string",
+              "maxLength": 8000
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,63}$"
+            },
+            "priority": {
+              "type": "integer",
+              "minimum": -1000,
+              "maximum": 1000
+            }
           }
         }
       }
     }
   },
-  "limits": { "maxTurns": 4, "maxToolCalls": 0, "maxInputTokens": 40000, "maxOutputTokens": 8000, "maxCostUsd": 0.25 },
+  "limits": {
+    "maxTurns": 4,
+    "maxToolCalls": 0,
+    "maxInputTokens": 40000,
+    "maxOutputTokens": 8000,
+    "maxCostUsd": 0.25
+  },
   "timeoutMs": 120000,
   "evaluationCriteria": [
-    { "id": "schema-valid", "description": "Output matches the task-graph schema.", "method": "schema" },
-    { "id": "graph-valid", "description": "Graph is acyclic and every dependency names a task in the plan.", "method": "executable" }
+    {
+      "id": "schema-valid",
+      "description": "Output matches the task-graph schema.",
+      "method": "schema"
+    },
+    {
+      "id": "graph-valid",
+      "description": "Graph is acyclic and every dependency names a task in the plan.",
+      "method": "executable"
+    }
   ]
 }
