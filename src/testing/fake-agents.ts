@@ -3,6 +3,7 @@
  * They implement ModelProvider, so they drive the real runtime, tool gateway
  * and queue. Nothing they produce is a benchmark result.
  */
+import { randomUUID } from "node:crypto";
 import { PriceTable } from "../providers/pricing.ts";
 import { ProviderError, type GenerateRequest, type GenerateResponse, type ModelProvider, type TextPart, type ToolCallPart } from "../providers/types.ts";
 
@@ -68,9 +69,9 @@ export class FakeAgentProvider implements ModelProvider {
     if ("fail" in action) throw action.fail;
     const content: Array<TextPart | ToolCallPart> =
       "submit" in action
-        ? [{ type: "tool_call", id: `call-${turn}-0`, name: "submit_result", input: action.submit }]
+        ? [{ type: "tool_call", id: callId(turn, 0), name: "submit_result", input: action.submit }]
         : "call" in action
-          ? action.call.map((c, i) => ({ type: "tool_call" as const, id: `call-${turn}-${i}`, name: c.name, input: c.input }))
+          ? action.call.map((c, i) => ({ type: "tool_call" as const, id: callId(turn, i), name: c.name, input: c.input }))
           : [{ type: "text", text: action.text }];
     return {
       // Report the requested model, so runs are priced through the real price table.
@@ -87,6 +88,16 @@ export class FakeAgentProvider implements ModelProvider {
       providerRequestId: `fake-${this.calls}`,
     };
   }
+}
+
+/**
+ * Tool-call ids are unique per call, as real providers' are. The idempotency
+ * ledger keys side-effecting calls by task and call id; ids that repeated
+ * across correction rounds (the earlier `call-<turn>-<i>`) made a corrected
+ * attempt's write replay the previous attempt's result (found in M4).
+ */
+function callId(turn: number, i: number): string {
+  return `call-${turn}-${i}-${randomUUID().slice(0, 8)}`;
 }
 
 function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
