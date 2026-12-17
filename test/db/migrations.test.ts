@@ -27,18 +27,40 @@ async function catalog(db: TestDb) {
 describe("migration runner", () => {
   it("applies, rolls back completely, and re-applies", async () => {
     const db = await empty();
-    expect(await migrateUp(db.pool, MIGRATIONS)).toEqual([1, 2]);
+    expect(await migrateUp(db.pool, MIGRATIONS)).toEqual([1, 2, 3]);
     const up = await catalog(db);
     expect(up.schemas).toBe(1);
     expect(up.relations).toBeGreaterThan(5);
     expect(up.role_settings).toBe(4);
     expect(await migrateUp(db.pool, MIGRATIONS)).toEqual([]); // idempotent
+    expect(await migrateDown(db.pool, MIGRATIONS, 1)).toEqual([3]);
     expect(await migrateDown(db.pool, MIGRATIONS, 1)).toEqual([2]);
     expect((await catalog(db)).role_settings).toBe(0);
     expect(await migrateDown(db.pool, MIGRATIONS, 5)).toEqual([1]);
     expect(await catalog(db)).toEqual({ schemas: 0, relations: 0, role_settings: 0 });
-    expect(await migrateUp(db.pool, MIGRATIONS)).toEqual([1, 2]);
+    expect(await migrateUp(db.pool, MIGRATIONS)).toEqual([1, 2, 3]);
     expect((await migrationStatus(db.pool, MIGRATIONS)).every((m) => m.applied)).toBe(true);
+  });
+
+  it("rolling back 0003 restores exactly the functions and columns of 0001+0002", async () => {
+    const before = await empty();
+    const after = await empty();
+    await migrateUp(before.pool, MIGRATIONS, 2);
+    await migrateUp(after.pool, MIGRATIONS);
+    await migrateDown(after.pool, MIGRATIONS, 1);
+    const shape = async (d: TestDb) =>
+      (
+        await d.pool.query(`
+          SELECT 'fn:' || p.proname || ':' || md5(pg_get_functiondef(p.oid)) || ':' || p.prosecdef || ':' || coalesce(p.proacl::text, '') AS k
+            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'wf'
+          UNION ALL
+          SELECT 'col:' || table_name || '.' || column_name || ':' || data_type FROM information_schema.columns WHERE table_schema = 'wf'
+          UNION ALL
+          SELECT 'trg:' || tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'wf' AND NOT t.tgisinternal
+          ORDER BY 1`)
+      ).rows.map((r) => r.k);
+    expect(await shape(after)).toEqual(await shape(before));
   });
 
   it("refuses to continue when an applied migration was edited", async () => {
@@ -66,11 +88,11 @@ describe("migration runner", () => {
     const db = await empty();
     const dir = await mkdtemp(join(tmpdir(), "mig-"));
     await cp(MIGRATIONS, dir, { recursive: true });
-    await writeFile(join(dir, "0003_broken.up.sql"), "CREATE TABLE wf.half_done (x int);\nSELECT * FROM no_such_table;");
-    await writeFile(join(dir, "0003_broken.down.sql"), "DROP TABLE wf.half_done;");
-    await expect(migrateUp(db.pool, dir)).rejects.toThrow(/0003_broken \(up\) failed/);
+    await writeFile(join(dir, "0004_broken.up.sql"), "CREATE TABLE wf.half_done (x int);\nSELECT * FROM no_such_table;");
+    await writeFile(join(dir, "0004_broken.down.sql"), "DROP TABLE wf.half_done;");
+    await expect(migrateUp(db.pool, dir)).rejects.toThrow(/0004_broken \(up\) failed/);
     const st = await migrationStatus(db.pool, dir);
-    expect(st.map((m) => m.applied)).toEqual([true, true, false]);
+    expect(st.map((m) => m.applied)).toEqual([true, true, true, false]);
     const t = await db.pool.query(`SELECT to_regclass('wf.half_done') AS t`);
     expect(t.rows[0].t).toBeNull();
     await rm(dir, { recursive: true });
@@ -79,8 +101,8 @@ describe("migration runner", () => {
   it("concurrent runners serialise on the advisory lock; each migration applies once", async () => {
     const db = await empty();
     const [a, b] = await Promise.all([migrateUp(db.pool, MIGRATIONS), migrateUp(db.pool, MIGRATIONS)]);
-    expect([...a, ...b].sort()).toEqual([1, 2]);
+    expect([...a, ...b].sort()).toEqual([1, 2, 3]);
     const n = await db.pool.query(`SELECT count(*)::int AS n FROM public.wf_schema_migrations`);
-    expect(n.rows[0].n).toBe(2);
+    expect(n.rows[0].n).toBe(3);
   });
 });

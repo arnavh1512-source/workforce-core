@@ -136,6 +136,7 @@ describe("function hardening (SECURITY DEFINER rules)", () => {
     // M0 has exactly one SECURITY DEFINER function (the event-history trigger).
     // The checks above apply automatically to the fenced definer functions added in M2.
     expect(rows.filter((r) => r.definer).map((r) => r.proname)).toEqual(["task_after_change"]);
+    expect(rows.map((r) => r.proname)).toContain("objective_guard");
   });
 
   it("future functions in wf do not get PUBLIC execute by default", async () => {
