@@ -45,7 +45,7 @@ function setup(field: (d: SeedData) => void) {
     documents: { put: async () => (spy.writes++, { version: 1 }), get: async () => null, list: async () => [] },
     costs: { record: async () => {}, objectiveSpend: async () => ({ objectiveId: "o", usage: [], toolCosts: [] }) },
     verdicts: { objective: async () => [] },
-    approvals: { find: async () => null, request: async () => (spy.requests++, { id: "a1" }), consume: async () => {} },
+    approvals: { find: async () => null, request: async () => (spy.requests++, { id: "a1" }), consume: async () => {}, void: async () => {} },
   };
   const perms = [...new Set(tools.flatMap((t) => t.requiredPermissions)), "customers:contact"];
   const session = sessionFor(registryOf(tools), "hx", tools.map((t) => t.name), perms, { services });

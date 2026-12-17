@@ -2,7 +2,7 @@ import type { CompiledSchema } from "../agents/schema.ts";
 import { validateAgainst } from "../agents/schema.ts";
 import { fingerprint } from "../core/canonical.ts";
 import { SUBMIT_RESULT, type ToolRegistry } from "./registry.ts";
-import type { ExecutionIdentity, GatewayEvent, GatewayEventSink, OperationLedger, OutputTrust, TaskServices, ToolAdapter, ToolContext, ToolOutcome } from "./types.ts";
+import type { ActionContent, ExecutionIdentity, GatewayEvent, GatewayEventSink, OperationLedger, OutputTrust, TaskServices, ToolAdapter, ToolContext, ToolOutcome } from "./types.ts";
 
 /**
  * Every tool call passes through here. Permissions, quarantine, taint,
@@ -137,25 +137,41 @@ export class ToolSession {
       if (gated) {
         const approvals = this.services!.approvals!;
         const actionHash = fingerprint({ tool: tool.name, input: parsed.data });
+        const ac: ActionContent = tool.actionContent
+          ? await tool.actionContent(parsed.data, ctx)
+          : (() => {
+              const content = { tool: tool.name, input: parsed.data };
+              return { content, view: content, summary: "" };
+            })();
+        if (!ac.summary) ac.summary = (await tool.describeAction?.(parsed.data, ctx)) ?? `${tool.name}: ${JSON.stringify(parsed.data)}`;
+        const contentHash = fingerprint(ac.content);
         const found = await approvals.find(actionHash);
-        if (!found || found.status === "PENDING") {
-          const summary = (await tool.describeAction?.(parsed.data, ctx)) ?? `${tool.name}: ${JSON.stringify(parsed.data)}`;
-          const req = await approvals.request(actionHash, tool.name, summary.slice(0, 4000));
-          await this.emit("approval_requested", tool.name, { approvalId: req.id, actionHash });
+        if (found?.consumedAt) {
+          // Already done under this approval: never again. Report what happened.
+          await this.emit("approval_already_used", tool.name, { approvalId: found.id });
+          return { status: "ok", data: found.result, trust: tool.outputTrust };
+        }
+        if (found && !found.voided && found.status === "APPROVED") {
+          // ADR-0025: the approval is for the content the person saw. If what
+          // would go out now differs, the approval is void and nothing is sent.
+          if (found.decidedContentHash !== contentHash) {
+            await approvals.void(found.id, "content changed after approval");
+            await this.emit("approval_voided", tool.name, { approvalId: found.id });
+            return this.refuse(toolName, "approval_void", `The content of this "${toolName}" action changed after it was approved (approval ${found.id}), so that approval is void and nothing was sent. A new approval is needed.`);
+          }
+          approvalId = found.id;
+          ctx = { ...ctx, approval: { id: found.id } };
+        } else if (found && !found.voided && found.status === "REJECTED" && found.contentHash === contentHash) {
+          return this.refuse(toolName, "approval_rejected", `A person rejected this exact "${toolName}" action (approval ${found.id}). It was not run.`);
+        } else {
+          const req = await approvals.request({ actionHash, contentHash, tool: tool.name, summary: ac.summary.slice(0, 4000), view: ac.view });
+          await this.emit("approval_requested", tool.name, { approvalId: req.id, actionHash, contentHash });
           return {
             status: "awaiting_approval",
             approvalId: req.id,
             message: req.id ? `"${toolName}" needs a person's approval for this exact action; approval ${req.id} was requested and the task waits for it.` : `"${toolName}" needs approval, but the approval request cap was reached; the task was escalated.`,
           };
         }
-        if (found.status === "REJECTED") return this.refuse(toolName, "approval_rejected", `A person rejected this exact "${toolName}" action (approval ${found.id}). It was not run.`);
-        if (found.consumedAt) {
-          // Already done under this approval: never again. Report what happened.
-          await this.emit("approval_already_used", tool.name, { approvalId: found.id });
-          return { status: "ok", data: found.result, trust: tool.outputTrust };
-        }
-        approvalId = found.id;
-        ctx = { ...ctx, approval: { id: found.id } };
       }
       if (useLedger && opKey) {
         const begun = await this.ledger!.begin(opKey, tool.name, fingerprint(parsed.data));

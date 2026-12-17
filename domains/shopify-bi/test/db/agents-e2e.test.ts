@@ -172,7 +172,7 @@ async function settle(w: World, objectiveId: string) {
 async function approvePendingAndRetry(objectiveId: string) {
   const a = await db.pool.query(`SELECT id, task_id, summary FROM wf.approvals WHERE objective_id = $1 AND status = 'PENDING'`, [objectiveId]);
   for (const row of a.rows) {
-    await asRoleCommit(db.pool, "wf_human", (c) => c.query(`UPDATE wf.approvals SET status = 'APPROVED', rationale = 'message checked' WHERE id = $1`, [row.id]));
+    await asRoleCommit(db.pool, "wf_human", (c) => c.query(`UPDATE wf.approvals SET status = 'APPROVED', rationale = 'message checked', decided_operator = 'test-operator', decided_content_hash = content_hash WHERE id = $1`, [row.id]));
     await q.resolveBlocked(row.task_id, "retry", "approved");
   }
   return a.rows;
@@ -218,7 +218,7 @@ describe("BI agents", () => {
     expect(wa.delivered).toEqual([]);
     const approvals = await approvePendingAndRetry(o);
     expect(approvals).toHaveLength(1);
-    expect(approvals[0].summary).toMatch(/^WhatsApp to the store owner \+xxxxxxxxxx01: "Your weekly report for 2026-W51 is ready: https:\/\/reports\.example\.invalid\/share\/[0-9a-f]{32}"$/);
+    expect(approvals[0].summary).toMatch(/^WhatsApp to the store owner \+xxxxxxxx0001: "Your weekly report for 2026-W51 is ready: https:\/\/reports\.example\.invalid\/share\/[0-9a-f]{32}"$/);
     const s2 = await settle(w, o);
     expect(s2.status).toBe("COMPLETED");
     expect(wa.delivered).toHaveLength(1);

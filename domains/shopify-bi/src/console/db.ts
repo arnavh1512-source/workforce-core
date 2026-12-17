@@ -1,0 +1,231 @@
+import type { Pool, PoolClient } from "pg";
+import { listBlockedTasks, type BlockedTask } from "../../../../src/db/blocked.ts";
+
+/**
+ * The console's database access. Reads run read-only as wf_human; decisions
+ * run as wf_human through the existing guarded paths (approval column grants
+ * and their trigger, resolve_blocked, decide_gate_promotion,
+ * operator_document_put); audit records go through wf.audit_event as
+ * wf_orchestrator. The console never connects as the schema owner for a
+ * decision, and never writes around these paths (ADR-0025).
+ */
+export async function asRole<T>(pool: Pool, role: "wf_human" | "wf_orchestrator", readOnly: boolean, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query(readOnly ? "BEGIN READ ONLY" : "BEGIN");
+    await c.query(`SET LOCAL ROLE ${role}`);
+    const out = await fn(c);
+    await c.query("COMMIT");
+    return out;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+export const read = <T>(pool: Pool, fn: (c: PoolClient) => Promise<T>) => asRole(pool, "wf_human", true, fn);
+
+/** One audit record per console action. Never pass passwords, tokens or full phone numbers. */
+export async function audit(pool: Pool, operator: string, action: string, subject: string, detail: Record<string, unknown> = {}): Promise<void> {
+  await asRole(pool, "wf_orchestrator", false, (c) => c.query(`SELECT wf.audit_event($1, $2, $3)`, [`console:${action}`, subject.slice(0, 500), JSON.stringify({ operator, ...detail })]));
+}
+
+// ---- needs me ---------------------------------------------------------------
+export type PendingApproval = { id: string; tool: string | null; kind: string; summary: string; view: Record<string, unknown> | null; requestedAt: Date; client: string; objectiveId: string; taskId: string | null };
+
+export async function pendingApprovals(pool: Pool): Promise<PendingApproval[]> {
+  return read(pool, async (c) =>
+    (await c.query(
+      `SELECT a.id, a.tool, a.kind, a.summary, a.action_view, a.requested_at, o.project_id, a.objective_id, a.task_id
+         FROM wf.approvals a JOIN wf.objectives o ON o.id = a.objective_id
+        WHERE a.status = 'PENDING' AND NOT EXISTS (SELECT 1 FROM wf.approval_voids v WHERE v.approval_id = a.id)
+        ORDER BY a.requested_at, a.id`,
+    )).rows.map((r) => ({ id: r.id, tool: r.tool, kind: r.kind, summary: r.summary, view: r.action_view, requestedAt: r.requested_at, client: r.project_id, objectiveId: r.objective_id, taskId: r.task_id })),
+  );
+}
+
+export async function blockedTasks(pool: Pool): Promise<BlockedTask[]> {
+  return read(pool, (c) => listBlockedTasks(c));
+}
+
+export async function pendingGatePromotions(pool: Pool): Promise<Array<{ id: number; gate: string; evidence: string; requestedBy: string; requestedAt: Date }>> {
+  return read(pool, async (c) =>
+    (await c.query(`SELECT id, gate, evidence, requested_by, requested_at FROM wf.gate_promotion_requests WHERE status = 'PENDING' ORDER BY id`)).rows.map((r) => ({
+      id: Number(r.id), gate: r.gate, evidence: r.evidence, requestedBy: r.requested_by, requestedAt: r.requested_at,
+    })),
+  );
+}
+
+// ---- one approval -----------------------------------------------------------
+export type ApprovalDetail = PendingApproval & {
+  status: string;
+  contentHash: string | null;
+  decidedContentHash: string | null;
+  decidedOperator: string | null;
+  decidedAt: Date | null;
+  rationale: string | null;
+  voided: { reason: string; at: Date } | null;
+  used: { at: Date } | null;
+  verifier: { decision: string | null; reasons: string[]; outputVersion: number; at: Date } | null;
+};
+
+export async function approvalDetail(pool: Pool, id: string): Promise<ApprovalDetail | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  return read(pool, async (c) => {
+    const a = (await c.query(
+      `SELECT a.*, o.project_id, v.reason AS void_reason, v.voided_at, u.used_at
+         FROM wf.approvals a JOIN wf.objectives o ON o.id = a.objective_id
+         LEFT JOIN wf.approval_voids v ON v.approval_id = a.id LEFT JOIN wf.approval_uses u ON u.approval_id = a.id
+        WHERE a.id = $1`,
+      [id],
+    )).rows[0];
+    if (!a) return null;
+    // The verifier result for the report this send belongs to: the latest enforced verdict on the objective's draft task.
+    const ver = (await c.query(
+      `SELECT v.decision, v.reasons, v.output_version, v.created_at FROM wf.verdicts v JOIN wf.tasks t ON t.id = v.task_id
+        WHERE t.objective_id = $1 AND t.idempotency_key = 'plan:draft' AND v.enforced ORDER BY v.id DESC LIMIT 1`,
+      [a.objective_id],
+    )).rows[0];
+    return {
+      id: a.id, tool: a.tool, kind: a.kind, summary: a.summary, view: a.action_view, requestedAt: a.requested_at, client: a.project_id, objectiveId: a.objective_id, taskId: a.task_id,
+      status: a.status, contentHash: a.content_hash, decidedContentHash: a.decided_content_hash, decidedOperator: a.decided_operator, decidedAt: a.decided_at, rationale: a.rationale,
+      voided: a.void_reason ? { reason: a.void_reason, at: a.voided_at } : null,
+      used: a.used_at ? { at: a.used_at } : null,
+      verifier: ver ? { decision: ver.decision, reasons: ver.reasons, outputVersion: ver.output_version, at: ver.created_at } : null,
+    };
+  });
+}
+
+/**
+ * Approve exactly the content the operator was shown. The trigger refuses a
+ * hash that differs from the request's (WF100), a void approval, and anyone
+ * but a wf_human member. The waiting task is then released to continue.
+ */
+export async function approve(pool: Pool, id: string, contentHash: string, operator: string): Promise<void> {
+  await asRole(pool, "wf_human", false, async (c) => {
+    const r = await c.query(
+      `UPDATE wf.approvals SET status = 'APPROVED', rationale = $3, decided_operator = $2, decided_content_hash = $4
+        WHERE id = $1 AND status = 'PENDING' RETURNING task_id`,
+      [id, operator, `approved in the console by ${operator}`, contentHash],
+    );
+    if (r.rowCount !== 1) throw new Error("this approval is no longer pending");
+    const task = r.rows[0].task_id as string | null;
+    if (task) {
+      const t = (await c.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0];
+      if (t?.status === "BLOCKED" && t.blocked_reason === "awaiting_approval") await c.query(`SELECT wf.resolve_blocked($1, 'retry', $2)`, [task, `approval ${id} approved by ${operator}`]);
+    }
+  });
+}
+
+/** Reject with a reason (required by the trigger); the waiting send task is cancelled, so it can never send. */
+export async function reject(pool: Pool, id: string, reason: string, operator: string): Promise<void> {
+  await asRole(pool, "wf_human", false, async (c) => {
+    const r = await c.query(
+      `UPDATE wf.approvals SET status = 'REJECTED', rationale = $3, decided_operator = $2 WHERE id = $1 AND status = 'PENDING' RETURNING task_id`,
+      [id, operator, reason],
+    );
+    if (r.rowCount !== 1) throw new Error("this approval is no longer pending");
+    const task = r.rows[0].task_id as string | null;
+    if (task) {
+      const t = (await c.query(`SELECT status FROM wf.tasks WHERE id = $1`, [task])).rows[0];
+      if (t?.status === "BLOCKED") await c.query(`SELECT wf.resolve_blocked($1, 'cancel', $2)`, [task, `send rejected by ${operator}: ${reason}`]);
+    }
+  });
+}
+
+export async function decideGate(pool: Pool, requestId: number, decision: "APPROVED" | "REJECTED", note: string, operator: string): Promise<void> {
+  await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.decide_gate_promotion($1, $2, $3, $4)`, [requestId, decision, note, operator]));
+}
+
+/** The operator's only document write: imports and edited proposals, through the audited definer function. */
+export async function operatorPut(pool: Pool, client: string, kind: "import" | "proposal", key: string, content: unknown, operator: string, note: string): Promise<number> {
+  return asRole(pool, "wf_human", false, async (c) => {
+    const head = (await c.query(`SELECT COALESCE(max(version), 0) AS v FROM wf.project_documents WHERE project_id = $1 AND kind = $2 AND key = $3`, [client, kind, key])).rows[0].v as number;
+    return (await c.query(`SELECT wf.operator_document_put($1, $2, $3, $4, $5, $6, $7) AS v`, [client, kind, key, head, JSON.stringify(content), operator, note])).rows[0].v as number;
+  });
+}
+
+export async function latestDocument(pool: Pool, client: string, kind: string, key: string): Promise<{ version: number; content: unknown; createdAt: Date } | null> {
+  return read(pool, async (c) => {
+    const r = (await c.query(`SELECT version, content, created_at FROM wf.project_documents WHERE project_id = $1 AND kind = $2 AND key = $3 ORDER BY version DESC LIMIT 1`, [client, kind, key])).rows[0];
+    return r ? { version: r.version, content: r.content, createdAt: r.created_at } : null;
+  });
+}
+
+export async function documentVersions(pool: Pool, client: string, kind: string): Promise<Array<{ key: string; version: number; createdAt: Date; createdBy: string; content: unknown }>> {
+  return read(pool, async (c) =>
+    (await c.query(`SELECT key, version, created_at, created_by, content FROM wf.project_documents WHERE project_id = $1 AND kind = $2 ORDER BY key, version DESC`, [client, kind])).rows.map((r) => ({
+      key: r.key, version: r.version, createdAt: r.created_at, createdBy: r.created_by, content: r.content,
+    })),
+  );
+}
+
+// ---- runs, verifier, costs, alerts ---------------------------------------------
+export async function runs(pool: Pool) {
+  return read(pool, async (c) =>
+    (await c.query(
+      `SELECT r.project_id, r.schedule_id, r.period_key, o.id AS objective_id, o.status, o.created_at,
+              (SELECT jsonb_agg(jsonb_build_object('id', t.id, 'key', t.idempotency_key, 'status', t.status, 'blocked', t.blocked_detail,
+                                                   'failure', t.failure, 'cancel', t.cancel_reason) ORDER BY t.created_at)
+                 FROM wf.tasks t WHERE t.objective_id = o.id) AS tasks
+         FROM wf.schedule_runs r JOIN wf.objectives o ON o.id = r.objective_id
+        ORDER BY r.project_id, r.period_key DESC, r.schedule_id`,
+    )).rows,
+  );
+}
+
+export async function taskDetail(pool: Pool, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  return read(pool, async (c) => {
+    const t = (await c.query(`SELECT t.*, o.project_id AS client FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.id = $1`, [id])).rows[0];
+    if (!t) return null;
+    const events = (await c.query(`SELECT from_status, to_status, actor, at FROM wf.task_events WHERE task_id = $1 ORDER BY at`, [id])).rows;
+    const outputs = (await c.query(`SELECT version, content, trust, created_at FROM wf.task_outputs WHERE task_id = $1 ORDER BY version`, [id])).rows;
+    const verdicts = (await c.query(`SELECT output_version, gate, enforced, decision, reasons, created_at FROM wf.verdicts WHERE task_id = $1 ORDER BY id`, [id])).rows;
+    return { task: t, events, outputs, verdicts };
+  });
+}
+
+export async function verifierRows(pool: Pool) {
+  return read(pool, async (c) =>
+    (await c.query(
+      `SELECT v.id, v.decision, v.reasons, v.failed_criteria, v.output_version, v.created_at, v.gate, v.enforced, t.id AS task_id, o.project_id, o.statement
+         FROM wf.verdicts v JOIN wf.tasks t ON t.id = v.task_id JOIN wf.objectives o ON o.id = t.objective_id
+        WHERE t.idempotency_key = 'plan:draft' ORDER BY v.created_at DESC, v.id DESC LIMIT 500`,
+    )).rows,
+  );
+}
+
+export async function costRows(pool: Pool) {
+  return read(pool, async (c) =>
+    (await c.query(
+      `SELECT o.id, o.project_id, o.statement, o.created_at,
+              COALESCE((SELECT sum(u.cost_usd) FROM wf.usage_records u WHERE u.objective_id = o.id), 0)::text AS model_usd,
+              COALESCE((SELECT sum(x.cost_usd) FROM wf.tool_costs x WHERE x.objective_id = o.id), 0)::text AS tool_usd,
+              (SELECT r.schedule_id || ' ' || r.period_key FROM wf.schedule_runs r WHERE r.objective_id = o.id) AS run
+         FROM wf.objectives o ORDER BY o.project_id, o.created_at`,
+    )).rows,
+  );
+}
+
+export async function alertRows(pool: Pool) {
+  return read(pool, async (c) => ({
+    expired: (await c.query(`SELECT t.id, o.project_id, t.status, t.lease_owner, t.lease_expires_at FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status IN ('CLAIMED','IN_PROGRESS') AND t.lease_expires_at < clock_timestamp() ORDER BY t.lease_expires_at`)).rows,
+    stuck: (await c.query(`SELECT t.id, o.project_id, t.status, t.updated_at FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status IN ('CLAIMED','IN_PROGRESS','REVIEW') AND t.updated_at < clock_timestamp() - interval '30 minutes' ORDER BY t.updated_at`)).rows,
+    retrying: (await c.query(`SELECT t.id, o.project_id, t.status, t.task_attempt, t.correction_round, t.provider_attempt FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status NOT IN ('COMPLETED','FAILED','CANCELLED') AND (t.task_attempt > 0 OR t.correction_round > 0) ORDER BY t.updated_at DESC`)).rows,
+    spend: (await c.query(
+      `SELECT o.id, o.project_id, o.max_cost_usd::text AS cap, COALESCE(sum(u.cost_usd), 0)::text AS spent
+         FROM wf.objectives o LEFT JOIN wf.usage_records u ON u.objective_id = o.id
+        WHERE o.status IN ('ACTIVE','PARTIAL') GROUP BY o.id HAVING COALESCE(sum(u.cost_usd), 0) >= 0.8 * o.max_cost_usd ORDER BY o.project_id`,
+    )).rows,
+    ambiguous: (await c.query(`SELECT t.id, o.project_id, t.blocked_detail FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status = 'BLOCKED' AND t.blocked_reason = 'ambiguous_side_effect' ORDER BY t.updated_at`)).rows,
+  }));
+}
+
+export async function lastReports(pool: Pool): Promise<Map<string, { key: string; version: number; createdAt: Date }>> {
+  return read(pool, async (c) => {
+    const rows = (await c.query(`SELECT DISTINCT ON (project_id) project_id, key, version, created_at FROM wf.project_documents WHERE kind = 'report' ORDER BY project_id, created_at DESC`)).rows;
+    return new Map(rows.map((r) => [r.project_id, { key: r.key, version: r.version, createdAt: r.created_at }]));
+  });
+}

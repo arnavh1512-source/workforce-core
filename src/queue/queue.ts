@@ -295,15 +295,20 @@ export class Queue {
   }
 
   // ---- worker: action approvals (ADR-0023) ---------------------------------
-  async findActionApproval(c: Claim, worker: string, actionHash: string): Promise<{ id: string; status: "PENDING" | "APPROVED" | "REJECTED"; consumedAt: string | null; result: unknown } | null> {
+  async findActionApproval(c: Claim, worker: string, actionHash: string): Promise<import("../tools/types.ts").FoundApproval | null> {
     const r = await this.w1(`SELECT wf.find_action_approval($1, $2, $3, $4) AS a`, [c.taskId, worker, c.fenceToken, actionHash]);
     return r.rows[0].a;
   }
 
   /** Request approval of an exact action; the task then waits. Null at the approval cap (the task is escalated). */
-  async requestActionApproval(c: Claim, worker: string, tool: string, actionHash: string, summary: string): Promise<string | null> {
-    const r = await this.w1(`SELECT wf.request_action_approval($1, $2, $3, $4, $5, $6) AS id`, [c.taskId, worker, c.fenceToken, tool, actionHash, summary]);
-    return r.rows[0].id;
+  async requestActionApproval(c: Claim, worker: string, r: { tool: string; actionHash: string; contentHash: string; summary: string; view: Record<string, unknown> }): Promise<string | null> {
+    const q = await this.w1(`SELECT wf.request_action_approval($1, $2, $3, $4, $5, $6, $7, $8) AS id`, [c.taskId, worker, c.fenceToken, r.tool, r.actionHash, r.contentHash, r.summary, JSON.stringify(r.view)]);
+    return q.rows[0].id;
+  }
+
+  /** Void an approval of this objective whose content changed (ADR-0025). */
+  async voidApproval(c: Claim, worker: string, approvalId: string, reason: string): Promise<void> {
+    await this.w1(`SELECT wf.void_approval($1, $2, $3, $4, $5)`, [c.taskId, worker, c.fenceToken, approvalId, reason]);
   }
 
   /** Record the single use of an approved action (WF099 if used already or not approved). */

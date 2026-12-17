@@ -73,11 +73,33 @@ export type TaskServices = {
   verdicts?: { objective(): Promise<ObjectiveVerdict[]> };
   /** Approvals for actions of this task's objective (ADR-0023). */
   approvals?: {
-    find(actionHash: string): Promise<{ id: string; status: "PENDING" | "APPROVED" | "REJECTED"; consumedAt: string | null; result: unknown } | null>;
-    request(actionHash: string, tool: string, summary: string): Promise<{ id: string | null }>;
+    find(actionHash: string): Promise<FoundApproval | null>;
+    /** Request approval of this action with this exact content (content hash and the view a person is shown). */
+    request(r: { actionHash: string; contentHash: string; tool: string; summary: string; view: Record<string, unknown> }): Promise<{ id: string | null }>;
     consume(approvalId: string, result: unknown): Promise<void>;
+    /** Void an approval whose content changed (ADR-0025). */
+    void(approvalId: string, reason: string): Promise<void>;
   };
 };
+
+export type FoundApproval = {
+  id: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  consumedAt: string | null;
+  result: unknown;
+  /** Hash of the content the approval was requested for, and of the content the person approved. */
+  contentHash: string | null;
+  decidedContentHash: string | null;
+  voided: boolean;
+};
+
+/**
+ * The exact content of an approval-gated action. `content` is everything
+ * that will actually go out (full recipients, exact bodies, pinned
+ * versions): its hash binds the approval. `view` and `summary` are what a
+ * person is shown (recipients masked).
+ */
+export type ActionContent = { content: unknown; view: Record<string, unknown>; summary: string };
 
 export type ProjectDocument = { kind: string; key: string; version: number; content: unknown; checksum: string; trust: OutputTrust; objectiveId: string; sourceTask: string; createdAt: string };
 export type ObjectiveSpend = { objectiveId: string; usage: Array<{ id: number; agent: string; model: string; costUsd: string }>; toolCosts: Array<{ id: number; tool: string; costUsd: string }> };
@@ -105,6 +127,12 @@ export interface ToolAdapter<I = unknown, O = unknown> {
   readonly requiresApproval?: boolean;
   /** For approval-gated tools: the exact action, in words a person can check before approving. */
   describeAction?(input: I, ctx: ToolContext): Promise<string> | string;
+  /**
+   * For approval-gated tools: the exact content that would go out, computed
+   * again at send time. If it differs from what was approved, the approval is
+   * void and nothing is sent (ADR-0025).
+   */
+  actionContent?(input: I, ctx: ToolContext): Promise<ActionContent>;
   /** Optional extra checks; return a plain-language refusal to stop the call. */
   checkPreconditions?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
   execute(input: I, ctx: ToolContext): Promise<O>;
@@ -158,7 +186,8 @@ export type GatewayEvent = {
     | "ledger_reconciled"
     | "approval_requested"
     | "approval_used"
-    | "approval_already_used";
+    | "approval_already_used"
+    | "approval_voided";
   at: string;
   agentId: string;
   projectId: string;

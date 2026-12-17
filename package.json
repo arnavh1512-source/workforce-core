@@ -14,7 +14,9 @@
     "blocked": "node --experimental-strip-types --no-warnings src/cli/blocked.ts",
     "test:unit": "vitest run --project unit",
     "test:db": "vitest run --project db",
-    "test:chaos": "vitest run --project chaos"
+    "test:chaos": "vitest run --project chaos",
+    "console": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console.ts",
+    "console:passwd": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-passwd.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",

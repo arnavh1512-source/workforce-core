@@ -182,10 +182,18 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     inputSchema: waReportInput,
     requiredPermissions: ["messages:send_whatsapp"],
     idempotency: "native",
-    async describeAction(input, ctx) {
+    async actionContent(input, ctx) {
       const c = host.forIdentity(ctx.identity);
+      const page = await docs(ctx).get("page", `${input.type}/${input.period}`, input.pageVersion);
       const body = renderTemplate(approvedTemplate(c, input.templateId), { type: input.type, period: input.period, link: await pageLink(ctx, input.type, input.period, input.pageVersion) });
-      return `WhatsApp to the store owner ${mask(c.settings.ownerWhatsapp)}: "${body}"`;
+      const to = c.settings.ownerWhatsapp;
+      const reportVersion = (page?.content as { fromReportVersion?: number } | undefined)?.fromReportVersion ?? null;
+      const meta = { client: c.clientId, template: input.templateId, reportType: input.type, period: input.period, pageVersion: input.pageVersion, reportVersion };
+      return {
+        content: { ...meta, channel: "whatsapp", to, body },
+        view: { ...meta, channel: "whatsapp", recipient: mask(to), body },
+        summary: `WhatsApp to the store owner ${mask(to)}: "${body}"`,
+      };
     },
     async execute(input, ctx) {
       const approval = approvalOf(ctx);
@@ -205,9 +213,17 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     requiredPermissions: ["messages:send_email"],
     // The provider does not deduplicate: the tool looks the approval's key up before sending.
     idempotency: "reconcilable",
-    async describeAction(input, ctx) {
+    async actionContent(input, ctx) {
       const c = host.forIdentity(ctx.identity);
-      return `Email "${input.type} report ${input.period}" with the PDF (version ${input.pdfVersion}) to ${c.settings.reportEmails.join(", ")}`;
+      const pdf = await docs(ctx).get("pdf", `${input.type}/${input.period}`, input.pdfVersion);
+      const body = `Your ${input.type} report for ${input.period} is attached.`;
+      const attachment = { name: `${input.type}-${input.period}.pdf`, bytes: (pdf?.content as { bytes?: number } | undefined)?.bytes ?? null, pdfVersion: input.pdfVersion, reportVersion: (pdf?.content as { fromReportVersion?: number } | undefined)?.fromReportVersion ?? null };
+      const meta = { client: c.clientId, template: "email_report", reportType: input.type, period: input.period };
+      return {
+        content: { ...meta, channel: "email", to: c.settings.reportEmails, body, attachment },
+        view: { ...meta, channel: "email", recipient: c.settings.reportEmails.join(", "), body, attachment },
+        summary: `Email "${input.type} report ${input.period}" with the PDF (version ${input.pdfVersion}) to ${c.settings.reportEmails.join(", ")}: "${body}"`,
+      };
     },
     async execute(input, ctx) {
       const approval = approvalOf(ctx);
@@ -243,10 +259,24 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     inputSchema: draftSendInput,
     requiredPermissions: ["messages:send_whatsapp"],
     idempotency: "native",
-    async describeAction(input, ctx) {
+    async actionContent(input, ctx) {
+      const c = host.forIdentity(ctx.identity);
       const p = await loadProposal(ctx, input);
+      const latest = (await docs(ctx).get("proposal", input.proposalKey))?.version ?? input.version;
+      const customers = c.sources.shopify ? await c.sources.shopify.customers() : { unavailable: true as const, reason: "not connected" };
+      const byId = new Map(isUnavailable(customers) ? [] : customers.map((x) => [x.id, x]));
+      const recipients = p.recipients.map((r) => {
+        const cust = byId.get(r.customerId);
+        const body = renderTemplate(p.template, { first_name: cust ? safeFirstName(cust.name) : "there", link: `${c.settings.storeUrl}/checkouts/${r.checkoutId ?? ""}`, ...p.params });
+        return { customerId: r.customerId, phone: cust?.phone ?? null, body };
+      });
+      const meta = { client: c.clientId, template: p.template, proposalKey: input.proposalKey, proposalVersion: input.version, latestProposalVersion: latest };
       const sample = renderTemplate(p.template, { first_name: "<first name>", link: "<checkout link>", ...p.params });
-      return `WhatsApp template ${p.template} to ${p.recipients.length} opted-in customers (proposal ${input.proposalKey} v${input.version}): "${sample}"`;
+      return {
+        content: { ...meta, channel: "whatsapp", recipients },
+        view: { ...meta, channel: "whatsapp", body: sample, recipientCount: recipients.length, recipients: recipients.slice(0, 50).map((r) => ({ customerId: r.customerId, recipient: r.phone ? mask(r.phone) : "no phone", body: r.body })) },
+        summary: `WhatsApp template ${p.template} to ${recipients.length} opted-in customers (proposal ${input.proposalKey} v${input.version}${latest !== input.version ? `; latest is v${latest}` : ""}): "${sample}"`,
+      };
     },
     async execute(input, ctx) {
       const approval = approvalOf(ctx);

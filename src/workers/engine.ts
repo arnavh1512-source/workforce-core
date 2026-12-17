@@ -354,9 +354,13 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
     verdicts: { objective: () => queue.objectiveVerdicts(claim, workerId) },
     approvals: {
       find: (hash) => queue.findActionApproval(claim, workerId, hash),
-      request: async (hash, tool, summary) => {
+      request: async (r) => {
         if (killed()) throw new LeaseLostError();
-        return { id: await queue.requestActionApproval(claim, workerId, tool, hash, summary) };
+        return { id: await queue.requestActionApproval(claim, workerId, r) };
+      },
+      void: async (id, reason) => {
+        if (killed()) throw new LeaseLostError();
+        await queue.voidApproval(claim, workerId, id, reason);
       },
       consume: async (id, result) => {
         if (killed()) throw new LeaseLostError();

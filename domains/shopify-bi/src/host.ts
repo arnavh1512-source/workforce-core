@@ -38,6 +38,8 @@ export type ClientRuntime = {
   settings: ClientSettings;
   /** Outbound providers (fakes until M1). */
   outbound: { whatsapp: FakeWhatsApp; email: FakeEmail };
+  /** Set when the data is an uploaded export, which reports must disclose. */
+  dataLabel?: { kind: "export"; label: string; from: string; to: string };
 };
 
 export class UnknownClientError extends Error {
@@ -56,10 +58,21 @@ export class BiHost {
     calls: SourceCall[] = [],
     settings: ClientSettings = DEFAULT_SETTINGS,
     outbound: ClientRuntime["outbound"] = { whatsapp: new FakeWhatsApp(), email: new FakeEmail() },
+    dataLabel?: ClientRuntime["dataLabel"],
   ): this {
     if (this.clients.has(clientId)) throw new Error(`client ${clientId} is already registered`);
-    this.clients.set(clientId, { clientId, sources, calls, settings, outbound });
+    this.clients.set(clientId, { clientId, sources, calls, settings, outbound, ...(dataLabel ? { dataLabel } : {}) });
     return this;
+  }
+
+  /** Replace a client's runtime (for example after a new import). */
+  replace(clientId: string, rt: Omit<ClientRuntime, "clientId">): this {
+    this.clients.set(clientId, { clientId, ...rt });
+    return this;
+  }
+
+  ids(): string[] {
+    return [...this.clients.keys()].sort();
   }
 
   /** The only way a tool reaches data: by the identity of the task it runs for. */

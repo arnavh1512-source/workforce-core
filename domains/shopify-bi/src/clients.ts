@@ -48,6 +48,22 @@ export const ClientConfig = z.strictObject({
     storeUrl: z.string().regex(/^https:\/\/[a-z0-9.-]+(\/.*)?$/),
   }),
   limits: z.strictObject({ maxCostUsdPerObjective: z.number().positive().max(100) }),
+  /**
+   * Where the client's data comes from. "fake": seeded synthetic data;
+   * "fixtures": recorded fixture files under the domain's fixtures folder;
+   * "export": the latest uploaded CSV export; "live": real APIs, which are
+   * not built, so a live client gets "data unavailable" everywhere.
+   */
+  dataSource: z
+    .discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("fake"), seed: z.number().int().min(0).max(1e9).optional() }),
+      z.strictObject({ kind: z.literal("fixtures"), dir: z.string().regex(/^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/) }),
+      z.strictObject({ kind: z.literal("export") }),
+      z.strictObject({ kind: z.literal("live") }),
+    ])
+    .default({ kind: "fake" }),
+  /** The monthly fee the operator charges this client, in USD (for margins). */
+  billing: z.strictObject({ monthlyFeeUsd: z.number().min(0).max(1_000_000) }).optional(),
 });
 export type ClientConfig = z.infer<typeof ClientConfig>;
 
@@ -57,6 +73,13 @@ export class ClientRegistry {
   add(raw: unknown): ClientConfig {
     const c = ClientConfig.parse(raw);
     if (this.clients.has(c.id)) throw new Error(`client ${c.id} is defined twice`);
+    this.clients.set(c.id, c);
+    return c;
+  }
+
+  /** Add or replace one client (the console's validated form). */
+  upsert(raw: unknown): ClientConfig {
+    const c = ClientConfig.parse(raw);
     this.clients.set(c.id, c);
     return c;
   }

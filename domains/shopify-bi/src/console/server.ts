@@ -1,0 +1,636 @@
+import { randomBytes } from "node:crypto";
+import { rename, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import type { Pool } from "pg";
+import { ALL_BI_PERMISSIONS, ClientConfig, type ClientRegistry } from "../clients.ts";
+import { formatInr } from "../compute/metric.ts";
+import { mask, renderTemplate, WHATSAPP_TEMPLATES } from "../fakes/messaging.ts";
+import type { BiHost } from "../host.ts";
+import { addDays } from "../model.ts";
+import { isoWeek, localDay, weekdayOf } from "../scheduler.ts";
+import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
+import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
+import { applyReturns, checkCsvFile, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, type ImportedOrders } from "./csv-import.ts";
+import * as db from "./db.ts";
+import { refreshClient } from "./host-builder.ts";
+import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
+import type { TestRunner } from "./test-runs.ts";
+
+/**
+ * The operator console (ADR-0025): one trusted operator, localhost by
+ * default, server-rendered pages with no JavaScript. Every page but the login
+ * page needs a session; every state-changing request needs the session's
+ * CSRF token and a same-origin Origin header, and is audited. Decisions go
+ * through the existing database paths as wf_human; nothing is approved
+ * automatically; test runs can never send.
+ */
+export type ConsoleOptions = {
+  pool: Pool;
+  clients: ClientRegistry;
+  /** Where client registry files are written (validated id + ".json"; nothing taken from user file names). */
+  clientsDir: string;
+  operator: Operator;
+  host: BiHost;
+  testRunner: TestRunner;
+  secureCookies?: boolean;
+  limiter?: LoginLimiter;
+  sessions?: Sessions;
+  now?: () => Date;
+};
+
+type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[] };
+type Handler = (c: Ctx) => Promise<void>;
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on form posts,
+  // which the same-origin check (rightly) refuses. Found by the browser test.
+  "Referrer-Policy": "same-origin",
+  "Cache-Control": "no-store",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
+function cookies(req: IncomingMessage): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of String(req.headers.cookie ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0) out.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+  }
+  return out;
+}
+
+export class ConsoleServer {
+  readonly o: Required<Omit<ConsoleOptions, "now">> & { now: () => Date };
+  readonly server: Server;
+  private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
+
+  constructor(o: ConsoleOptions) {
+    this.o = { secureCookies: false, limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), ...o };
+    this.server = createServer((req, res) => {
+      this.handle(req, res).catch((err) => this.fail(res, err));
+    });
+    this.defineRoutes();
+  }
+
+  /** Listen on loopback unless told otherwise; a non-loopback bind must be explicit. */
+  listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
+    if (!["127.0.0.1", "::1", "localhost"].includes(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the console binds to localhost unless allowNonLoopback is set`);
+    return new Promise((resolve) => this.server.listen(port, host, () => resolve((this.server.address() as { port: number }).port)));
+  }
+
+  close(): Promise<void> {
+    return new Promise((resolve) => this.server.close(() => resolve()));
+  }
+
+  // ---- plumbing ------------------------------------------------------------------
+  private send(res: ServerResponse, status: number, body: string, headers: Record<string, string | string[]> = {}): void {
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...headers });
+    res.end(body);
+  }
+  private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number } = {}): void {
+    this.send(c.res, status, layout(title, body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", ...extra }));
+  }
+  private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
+    res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...headers });
+    res.end();
+  }
+  private fail(res: ServerResponse, err: unknown): void {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    if (err instanceof TooLarge) return this.send(res, 413, layout("Too large", html`<p class="warn">${err.message}.</p>`));
+    if (err instanceof BadRequest) return this.send(res, 400, layout("Bad request", html`<p class="warn">${err.message}.</p>`));
+    // Never echo internals; the message is shown escaped and phone-masked.
+    this.send(res, 500, layout("Error", html`<p class="warn">${maskPhones(String((err as Error).message ?? err)).slice(0, 300)}</p>`));
+  }
+  private sessionCookie(value: string, maxAge: number): string {
+    return `wfc_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+  }
+  private sameOrigin(req: IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    if (origin === undefined) return true; // non-browser clients; the CSRF token still applies
+    return origin === `${this.o.secureCookies ? "https" : "http"}://${req.headers.host}`;
+  }
+  private route(method: string, path: RegExp, handler: Handler, auth = true): void {
+    this.routes.push({ method, path, auth, handler });
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? "/", "http://console.local");
+    const sid = cookies(req).get("wfc_session");
+    const session = this.o.sessions.get(sid);
+    for (const r of this.routes) {
+      if (r.method !== req.method) continue;
+      const m = r.path.exec(url.pathname);
+      if (!m) continue;
+      const c: Ctx = { req, res, url, session, params: m.slice(1) };
+      if (r.auth) {
+        // Login required for everything but the login page and the stylesheet.
+        if (!session) return req.method === "GET" ? this.redirect(res, "/login") : this.send(res, 401, layout("Login required", html`<p class="warn">Log in first.</p>`));
+        if (req.method === "POST" && !this.sameOrigin(req)) {
+          await db.audit(this.o.pool, session.username, "csrf_rejected", url.pathname, { why: "cross-origin request" });
+          return this.send(res, 403, layout("Forbidden", html`<p class="warn">Cross-origin request refused.</p>`));
+        }
+      }
+      return r.handler(c);
+    }
+    this.send(res, 404, layout("Not found", html`<p>No such page.</p>`));
+  }
+
+  /** CSRF: the session's token must come back with every state-changing form. */
+  private async checkCsrf(c: Ctx, token: string | undefined): Promise<boolean> {
+    if (c.session && sameToken(token, c.session.csrf)) return true;
+    await db.audit(this.o.pool, c.session?.username ?? "-", "csrf_rejected", c.url.pathname, { why: "missing or wrong CSRF token" });
+    this.send(c.res, 403, layout("Forbidden", html`<p class="warn">The form token is missing or wrong. Reload the page and try again.</p>`));
+    return false;
+  }
+  private async form(c: Ctx): Promise<Map<string, string[]> | null> {
+    const f = await readForm(c.req);
+    return (await this.checkCsrf(c, first(f, "_csrf"))) ? f : null;
+  }
+  private op(c: Ctx): string {
+    return c.session!.username;
+  }
+
+  // ---- routes ---------------------------------------------------------------------
+  private defineRoutes(): void {
+    this.route("GET", /^\/static\/console\.css$/, async ({ res }) => {
+      res.writeHead(200, { "Content-Type": "text/css; charset=utf-8", ...SECURITY_HEADERS, "Cache-Control": "max-age=300" });
+      res.end(CSS);
+    }, false);
+
+    // ---- login ----
+    this.route("GET", /^\/login$/, async (c) => {
+      const token = randomBytes(24).toString("base64url");
+      this.send(c.res, 200, layout("Log in", html`<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
+        <label>Username <input type="text" name="username" autocomplete="username" required></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>`), {
+        "Set-Cookie": `wfc_login=${token}; HttpOnly; SameSite=Strict; Path=/login; Max-Age=600${this.o.secureCookies ? "; Secure" : ""}`,
+      });
+    }, false);
+    this.route("POST", /^\/login$/, async (c) => {
+      const f = await readForm(c.req, 8 * 1024);
+      const key = c.req.socket.remoteAddress ?? "unknown";
+      if (!sameToken(first(f, "login_token"), cookies(c.req).get("wfc_login") ?? "\u0000") || !this.sameOrigin(c.req)) {
+        await db.audit(this.o.pool, "-", "login_csrf_rejected", key);
+        return this.send(c.res, 403, layout("Forbidden", html`<p class="warn">The login form expired. <a href="/login">Try again</a>.</p>`));
+      }
+      if (this.o.limiter.blocked(key)) {
+        await db.audit(this.o.pool, "-", "login_rate_limited", key);
+        return this.send(c.res, 429, layout("Too many attempts", html`<p class="warn">Too many failed logins. Wait 15 minutes.</p>`), { "Retry-After": "900" });
+      }
+      const user = first(f, "username") ?? "";
+      const ok = user === this.o.operator.username && (await verifyPassword(first(f, "password") ?? "", this.o.operator.passwordHash));
+      if (!ok) {
+        this.o.limiter.fail(key);
+        await db.audit(this.o.pool, "-", "login_failed", key, { username: user.slice(0, 40) });
+        return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
+      }
+      this.o.limiter.succeed(key);
+      const s = this.o.sessions.create(user);
+      await db.audit(this.o.pool, user, "login", key);
+      this.redirect(c.res, "/", { "Set-Cookie": [this.sessionCookie(s.id, 8 * 3600), "wfc_login=; Path=/login; Max-Age=0"] });
+    }, false);
+    this.route("POST", /^\/logout$/, async (c) => {
+      if (!(await this.form(c))) return;
+      this.o.sessions.destroy(c.session!.id);
+      await db.audit(this.o.pool, this.op(c), "logout", "-");
+      this.redirect(c.res, "/login", { "Set-Cookie": this.sessionCookie("", 0) });
+    });
+
+    // ---- 1. needs me ----
+    this.route("GET", /^\/$/, async (c) => {
+      const [approvals, blocked, gates] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool)]);
+      const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
+      const reports = approvals.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
+      const drafts = approvals.filter((a) => a.tool === "send_approved_draft");
+      const other = approvals.filter((a) => !reports.includes(a) && !drafts.includes(a));
+      const esc = blocked.filter((b) => b.reason === "escalated");
+      const waiting = blocked.filter((b) => b.reason !== "escalated" && b.reason !== "awaiting_approval");
+      this.page(c, "Needs me", html`
+        <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Client", "What would be sent", "Requested"], reports.map(row))}
+        <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Client", "What would be sent", "Requested"], drafts.map(row))}
+        ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Client", "Summary", "Requested"], other.map(row))}` : ""}
+        <h2>Escalated tasks</h2>${table(["Task", "Client", "Kind", "Best attempt", "Why"], esc.map((b) => [
+          html`<a href="/tasks/${b.taskId}">${b.description.slice(0, 60)}</a>`, b.projectId, b.escalation?.kind ?? "escalated",
+          b.escalation?.bestVersion ? `output v${b.escalation.bestVersion}` : "-", untrusted((b.escalation?.reasons ?? [b.detail ?? ""]).join("; ").slice(0, 600)),
+        ]))}
+        ${waiting.length ? html`<h2>Other blocked tasks</h2>${table(["Task", "Client", "Reason", "Detail"], waiting.map((b) => [html`<a href="/tasks/${b.taskId}">${b.description.slice(0, 60)}</a>`, b.projectId, b.reason, untrusted(b.detail ?? "")]))}` : ""}
+        <h2>Gate promotion requests (observe to enforce)</h2>${table(["Gate", "Evidence", "Requested by", "Decide"], gates.map((g) => [
+          g.gate, untrusted(g.evidence), g.requestedBy,
+          html`<form method="post" action="/gates/${g.id}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="note (required)" required>
+            <button name="decision" value="APPROVED">Promote to enforce</button><button name="decision" value="REJECTED">Keep observing</button></form>`,
+        ]))}`);
+    });
+    this.route("POST", /^\/gates\/(\d+)\/decide$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const decision = first(f, "decision");
+      const note = (first(f, "note") ?? "").trim();
+      if ((decision !== "APPROVED" && decision !== "REJECTED") || !note) return this.page(c, "Gate decision", html`<p class="warn">Choose a decision and give a note.</p>`, 400);
+      await db.decideGate(this.o.pool, Number(c.params[0]), decision, note, this.op(c));
+      await db.audit(this.o.pool, this.op(c), "gate_decided", `request ${c.params[0]}`, { decision });
+      this.redirect(c.res, "/");
+    });
+
+    // ---- 2. approval view ----
+    this.route("GET", /^\/approvals\/([0-9a-f-]{36})$/, async (c) => {
+      const a = await db.approvalDetail(this.o.pool, c.params[0]!);
+      if (!a) return this.page(c, "Approval", html`<p>No such approval.</p>`, 404);
+      const v = (a.view ?? {}) as Record<string, unknown>;
+      const stale = a.tool === "send_approved_draft" ? await this.proposalStale(a) : null;
+      const verifier = a.verifier
+        ? html`<p class="${a.verifier.decision === "pass" ? "ok" : "warn"}">Verifier: <b>${a.verifier.decision}</b> on report output v${a.verifier.outputVersion}</p><ul>${a.verifier.reasons.map((r) => html`<li>${untrusted(r)}</li>`)}</ul>`
+        : html`<p class="warn">No verifier result found for this report.</p>`;
+      const recipients = Array.isArray(v.recipients) ? (v.recipients as Array<{ customerId: string; recipient: string; body: string }>) : null;
+      const pending = a.status === "PENDING" && !a.voided;
+      this.page(c, "Approval", html`
+        <table><tbody>
+          <tr><th>Client</th><td>${a.client}</td></tr><tr><th>Action</th><td>${a.tool ?? a.kind}</td></tr>
+          <tr><th>Template</th><td>${String(v.template ?? "-")}</td></tr>
+          <tr><th>Recipient</th><td>${maskPhones(String(v.recipient ?? (recipients ? `${v.recipientCount} customers (listed below)` : "-")))}</td></tr>
+          <tr><th>Report</th><td>${v.reportType ? `${v.reportType} ${v.period}, report v${v.reportVersion ?? "?"}, page v${v.pageVersion ?? "-"}` : v.proposalKey ? `proposal ${v.proposalKey} v${v.proposalVersion} (latest v${v.latestProposalVersion})` : "-"}</td></tr>
+          <tr><th>Status</th><td>${a.status}${a.voided ? ` (VOID: ${a.voided.reason})` : ""}${a.used ? `, sent ${a.used.at.toISOString()}` : ""}</td></tr>
+          ${a.decidedOperator ? html`<tr><th>Decided</th><td>by ${a.decidedOperator} at ${a.decidedAt?.toISOString()}${a.decidedContentHash ? `, content ${a.decidedContentHash}` : ""}${a.rationale ? html`: ${untrusted(a.rationale)}` : ""}</td></tr>` : ""}
+          <tr><th>Content hash</th><td><code>${a.contentHash ?? "-"}</code></td></tr>
+        </tbody></table>
+        <h2>Exact message</h2><pre>${untrusted(String(v.body ?? a.summary))}</pre>
+        ${recipients ? html`<h2>Recipients (first 50)</h2>${table(["Customer", "Recipient", "Message"], recipients.map((r) => [r.customerId, maskPhones(r.recipient), untrusted(r.body)]))}` : ""}
+        <h2>Verifier result for this report</h2>${verifier}
+        ${stale ? html`<p class="warn">${stale}</p>` : ""}
+        ${pending && !stale ? html`
+          <form method="post" action="/approvals/${a.id}/approve">${csrfField(c.session!.csrf)}<input type="hidden" name="content_hash" value="${a.contentHash ?? ""}"><button>Approve this exact message</button></form>
+          ${a.tool === "send_approved_draft" ? html`<p><a href="/approvals/${a.id}/edit">Edit the draft</a></p>` : html`<p>Edit: report messages come from an approved template and the verified report, so they are not edited here. Reject, then re-run the report.</p>`}` : ""}
+        ${pending ? html`<form method="post" action="/approvals/${a.id}/reject">${csrfField(c.session!.csrf)}<label>Reason (required) <input type="text" name="reason" required></label><button>Reject</button></form>` : ""}`);
+    });
+    this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/approve$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const hash = first(f, "content_hash") ?? "";
+      if (!/^[0-9a-f]{64}$/.test(hash)) return this.page(c, "Approve", html`<p class="warn">Missing content hash. Reload the approval.</p>`, 400);
+      try {
+        await db.approve(this.o.pool, c.params[0]!, hash, this.op(c));
+      } catch (err) {
+        await db.audit(this.o.pool, this.op(c), "approve_refused", c.params[0]!, { error: String((err as Error).message).slice(0, 200) });
+        return this.page(c, "Not approved", html`<p class="warn">Not approved: ${maskPhones((err as Error).message)}</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 409);
+      }
+      await db.audit(this.o.pool, this.op(c), "approved", c.params[0]!, { contentHash: hash });
+      this.redirect(c.res, `/approvals/${c.params[0]!}`);
+    });
+    this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/reject$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const reason = (first(f, "reason") ?? "").trim();
+      if (!reason) return this.page(c, "Reject", html`<p class="warn">A reason is required to reject.</p>`, 400);
+      await db.reject(this.o.pool, c.params[0]!, reason.slice(0, 1000), this.op(c));
+      await db.audit(this.o.pool, this.op(c), "rejected", c.params[0]!, { reason: reason.slice(0, 200) });
+      this.redirect(c.res, `/approvals/${c.params[0]!}`);
+    });
+    this.route("GET", /^\/approvals\/([0-9a-f-]{36})\/edit$/, async (c) => {
+      const a = await db.approvalDetail(this.o.pool, c.params[0]!);
+      const v = (a?.view ?? {}) as { proposalKey?: string };
+      if (!a || a.tool !== "send_approved_draft" || !v.proposalKey) return this.page(c, "Edit", html`<p>Only drafted proposals can be edited.</p>`, 400);
+      const doc = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
+      const p = doc?.content as { recipients: Array<{ customerId: string }>; params: Record<string, string> } | undefined;
+      if (!doc || !p) return this.page(c, "Edit", html`<p>The proposal was not found.</p>`, 404);
+      const offers = this.o.clients.get(a.client)?.report.offers ?? {};
+      this.page(c, `Edit draft ${v.proposalKey}`, html`<form method="post" action="/approvals/${a.id}/edit">${csrfField(c.session!.csrf)}
+        <p>Editing writes version ${doc.version + 1}. Any approval of an earlier version becomes void and will not send.</p>
+        ${Object.keys(offers).length ? html`<label>Offer <select name="offer">${Object.entries(offers).map(([id, o]) => html`<option value="${id}" ${p.params.code === o.code ? html`selected` : ""}>${o.text} (${o.code})</option>`)}</select></label>` : ""}
+        <fieldset><legend>Recipients to keep (you can only remove)</legend>${p.recipients.map((r) => html`<label><input type="checkbox" name="keep" value="${r.customerId}" checked> ${r.customerId}</label>`)}</fieldset>
+        <button>Save as version ${doc.version + 1}</button></form>`);
+    });
+    this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/edit$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const a = await db.approvalDetail(this.o.pool, c.params[0]!);
+      const v = (a?.view ?? {}) as { proposalKey?: string };
+      if (!a || a.tool !== "send_approved_draft" || !v.proposalKey) return this.page(c, "Edit", html`<p>Only drafted proposals can be edited.</p>`, 400);
+      const doc = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
+      const p = structuredClone(doc!.content) as { recipients: Array<{ customerId: string }>; params: Record<string, string>; contentHash?: string };
+      const keep = new Set(f.get("keep") ?? []);
+      p.recipients = p.recipients.filter((r) => keep.has(r.customerId)); // only removal; nothing new can be added
+      const offerId = first(f, "offer");
+      if (offerId) {
+        const offer = this.o.clients.get(a.client)?.report.offers[offerId];
+        if (!offer) return this.page(c, "Edit", html`<p class="warn">Unknown offer.</p>`, 400);
+        p.params = { ...p.params, offer: offer.text, code: offer.code };
+      }
+      delete p.contentHash;
+      const version = await db.operatorPut(this.o.pool, a.client, "proposal", v.proposalKey, { ...p, editedBy: this.op(c) }, this.op(c), `edited from approval ${a.id}`);
+      await db.audit(this.o.pool, this.op(c), "draft_edited", `${a.client}:${v.proposalKey}`, { version, recipients: p.recipients.length });
+      this.redirect(c.res, `/approvals/${a.id}`);
+    });
+
+    // ---- 3. runs ----
+    this.route("GET", /^\/runs$/, async (c) => {
+      const rows = await db.runs(this.o.pool);
+      const state = (r: { status: string; tasks: Array<{ status: string }> | null }) => {
+        const ts = r.tasks ?? [];
+        if (r.status === "COMPLETED") return "done";
+        if (r.status === "FAILED" || r.status === "CANCELLED") return "failed";
+        if (ts.some((t) => ["CLAIMED", "IN_PROGRESS", "REVIEW"].includes(t.status))) return "running";
+        if (ts.some((t) => t.status === "BLOCKED")) return "waiting for a person";
+        return "scheduled";
+      };
+      const why = (ts: Array<{ status: string; blocked: string | null; failure: { reason?: string; detail?: string } | null; cancel: string | null }>) =>
+        ts.map((t) => (t.status === "FAILED" ? `failed: ${t.failure?.reason ?? ""} ${t.failure?.detail ?? ""}` : t.status === "CANCELLED" ? `cancelled: ${t.cancel ?? ""}` : t.status === "BLOCKED" ? `blocked: ${t.blocked ?? ""}` : "")).filter(Boolean).join("; ");
+      const byClient = new Map<string, typeof rows>();
+      for (const r of rows) byClient.set(r.project_id, [...(byClient.get(r.project_id) ?? []), r]);
+      this.page(c, "Runs", html`${[...byClient.entries()].map(([client, rs]) => html`<h2>${client}</h2>${table(["Schedule", "Period", "State", "Why", "Task"], rs.map((r) => {
+        const open = (r.tasks ?? []).find((t: { status: string }) => !["COMPLETED"].includes(t.status)) ?? (r.tasks ?? [])[0];
+        return [r.schedule_id, r.period_key, state(r), untrusted(why(r.tasks ?? []).slice(0, 400)), open ? html`<a href="/tasks/${open.id}">${open.key}</a>` : "-"];
+      }))}`)}${rows.length ? "" : html`<p class="empty">No scheduled runs yet.</p>`}`);
+    });
+    this.route("GET", /^\/tasks\/([0-9a-f-]{36})$/, async (c) => {
+      const d = await db.taskDetail(this.o.pool, c.params[0]!);
+      if (!d) return this.page(c, "Task", html`<p>No such task.</p>`, 404);
+      const t = d.task;
+      this.page(c, "Task", html`<table><tbody>
+          <tr><th>Client</th><td>${t.client}</td></tr><tr><th>Task</th><td>${untrusted(t.description)}</td></tr>
+          <tr><th>Agent</th><td>${t.agent_definition_id}</td></tr><tr><th>Status</th><td>${t.status} ${t.blocked_reason ? `(${t.blocked_reason})` : ""}</td></tr>
+          <tr><th>Attempts</th><td>task ${t.task_attempt}, corrections ${t.correction_round}, provider ${t.provider_attempt}</td></tr>
+          <tr><th>Failure or block</th><td>${untrusted(JSON.stringify(t.failure ?? t.blocked_detail ?? t.cancel_reason ?? ""))}</td></tr></tbody></table>
+        <h2>Verdicts</h2>${table(["Output", "Gate", "Enforced", "Decision", "Reasons"], d.verdicts.map((v) => [v.output_version, v.gate, v.enforced ? "yes" : "observe", v.decision, untrusted((v.reasons as string[]).join("; "))]))}
+        <h2>Outputs</h2>${table(["Version", "Trust", "Content"], d.outputs.map((o) => [o.version, o.trust, untrusted(JSON.stringify(o.content).slice(0, 2000))]))}
+        <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, new Date(e.at).toISOString()]))}`);
+    });
+
+    // ---- 4. verifier ----
+    this.route("GET", /^\/verifier$/, async (c) => {
+      const rows = await db.verifierRows(this.o.pool);
+      const weeks = new Map<string, { pass: number; reject: number }>();
+      for (const r of rows.filter((x) => x.enforced)) {
+        const w = `${r.project_id} ${isoWeek(new Date(r.created_at).toISOString().slice(0, 10)).key}`;
+        const e = weeks.get(w) ?? { pass: 0, reject: 0 };
+        if (r.decision === "pass") e.pass++;
+        else e.reject++;
+        weeks.set(w, e);
+      }
+      const caught = rows.filter((r) => r.decision !== "pass" && r.enforced);
+      this.page(c, "Verifier", html`<h2>Pass and reject counts per client and week</h2>${table(["Client and week", "Passed", "Rejected"], [...weeks.entries()].sort().map(([w, e]) => [w, e.pass, e.reject]))}
+        <h2>What was caught</h2>${table(["Client", "When", "Decision", "Failed checks", "Reasons", "Task"], caught.map((r) => [
+          r.project_id, new Date(r.created_at).toISOString(), r.decision, (r.failed_criteria as string[]).join(", "), untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
+        ]))}`);
+    });
+
+    // ---- 5. costs ----
+    this.route("GET", /^\/costs$/, async (c) => {
+      const rows = await db.costRows(this.o.pool);
+      const units = (usd: string) => {
+        const [i, f = ""] = usd.split(".");
+        return BigInt(i!) * 100000000n + BigInt((f + "00000000").slice(0, 8));
+      };
+      const usd = (u: bigint) => `${u < 0n ? "-" : ""}$${(u < 0n ? -u : u) / 100000000n}.${String((u < 0n ? -u : u) % 100000000n).padStart(8, "0")}`;
+      const perReport = rows.map((r) => ({ ...r, model: units(r.model_usd), tool: units(r.tool_usd) }));
+      const agg = (key: (r: (typeof perReport)[number]) => string) => {
+        const m = new Map<string, bigint>();
+        for (const r of perReport) m.set(key(r), (m.get(key(r)) ?? 0n) + r.model + r.tool);
+        return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+      };
+      const months = agg((r) => `${r.project_id}|${new Date(r.created_at).toISOString().slice(0, 7)}`);
+      this.page(c, "Costs", html`<p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per client on the Clients page.</p>
+        <h2>Per report</h2>${table(["Client", "Report", "Model", "Tools", "Total"], perReport.map((r) => [r.project_id, r.run ?? untrusted(r.statement.slice(0, 80)), usd(r.model), usd(r.tool), usd(r.model + r.tool)]))}
+        <h2>Per week</h2>${table(["Client", "Week", "Cost"], agg((r) => `${r.project_id}|${isoWeek(new Date(r.created_at).toISOString().slice(0, 10)).key}`).map(([k, v]) => [...k.split("|"), usd(v)]))}
+        <h2>Per month, against your fee</h2>${table(["Client", "Month", "Cost", "Monthly fee", "Margin"], months.map(([k, v]) => {
+          const [client, month] = k.split("|");
+          const fee = this.o.clients.get(client!)?.billing?.monthlyFeeUsd;
+          if (fee === undefined) return [client, month, usd(v), "not entered", "margin unavailable: enter a fee"];
+          const feeUnits = BigInt(Math.round(fee * 100)) * 1000000n;
+          return [client, month, usd(v), usd(feeUnits), usd(feeUnits - v)];
+        }))}`);
+    });
+
+    // ---- 6. alerts ----
+    this.route("GET", /^\/alerts$/, async (c) => {
+      const a = await db.alertRows(this.o.pool);
+      const link = (id: string) => html`<a href="/tasks/${id}">${id.slice(0, 8)}</a>`;
+      this.page(c, "Alerts", html`
+        <h2>Ambiguous sends needing a decision</h2>${table(["Task", "Client", "Detail"], a.ambiguous.map((r) => [link(r.id), r.project_id, untrusted(r.blocked_detail ?? "")]))}
+        <h2>Expired leases</h2>${table(["Task", "Client", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
+        <h2>Stuck (no progress for 30 minutes)</h2>${table(["Task", "Client", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.updated_at).toISOString()]))}
+        <h2>Retrying</h2>${table(["Task", "Client", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
+        <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Client", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, r.spent, r.cap]))}`);
+    });
+
+    // ---- 7. test runs ----
+    this.route("GET", /^\/test-runs$/, async (c) => {
+      const today = localDay(this.o.now(), "Asia/Kolkata");
+      const lastMonday = isoWeek(addDays(today, -7)).monday;
+      this.page(c, "Test runs", html`<p class="ok">A test run drafts and verifies a report from fake data, recorded fixtures or an uploaded export. It can never send anything: its tools cannot act outside and it has no publish step. Sending only happens through the approval flow.</p>
+        <form method="post" action="/test-runs">${csrfField(c.session!.csrf)}
+          <label>Client <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id} (${cl.dataSource.kind})</option>`)}</select></label>
+          <label>Week starting (Monday) <input type="text" name="weekStart" value="${lastMonday}" pattern="\\d{4}-\\d{2}-\\d{2}" required></label>
+          <label><input type="checkbox" name="real" disabled> Use a real source (not available: no real source adapters are built)</label>
+          <button>Run</button></form>`);
+    });
+    this.route("POST", /^\/test-runs$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const client = first(f, "client") ?? "";
+      const day = first(f, "weekStart") ?? "";
+      if (!this.o.clients.get(client) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return this.page(c, "Test run", html`<p class="warn">Choose a client and a date.</p>`, 400);
+      if (f.has("real")) return this.page(c, "Test run", html`<p class="warn">Real sources are not available.</p>`, 400);
+      const id = await this.o.testRunner.run(client, isoWeek(day).monday);
+      await db.audit(this.o.pool, this.op(c), "test_run_started", id, { client, weekStart: isoWeek(day).monday });
+      this.redirect(c.res, `/test-runs/${id}`);
+    });
+    this.route("GET", /^\/test-runs\/([0-9a-f-]{36})$/, async (c) => {
+      const id = c.params[0]!;
+      const d = await db.read(this.o.pool, async (x) => {
+        const o = (await x.query(`SELECT id, project_id, status, statement FROM wf.objectives WHERE id = $1 AND statement LIKE 'TEST RUN%'`, [id])).rows[0];
+        if (!o) return null;
+        const tasks = (await x.query(`SELECT id, status, blocked_detail, failure FROM wf.tasks WHERE objective_id = $1`, [id])).rows;
+        const verdicts = (await x.query(`SELECT v.output_version, v.decision, v.reasons, v.failed_criteria FROM wf.verdicts v JOIN wf.tasks t ON t.id = v.task_id WHERE t.objective_id = $1 ORDER BY v.id`, [id])).rows;
+        const cost = (await x.query(`SELECT COALESCE((SELECT sum(cost_usd) FROM wf.usage_records WHERE objective_id = $1), 0)::text AS model, COALESCE((SELECT sum(cost_usd) FROM wf.tool_costs WHERE objective_id = $1), 0)::text AS tool`, [id])).rows[0];
+        const report = (await x.query(`SELECT v.version, v.content FROM wf.artifacts a JOIN wf.artifact_versions v ON v.artifact_id = a.id WHERE a.objective_id = $1 AND a.name = 'report' ORDER BY v.version DESC LIMIT 1`, [id])).rows[0];
+        const approvals = (await x.query(`SELECT count(*)::int AS n FROM wf.approvals WHERE objective_id = $1`, [id])).rows[0].n as number;
+        return { o, tasks, verdicts, cost, report, approvals };
+      });
+      if (!d) return this.page(c, "Test run", html`<p>No such test run.</p>`, 404);
+      const running = this.o.testRunner.isRunning(id) || d.tasks.some((t) => !["COMPLETED", "FAILED", "CANCELLED", "BLOCKED"].includes(t.status));
+      const settings = this.o.clients.settingsFor(d.o.project_id);
+      const report = d.report?.content as { type: string; period: string; title: string; sections: Array<{ heading: string; body: string }>; dataUnavailable: string[] } | undefined;
+      const wouldSend = report ? renderTemplate("report_ready_v1", { type: report.type, period: report.period, link: "[share link, created only when a verified report is published]" }) : null;
+      this.page(c, "Test run", html`<p class="ok">Test run: nothing is sent. Approvals requested: ${d.approvals}.</p>
+        <table><tbody><tr><th>Client</th><td>${d.o.project_id}</td></tr><tr><th>Status</th><td>${running ? "running" : d.o.status}</td></tr>
+        <tr><th>Cost</th><td>model $${d.cost.model}, tools $${d.cost.tool}</td></tr><tr><th>Drafted by</th><td>the scripted fixture agent (no model)</td></tr></tbody></table>
+        <h2>Verifier checks</h2>${table(["Report version", "Decision", "Failed", "Every check"], d.verdicts.map((v) => [v.output_version, v.decision, (v.failed_criteria as string[]).join(", ") || "none", html`<ul>${(v.reasons as string[]).map((r) => html`<li>${untrusted(r)}</li>`)}</ul>`]))}
+        <h2>Drafted report</h2>${report ? html`<h3>${untrusted(report.title)}</h3>${report.sections.map((s) => html`<h4>${untrusted(s.heading)}</h4><p>${untrusted(s.body)}</p>`)}${report.dataUnavailable.length ? html`<p>Data unavailable:</p><ul>${report.dataUnavailable.map((x) => html`<li>${untrusted(x)}</li>`)}</ul>` : ""}` : html`<p class="empty">No draft yet.</p>`}
+        <h2>The exact message that would be sent after publishing and your approval</h2>${wouldSend ? html`<p>To ${mask(settings.ownerWhatsapp)}, template report_ready_v1:</p><pre>${untrusted(wouldSend)}</pre>` : html`<p class="empty">Not yet drafted.</p>`}`, 200, running ? { refreshSeconds: 2 } : {});
+    });
+
+    // ---- 8. import ----
+    this.route("GET", /^\/import$/, async (c) => {
+      const lists = await Promise.all(this.o.clients.all().map(async (cl) => [cl.id, await db.documentVersions(this.o.pool, cl.id, "import")] as const));
+      this.page(c, "Import an export", html`<p>Upload a CSV order export or return export for one client. It is parsed as data only, stored for that client alone, and labelled "uploaded export, not live". Imported text is untrusted.</p>
+        <form method="post" action="/import" enctype="multipart/form-data">${csrfField(c.session!.csrf)}
+          <label>Client <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id}</option>`)}</select></label>
+          <label>Kind <select name="kind"><option value="orders">orders export</option><option value="returns">returns export</option></select></label>
+          <label>CSV file (at most 2 MB) <input type="file" name="file" accept=".csv,text/csv" required></label><button>Upload</button></form>
+        ${lists.map(([id, docs]) => html`<h2>${id}</h2>${table(["Kind", "Version", "Range", "Rows", "File", "Uploaded"], docs.map((d) => {
+          const x = d.content as { range: { from: string; to: string }; rowCount: number; fileName: string };
+          return [d.key, d.version, `${x.range.from} to ${x.range.to}`, x.rowCount, untrusted(x.fileName), d.createdAt.toISOString()];
+        }))}`)}`);
+    });
+    this.route("POST", /^\/import$/, async (c) => {
+      const up = await readMultipart(c.req, IMPORT_LIMIT_BYTES + 64 * 1024);
+      if (!(await this.checkCsrf(c, up.fields.get("_csrf")))) return;
+      const client = up.fields.get("client") ?? "";
+      const kind = up.fields.get("kind");
+      if (!this.o.clients.get(client) || (kind !== "orders" && kind !== "returns") || !up.file) return this.page(c, "Import", html`<p class="warn">Choose a client, a kind and a file.</p>`, 400);
+      const bad = checkCsvFile(up.file);
+      if (bad) {
+        await db.audit(this.o.pool, this.op(c), "import_refused", client, { kind, why: bad });
+        return this.page(c, "Import refused", html`<p class="warn">${bad}.</p>`, 415);
+      }
+      const text = up.file.data.toString("utf8");
+      try {
+        const parsed = kind === "orders" ? importOrders(client, text) : importReturns(client, text);
+        if (parsed.kind === "returns") {
+          const orders = await db.latestDocument(this.o.pool, client, "import", "orders");
+          if (!orders) throw new ImportError(["upload the orders export first: returns are applied to it"]);
+          applyReturns((orders.content as ImportedOrders).orders, parsed.returns);
+        }
+        const version = await db.operatorPut(this.o.pool, client, "import", kind, { ...parsed, fileName: up.file.fileName.slice(0, 200), uploadedAt: this.o.now().toISOString(), operator: this.op(c) }, this.op(c), `${kind} export uploaded`);
+        await refreshClient(this.o.host, this.o.pool, this.o.clients, client);
+        await db.audit(this.o.pool, this.op(c), "import_stored", client, { kind, version, rows: parsed.rowCount, sha256: parsed.sha256 });
+        const preview = parsed.kind === "orders"
+          ? table(["Order", "Created", "Total", "Refunded", "Payment", "Pincode", "Note"], parsed.orders.slice(0, 20).map((o) => [o.id, o.createdAt, formatInr(o.total), formatInr(o.refundedAmount), o.paymentMethod, o.pincode, untrusted(o.note)]))
+          : table(["Order", "Date", "Refund", "Reason"], parsed.returns.slice(0, 20).map((r) => [r.orderId, r.date, formatInr(r.refund), untrusted(r.reason)]));
+        this.page(c, "Import stored", html`<p class="ok">Stored ${kind} export version ${version} for ${client}: ${parsed.rowCount} rows, ${parsed.range.from} to ${parsed.range.to}, labelled "${parsed.source}".</p><p>File: ${untrusted(up.file.fileName)}</p><h2>Preview (first 20)</h2>${preview}`);
+      } catch (err) {
+        if (!(err instanceof ImportError)) throw err;
+        await db.audit(this.o.pool, this.op(c), "import_refused", client, { kind, problems: err.problems.length, missingColumns: err.missingColumns });
+        this.page(c, "Import refused", html`${err.missingColumns.length ? html`<p class="warn">Missing columns: ${err.missingColumns.join(", ")}</p>` : ""}<p class="warn">Nothing was stored. Problems:</p><ul>${err.problems.slice(0, 50).map((p) => html`<li>${untrusted(p)}</li>`)}</ul>`, 422);
+      }
+    });
+
+    // ---- 9. clients ----
+    this.route("GET", /^\/clients$/, async (c) => {
+      const [last, runs] = await Promise.all([db.lastReports(this.o.pool), db.runs(this.o.pool)]);
+      const now = this.o.now();
+      this.page(c, "Clients", html`<p><a href="/clients/new">Add a client</a></p>${table(["Client", "Schedule", "Thresholds", "Data source", "Last report", "Next run", "Fee", ""], this.o.clients.all().map((cl) => {
+        const today = localDay(now, cl.timezone);
+        let next = "-";
+        if (cl.schedule.weeklyReport.enabled) {
+          for (let i = 0; i < 8; i++) {
+            const d = addDays(today, i);
+            const done = runs.some((r) => r.project_id === cl.id && r.schedule_id === "weekly_report" && r.period_key === isoWeek(addDays(d, -7)).key);
+            if (weekdayOf(d) === cl.schedule.weeklyReport.weekday && !done) {
+              next = `weekly report ${d}`;
+              break;
+            }
+          }
+        }
+        const lr = last.get(cl.id);
+        return [
+          html`<b>${cl.id}</b><br>${cl.name}`,
+          `weekly ${cl.schedule.weeklyReport.enabled ? cl.schedule.weeklyReport.weekday : "off"}; daily alerts ${cl.schedule.dailyAlerts.enabled ? "on" : "off"}; monthly ${cl.schedule.monthlyReview.enabled ? `day ${cl.schedule.monthlyReview.dayOfMonth}` : "off"}`,
+          `sales drop ${cl.alerts.salesDropPct}%, RTO +${cl.alerts.rtoSpikePoints} pts, refunds +${cl.alerts.refundSpikePct}%`,
+          cl.dataSource.kind === "export" ? "export (uploaded, not live)" : cl.dataSource.kind === "live" ? "live (not built: data unavailable)" : cl.dataSource.kind,
+          lr ? `${lr.key} v${lr.version} (${lr.createdAt.toISOString().slice(0, 10)})` : "none",
+          next,
+          cl.billing ? `$${cl.billing.monthlyFeeUsd}/month` : "not entered",
+          html`<a href="/clients/${cl.id}/edit">edit</a>`,
+        ];
+      }))}`);
+    });
+    this.route("GET", /^\/clients\/new$/, async (c) => this.clientForm(c, null, []));
+    this.route("GET", /^\/clients\/([a-z][a-z0-9-]{1,40})\/edit$/, async (c) => {
+      const cl = this.o.clients.get(c.params[0]!);
+      if (!cl) return this.page(c, "Client", html`<p>No such client.</p>`, 404);
+      this.clientForm(c, cl, []);
+    });
+    this.route("POST", /^\/clients\/save$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const existing = this.o.clients.get(first(f, "id") ?? "");
+      const num = (k: string) => Number(first(f, k) ?? "NaN");
+      const raw = {
+        id: first(f, "id") ?? "",
+        name: first(f, "name") ?? "",
+        timezone: first(f, "timezone") ?? "",
+        currency: "INR",
+        permissions: f.get("permissions") ?? [],
+        schedule: {
+          weeklyReport: { enabled: f.has("weekly_enabled"), weekday: first(f, "weekday") },
+          dailyAlerts: { enabled: f.has("daily_enabled") },
+          monthlyReview: { enabled: f.has("monthly_enabled"), dayOfMonth: num("day_of_month") },
+        },
+        alerts: { salesDropPct: num("sales_drop"), rtoSpikePoints: num("rto_spike"), refundSpikePct: num("refund_spike") },
+        report: {
+          ownerWhatsapp: first(f, "owner_whatsapp") ?? "",
+          reportEmails: (first(f, "report_emails") ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+          whatsappTemplates: f.get("templates") ?? [],
+          offers: existing?.report.offers ?? {},
+          storeUrl: first(f, "store_url") ?? "",
+        },
+        limits: { maxCostUsdPerObjective: num("max_cost") },
+        dataSource: first(f, "source") === "fixtures" ? { kind: "fixtures", dir: first(f, "fixtures_dir") ?? "" } : { kind: first(f, "source") ?? "" },
+        ...(first(f, "fee") ? { billing: { monthlyFeeUsd: num("fee") } } : {}),
+      };
+      const parsed = ClientConfig.safeParse(raw);
+      if (!parsed.success) {
+        const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+        return this.clientForm(c, existing ?? null, problems, 422);
+      }
+      // The file name is the validated client id; nothing is taken from free text.
+      const file = join(this.o.clientsDir, `${parsed.data.id}.json`);
+      const tmp = `${file}.${randomBytes(6).toString("hex")}.tmp`;
+      await writeFile(tmp, JSON.stringify(parsed.data, null, 2) + "\n", { mode: 0o600 });
+      await rename(tmp, file);
+      this.o.clients.upsert(parsed.data);
+      await refreshClient(this.o.host, this.o.pool, this.o.clients, parsed.data.id);
+      await db.audit(this.o.pool, this.op(c), existing ? "client_updated" : "client_added", parsed.data.id, { dataSource: parsed.data.dataSource.kind });
+      this.redirect(c.res, "/clients");
+    });
+  }
+
+  private clientForm(c: Ctx, cl: ClientConfig | null, problems: string[], status = 200): void {
+    const v = cl;
+    const checked = (b: boolean | undefined) => (b ? html`checked` : "");
+    this.page(c, cl ? `Edit ${cl.id}` : "Add a client", html`${problems.length ? html`<div class="warn"><p>Not saved:</p><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : ""}
+      <form method="post" action="/clients/save">${csrfField(c.session!.csrf)}
+        <label>Id ${cl ? html`<input type="text" name="id" value="${cl.id}" readonly>` : html`<input type="text" name="id" pattern="[a-z][a-z0-9-]{1,40}" required>`}</label>
+        <label>Name <input type="text" name="name" value="${v?.name ?? ""}" required></label>
+        <label>Time zone <input type="text" name="timezone" value="${v?.timezone ?? "Asia/Kolkata"}" required></label>
+        <fieldset><legend>Permissions</legend>${ALL_BI_PERMISSIONS.map((p) => html`<label><input type="checkbox" name="permissions" value="${p}" ${checked(v?.permissions.includes(p))}> ${p}</label>`)}</fieldset>
+        <fieldset><legend>Schedule</legend>
+          <label><input type="checkbox" name="weekly_enabled" ${checked(v?.schedule.weeklyReport.enabled ?? true)}> Weekly report on <select name="weekday">${["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((d) => html`<option ${v?.schedule.weeklyReport.weekday === d ? html`selected` : ""}>${d}</option>`)}</select></label>
+          <label><input type="checkbox" name="daily_enabled" ${checked(v?.schedule.dailyAlerts.enabled ?? true)}> Daily alert check</label>
+          <label><input type="checkbox" name="monthly_enabled" ${checked(v?.schedule.monthlyReview.enabled ?? true)}> Monthly review on day <input type="number" name="day_of_month" min="1" max="28" value="${v?.schedule.monthlyReview.dayOfMonth ?? 1}"></label></fieldset>
+        <fieldset><legend>Alert thresholds</legend>
+          <label>Sales drop % <input type="number" name="sales_drop" step="0.01" value="${v?.alerts.salesDropPct ?? 30}"></label>
+          <label>RTO spike, percentage points <input type="number" name="rto_spike" step="0.01" value="${v?.alerts.rtoSpikePoints ?? 10}"></label>
+          <label>Refund spike % <input type="number" name="refund_spike" step="0.01" value="${v?.alerts.refundSpikePct ?? 50}"></label></fieldset>
+        <fieldset><legend>Reports</legend>
+          <label>Owner WhatsApp (E.164) <input type="text" name="owner_whatsapp" value="${v?.report.ownerWhatsapp ?? ""}" autocomplete="off" required></label>
+          <label>Report emails (comma separated) <input type="text" name="report_emails" value="${v?.report.reportEmails.join(", ") ?? ""}" required></label>
+          ${Object.keys(WHATSAPP_TEMPLATES).map((t) => html`<label><input type="checkbox" name="templates" value="${t}" ${checked(v?.report.whatsappTemplates.includes(t as never))}> template ${t}</label>`)}
+          <label>Store URL <input type="text" name="store_url" value="${v?.report.storeUrl ?? "https://"}" required></label>
+          <label>Spend cap per report (USD) <input type="number" name="max_cost" step="0.01" value="${v?.limits.maxCostUsdPerObjective ?? 1}"></label></fieldset>
+        <fieldset><legend>Data source</legend><select name="source">${["fake", "fixtures", "export", "live"].map((k) => html`<option value="${k}" ${v?.dataSource.kind === k ? html`selected` : ""}>${k}${k === "live" ? " (not built)" : ""}</option>`)}</select>
+          <label>Fixtures folder (for fixtures) <input type="text" name="fixtures_dir" value="${v?.dataSource.kind === "fixtures" ? v.dataSource.dir : ""}"></label></fieldset>
+        <label>Monthly fee (USD) <input type="number" name="fee" step="0.01" min="0" value="${v?.billing?.monthlyFeeUsd ?? ""}"></label>
+        <button>Save</button></form>`, status);
+  }
+
+  /** For a draft send: has the proposal been edited since this approval was requested? */
+  private async proposalStale(a: db.ApprovalDetail): Promise<string | null> {
+    const v = (a.view ?? {}) as { proposalKey?: string; latestProposalVersion?: number };
+    if (!v.proposalKey) return null;
+    const latest = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
+    if (latest && v.latestProposalVersion !== undefined && latest.version > v.latestProposalVersion) {
+      return `The draft was edited (now version ${latest.version}) after this approval was requested. Approving this request would not send: its content no longer matches. The task will request approval of the new version.`;
+    }
+    return null;
+  }
+}
+
+export { esc };

@@ -74,4 +74,5 @@ export function safeFirstName(name: string): string {
   return /^[A-Za-z][A-Za-z'-]{0,29}$/.test(first) ? first : "there";
 }
 
-export const mask = (phone: string) => phone.replace(/\d(?=\d{2})/g, "x");
+/** A phone number with every digit but the last 4 replaced (never show full numbers). */
+export const mask = (phone: string) => phone.replace(/\d(?=\d{4})/g, "x");

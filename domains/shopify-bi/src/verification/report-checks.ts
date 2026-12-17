@@ -131,8 +131,32 @@ export function checkCauses(content: unknown): string[] {
   return problems;
 }
 
+/** A report built from an uploaded export must say so, with the export's date range. */
+export function checkExportDisclosed(host: BiHost, projectId: string, content: unknown): string[] {
+  const label = host.forIdentity({ projectId }).dataLabel;
+  if (!label) return [];
+  let r: Report;
+  try {
+    r = parseReport(content);
+  } catch (err) {
+    return [`the report does not match the report schema: ${(err as Error).message.slice(0, 300)}`];
+  }
+  const all = texts(r).map((t) => t.text).join("\n");
+  const problems: string[] = [];
+  if (!all.includes(label.label)) problems.push(`the data is an ${label.label}; the report must say "${label.label}"`);
+  if (!all.includes(`${label.from} to ${label.to}`)) problems.push(`the report must give the export's date range "${label.from} to ${label.to}"`);
+  return problems;
+}
+
 export function reportChecks(host: BiHost): CheckRegistry {
   return new Map([
+    [
+      "bi.export_disclosed",
+      async ({ content, projectId }) => {
+        const p = checkExportDisclosed(host, projectId, content);
+        return p.length ? { passed: false, reason: p.join("; ") } : { passed: true, reason: "the data source is disclosed where required" };
+      },
+    ],
     [
       "bi.report_numbers_match",
       async ({ content, projectId }) => {

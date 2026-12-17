@@ -29,7 +29,7 @@ function world() {
 const ALL_NAMES = [...DRAFT_TOOL_NAMES, ...SEND_TOOL_NAMES, "report_render_page", "report_render_pdf", "shopify_read_orders", "compute_weekly_metrics"];
 
 async function approve(approvalId: string, decision: "APPROVED" | "REJECTED" = "APPROVED") {
-  await asRoleCommit(db.pool, "wf_human", (c) => c.query(`UPDATE wf.approvals SET status = $2, rationale = 'checked the exact message' WHERE id = $1`, [approvalId, decision]));
+  await asRoleCommit(db.pool, "wf_human", (c) => c.query(`UPDATE wf.approvals SET status = $2::wf.approval_status, rationale = 'checked the exact message', decided_operator = 'test-operator', decided_content_hash = CASE WHEN $2::text = 'APPROVED' THEN content_hash END WHERE id = $1`, [approvalId, decision]));
 }
 /** Store a page and a PDF for the client so the send tools have something to send. */
 async function pageAndPdf(client: string) {

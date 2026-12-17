@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { hashPassword, LoginLimiter, sameToken, verifyPassword } from "../../src/console/auth.ts";
+import { applyReturns, checkCsvFile, ImportError, importOrders, parseCsv, toPaise } from "../../src/console/csv-import.ts";
+import { html, maskPhones, untrusted } from "../../src/console/html.ts";
+
+const HEAD = "Name,Created at,Financial Status,Payment Method,Subtotal,Discount Amount,Shipping,Total,Refunded Amount,Shipping Zip,Lineitem sku,Lineitem quantity,Lineitem price";
+
+describe("CSV import", () => {
+  it("parses quoted cells, doubled quotes, commas and newlines inside quotes", () => {
+    expect(parseCsv('a,"b, c","say ""hi""\nthere"\r\n1,2,3\n')).toEqual([["a", "b, c", 'say "hi"\nthere'], ["1", "2", "3"]]);
+    expect(() => parseCsv('a,"open')).toThrow(ImportError);
+  });
+
+  it("converts money text to integer paise exactly, and refuses anything else", () => {
+    expect([toPaise("0.1"), toPaise("1500.50"), toPaise("7"), toPaise("1234567.89")]).toEqual([10, 150050, 700, 123456789]);
+    for (const bad of ["1,500.00", "1e3", "12.345", "₹10", "", " ", "NaN", "0x10"]) expect([bad, toPaise(bad)]).toEqual([bad, null]);
+  });
+
+  it("never guesses: an empty required cell, a bad date or totals that do not add up are errors", () => {
+    const row = "#1,2026-11-16 10:15:00 +0530,paid,UPI,100.00,0.00,0.00,100.00,0.00,110001,SKU,1,100.00";
+    expect(importOrders("c", `${HEAD}\n${row}`).orders[0]).toMatchObject({ id: "ord_c-1", total: 10000, paymentMethod: "prepaid", createdAt: "2026-11-16T04:45:00.000Z" });
+    const err = (text: string) => {
+      try {
+        importOrders("c", text);
+        return [];
+      } catch (e) {
+        return (e as ImportError).problems;
+      }
+    };
+    expect(err(`${HEAD}\n${row.replace(",UPI,", ",,")}`)).toEqual(['row 2: "Payment Method" is empty']);
+    expect(err(`${HEAD}\n${row.replace("2026-11-16 10:15:00 +0530", "yesterday")}`)).toEqual(['row 2: "Created at" is not a date and time']);
+    expect(err(`${HEAD}\n${row.replace(",100.00,0.00,110001", ",99.00,0.00,110001")}`).join()).toMatch(/Subtotal - Discount \+ Shipping is not Total/);
+    expect(err("Name,Total\n#1,10.00")).toEqual(expect.arrayContaining([expect.stringMatching(/^missing columns: Created at/)]));
+  });
+
+  it("returns for unknown orders, or over the total, are refused", () => {
+    const o = importOrders("c", `${HEAD}\n#1,2026-11-16 10:15:00 +0530,paid,UPI,100.00,0.00,0.00,100.00,0.00,110001,SKU,1,100.00`).orders;
+    expect(applyReturns(o, [{ orderId: "ord_c-1", date: "2026-11-17", refund: 4000, reason: "" }])[0]).toMatchObject({ refundedAmount: 4000, financialStatus: "partially_refunded" });
+    expect(() => applyReturns(o, [{ orderId: "ord_c-9", date: "2026-11-17", refund: 1, reason: "" }])).toThrow(/unknown order 9/);
+    expect(() => applyReturns(o, [{ orderId: "ord_c-1", date: "2026-11-17", refund: 20000, reason: "" }])).toThrow(/exceed its total/);
+  });
+
+  it("only accepts CSV text files", () => {
+    const ok = { fileName: "x.csv", contentType: "text/csv", data: Buffer.from("a,b\n1,2\n") };
+    expect(checkCsvFile(ok)).toBeNull();
+    expect(checkCsvFile({ ...ok, fileName: "x.xlsx" })).toMatch(/must end in .csv/);
+    expect(checkCsvFile({ ...ok, contentType: "application/zip" })).toMatch(/not accepted/);
+    expect(checkCsvFile({ ...ok, data: Buffer.from("%PDF-1.4 ...") })).toMatch(/not CSV text/);
+    expect(checkCsvFile({ ...ok, data: Buffer.from([0x61, 0x00, 0x62]) })).toMatch(/binary/);
+    expect(checkCsvFile({ ...ok, data: Buffer.from([0xff, 0xfe, 0x41]) })).toMatch(/UTF-8/);
+    expect(checkCsvFile({ ...ok, data: Buffer.alloc(3 * 1024 * 1024, 0x61) })).toMatch(/over/);
+  });
+});
+
+describe("rendering untrusted text", () => {
+  it("escapes everything and labels outside text; phone numbers are masked to the last 4 digits", () => {
+    const hostile = `<script>alert(1)</script><img src=x onerror="go()"> " ' \` call +91 98765 43210`;
+    const out = html`<p>${hostile}</p>${untrusted(hostile)}`.value;
+    expect(out).not.toMatch(/<script|<img|onerror="/);
+    expect(out).toContain('<span class="untrusted"');
+    expect(out).toContain("&lt;script&gt;");
+    expect(maskPhones("+919876543210 and 98765 43210")).toBe("+xxxxxxxx3210 and xxxxx x3210");
+  });
+});
+
+describe("operator authentication", () => {
+  it("scrypt hashes verify only the right password; short passwords are refused; tokens compare safely", async () => {
+    const h = await hashPassword("a long enough secret");
+    expect(h).toMatch(/^scrypt\$32768\$8\$1\$/);
+    expect(await verifyPassword("a long enough secret", h)).toBe(true);
+    expect(await verifyPassword("a long enough secreT", h)).toBe(false);
+    await expect(hashPassword("short")).rejects.toThrow(/at least 12/);
+    expect(sameToken("abc", "abc")).toBe(true);
+    expect(sameToken("abd", "abc")).toBe(false);
+    expect(sameToken(undefined, "abc")).toBe(false);
+  });
+
+  it("the login limiter locks a client after 5 failures, and everyone after 20, within the window", () => {
+    let now = 0;
+    const l = new LoginLimiter({ now: () => now });
+    for (let i = 0; i < 5; i++) l.fail("1.1.1.1");
+    expect(l.blocked("1.1.1.1")).toBe(true);
+    expect(l.blocked("2.2.2.2")).toBe(false);
+    for (let i = 0; i < 15; i++) l.fail(`10.0.0.${i}`);
+    expect(l.blocked("3.3.3.3")).toBe(true); // global limit
+    now += 16 * 60_000;
+    expect(l.blocked("1.1.1.1")).toBe(false);
+  });
+});
