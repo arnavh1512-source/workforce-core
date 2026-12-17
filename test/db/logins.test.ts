@@ -13,7 +13,7 @@ import { plan } from "./queue-helpers.ts";
  */
 let db: TestDb;
 const suffix = randomBytes(3).toString("hex");
-const logins = new Map<BaseRole, { name: string; pool: pg.Pool }>();
+const logins = new Map<BaseRole, { name: string; pool: pg.Pool; config: pg.ClientConfig }>();
 
 beforeAll(async () => {
   // Migrated from scratch, not cloned: role settings made with ALTER ROLE ... IN DATABASE
@@ -24,7 +24,8 @@ beforeAll(async () => {
     const name = `${role.replace("wf_", "login_")}_${suffix}`;
     const password = randomBytes(24).toString("base64url"); // per run, never logged
     await provisionLogin(db.pool, { name, memberOf: role, password });
-    logins.set(role, { name, pool: new pg.Pool({ host: "127.0.0.1", port: 5432, database: db.name, user: name, password, max: 4 }) });
+    const config = { host: "127.0.0.1", port: 5432, database: db.name, user: name, password };
+    logins.set(role, { name, config, pool: new pg.Pool({ ...config, max: 4 }) });
   }
 });
 afterAll(async () => {
@@ -119,4 +120,18 @@ describe("SET ROLE really drops superuser rights (so SET ROLE tests are valid)",
       });
     });
   }
+});
+
+describe("audit log on fresh connections", () => {
+  it("a worker login can write an audit event on a brand-new connection (no wf.actor setting yet)", async () => {
+    const fresh = new pg.Client(L("wf_worker").config);
+    await fresh.connect();
+    try {
+      await fresh.query(`SELECT wf.audit_event('fresh_connection_probe', 'x', '{}')`);
+      const r = await db.pool.query(`SELECT actor FROM wf.audit_log WHERE action = 'fresh_connection_probe'`);
+      expect(r.rows[0].actor).toBe(`${L("wf_worker").name}/audit_event`);
+    } finally {
+      await fresh.end();
+    }
+  });
 });

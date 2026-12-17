@@ -4,6 +4,8 @@ import type { Queue } from "../../src/queue/queue.ts";
 import { EffectService } from "../../src/testing/effect-service.ts";
 import { FakeAnthropicServer } from "../../src/testing/fake-anthropic-server.ts";
 import { TcpFaultProxy } from "../../src/testing/tcp-proxy.ts";
+import { createPool } from "../../src/db/pool.ts";
+import { Queue as QueueClient } from "../../src/queue/queue.ts";
 import type { TestDb } from "../db/helpers.ts";
 import { chaosDb, newObjective, orchestratorFor, planOf, project, sleep, waitUntil, WorkerProc, type PgSettings } from "./harness.ts";
 
@@ -136,6 +138,30 @@ describe("database faults through the TCP proxy", () => {
     expect(s.status).toBe("COMPLETED");
     expect(timeouts).toBeGreaterThan(0);
     healthy(w);
+  });
+
+  it("a connection that dies in the middle of a transaction never crashes the process (10 deterministic cuts)", async () => {
+    // pg emits 'error' on a checked-out client whenever its socket dies, even mid-query;
+    // without a listener Node exits. Each round: warm connection, BEGIN visibly in flight, cut.
+    const pool = createPool({ ...workerPg, port: proxy.port, max: 1 }, () => {});
+    const qc = new QueueClient(pool);
+    const o = await newObjective(q, project());
+    let failedCleanly = 0;
+    for (let i = 0; i < 10; i++) {
+      proxy.latencyMs = 0;
+      await qc.audit("warm", o, { i }).catch(() => qc.audit("warm", o, { i })); // connection established and idle
+      proxy.latencyMs = 200;
+      const call = qc.audit("cut_mid_transaction", o, { i }); // BEGIN takes ~400 ms round trip
+      await sleep(100);
+      proxy.cutAll(); // dies while the client is checked out
+      await call.then(() => {}, () => failedCleanly++);
+    }
+    proxy.latencyMs = 0;
+    const ok = await qc.audit("after", o, {}).then(() => true, () => false);
+    await pool.end();
+    console.log(`mid-transaction cuts: ${failedCleanly} of 10 transactions failed cleanly; pool usable afterwards: ${ok}`);
+    expect(failedCleanly).toBe(10);
+    expect(ok).toBe(true);
   });
 
   it("latency: 150 ms each way on every database round trip; work still completes inside its leases", async () => {

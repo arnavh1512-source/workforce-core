@@ -71,6 +71,16 @@ export class Queue {
 
   private async tx<T>(role: string | undefined, fn: (c: PoolClient) => Promise<T>): Promise<T> {
     const c = await this.pool.connect();
+    // A checked-out client emits 'error' if its connection dies between
+    // statements; with no listener Node treats that as uncaught and the
+    // process exits. Found by the M3 connection-cut chaos test (a worker
+    // process crashed). A broken client is handed back with its error so the
+    // pool destroys it instead of reusing it.
+    let broken: Error | undefined;
+    const onError = (err: Error) => {
+      broken = err;
+    };
+    c.on("error", onError);
     try {
       await c.query("BEGIN");
       if (role) await c.query(`SET LOCAL ROLE ${quoteIdent(role)}`);
@@ -78,10 +88,11 @@ export class Queue {
       await c.query("COMMIT");
       return out;
     } catch (err) {
-      await c.query("ROLLBACK").catch(() => {});
+      if (!broken) await c.query("ROLLBACK").catch(() => {});
       throw translate(err);
     } finally {
-      c.release();
+      c.off("error", onError);
+      c.release(broken);
     }
   }
 

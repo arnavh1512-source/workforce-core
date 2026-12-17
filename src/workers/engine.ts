@@ -61,7 +61,7 @@ export class WorkerEngine {
     if (!(o.concurrency >= 1)) throw new Error("concurrency must be at least 1");
     if (o.heartbeatMs * 2 >= o.leaseSeconds * 1000) throw new Error("heartbeat must be well inside the lease (heartbeatMs < lease/2)");
     this.o = o;
-    this.gateway = new ToolGateway(o.registry, new AuditSink(o.queue));
+    this.gateway = new ToolGateway(o.registry, new AuditSink(o.queue, (message) => this.emit({ type: "error", message })));
   }
 
   get inFlightCount(): number {
@@ -307,14 +307,18 @@ export function taskEnvelope(ctx: TaskContext): Record<string, unknown> {
   return env;
 }
 
-/** Every gateway event goes to the audit log. */
+/** Every gateway event goes to the audit log; a failed audit write is reported, never hidden. */
 class AuditSink implements GatewayEventSink {
   private readonly queue: Queue;
-  constructor(queue: Queue) {
+  private readonly onFailure: (message: string) => void;
+  constructor(queue: Queue, onFailure: (message: string) => void) {
     this.queue = queue;
+    this.onFailure = onFailure;
   }
   async record(e: GatewayEvent): Promise<void> {
-    await this.queue.audit(`tool:${e.type}`, e.taskId, { agent: e.agentId, tool: e.tool, ...(e.detail ?? {}) }).catch(() => {});
+    await this.queue.audit(`tool:${e.type}`, e.taskId, { agent: e.agentId, tool: e.tool, ...(e.detail ?? {}) }).catch((err: Error) =>
+      this.onFailure(`audit write failed for tool:${e.type} on ${e.taskId}: ${err.message}`),
+    );
   }
 }
 
