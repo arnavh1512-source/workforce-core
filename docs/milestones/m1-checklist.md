@@ -60,6 +60,14 @@ Every outside source and provider is a fake. Each needs a real adapter, credenti
 - [ ] **Costs:** real per-call prices (the fakes use made-up units), and per-task cost attribution under concurrency.
 - [ ] **Time zones and calendars:** client-local weeks and months are implemented; confirm with real clients' expectations (week start, reporting day).
 
+## Operator console: what still needs a real model or real service
+- [ ] **Test runs with a real model:** test runs draft with a deterministic fixture agent. A real-model test run needs M1 (key, spend cap), and its numbers would still be checked by the same deterministic verifier.
+- [ ] **Real sources:** the "use a real source" option is disabled and `live` clients get "data unavailable" until the read-only adapters exist (see the BI list above).
+- [ ] **Real exports:** the CSV importer follows Shopify-style column names (one row per line item). Check it against a real Shopify order export and a real returns export (column names, date format, multi-currency, partial refunds), and record the differences.
+- [ ] **Real sends:** approvals bind to the exact content, but nothing is delivered until the WhatsApp and email providers exist; then confirm that the content hash covers everything the provider actually sends.
+- [ ] **Hosting:** report pages have share tokens but no server; the console's "exact message" shows the link placeholder until then.
+- [ ] **Costs against fees:** costs are in USD from the price table and made-up tool units; real prices and the operator's fee currency need confirming.
+
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).
 - Hard spend cap for M1, stop at it, and report the actual cost.

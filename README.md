@@ -11,7 +11,8 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | M2: durable queue, orchestrator, basic acceptance checks | Done |
 | M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
 | M4: shared artifacts, messaging, full verification | Done with fake agents, approved 2026-12-17. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
-| Shopify BI tool set (batches 0-7) | Built with fakes only; awaiting review ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
+| Shopify BI tool set (batches 0-7) | Built with fakes only ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
+| Operator console | Built with fakes, fixtures and uploaded exports; awaiting review ([report](docs/milestones/console-report.md), ADR-0025) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
@@ -36,6 +37,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Test infrastructure: fake agents, fake Messages API, effect service, database fault proxy, worker process, synthetic seeded corpus | `src/testing/` |
 | CLIs: migrations, blocked-task list | `src/cli/` |
 | Core for actions and clients: approval-gated tools bound to the exact action and single use, project-scoped documents, tool costs, once-per-period schedules, registered checks, per-project permissions | `migrations/0010`–`0013`, `src/tools/gateway.ts`, `src/workers/engine.ts` |
+| Operator console (localhost, one operator): approvals, runs, verifier, costs, alerts, test runs, CSV import, clients | `domains/shopify-bi/src/console/`, `migrations/0014` |
 | **Shopify BI domain** (separate from the core): read, compute, report, action tools; fakes with hostile text and fixture mode; client registry; scheduler; report checks; agents | `domains/shopify-bi/` ([catalogue](docs/bi-tools-catalogue.md)) |
 
 ## Requirements
@@ -44,6 +46,19 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 - The tests connect with the standard libpq variables `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD`, or with `DATABASE_URL`. With no `PGUSER`, the OS user is used. That admin user must be able to create databases and roles; the tests create and drop their own.
 - The login and chaos tests also connect over **TCP with password authentication**, as the login roles they create. The port is read from the server. The host is `PGHOST` when that is a host name, otherwise `127.0.0.1`; set `WF_TEST_PG_TCP_HOST` to change it. `pg_hba.conf` must allow password (scram) logins from that host.
 - No provider API key is needed for any test.
+
+## Operator console
+The console is for one trusted operator on this machine. It binds to 127.0.0.1 and uses fakes, recorded fixtures and uploaded exports only.
+
+Create the operator account (the password is not echoed; only an scrypt hash is written, outside the repository):
+```bash
+pnpm console:passwd owner
+```
+Start the console (it reads `WF_CONSOLE_OPERATOR_FILE`, default `~/.workforce/console-operator.json`; `WF_CONSOLE_PORT`, default 4800; and the usual `PG*` variables):
+```bash
+pnpm console
+```
+Then open http://127.0.0.1:4800 and log in. Binding to another address needs `WF_CONSOLE_HOST` and `WF_CONSOLE_ALLOW_NON_LOOPBACK=1`, and belongs behind TLS (`WF_CONSOLE_SECURE_COOKIES=1`).
 
 ## Commands
 ```bash
