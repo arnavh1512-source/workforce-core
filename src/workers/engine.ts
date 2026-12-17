@@ -24,6 +24,11 @@ export type WorkerEngineOptions = {
   agents?: string[];
   project?: string;
   onEvent?: (e: EngineEvent) => void;
+  /**
+   * Test hook. false simulates a faulty worker that ignores lease loss, to show
+   * the database rejects its writes anyway (fencing does not depend on clients).
+   */
+  trustHeartbeat?: boolean;
   /** Test hook: replace the runtime's backoff sleep and jitter source. */
   runtime?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number };
 };
@@ -32,6 +37,7 @@ export type EngineEvent =
   | { type: "claimed"; taskId: string; fence: string }
   | { type: "finished"; taskId: string; outcome: RunResult["status"]; detail?: string }
   | { type: "stale"; taskId: string; during: string }
+  | { type: "heartbeat"; taskId: string; result: "cancelled" | "lost" }
   | { type: "error"; taskId?: string; message: string };
 
 /**
@@ -145,7 +151,8 @@ export class WorkerEngine {
         queue.heartbeat(claim, workerId, this.o.leaseSeconds).then(
           (r) => {
             if (r === "cancelled") abort.abort("cancelled");
-            else if (r === "lost") abort.abort("lost");
+            else if (r === "lost" && this.o.trustHeartbeat !== false) abort.abort("lost");
+            if (r !== "ok") this.emit({ type: "heartbeat", taskId: claim.taskId, result: r });
           },
           (err) => this.emit({ type: "error", taskId: claim.taskId, message: `heartbeat failed: ${(err as Error).message}` }),
         );

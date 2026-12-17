@@ -171,6 +171,10 @@ export class ToolSession {
     } catch (err) {
       const timedOut = err instanceof ToolTimeout;
       const cancelled = !timedOut && options.signal?.aborted === true;
+      if (cancelled && !tool.interruptible) {
+        // The spec requires recording any operation that could not be interrupted.
+        await this.emit("uninterruptible_cancel", tool.name, { sideEffects: tool.sideEffects });
+      }
       // Error text from an untrusted source can carry injected content too.
       await this.applyTaint(tool);
       await this.emit("tool_failed", tool.name, { message: (err as Error).message, timedOut, cancelled });

@@ -96,6 +96,7 @@ export type GatewayEvent = {
     | "taint_applied"
     | "uninterruptible_timeout"
     | "ambiguous_outcome"
+    | "uninterruptible_cancel"
     | "ledger_replayed"
     | "ledger_reconciled";
   at: string;
