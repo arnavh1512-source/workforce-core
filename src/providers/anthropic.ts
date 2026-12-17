@@ -22,10 +22,9 @@ import {
   type GenerateRequest,
   type GenerateResponse,
   type ModelProvider,
+  type AssistantPart,
   type ProviderErrorKind,
   type StopReason,
-  type TextPart,
-  type ToolCallPart,
   type ToolChoice,
 } from "./types.ts";
 
@@ -127,7 +126,23 @@ function toBlockParam(part: ContentPart, role: ChatMessage["role"]): ContentBloc
     case "tool_result":
       if (role !== "user") throw new ProviderError("invalid_request", "tool_result parts are only valid in user messages");
       return { type: "tool_result", tool_use_id: part.callId, content: part.content, is_error: part.isError };
+    case "opaque":
+      if (role !== "assistant") throw new ProviderError("invalid_request", "opaque parts are only valid in assistant messages");
+      if (part.provider !== "anthropic") throw new ProviderError("invalid_request", `cannot send a ${part.provider} block to Anthropic`);
+      return thinkingParam(part.data);
   }
+}
+
+/** Re-create a thinking block exactly as it was received; anything else is refused. */
+function thinkingParam(data: unknown): ContentBlockParam {
+  const d = data as Record<string, unknown> | null;
+  if (d?.type === "thinking" && typeof d.thinking === "string" && typeof d.signature === "string" && Object.keys(d).length === 3) {
+    return { type: "thinking", thinking: d.thinking, signature: d.signature };
+  }
+  if (d?.type === "redacted_thinking" && typeof d.data === "string" && Object.keys(d).length === 2) {
+    return { type: "redacted_thinking", data: d.data };
+  }
+  throw new ProviderError("invalid_request", "opaque Anthropic part is not an unchanged thinking or redacted_thinking block");
 }
 
 const STOP_REASONS: Record<AnthropicStopReason, StopReason> = {
@@ -141,7 +156,7 @@ const STOP_REASONS: Record<AnthropicStopReason, StopReason> = {
 };
 
 export function fromAnthropicMessage(msg: Message, requestId: string | null): GenerateResponse {
-  const content: Array<TextPart | ToolCallPart> = msg.content.map(fromContentBlock);
+  const content: AssistantPart[] = msg.content.map(fromContentBlock);
   return {
     model: msg.model,
     content,
@@ -157,10 +172,14 @@ export function fromAnthropicMessage(msg: Message, requestId: string | null): Ge
   };
 }
 
-function fromContentBlock(block: ContentBlock): TextPart | ToolCallPart {
+function fromContentBlock(block: ContentBlock): AssistantPart {
   if (block.type === "text") return { type: "text", text: block.text };
   if (block.type === "tool_use") return { type: "tool_call", id: block.id, name: block.name, input: block.input };
-  // We never enable thinking or server tools, so anything else is unexpected.
+  // Thinking blocks must go back unchanged with the next request (ADR-0019, A7).
+  // Copy exactly the declared fields; the text may be empty (display "omitted").
+  if (block.type === "thinking") return { type: "opaque", provider: "anthropic", data: { type: "thinking", thinking: block.thinking, signature: block.signature } };
+  if (block.type === "redacted_thinking") return { type: "opaque", provider: "anthropic", data: { type: "redacted_thinking", data: block.data } };
+  // We never enable server tools, so anything else is unexpected.
   // Fail closed instead of dropping content the caller cannot see.
   throw new ProviderError("unknown", `unsupported content block type from provider: ${block.type}`);
 }

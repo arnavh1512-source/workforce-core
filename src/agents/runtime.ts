@@ -1,5 +1,5 @@
 import { WorkforceError } from "../core/errors.ts";
-import { ProviderError, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type TextPart, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
+import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ToolSession } from "../tools/gateway.ts";
 import { SUBMIT_RESULT, toToolSpec } from "../tools/registry.ts";
@@ -134,7 +134,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   // recognises side-effecting ones).
   const last = state.messages.at(-1);
   if (last?.role === "assistant") {
-    const r = await handleAssistant(last.content.filter((p): p is TextPart | ToolCallPart => p.type !== "tool_result"));
+    const r = await handleAssistant(last.content.filter((p): p is AssistantPart => p.type !== "tool_result"));
     if (r) return finish(r);
   }
 
@@ -221,7 +221,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   }
 
   /** Process one assistant message; returns an outcome to stop, or null to continue. */
-  async function handleAssistant(content: Array<TextPart | ToolCallPart>): Promise<RunOutcome | null> {
+  async function handleAssistant(content: AssistantPart[]): Promise<RunOutcome | null> {
     const calls = content.filter((p): p is ToolCallPart => p.type === "tool_call");
     const results: ContentPart[] = [];
     if (calls.length === 0) {

@@ -14,7 +14,15 @@ export type JsonSchemaObject = {
 export type TextPart = { type: "text"; text: string };
 export type ToolCallPart = { type: "tool_call"; id: string; name: string; input: unknown };
 export type ToolResultPart = { type: "tool_result"; callId: string; content: string; isError: boolean };
-export type ContentPart = TextPart | ToolCallPart | ToolResultPart;
+/**
+ * A provider block the runtime must carry back unchanged and never interpret,
+ * such as Anthropic thinking blocks (empty text plus a signature by default on
+ * Haiku 5.5). Valid only in assistant messages, and only for the provider that
+ * produced it.
+ */
+export type OpaquePart = { type: "opaque"; provider: string; data: unknown };
+export type AssistantPart = TextPart | ToolCallPart | OpaquePart;
+export type ContentPart = TextPart | ToolCallPart | ToolResultPart | OpaquePart;
 
 export type ChatMessage =
   | { role: "user"; content: ContentPart[] }
@@ -46,7 +54,7 @@ export type Usage = {
 export type GenerateResponse = {
   /** The model the provider says it actually served. */
   model: string;
-  content: Array<TextPart | ToolCallPart>;
+  content: AssistantPart[];
   stopReason: StopReason;
   /** Provider-native stop reason, kept for diagnostics. */
   rawStopReason: string | null;

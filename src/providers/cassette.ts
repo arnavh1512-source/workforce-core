@@ -23,6 +23,7 @@ const ResponseSchema = z.object({
     z.discriminatedUnion("type", [
       z.object({ type: z.literal("text"), text: z.string() }),
       z.object({ type: z.literal("tool_call"), id: z.string(), name: z.string(), input: z.unknown() }),
+      z.object({ type: z.literal("opaque"), provider: z.string(), data: z.unknown() }),
     ]),
   ),
   stopReason: z.enum(["end", "tool_use", "max_tokens", "stop_sequence", "refusal", "context_exceeded", "other"]),

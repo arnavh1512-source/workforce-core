@@ -29,7 +29,7 @@ Sources: `platform.claude.com/docs/en/about-claude/pricing` and `.../models/over
 - **Tool use:** adds 286 system-prompt input tokens with `tool_choice: auto` (406 with `any` or `tool`).
 - **Behaviour M1 must handle:**
   - Thinking is on by default, so responses can start with `thinking` blocks whose text is empty and which carry a signature. They must be passed back unchanged with tool results.
-  - The M0 adapter refuses unknown block types (fail closed), so M1 must add an opaque pass-through part to the neutral interface.
+  - Implemented before M1 (with no real calls): thinking blocks become opaque parts and are sent back unchanged. Other unknown block types still fail closed. Behaviour against the real API is still to be confirmed in M1.
   - Thinking counts toward `max_tokens`.
   - Forced `tool_choice` skips thinking, so use `auto`.
   - Non-default `temperature`/`top_p`/`top_k` and assistant prefill return 400; the runtime sends none of them.

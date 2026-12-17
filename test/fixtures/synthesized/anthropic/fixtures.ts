@@ -85,7 +85,18 @@ export const refusalMessage = {
 export const thinkingMessage = {
   ...textMessage,
   id: "msg_synth_thinking_001",
-  content: [{ type: "redacted_thinking", data: "opaque" }],
+  content: [
+    { type: "thinking", thinking: "", signature: "sig_synth_001" },
+    { type: "redacted_thinking", data: "opaque-redacted" },
+    { type: "text", text: "The answer is 42.", citations: null },
+  ],
+} satisfies Message;
+
+/** A block type the runtime never enables (server tools); must still fail closed. */
+export const serverToolMessage = {
+  ...textMessage,
+  id: "msg_synth_server_tool_001",
+  content: [{ type: "server_tool_use", id: "srvtoolu_synth_001", name: "web_search", input: { query: "x" }, caller: { type: "direct" } }],
 } satisfies Message;
 
 const errBody = <E extends ErrorResponse["error"]>(error: E) =>

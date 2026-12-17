@@ -122,8 +122,36 @@ describe("AnthropicProvider against synthesized fixtures", () => {
     expect(refusal.content).toEqual([]);
   });
 
-  it("fails closed on content block types it does not support", async () => {
+  it("maps thinking and redacted_thinking blocks to opaque parts, exactly as received", async () => {
     const { fetchImpl } = fixtureFetch([{ status: 200, body: fx.thinkingMessage }]);
+    const res = await provider(fetchImpl).generate(simpleRequest);
+    expect(res.content).toEqual([
+      { type: "opaque", provider: "anthropic", data: { type: "thinking", thinking: "", signature: "sig_synth_001" } },
+      { type: "opaque", provider: "anthropic", data: { type: "redacted_thinking", data: "opaque-redacted" } },
+      { type: "text", text: "The answer is 42." },
+    ]);
+  });
+
+  it("sends opaque parts back unchanged, and refuses altered, foreign or misplaced ones", async () => {
+    const thinking = { type: "opaque" as const, provider: "anthropic", data: { type: "thinking", thinking: "", signature: "sig_synth_001" } };
+    const { fetchImpl, captured } = fixtureFetch([{ status: 200, body: fx.textMessage }]);
+    await provider(fetchImpl).generate({ ...simpleRequest, messages: [...simpleRequest.messages, { role: "assistant", content: [thinking, { type: "text", text: "ok" }] }, { role: "user", content: [{ type: "text", text: "go on" }] }] });
+    expect((captured[0]!.body as { messages: Array<{ content: unknown[] }> }).messages[1]!.content[0]).toEqual({ type: "thinking", thinking: "", signature: "sig_synth_001" });
+    const bad = [
+      { ...thinking, data: { ...thinking.data, extra: 1 } },
+      { ...thinking, provider: "other" },
+    ];
+    for (const part of bad) {
+      const { fetchImpl: f, captured: c } = fixtureFetch([]);
+      await expect(provider(f).generate({ ...simpleRequest, messages: [...simpleRequest.messages, { role: "assistant", content: [part] }, { role: "user", content: [{ type: "text", text: "x" }] }] })).rejects.toMatchObject({ kind: "invalid_request" });
+      expect(c).toHaveLength(0);
+    }
+    const { fetchImpl: f2 } = fixtureFetch([]);
+    await expect(provider(f2).generate({ ...simpleRequest, messages: [{ role: "user", content: [thinking] }] })).rejects.toMatchObject({ kind: "invalid_request" });
+  });
+
+  it("still fails closed on block types it does not support", async () => {
+    const { fetchImpl } = fixtureFetch([{ status: 200, body: fx.serverToolMessage }]);
     await expect(provider(fetchImpl).generate(simpleRequest)).rejects.toMatchObject({ kind: "unknown", retryable: false });
   });
 
