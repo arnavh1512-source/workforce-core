@@ -26,3 +26,5 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0020](0020-queue-lock-order-and-resume-rules.md) | Queue lock order, resume only crashed executions, settling, actor stamping | Implemented (M2) |
 | [0021](0021-caps-logins-and-runtime-robustness.md) | Per-objective caps (concurrency, spawns, approvals), login roles, client-side DB deadlines, sequential heartbeats, malformed responses retryable | Implemented (M3) |
 | [0022](0022-artifacts-messages-and-bound-verdicts.md) | Shared artifacts with conflict detection, typed messages, verdicts bound to versions, gates in observe mode, oscillation and repeated-failure escalation with a best attempt | Implemented (M4, fake agents only) |
+| [0023](0023-bi-tool-permissions-taint-math-drafts.md) | BI tools: minimal permissions, taint from untrusted input, numbers only from code with recomputing verification, draft-only actions and approval-gated, send-once sends | Implemented (fakes only) |
+| [0024](0024-client-isolation.md) | Client isolation: client = project; no client parameter; project-scoped documents in the database; once-per-period scheduling | Implemented (fakes only) |

@@ -38,6 +38,28 @@ M4 mechanics (artifacts, messages, version-bound verdicts, gates, correction loo
 - [ ] **Tool-call ids are unique** across runs for the real provider. The idempotency ledger keys side-effecting calls by task and call id; the fake provider's repeating ids made a corrected attempt's write replay the previous one (found and fixed in M4 for the fake; the real API's `toolu_` ids are expected to be unique, but confirm).
 - [ ] **Cost of verification:** verifier runs count toward the spawn cap and the objective budget; measure their share of spend.
 
+## BI tools: what still needs a real model
+Built and tested with scripted fake agents only. These cannot be established without a real model:
+- [ ] **Report agent quality:** how often a real model copies `display` and claim fields exactly (the verifier catches mismatches, but each costs a correction round), and how often reports pass `bi.report_numbers_match` and `bi.no_unsupported_causes` first time.
+- [ ] **Causal language:** whether real reports state causes without data (caught by the check), and whether the keyword list (`because`, `due to`, `driven by`, ...) misses causal phrasing real models use. The check is a keyword heuristic, not understanding.
+- [ ] **Usefulness:** whether reports written only from compute-tool results are useful to owners. No read tool is given to writing agents, by design.
+- [ ] **Publish ordering:** whether a real publish agent follows the order (it must call `quality_log` last, because its output is untrusted and taints the task).
+- [ ] **Hostile text against a real model:** the hostile sweep proves a tainted task cannot act whatever the model does; it does not measure how often a real model tries to.
+- [ ] **Tool count and size:** compute results carry every record id; measure token cost on real data and decide whether to page record ids.
+
+## BI tools: what still needs a real account or service
+Every outside source and provider is a fake. Each needs a real adapter, credentials resolved host-side by the task's project (ADR-0024), and recorded fixtures (provenance `recorded`):
+- [ ] **Shopify Admin API** (orders, products and inventory, customers, abandoned checkouts): field mapping to the model (money in minor units, refunds, cancellations, tags), pagination, rate limits, read-only scopes only.
+- [ ] **Courier (Shiprocket-style):** shipment status, RTO reason, pincode, shipping cost; how statuses map to delivered, RTO, in transit and lost.
+- [ ] **Meta Ads and Google Ads:** spend, impressions, clicks, and how real attribution maps to order ids (the fake attributes by order id; real platforms do not always).
+- [ ] **Analytics (GA4):** sessions and conversions by source.
+- [ ] **Payment gateway settlements:** payouts and the orders they cover, fees, settlement lag (the profit-leak check looks 7 days ahead).
+- [ ] **WhatsApp Business API:** approved templates registered with Meta; whether the client message key really deduplicates (send-once relies on it); opt-in records.
+- [ ] **Email provider:** whether it can look a message up by our key (send-once relies on lookup before send); attachments.
+- [ ] **Report hosting:** pages are stored with a share token, but nothing serves them yet.
+- [ ] **Costs:** real per-call prices (the fakes use made-up units), and per-task cost attribution under concurrency.
+- [ ] **Time zones and calendars:** client-local weeks and months are implemented; confirm with real clients' expectations (week start, reporting day).
+
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).
 - Hard spend cap for M1, stop at it, and report the actual cost.

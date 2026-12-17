@@ -11,6 +11,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | M2: durable queue, orchestrator, basic acceptance checks | Done |
 | M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
 | M4: shared artifacts, messaging, full verification | Done with fake agents, approved 2026-12-17. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
+| Shopify BI tool set (batches 0-7) | Built with fakes only; awaiting review ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
@@ -34,6 +35,8 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Verification: acceptance checks (incl. on artifacts), verifier boundary, seeded-recall harness | `src/verification/` |
 | Test infrastructure: fake agents, fake Messages API, effect service, database fault proxy, worker process, synthetic seeded corpus | `src/testing/` |
 | CLIs: migrations, blocked-task list | `src/cli/` |
+| Core for actions and clients: approval-gated tools bound to the exact action and single use, project-scoped documents, tool costs, once-per-period schedules, registered checks, per-project permissions | `migrations/0010`–`0013`, `src/tools/gateway.ts`, `src/workers/engine.ts` |
+| **Shopify BI domain** (separate from the core): read, compute, report, action tools; fakes with hostile text and fixture mode; client registry; scheduler; report checks; agents | `domains/shopify-bi/` ([catalogue](docs/bi-tools-catalogue.md)) |
 
 ## Requirements
 - Node.js ≥ 22.12 and pnpm 10.28 (exact versions are pinned in `package.json`).
