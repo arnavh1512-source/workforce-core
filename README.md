@@ -26,6 +26,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Generic runtime: budgets shown to the agent, worst-case spend guard, retries, bounded re-ask, checkpoints | `src/agents/runtime.ts` |
 | Tool registry and gateway: permissions, quarantine, taint, approvals, idempotency ledger; shared-artifact and message tools | `src/tools/` |
 | Durable queue: fenced SECURITY DEFINER functions, leases, reaper, caps | `migrations/0004`–`0008`, `src/queue/queue.ts` |
+| Shared artifacts, typed messages, version-bound verdicts, gates, correction-loop escalation | `migrations/0009`, `src/queue/queue.ts`, `src/orchestrator/` |
 | Task state machine enforced by a trigger | `migrations/0001_core_schema.up.sql` |
 | Database roles and login provisioning | `migrations/0002_roles.up.sql`, `src/db/logins.ts` |
 | Orchestrator (plans, validates and persists; reviews; never does the work) | `src/orchestrator/` |
