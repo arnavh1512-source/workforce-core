@@ -13,6 +13,8 @@ export const Check = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("one_of"), values: z.array(z.string().max(500)).min(1).max(50) }),
   z.strictObject({ type: z.literal("min_length"), value: z.number().int().min(0).max(100000) }),
   z.strictObject({ type: z.literal("max_length"), value: z.number().int().min(0).max(100000) }),
+  /** A deterministic check supplied by a domain (CheckRegistry). Not offered to planners. */
+  z.strictObject({ type: z.literal("registered"), name: z.string().regex(/^[a-z][a-z0-9_.]{1,63}$/) }),
 ]);
 export type Check = z.infer<typeof Check>;
 
@@ -60,5 +62,16 @@ export function runCheck(criterion: Criterion, text: string): CheckResult | null
       return ok(text.length >= c.value, `length ${text.length}, minimum ${c.value}`);
     case "max_length":
       return ok(text.length <= c.value, `length ${text.length}, maximum ${c.value}`);
+    case "registered":
+      // Needs the orchestrator's CheckRegistry; evaluated without one it fails closed.
+      return ok(false, `registered check ${c.name} needs a check registry`);
   }
 }
+
+/**
+ * Domain checks: deterministic code, run by the orchestrator with the
+ * deliverable, the criterion's target text, and the task's project. They must
+ * not call models. An unknown name fails (fail closed).
+ */
+export type RegisteredCheck = (a: { text: string; content: unknown; projectId: string; objectiveId: string; taskId: string }) => Promise<{ passed: boolean; reason: string }>;
+export type CheckRegistry = ReadonlyMap<string, RegisteredCheck>;

@@ -6,8 +6,8 @@ import type { ModelProvider } from "../providers/types.ts";
 import { QueueRefusal, type Deliverable, type Queue, type TaskStatus, type VerificationMethod } from "../queue/queue.ts";
 import { MemoryEventSink, ToolGateway } from "../tools/gateway.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
-import { evaluateBasic, type AcceptanceDecision } from "../verification/acceptance.ts";
-import type { Criterion } from "../verification/checks.ts";
+import { evaluateBasic, evaluateWithRegistry, type AcceptanceDecision } from "../verification/acceptance.ts";
+import type { CheckRegistry, Criterion } from "../verification/checks.ts";
 import { buildVerifierInput, interpretVerifierOutput, type VerifierOutput } from "../verification/verifier.ts";
 import { validatePlan, type PlannerOutput, type ValidatedPlan } from "./plan.ts";
 
@@ -30,6 +30,8 @@ export type OrchestratorOptions = {
   observers?: Array<{ gate: string; judge: Judge }>;
   /** Also run the verifier agent as an observer (gate "verifier_agent") on tasks verified by other methods. */
   shadowVerifier?: boolean;
+  /** Deterministic domain checks for criteria of type "registered" (unknown names fail). */
+  checks?: CheckRegistry;
 };
 
 /** A gate's judgement of one deliverable against its stored criteria. */
@@ -63,16 +65,17 @@ export type ObjectiveSummary = {
  * deadlines and budgets). Workers do the work.
  */
 export class Orchestrator {
-  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier">> & {
+  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks">> & {
     plannerId: string;
     defaultTaskAgent: string;
     maxPlanningAttempts: number;
     verifierId: string;
     observers: Array<{ gate: string; judge: Judge }>;
     shadowVerifier: boolean;
+    checks: CheckRegistry;
   };
   constructor(o: OrchestratorOptions) {
-    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, ...o };
+    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), ...o };
   }
 
   /** Verifier runs so far (for tests and reports). */
@@ -163,7 +166,12 @@ export class Orchestrator {
           const r = await obs.judge(d, criteria, task);
           await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate: obs.gate, decision: r.decision, reasons: r.reasons, failedCriteria: r.failedCriteria });
         }
-        const judged = t.method === "verifier_agent" ? await this.verifierJudge(d, criteria, task) : evaluateBasic(d.content, criteria, t.method, artifactMap(d));
+        const judged =
+          t.method === "verifier_agent"
+            ? await this.verifierJudge(d, criteria, task)
+            : criteria.some((c) => c.check?.type === "registered")
+              ? await evaluateWithRegistry(d.content, criteria, t.method, artifactMap(d), this.o.checks, { projectId: t.projectId, objectiveId: t.objectiveId, taskId: t.taskId })
+              : evaluateBasic(d.content, criteria, t.method, artifactMap(d));
         const gate = t.method;
         if ((await queue.gateMode(gate)) === "enforce") {
           await queue.reviewVersion({ taskId: t.taskId, outputVersion: d.version, gate, decision: judged.decision, method: t.method, reasons: judged.reasons, failedCriteria: judged.failedCriteria });

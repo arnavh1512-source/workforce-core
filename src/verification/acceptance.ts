@@ -1,5 +1,5 @@
 import type { VerificationMethod } from "../queue/queue.ts";
-import { runCheck, type Criterion } from "./checks.ts";
+import { runCheck, type CheckRegistry, type Criterion } from "./checks.ts";
 
 export type AcceptanceDecision = {
   decision: "pass" | "fail" | "escalate";
@@ -61,4 +61,50 @@ export function evaluateBasic(
     return { decision: "fail", reasons: ["the deliverable is partial" + unmet, ...failed], failedCriteria: failedIds };
   }
   return failed.length ? { decision: "fail", reasons: failed, failedCriteria: failedIds } : { decision: "pass", reasons: passed, failedCriteria: [] };
+}
+
+/**
+ * evaluateBasic plus registered (domain) checks. Registered checks run on the
+ * criterion's artifact as bound into the deliverable (or the result text); an
+ * unknown name, or a check that throws, fails the criterion.
+ */
+export async function evaluateWithRegistry(
+  content: unknown,
+  criteria: Criterion[],
+  method: VerificationMethod,
+  artifacts: ReadonlyMap<string, unknown>,
+  registry: CheckRegistry,
+  task: { projectId: string; objectiveId: string; taskId: string },
+): Promise<AcceptanceDecision> {
+  const plain = criteria.filter((c) => c.check?.type !== "registered");
+  const base = evaluateBasic(content, plain, method, artifacts);
+  if (base.decision === "escalate" || method === "none") return base;
+  const failedReasons: string[] = [];
+  const passedReasons: string[] = [];
+  const failed: string[] = [];
+  for (const cr of criteria.filter((c) => c.check?.type === "registered")) {
+    const name = (cr.check as { name: string }).name;
+    const where = cr.artifact !== undefined ? ` (artifact ${cr.artifact})` : "";
+    const check = registry.get(name);
+    let r: { passed: boolean; reason: string };
+    if (!check) r = { passed: false, reason: `no registered check named ${name}` };
+    else if (cr.artifact !== undefined && !artifacts.has(cr.artifact)) r = { passed: false, reason: `artifact "${cr.artifact}" is not part of the deliverable` };
+    else {
+      const target = cr.artifact !== undefined ? artifacts.get(cr.artifact) : (content as { result?: unknown })?.result ?? content;
+      try {
+        r = await check({ text: artifactText(target), content: target, ...task });
+      } catch (err) {
+        r = { passed: false, reason: `check ${name} failed to run: ${(err as Error).message}` };
+      }
+    }
+    if (r.passed) passedReasons.push(`${cr.id}: ${r.reason}${where}`);
+    else {
+      failed.push(cr.id);
+      failedReasons.push(`${cr.id}: ${r.reason}${where}`);
+    }
+  }
+  if (base.decision === "fail" || failed.length) {
+    return { decision: "fail", reasons: [...(base.decision === "fail" ? base.reasons : []), ...failedReasons], failedCriteria: [...new Set([...base.failedCriteria, ...failed])] };
+  }
+  return { decision: "pass", reasons: [...base.reasons, ...passedReasons], failedCriteria: [] };
 }

@@ -448,11 +448,11 @@ export class Queue {
     }
   }
 
-  async tasksInReview(objectiveId?: string): Promise<Array<{ taskId: string; objectiveId: string; method: VerificationMethod }>> {
+  async tasksInReview(objectiveId?: string): Promise<Array<{ taskId: string; objectiveId: string; projectId: string; method: VerificationMethod }>> {
     const r = await this.o((x) =>
-      x.query(`SELECT id, objective_id, verification_method FROM wf.tasks WHERE status = 'REVIEW' AND ($1::uuid IS NULL OR objective_id = $1) ORDER BY updated_at, id`, [objectiveId ?? null]),
+      x.query(`SELECT id, objective_id, project_id, verification_method FROM wf.tasks WHERE status = 'REVIEW' AND ($1::uuid IS NULL OR objective_id = $1) ORDER BY updated_at, id`, [objectiveId ?? null]),
     );
-    return r.rows.map((x) => ({ taskId: x.id, objectiveId: x.objective_id, method: x.verification_method }));
+    return r.rows.map((x) => ({ taskId: x.id, objectiveId: x.objective_id, projectId: x.project_id, method: x.verification_method }));
   }
 
   async latestOutput(taskId: string): Promise<{ version: number; content: unknown; trust: string } | null> {
