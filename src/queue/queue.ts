@@ -152,6 +152,12 @@ export class Queue {
     await this.w((x) => x.query(`SELECT wf.ledger_finish($1, $2, $3, $4, $5)`, [opKey, worker, status, result === undefined ? null : JSON.stringify(result), error]));
   }
 
+  /** Ask a person to approve something. Returns the approval id, or null if the approval cap was reached (the task is then escalated). */
+  async requestApproval(c: Claim, worker: string, kind: "accept_with_caveats" | "irreversible_action" | "deployment", summary: string): Promise<string | null> {
+    const r = await this.w((x) => x.query(`SELECT wf.request_approval($1, $2, $3, $4, $5) AS id`, [c.taskId, worker, c.fenceToken, kind, summary]));
+    return r.rows[0].id;
+  }
+
   async recordUsage(u: {
     objectiveId: string;
     taskId: string | null;
@@ -186,17 +192,27 @@ export class Queue {
     hardConstraints: string[];
     maxCostUsd: number;
     maxTasks?: number;
-    maxAgents?: number;
+    /** Agents running at once for this objective (the concurrency cap N). */
+    maxConcurrentAgents?: number;
+    /** Agent executions over the objective's life; at the cap the objective escalates. */
+    maxAgentSpawns?: number;
+    maxApprovalRequests?: number;
     deadline?: Date | null;
   }): Promise<string> {
     const r = await this.o((x) =>
       x.query(
-        `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd, max_tasks, max_agents, deadline)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [o.projectId, o.statement, JSON.stringify(o.hardConstraints), o.maxCostUsd, o.maxTasks ?? 50, o.maxAgents ?? 5, o.deadline ?? null],
+        `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd, max_tasks, max_agents, max_agent_spawns, max_approval_requests, deadline)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [o.projectId, o.statement, JSON.stringify(o.hardConstraints), o.maxCostUsd, o.maxTasks ?? 50, o.maxConcurrentAgents ?? 5, o.maxAgentSpawns ?? 100, o.maxApprovalRequests ?? 5, o.deadline ?? null],
       ),
     );
     return r.rows[0].id;
+  }
+
+  /** Count a non-task agent run (e.g. a planner) toward the spawn cap; refused with WF024 at the cap. */
+  async registerSpawn(objectiveId: string, agent: string): Promise<number> {
+    const r = await this.o((x) => x.query(`SELECT wf.register_spawn($1, $2) AS left`, [objectiveId, agent]));
+    return r.rows[0].left;
   }
 
   async getObjective(id: string): Promise<{ id: string; projectId: string; statement: string; hardConstraints: string[]; status: string; maxTasks: number; maxCostUsd: number }> {

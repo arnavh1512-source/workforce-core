@@ -3,7 +3,7 @@ import { selectModel } from "../agents/model-selector.ts";
 import { runAgent } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ModelProvider } from "../providers/types.ts";
-import type { Queue, TaskStatus } from "../queue/queue.ts";
+import { QueueRefusal, type Queue, type TaskStatus } from "../queue/queue.ts";
 import { MemoryEventSink, ToolGateway } from "../tools/gateway.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import { evaluateBasic } from "../verification/acceptance.ts";
@@ -27,6 +27,9 @@ export type ObjectiveSpec = {
   hardConstraints: string[];
   maxCostUsd: number;
   maxTasks?: number;
+  maxConcurrentAgents?: number;
+  maxAgentSpawns?: number;
+  maxApprovalRequests?: number;
   deadline?: Date | null;
 };
 
@@ -67,6 +70,15 @@ export class Orchestrator {
     const taskAgents = new Set([...this.o.definitions.values()].filter((d) => d.id !== planner.id && !d.quarantined).map((d) => d.id));
     let feedback: string[] = [];
     for (let attempt = 1; attempt <= this.o.maxPlanningAttempts; attempt++) {
+      try {
+        await queue.registerSpawn(objectiveId, planner.id); // planner runs count toward the spawn cap
+      } catch (err) {
+        if (err instanceof QueueRefusal && err.sqlState === "WF024") {
+          feedback = [...feedback, "agent spawn cap reached during planning"];
+          break;
+        }
+        throw err;
+      }
       const model = selectModel(planner);
       const session = new ToolGateway(this.o.registry, new MemoryEventSink()).openSession(
         { agentId: planner.id, projectId: objective.projectId, objectiveId, taskId: `plan:${objectiveId}:${attempt}`, grantedPermissions: new Set(planner.permissions), quarantined: planner.quarantined },

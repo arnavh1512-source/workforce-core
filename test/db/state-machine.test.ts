@@ -46,7 +46,7 @@ describe("task state machine (enforced by trigger)", () => {
     }
     // 9 statuses -> 72 ordered pairs, minus the legal rules.
     expect(checked).toBe(72 - rules.size);
-    expect(rules.size).toBe(25);
+    expect(rules.size).toBe(26); // 25 from 0001, plus READY -> BLOCKED (0006)
   });
 
   it("terminal tasks cannot change at all, not even priority", async () => {

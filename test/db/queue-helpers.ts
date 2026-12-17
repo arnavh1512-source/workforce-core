@@ -74,7 +74,10 @@ let projectSeq = 0;
 export const projectOf = new Map<string, string>();
 export let lastProject = "";
 
-export async function newObjective(q: Queue, opts: { maxCostUsd?: number; maxTasks?: number; deadline?: Date } = {}) {
+export async function newObjective(
+  q: Queue,
+  opts: { maxCostUsd?: number; maxTasks?: number; deadline?: Date; maxConcurrentAgents?: number; maxAgentSpawns?: number; maxApprovalRequests?: number } = {},
+) {
   const projectId = `proj-q${++projectSeq}-${process.pid}`;
   const id = await q.createObjective({
     projectId,
@@ -82,6 +85,10 @@ export async function newObjective(q: Queue, opts: { maxCostUsd?: number; maxTas
     hardConstraints: ["Never touch production.", "Stay under budget."],
     maxCostUsd: opts.maxCostUsd ?? 1,
     maxTasks: opts.maxTasks ?? 50,
+    // Queue tests exercise claiming, not the caps (tested in caps.test.ts), so they lift them.
+    maxConcurrentAgents: opts.maxConcurrentAgents ?? 100,
+    maxAgentSpawns: opts.maxAgentSpawns ?? 1000,
+    maxApprovalRequests: opts.maxApprovalRequests ?? 5,
     deadline: opts.deadline ?? null,
   });
   projectOf.set(id, projectId);
