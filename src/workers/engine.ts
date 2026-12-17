@@ -189,8 +189,14 @@ export class WorkerEngine {
         ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
         remainingBudgetUsd: async () => {
-          const b = await queue.objectiveBudget(ctx.objectiveId).catch(() => null);
-          return b ? b.capUsd - b.spentUsd : 0;
+          try {
+            const b = await queue.objectiveBudget(ctx.objectiveId, "worker");
+            return b.capUsd - b.spentUsd;
+          } catch (err) {
+            // Fail safe: an unknown budget is treated as none left, and said so.
+            this.emit({ type: "error", taskId: claim.taskId, message: `budget check failed: ${(err as Error).message}` });
+            return 0;
+          }
         },
         onCheckpoint: async (state, taint) => {
           if (this.killed) throw new LeaseLostError();

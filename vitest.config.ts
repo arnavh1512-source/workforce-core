@@ -13,6 +13,17 @@ export default defineConfig({
           hookTimeout: 60_000,
         },
       },
+      {
+        test: {
+          name: "chaos",
+          include: ["test/chaos/**/*.test.ts"],
+          globalSetup: ["test/db/global-setup.ts"],
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
+          // Timing-sensitive (leases, signals): one file at a time.
+          fileParallelism: false,
+        },
+      },
     ],
   },
 });

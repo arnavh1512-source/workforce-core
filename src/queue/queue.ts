@@ -289,8 +289,9 @@ export class Queue {
     return r.rows.map((x) => ({ objectiveId: x.objective_id, reason: x.reason }));
   }
 
-  async objectiveBudget(objectiveId: string): Promise<{ spentUsd: number; capUsd: number }> {
-    const r = await this.o((x) => x.query(`SELECT * FROM wf.objective_budget($1)`, [objectiveId]));
+  async objectiveBudget(objectiveId: string, as: "worker" | "orchestrator" = "orchestrator"): Promise<{ spentUsd: number; capUsd: number }> {
+    const run = as === "worker" ? this.w.bind(this) : this.o.bind(this);
+    const r = await run((x) => x.query(`SELECT * FROM wf.objective_budget($1)`, [objectiveId]));
     return { spentUsd: Number(r.rows[0].spent_usd), capUsd: Number(r.rows[0].cap_usd) };
   }
 
