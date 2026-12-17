@@ -294,6 +294,23 @@ export class Queue {
     return r.rows[0].v;
   }
 
+  // ---- worker: action approvals (ADR-0023) ---------------------------------
+  async findActionApproval(c: Claim, worker: string, actionHash: string): Promise<{ id: string; status: "PENDING" | "APPROVED" | "REJECTED"; consumedAt: string | null; result: unknown } | null> {
+    const r = await this.w1(`SELECT wf.find_action_approval($1, $2, $3, $4) AS a`, [c.taskId, worker, c.fenceToken, actionHash]);
+    return r.rows[0].a;
+  }
+
+  /** Request approval of an exact action; the task then waits. Null at the approval cap (the task is escalated). */
+  async requestActionApproval(c: Claim, worker: string, tool: string, actionHash: string, summary: string): Promise<string | null> {
+    const r = await this.w1(`SELECT wf.request_action_approval($1, $2, $3, $4, $5, $6) AS id`, [c.taskId, worker, c.fenceToken, tool, actionHash, summary]);
+    return r.rows[0].id;
+  }
+
+  /** Record the single use of an approved action (WF099 if used already or not approved). */
+  async consumeApproval(c: Claim, worker: string, approvalId: string, result: unknown): Promise<void> {
+    await this.w1(`SELECT wf.consume_approval($1, $2, $3, $4, $5)`, [c.taskId, worker, c.fenceToken, approvalId, JSON.stringify(result ?? null)]);
+  }
+
   /** Ask a person to approve something. Returns the approval id, or null if the approval cap was reached (the task is then escalated). */
   async requestApproval(c: Claim, worker: string, kind: "accept_with_caveats" | "irreversible_action" | "deployment", summary: string): Promise<string | null> {
     const r = await this.w((x) => x.query(`SELECT wf.request_approval($1, $2, $3, $4, $5) AS id`, [c.taskId, worker, c.fenceToken, kind, summary]));

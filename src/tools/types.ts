@@ -43,6 +43,8 @@ export type ToolContext = {
    * message calls). Built by the worker engine, never by the model.
    */
   readonly services?: TaskServices;
+  /** Set only for an approval-gated call that a person approved: the approval it runs under (single use). */
+  readonly approval?: { readonly id: string };
 };
 
 /** Host capabilities a tool may use on behalf of the task that holds the lease. */
@@ -101,6 +103,8 @@ export interface ToolAdapter<I = unknown, O = unknown> {
   readonly timeoutMs: number;
   /** Needs a recorded human approval before it runs. Forced on for irreversible tools. */
   readonly requiresApproval?: boolean;
+  /** For approval-gated tools: the exact action, in words a person can check before approving. */
+  describeAction?(input: I, ctx: ToolContext): Promise<string> | string;
   /** Optional extra checks; return a plain-language refusal to stop the call. */
   checkPreconditions?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
   execute(input: I, ctx: ToolContext): Promise<O>;
@@ -132,7 +136,13 @@ export type ToolOutcome =
    * started. It may or may not have taken effect, so it is never retryable:
    * the outcome must be reconciled first, or the task escalated (ADR-0018).
    */
-  | { status: "ambiguous"; message: string; retryable: false };
+  | { status: "ambiguous"; message: string; retryable: false }
+  /**
+   * An approval-gated call has no approval yet (or it is still pending): the
+   * request is recorded, the task is blocked waiting for it, and the run stops.
+   * approvalId is null when the approval cap was reached (the task is escalated).
+   */
+  | { status: "awaiting_approval"; message: string; approvalId: string | null };
 
 export type GatewayEvent = {
   type:
@@ -145,7 +155,10 @@ export type GatewayEvent = {
     | "ambiguous_outcome"
     | "uninterruptible_cancel"
     | "ledger_replayed"
-    | "ledger_reconciled";
+    | "ledger_reconciled"
+    | "approval_requested"
+    | "approval_used"
+    | "approval_already_used";
   at: string;
   agentId: string;
   projectId: string;

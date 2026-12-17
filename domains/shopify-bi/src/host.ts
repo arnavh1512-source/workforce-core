@@ -1,5 +1,28 @@
 import type { ExecutionIdentity } from "../../../src/tools/types.ts";
+import { FakeEmail, FakeWhatsApp, type TemplateId } from "./fakes/messaging.ts";
 import type { ClientSources, SourceCall } from "./sources.ts";
+
+/** What the tools need to know about a client to act for it (the full registry is in clients.ts). */
+export type ClientSettings = {
+  /** The store owner's WhatsApp number: the only recipient of reports. */
+  ownerWhatsapp: string;
+  /** Report email recipients. */
+  reportEmails: string[];
+  /** WhatsApp templates this client approved. */
+  whatsappTemplates: TemplateId[];
+  /** Offers allowed in win-back messages: id -> wording and code. */
+  offers: Record<string, { text: string; code: string }>;
+  /** Base URL of the store's checkout recovery links. */
+  storeUrl: string;
+};
+
+export const DEFAULT_SETTINGS: ClientSettings = {
+  ownerWhatsapp: "+910000000001",
+  reportEmails: ["owner@example.invalid"],
+  whatsappTemplates: ["report_ready_v1", "winback_v1", "cart_nudge_v1"],
+  offers: { ten_off: { text: "10% off", code: "COMEBACK10" } },
+  storeUrl: "https://store.example.invalid",
+};
 
 /**
  * Per-client isolation (ADR-0024). Tools never take a client id as input: the
@@ -12,6 +35,9 @@ export type ClientRuntime = {
   sources: ClientSources;
   /** Source calls made for this client (for the cost tracker). */
   calls: SourceCall[];
+  settings: ClientSettings;
+  /** Outbound providers (fakes until M1). */
+  outbound: { whatsapp: FakeWhatsApp; email: FakeEmail };
 };
 
 export class UnknownClientError extends Error {
@@ -24,9 +50,15 @@ export class UnknownClientError extends Error {
 export class BiHost {
   private readonly clients = new Map<string, ClientRuntime>();
 
-  register(clientId: string, sources: ClientSources, calls: SourceCall[] = []): this {
+  register(
+    clientId: string,
+    sources: ClientSources,
+    calls: SourceCall[] = [],
+    settings: ClientSettings = DEFAULT_SETTINGS,
+    outbound: ClientRuntime["outbound"] = { whatsapp: new FakeWhatsApp(), email: new FakeEmail() },
+  ): this {
     if (this.clients.has(clientId)) throw new Error(`client ${clientId} is already registered`);
-    this.clients.set(clientId, { clientId, sources, calls });
+    this.clients.set(clientId, { clientId, sources, calls, settings, outbound });
     return this;
   }
 

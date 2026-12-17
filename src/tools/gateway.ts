@@ -105,8 +105,9 @@ export class ToolSession {
         `"${toolName}" changes state. This task has read untrusted content (from "${this.taintedBy}"), so state-changing tools are disabled for the rest of it.`,
       );
     }
-    if (tool.sideEffects === "irreversible" || tool.requiresApproval) {
-      // No approval path exists yet. Fail closed rather than auto-approve.
+    const gated = tool.sideEffects === "irreversible" || tool.requiresApproval === true;
+    if (gated && !this.services?.approvals) {
+      // No approval path in this run. Fail closed rather than auto-approve.
       return this.refuse(toolName, "approval_required", `"${toolName}" needs human approval, which is not available, so it was not run.`);
     }
     const parsed = tool.inputSchema.safeParse(rawInput);
@@ -121,7 +122,7 @@ export class ToolSession {
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const useLedger = tool.sideEffects !== "none" && this.ledger !== null && options.callId !== undefined;
     const opKey = useLedger ? fingerprint({ task: this.identity.taskId, call: options.callId, tool: tool.name }) : undefined;
-    const ctx: ToolContext = {
+    let ctx: ToolContext = {
       identity: this.identity,
       signal: controller.signal,
       ...(opKey ? { idempotencyKey: opKey } : {}),
@@ -130,6 +131,32 @@ export class ToolSession {
     try {
       const pre = await tool.checkPreconditions?.(parsed.data, ctx);
       if (pre) return this.refuse(toolName, pre.code, pre.message);
+      // Approval gate (ADR-0023): the approval is for this exact action (tool
+      // and arguments). Without an APPROVED, unused approval nothing runs.
+      let approvalId: string | null = null;
+      if (gated) {
+        const approvals = this.services!.approvals!;
+        const actionHash = fingerprint({ tool: tool.name, input: parsed.data });
+        const found = await approvals.find(actionHash);
+        if (!found || found.status === "PENDING") {
+          const summary = (await tool.describeAction?.(parsed.data, ctx)) ?? `${tool.name}: ${JSON.stringify(parsed.data)}`;
+          const req = await approvals.request(actionHash, tool.name, summary.slice(0, 4000));
+          await this.emit("approval_requested", tool.name, { approvalId: req.id, actionHash });
+          return {
+            status: "awaiting_approval",
+            approvalId: req.id,
+            message: req.id ? `"${toolName}" needs a person's approval for this exact action; approval ${req.id} was requested and the task waits for it.` : `"${toolName}" needs approval, but the approval request cap was reached; the task was escalated.`,
+          };
+        }
+        if (found.status === "REJECTED") return this.refuse(toolName, "approval_rejected", `A person rejected this exact "${toolName}" action (approval ${found.id}). It was not run.`);
+        if (found.consumedAt) {
+          // Already done under this approval: never again. Report what happened.
+          await this.emit("approval_already_used", tool.name, { approvalId: found.id });
+          return { status: "ok", data: found.result, trust: tool.outputTrust };
+        }
+        approvalId = found.id;
+        ctx = { ...ctx, approval: { id: found.id } };
+      }
       if (useLedger && opKey) {
         const begun = await this.ledger!.begin(opKey, tool.name, fingerprint(parsed.data));
         if (begun.state === "done") {
@@ -173,6 +200,15 @@ export class ToolSession {
         throw err;
       }
       if (useLedger && opKey) await this.ledger!.finish(opKey, "SUCCEEDED", data ?? null, null);
+      if (approvalId) {
+        try {
+          await this.services!.approvals!.consume(approvalId, data ?? null);
+          await this.emit("approval_used", tool.name, { approvalId });
+        } catch (err) {
+          // Used by another run meanwhile: the action is done either way.
+          if ((err as { sqlState?: string }).sqlState !== "WF099") throw err;
+        }
+      }
       const trust = await this.applyTaint(tool, data);
       await this.emit("tool_succeeded", tool.name);
       return { status: "ok", data, trust };

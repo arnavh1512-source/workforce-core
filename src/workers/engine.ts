@@ -268,6 +268,9 @@ export class WorkerEngine {
         case "ambiguous_side_effect":
           await write("block", () => queue.block(claim, workerId, "ambiguous_side_effect", result.detail, pa));
           break;
+        case "awaiting_approval":
+          // request_action_approval already moved the task to BLOCKED (or escalated it at the cap); nothing more to write.
+          break;
         case "cancelled":
           await write("audit", () => queue.audit("worker_stopped", claim.taskId, { reason: "cancelled", fence: claim.fenceToken }));
           break;
@@ -342,6 +345,17 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
       objectiveSpend: () => queue.objectiveSpend(claim, workerId),
     },
     verdicts: { objective: () => queue.objectiveVerdicts(claim, workerId) },
+    approvals: {
+      find: (hash) => queue.findActionApproval(claim, workerId, hash),
+      request: async (hash, tool, summary) => {
+        if (killed()) throw new LeaseLostError();
+        return { id: await queue.requestActionApproval(claim, workerId, tool, hash, summary) };
+      },
+      consume: async (id, result) => {
+        if (killed()) throw new LeaseLostError();
+        await queue.consumeApproval(claim, workerId, id, result);
+      },
+    },
   };
 }
 

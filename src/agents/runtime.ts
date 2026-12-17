@@ -25,6 +25,8 @@ export type RunOutcome =
   | { status: "provider_exhausted"; detail: string }
   | { status: "budget_exhausted"; detail: string }
   | { status: "ambiguous_side_effect"; detail: string }
+  /** A tool needs a person's approval; the request is recorded and the task already waits for it (ADR-0023). */
+  | { status: "awaiting_approval"; detail: string; approvalId: string | null }
   | { status: "cancelled" }
   | { status: "lost" }
   | { status: "timeout" };
@@ -249,6 +251,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       // still recorded as ambiguous in the ledger and the audit log.
       if (signal.aborted) return stopped();
       if (out.status === "ambiguous") return { status: "ambiguous_side_effect", detail: `${call.name}: ${out.message}` };
+      if (out.status === "awaiting_approval") return { status: "awaiting_approval", detail: `${call.name}: ${out.message}`, approvalId: out.approvalId };
       const isError = out.status !== "ok";
       const payload = out.status === "ok" ? { trust: out.trust, data: out.data } : out.status === "refused" ? out.refusal : { error: out.message, retryable: out.retryable };
       results.push({ type: "tool_result", callId: call.id, content: JSON.stringify(payload), isError });
