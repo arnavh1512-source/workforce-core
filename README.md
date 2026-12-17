@@ -10,7 +10,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | **M1: real-provider runs** | **Open.** Blocked until an API key is supplied. See `docs/milestones/m1-checklist.md` |
 | M2: durable queue, orchestrator, basic acceptance checks | Done |
 | M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
-| M4: shared artifacts, messaging, full verification | In progress |
+| M4: shared artifacts, messaging, full verification | Done with fake agents; awaiting approval. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
@@ -24,14 +24,14 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Price table (verified Haiku 5.5 rates; unknown models refused) | `src/providers/pricing.ts` |
 | Agent definitions as data; one generic loader | `definitions/agents/`, `src/agents/loader.ts` |
 | Generic runtime: budgets shown to the agent, worst-case spend guard, retries, bounded re-ask, checkpoints | `src/agents/runtime.ts` |
-| Tool registry and gateway: permissions, quarantine, taint, approvals, idempotency ledger | `src/tools/` |
+| Tool registry and gateway: permissions, quarantine, taint, approvals, idempotency ledger; shared-artifact and message tools | `src/tools/` |
 | Durable queue: fenced SECURITY DEFINER functions, leases, reaper, caps | `migrations/0004`–`0008`, `src/queue/queue.ts` |
 | Task state machine enforced by a trigger | `migrations/0001_core_schema.up.sql` |
 | Database roles and login provisioning | `migrations/0002_roles.up.sql`, `src/db/logins.ts` |
 | Orchestrator (plans, validates and persists; reviews; never does the work) | `src/orchestrator/` |
 | Worker engine (concurrency cap, heartbeats, crash-safe) | `src/workers/engine.ts` |
-| Basic acceptance checks | `src/verification/` |
-| Test infrastructure: fake agents, fake Messages API, effect service, database fault proxy, worker process | `src/testing/` |
+| Verification: acceptance checks (incl. on artifacts), verifier boundary, seeded-recall harness | `src/verification/` |
+| Test infrastructure: fake agents, fake Messages API, effect service, database fault proxy, worker process, synthetic seeded corpus | `src/testing/` |
 | CLIs: migrations, blocked-task list | `src/cli/` |
 
 ## Requirements

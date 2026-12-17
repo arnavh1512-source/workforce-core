@@ -20,6 +20,7 @@ try {
         reason: r.reason,
         since: r.blockedSince?.toISOString(),
         upstream: r.failedUpstream.join(", "),
+        escalation: r.escalation ? `${r.escalation.kind}${r.escalation.bestVersion ? ` (best attempt: v${r.escalation.bestVersion})` : ""}` : "",
         description: r.description.slice(0, 60),
       })),
     );

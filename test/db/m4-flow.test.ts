@@ -140,6 +140,7 @@ describe("correction loops with fake workers", () => {
     expect(esc.payload).toMatchObject({ kind: "oscillation", bestVersion: 2 });
     const blocked = await listBlockedTasks(db.pool, { objectiveId: o });
     expect(blocked[0]!.detail).toMatch(/^oscillation: /);
+    expect(blocked[0]!.escalation).toMatchObject({ kind: "oscillation", bestVersion: 2 });
     const t = s.tasks.length ? (await q.taskStatuses(o))[0]!.taskId : "";
     await asRoleCommit(db.pool, "wf_orchestrator", (c) => c.query(`INSERT INTO wf.approvals (objective_id, task_id, kind, summary) VALUES ($1, $2, 'accept_with_caveats', 'accept v2: total present, TODO left')`, [o, t]));
     await asRoleCommit(db.pool, "wf_human", (c) => c.query(`UPDATE wf.approvals SET status = 'APPROVED', rationale = 'ok for now' WHERE task_id = $1`, [t]));

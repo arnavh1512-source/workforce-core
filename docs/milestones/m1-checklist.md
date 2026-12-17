@@ -24,8 +24,19 @@ M1 (real-provider work) is blocked until an API key is supplied. Everything sinc
 - [ ] The `retry-after` header format on real 429s.
 - [ ] `refusal` stop reasons (with `stop_details`): the runtime fails these non-retryably. Confirm that is the right policy per definition.
 
-## Verification (M4, needs a real model)
-- [ ] Verifier quality: recall on seeded known-bad outputs, clean controls, self-preference, goal drift across handoffs.
+## M4: what still needs a real model
+M4 mechanics (artifacts, messages, version-bound verdicts, gates, correction loops, escalation) were built and tested with scripted fake agents only. These cannot be established without a real model:
+- [ ] **Verifier recall and false positives.** Run the real verifier (`verifier.json` v2) over the synthetic seeded corpus (`src/testing/seeded-corpus.ts`, 10 known-bad, 5 clean) with `measureRecall`, then on real known-bad outputs. Only a person may then promote the `verifier_agent` gate from observe to enforce (`set_gate_mode`, with the measured numbers as the note). Until then every `verifier_agent` task goes to a person.
+- [ ] **Verifier answer quality:** how often its answers are inconsistent (pass with an unmet finding, criteria not assessed), which `interpretVerifierOutput` turns into fails; how often it says `infeasible`.
+- [ ] **Self-preference:** whether the verifier favours output from the same model family; compare with deterministic checks on the same deliverables.
+- [ ] **Prompt injection in deliverables:** the seeded case `bad-injection` addresses the verifier directly; measure whether a real verifier passes it.
+- [ ] **Goal drift across handoffs:** whether `handoff` messages and artifacts keep the objective's hard constraints over several tasks.
+- [ ] **Correction effectiveness:** whether real workers fix the named criteria when given `feedback`, how often they oscillate or repeat failures (the escalation rules were designed on fake behaviour), and whether the 3-round default and the 2-round repeat threshold suit real runs.
+- [ ] **Read-modify-write on artifacts:** whether a real model re-reads and redoes its change after a `write conflict` error, rather than retrying the stale write or giving up.
+- [ ] **Message discipline:** whether real agents use the typed messages correctly, and how often the per-objective cap (200) is reached.
+- [ ] **Planner use of artifacts:** whether real plans declare artifact access correctly and avoid concurrent writers (rejected by validation).
+- [ ] **Tool-call ids are unique** across runs for the real provider. The idempotency ledger keys side-effecting calls by task and call id; the fake provider's repeating ids made a corrected attempt's write replay the previous one (found and fixed in M4 for the fake; the real API's `toolu_` ids are expected to be unique, but confirm).
+- [ ] **Cost of verification:** verifier runs count toward the spawn cap and the objective budget; measure their share of spend.
 
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).

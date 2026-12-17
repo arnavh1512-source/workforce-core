@@ -19,10 +19,10 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0013](0013-database-roles-and-definer-functions.md) | DB roles, least privilege, SECURITY DEFINER hardening | Implemented (M0) |
 | [0014](0014-fenced-transcript-checkpoints.md) | Transcript checkpoints are fenced writes | Implemented (M2), taint included |
 | [0015](0015-crash-reclaim-and-poison-pill.md) | Crash-reclaim rules and poison-pill guard | Implemented (M2); real SIGKILL/SIGSTOP chaos tests (M3) |
-| [0016](0016-verifier-boundary.md) | Verifier has its own identity, permissions and budget; sees artifacts and criteria only | Definition (M0); enforcement M1/M4 |
+| [0016](0016-verifier-boundary.md) | Verifier has its own identity, permissions and budget; sees artifacts and criteria only | Definition (M0); orchestrator enforcement M4; quality needs M1 |
 | [0017](0017-migrations-and-rollback.md) | Paired up/down migrations, checksums, advisory lock; roles kept on rollback | Implemented (M0) |
 | [0018](0018-ambiguous-tool-outcomes.md) | An interrupted side-effecting tool call is ambiguous and never retryable | Implemented (M2): ledger, reconcile, native key reuse, in-doubt escalation |
 | [0019](0019-built-without-real-model-validation.md) | M2/M3 infrastructure built with scripted fake agents; assumptions M1 must test | Accepted; M1 blocked until a key is supplied |
 | [0020](0020-queue-lock-order-and-resume-rules.md) | Queue lock order, resume only crashed executions, settling, actor stamping | Implemented (M2) |
 | [0021](0021-caps-logins-and-runtime-robustness.md) | Per-objective caps (concurrency, spawns, approvals), login roles, client-side DB deadlines, sequential heartbeats, malformed responses retryable | Implemented (M3) |
-
+| [0022](0022-artifacts-messages-and-bound-verdicts.md) | Shared artifacts with conflict detection, typed messages, verdicts bound to versions, gates in observe mode, oscillation and repeated-failure escalation with a best attempt | Implemented (M4, fake agents only) |

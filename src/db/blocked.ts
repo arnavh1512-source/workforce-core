@@ -11,6 +11,8 @@ export type BlockedTask = {
   blockedSince: Date;
   /** For upstream_failed: the failed or cancelled tasks this one depends on. */
   failedUpstream: string[];
+  /** For escalated tasks: why, and the output version proposed as the best attempt. */
+  escalation: { kind: string; bestVersion: number | null; reasons: string[] } | null;
 };
 
 /**
@@ -27,7 +29,8 @@ export async function listBlockedTasks(
             t.blocked_reason, t.blocked_detail,
             (SELECT max(e.at) FROM wf.task_events e WHERE e.task_id = t.id AND e.to_status = 'BLOCKED') AS since,
             COALESCE((SELECT array_agg(u.id::text ORDER BY u.id) FROM wf.task_dependencies d JOIN wf.tasks u ON u.id = d.depends_on
-                       WHERE d.task_id = t.id AND u.status IN ('FAILED','CANCELLED','BLOCKED')), '{}') AS failed_upstream
+                       WHERE d.task_id = t.id AND u.status IN ('FAILED','CANCELLED','BLOCKED')), '{}') AS failed_upstream,
+            (SELECT m.payload FROM wf.messages m WHERE m.task_id = t.id AND m.type = 'escalation' ORDER BY m.id DESC LIMIT 1) AS escalation
        FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id
       WHERE t.status = 'BLOCKED'
         AND ($1::text IS NULL OR t.project_id = $1)
@@ -45,5 +48,11 @@ export async function listBlockedTasks(
     detail: x.blocked_detail,
     blockedSince: x.since,
     failedUpstream: x.failed_upstream,
+    escalation: escalationOf(x),
   }));
+}
+
+function escalationOf(x: { blocked_reason: string; escalation: { kind: string; bestVersion: number | null; reasons: string[] } | null }) {
+  if (x.blocked_reason !== "escalated" || !x.escalation) return null;
+  return { kind: x.escalation.kind, bestVersion: x.escalation.bestVersion, reasons: x.escalation.reasons };
 }
