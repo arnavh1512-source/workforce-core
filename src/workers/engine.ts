@@ -29,6 +29,13 @@ export type WorkerEngineOptions = {
    * the database rejects its writes anyway (fencing does not depend on clients).
    */
   trustHeartbeat?: boolean;
+  /**
+   * Per-project permission policy (ADR-0024): the permissions a project
+   * allows. A task's granted permissions are the agent definition's
+   * permissions narrowed to these; a policy can never add a permission.
+   * Unset = the definition's permissions.
+   */
+  projectPermissions?: (projectId: string) => ReadonlySet<string> | null;
   /** Test hook: replace the runtime's backoff sleep and jitter source. */
   runtime?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number };
 };
@@ -197,7 +204,7 @@ export class WorkerEngine {
       };
       const sameAgentCheckpoint = ctx.checkpoint && (ctx.checkpoint.state as RuntimeState | null)?.messages ? ctx.checkpoint : null;
       const session = this.gateway.openSession(
-        { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
+        { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: grantedPermissions(def.permissions, this.o.projectPermissions?.(ctx.projectId) ?? null), quarantined: def.quarantined },
         def.tools,
         def.outputSchema,
         { ledger, taintedBy: initialTaint(ctx, sameAgentCheckpoint), services: this.services(claim, ctx) },
@@ -357,6 +364,11 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
       },
     },
   };
+}
+
+/** The definition's permissions, narrowed to what the project allows (never widened). */
+export function grantedPermissions(definition: readonly string[], projectAllows: ReadonlySet<string> | null): Set<string> {
+  return new Set(projectAllows ? definition.filter((p) => projectAllows.has(p)) : definition);
 }
 
 /** The standard input every task agent receives: objective and hard constraints verbatim, plus task context. */

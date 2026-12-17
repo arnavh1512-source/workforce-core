@@ -384,7 +384,46 @@ export class Queue {
 
   /** Persist a validated plan in one transaction and promote its root tasks. Returns key -> task id. */
   async persistPlan(objectiveId: string, plan: ValidatedPlan): Promise<Map<string, string>> {
-    return this.o(async (x) => {
+    return this.o((x) => this.persistPlanIn(x, objectiveId, plan));
+  }
+
+  /**
+   * Create an objective for a schedule period, once (ADR-0024). The run row and
+   * the objective (with its plan) are written in one transaction; a second
+   * call for the same project, schedule and period returns null and creates
+   * nothing, across restarts and concurrent schedulers.
+   */
+  async createScheduledObjective(
+    run: { projectId: string; scheduleId: string; periodKey: string },
+    spec: Omit<Parameters<Queue["createObjective"]>[0], "projectId">,
+    plan: ValidatedPlan,
+  ): Promise<{ objectiveId: string; taskIds: Map<string, string> } | null> {
+    const NOOP = Symbol("already scheduled");
+    try {
+      return await this.o(async (x) => {
+        const obj = await x.query(
+          `INSERT INTO wf.objectives (project_id, statement, hard_constraints, max_cost_usd, max_tasks, max_agents, max_agent_spawns, max_approval_requests, deadline, repeat_failure_limit)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+          [run.projectId, spec.statement, JSON.stringify(spec.hardConstraints), spec.maxCostUsd, spec.maxTasks ?? 50, spec.maxConcurrentAgents ?? 5, spec.maxAgentSpawns ?? 100, spec.maxApprovalRequests ?? 5, spec.deadline ?? null, spec.repeatFailureLimit ?? 2],
+        );
+        const objectiveId: string = obj.rows[0].id;
+        const r = await x.query(
+          `INSERT INTO wf.schedule_runs (project_id, schedule_id, period_key, objective_id) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (project_id, schedule_id, period_key) DO NOTHING RETURNING objective_id`,
+          [run.projectId, run.scheduleId, run.periodKey, objectiveId],
+        );
+        if (r.rowCount === 0) throw NOOP; // rolls back the objective too
+        const taskIds = await this.persistPlanIn(x, objectiveId, plan);
+        return { objectiveId, taskIds };
+      });
+    } catch (err) {
+      if (err === NOOP) return null;
+      throw err;
+    }
+  }
+
+  private async persistPlanIn(x: PoolClient, objectiveId: string, plan: ValidatedPlan): Promise<Map<string, string>> {
+    {
       const obj = (await x.query(`SELECT project_id FROM wf.objectives WHERE id = $1`, [objectiveId])).rows[0];
       await x.query(
         `INSERT INTO wf.plans (objective_id, mode, delegation_reason, estimated_token_multiple, notes) VALUES ($1, $2, $3, $4, $5)`,
@@ -406,7 +445,7 @@ export class Queue {
       }
       await x.query(`SELECT wf.promote_roots($1)`, [objectiveId]);
       return ids;
-    });
+    }
   }
 
   async tasksInReview(objectiveId?: string): Promise<Array<{ taskId: string; objectiveId: string; method: VerificationMethod }>> {

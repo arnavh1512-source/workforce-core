@@ -1,0 +1,25 @@
+{
+  "id": "demo",
+  "name": "Demo Kurtas (synthetic test client)",
+  "timezone": "Asia/Kolkata",
+  "currency": "INR",
+  "permissions": [
+    "shopify:read_orders", "shopify:read_products", "shopify:read_checkouts", "courier:read", "ads:read", "analytics:read", "payments:read",
+    "bi:compute", "reports:write", "reports:read", "costs:read", "quality:read", "drafts:write", "messages:send_whatsapp", "messages:send_email",
+    "artifacts:read", "artifacts:write"
+  ],
+  "schedule": {
+    "weeklyReport": { "enabled": true, "weekday": "MON" },
+    "dailyAlerts": { "enabled": true },
+    "monthlyReview": { "enabled": true, "dayOfMonth": 1 }
+  },
+  "alerts": { "salesDropPct": 30, "rtoSpikePoints": 10, "refundSpikePct": 50 },
+  "report": {
+    "ownerWhatsapp": "+910000000001",
+    "reportEmails": ["owner@example.invalid"],
+    "whatsappTemplates": ["report_ready_v1", "winback_v1", "cart_nudge_v1"],
+    "offers": { "ten_off": { "text": "10% off", "code": "COMEBACK10" } },
+    "storeUrl": "https://demo-store.example.invalid"
+  },
+  "limits": { "maxCostUsdPerObjective": 1 }
+}
