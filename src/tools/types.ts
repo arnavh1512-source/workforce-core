@@ -79,6 +79,8 @@ export type TaskServices = {
   };
   /** Verdicts on the task's own objective. */
   verdicts?: { objective(): Promise<ObjectiveVerdict[]> };
+  /** Batch 6: the improvement artifact versions each task of this objective ran with. */
+  runVersions?(): Promise<Record<string, Record<string, number>>>;
   /** Batch 5.1: report a problem to a person (Needs-me page). */
   problems?: { report(kind: ProblemKind, detail: string): Promise<{ id: number }> };
   /** Approvals for actions of this task's objective (ADR-0023). */

@@ -70,6 +70,12 @@ export type RunOptions = {
    * task context, and labelled as data. They never override a check.
    */
   clientNotes?: string;
+  /**
+   * Batch 6: versioned guidance (prompt wording and report template wording
+   * the improvement loop or a person applied). Appended to the system prompt,
+   * so it is stable for the whole task; it never overrides a check.
+   */
+  promptAddendum?: string;
   /** Remaining objective budget in USD, checked before every call. */
   remainingBudgetUsd?: () => Promise<number> | number;
   resume?: RuntimeState | null;
@@ -150,7 +156,9 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       inputSchema: def.outputSchema.json as ToolSpec["inputSchema"],
     },
   ]);
-  const system = systemPrompt(def);
+  const system = opts.promptAddendum?.trim()
+    ? `${systemPrompt(def)}\n\n## Guidance (versioned; it never overrides a check or replaces cited data)\n${opts.promptAddendum.trim()}`
+    : systemPrompt(def);
 
   // A resumed run whose last checkpoint holds tool calls without results
   // re-issues those calls first (same call ids and arguments, so the ledger

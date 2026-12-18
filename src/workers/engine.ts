@@ -42,6 +42,8 @@ export type WorkerEngineOptions = {
   routing?: RoutingConfig;
   /** Batch 4: per-task and per-client spend caps (gate "spend_caps": observe alerts, enforce stops). */
   spendCaps?: SpendCaps;
+  /** Batch 6: use the improvement loop's active artifacts (prompt and template wording, client notes) and record their versions. */
+  improvements?: boolean;
   /** Batch 4/6: the client's notes for a task's project (placed after the stable prompt parts). */
   clientNotes?: (projectId: string) => Promise<string | null> | string | null;
   /** Test hook: replace the runtime's backoff sleep and jitter source. */
@@ -207,7 +209,17 @@ export class WorkerEngine {
 
       // Batch 4: the model is chosen by code from the step type, and fixed for the task.
       const model = routeModel(def, this.o.routing);
-      const notes = this.o.clientNotes ? await this.o.clientNotes(ctx.projectId) : null;
+      let notes = this.o.clientNotes ? await this.o.clientNotes(ctx.projectId) : null;
+      let addendum: string | null = null;
+      if (this.o.improvements) {
+        // Batch 6: active, versioned guidance for this client and agent; the versions are recorded with the task.
+        const active = await queue.activeImprovements(ctx.projectId);
+        const wording = active.filter((a) => (a.class === "prompt_wording" && (a.key === def.id || a.key === "all")) || a.class === "report_template");
+        const memory = active.filter((a) => a.class === "client_note");
+        addendum = wording.map((a) => a.content).join("\n") || null;
+        if (memory.length) notes = [notes, ...memory.map((m) => m.content)].filter(Boolean).join("\n");
+        await queue.recordRunVersions(claim, workerId, Object.fromEntries([...wording, ...memory].map((a) => [`${a.class}:${a.key}`, a.version])));
+      }
       let capAlerted = false;
       const capState: { last: { mode: "observe" | "enforce"; capLeft: number; objectiveLeft: number; detail: Record<string, unknown> } | null } = { last: null };
       const ledger: OperationLedger = {
@@ -241,6 +253,7 @@ export class WorkerEngine {
         ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
         ...(notes ? { clientNotes: notes } : {}),
+        ...(addendum ? { promptAddendum: addendum } : {}),
         remainingBudgetUsd: async () => {
           try {
             const b = await queue.objectiveBudget(ctx.objectiveId, "worker");
@@ -395,6 +408,7 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
       objectiveSpend: () => queue.objectiveSpend(claim, workerId),
     },
     verdicts: { objective: () => queue.objectiveVerdicts(claim, workerId) },
+    runVersions: () => queue.objectiveRunVersions(claim, workerId),
     problems: {
       report: async (kind, detail) => {
         if (killed()) throw new LeaseLostError();

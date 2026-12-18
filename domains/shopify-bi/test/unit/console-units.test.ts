@@ -145,3 +145,11 @@ describe("verifier counts and costs leave test runs out of reports (review C13)"
     expect(costSummary([row("3", "Report for b", "1", "0")].map((x) => ({ ...x, project_id: "b" })), () => undefined).months[0]).toMatchObject({ fee: null, margin: null });
   });
 });
+
+describe("phone masking at the end of a sentence (found by the batch 6 capture test)", () => {
+  it("masks a number followed by a full stop, and leaves decimals and tokens alone", () => {
+    expect(maskPhones("Call me on +919812345678.")).toBe("Call me on +xxxxxxxx5678.");
+    expect(maskPhones("ratio 123456789.5 here")).toBe("ratio 123456789.5 here");
+    expect(maskPhones("token abc123456789def")).toBe("token abc123456789def");
+  });
+});

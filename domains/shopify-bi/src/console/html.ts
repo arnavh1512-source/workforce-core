@@ -37,7 +37,8 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Safe 
 /** Mask anything that looks like a phone number, keeping the last 4 digits (never show full numbers). */
 export function maskPhones(text: string): string {
   // Standalone numbers only: digits inside a word, a token or a path are left alone.
-  return text.replace(/(?<![\w/.#-])\+?\d[\d ()-]{7,}\d(?![\w.])/g, (m) => {
+  // A number that ends a sentence ("call +91 98123 45678.") is masked too; a decimal ("12345678.5") is not a phone.
+  return text.replace(/(?<![\w/.#-])\+?\d[\d ()-]{7,}\d(?!\w|\.\d)/g, (m) => {
     const digits = m.replace(/\D/g, "");
     if (digits.length < 9) return m;
     return m.replace(/\d/g, (d, i: number) => (m.slice(i).replace(/\D/g, "").length > 4 ? "x" : d));
@@ -67,7 +68,7 @@ form.inline{display:inline}label{display:block;margin:.3rem 0}input[type=text],i
 button{padding:.3rem .8rem;margin:.2rem}`;
 
 const NAV: Array<[string, string]> = [
-  ["/", "Needs me"], ["/runs", "Runs"], ["/verifier", "Verifier"], ["/costs", "Costs"], ["/alerts", "Alerts"], ["/test-runs", "Test runs"], ["/import", "Import"], ["/clients", "Clients"],
+  ["/", "Needs me"], ["/runs", "Runs"], ["/verifier", "Verifier"], ["/costs", "Costs"], ["/alerts", "Alerts"], ["/test-runs", "Test runs"], ["/import", "Import"], ["/clients", "Clients"], ["/improvements", "Improvements"],
 ];
 
 export function layout(title: string, body: Safe, opts: { csrf?: string; user?: string; refreshSeconds?: number } = {}): string {

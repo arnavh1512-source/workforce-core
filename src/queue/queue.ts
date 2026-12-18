@@ -307,6 +307,23 @@ export class Queue {
     return q.rows[0].id;
   }
 
+  /** Batch 6: the active improvement artifacts for a project (its client notes only; global wording). */
+  async activeImprovements(projectId: string): Promise<Array<{ class: string; key: string; version: number; content: string; source_label: string | null }>> {
+    const r = await this.w((x) => x.query(`SELECT * FROM wf.active_improvements($1)`, [projectId]));
+    return r.rows;
+  }
+
+  /** Batch 6: which artifact versions this task ran with. */
+  async recordRunVersions(c: Claim, worker: string, versions: Record<string, number>): Promise<void> {
+    await this.w1(`SELECT wf.record_run_versions($1, $2, $3, $4)`, [c.taskId, worker, c.fenceToken, JSON.stringify(versions)]);
+  }
+
+  /** Batch 6: the versions each task of this objective ran with. */
+  async objectiveRunVersions(c: Claim, worker: string): Promise<Record<string, Record<string, number>>> {
+    const r = await this.w1(`SELECT wf.objective_run_versions($1, $2, $3) AS v`, [c.taskId, worker, c.fenceToken]);
+    return r.rows[0].v;
+  }
+
   /** Batch 5.1: an agent's report of a problem, for a person (fenced to the lease holder). */
   async reportProblem(c: Claim, worker: string, kind: string, detail: string): Promise<number> {
     const q = await this.w1(`SELECT wf.report_problem($1, $2, $3, $4, $5) AS id`, [c.taskId, worker, c.fenceToken, kind, detail]);

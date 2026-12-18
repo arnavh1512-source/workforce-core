@@ -15,6 +15,8 @@ export const REPORT_CRITERIA: Criterion[] = [
   { id: "c1", text: "Every number in the report equals its recomputed claim and cites its records.", check: { type: "registered", name: "bi.report_numbers_match" }, artifact: "report" },
   { id: "c2", text: "The report states no cause without data; it says data unavailable instead.", check: { type: "registered", name: "bi.no_unsupported_causes" }, artifact: "report" },
   { id: "c3", text: "A report built from an uploaded export says so and gives the export's date range.", check: { type: "registered", name: "bi.export_disclosed" }, artifact: "report" },
+  // Batch 6 (anti-gaming): shorter or vaguer reports cannot dodge the checks.
+  { id: "c4", text: "Every section has content, and every figure is cited or listed as unavailable.", check: { type: "registered", name: "bi.report_complete" }, artifact: "report" },
 ];
 
 export const planFor: PlanFor = (kind, client, period) => {

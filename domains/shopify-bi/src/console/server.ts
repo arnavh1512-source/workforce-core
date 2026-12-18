@@ -263,7 +263,11 @@ export class ConsoleServer {
 
     // ---- 1. needs me ----
     this.route("GET", /^\/$/, async (c) => {
-      const [approvals, blocked, gates, problems, maybe] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool), db.problemReports(this.o.pool), db.maybeSent(this.o.pool)]);
+      const [approvals, blocked, gates, problems, maybe, imp] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool), db.problemReports(this.o.pool), db.maybeSent(this.o.pool), db.improvements(this.o.pool)]);
+      const weekAgo = Date.now() - 7 * 86_400_000;
+      const autoApplied = imp.changes.filter((x) => x.applied_by === "system" && x.applied_at && new Date(x.applied_at).getTime() > weekAgo).length;
+      const rolledBack = imp.changes.filter((x) => x.status === "rolled_back" && x.ended_at && new Date(x.ended_at).getTime() > weekAgo).length;
+      const proposals = imp.changes.filter((x) => x.status === "queued").length;
       const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
       const reports = approvals.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
       const drafts = approvals.filter((a) => a.tool === "send_approved_draft");
@@ -274,6 +278,7 @@ export class ConsoleServer {
         <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Client", "What would be sent", "Requested"], reports.map(row))}
         <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Client", "What would be sent", "Requested"], drafts.map(row))}
         ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Client", "Summary", "Requested"], other.map(row))}` : ""}
+        ${autoApplied || rolledBack || proposals ? html`<p class="warn">Self-improvement: ${String(autoApplied)} automatic change(s) and ${String(rolledBack)} automatic rollback(s) in the last 7 days; ${String(proposals)} proposal(s) wait for you. <a href="/improvements">Review them</a> (any change can be undone).</p>` : ""}
         <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Client", "Tool", "Attempts", "Decide"], maybe.map((m) => [
           html`<a href="/tasks/${m.task_id}">${m.task_id.slice(0, 8)}</a>`, m.project_id, m.tool, m.attempts,
           html`<form method="post" action="/maybe-sent/${m.op_key}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="how you checked (required)" required>
@@ -357,6 +362,68 @@ export class ConsoleServer {
       }
       await db.audit(this.o.pool, this.op(c), "approved", c.params[0]!, { contentHash: hash });
       this.redirect(c.res, `/approvals/${c.params[0]!}`);
+    });
+    // ---- batch 6: the self-improvement loop ----
+    this.route("GET", /^\/improvements$/, async (c) => {
+      const d = await db.improvements(this.o.pool);
+      const evalText = (e: Record<string, any>) => {
+        const tp = e.trainingPass;
+        const hp = e.heldoutPass;
+        return [
+          tp ? `training pass ${tp.baseline}% -> ${tp.candidate}% (noise ${tp.noise})` : "",
+          hp ? `held-out pass ${hp.baseline}% -> ${hp.candidate}% (noise ${hp.noise})` : "",
+          e.heldoutCatchRate ? `catch rate ${e.heldoutCatchRate.baseline} -> ${e.heldoutCatchRate.candidate}` : "",
+          e.heldoutFalsePositives ? `false positives ${e.heldoutFalsePositives.baseline} -> ${e.heldoutFalsePositives.candidate}` : "",
+          e.costPerReportUsd ? `cost/report $${Number(e.costPerReportUsd.baseline).toFixed(6)} -> $${Number(e.costPerReportUsd.candidate).toFixed(6)}` : "",
+          e.vaguer ? "flagged: shorter or vaguer" : "",
+        ].filter(Boolean).join("; ");
+      };
+      const liveText = (ch: Record<string, any>) => (ch.baseline_live ? `before: ${pct(ch.baseline_live.rejectionRate)} rejected, ${pct(ch.baseline_live.firstPassRate)} first pass over ${ch.baseline_live.runs} runs` : "-");
+      const pct = (x: number) => `${Math.round(Number(x) * 100)}%`;
+      const form = (id: number, action: string, label: string) => html`<form method="post" action="/improvements/${String(id)}/${action}">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="note (required)" required><button>${label}</button></form>`;
+      const applied = d.changes.filter((x) => x.status === "applied");
+      const queued = d.changes.filter((x) => x.status === "queued");
+      const ended = d.changes.filter((x) => ["rolled_back", "undone", "rejected"].includes(x.status));
+      const weekAgo = Date.now() - 7 * 86_400_000;
+      const recent = d.changes.filter((x) => new Date(x.applied_at ?? x.created_at).getTime() > weekAgo || (x.ended_at && new Date(x.ended_at).getTime() > weekAgo));
+      this.page(c, "Improvements", html`
+        <p>The self-improvement loop may change only prompt wording, report template wording and client notes, at most once in 24 hours, and only when a change improves both the training and the held-out sets beyond noise. Everything else is proposed to you. You can undo any change.</p>
+        <h2>Weekly digest</h2><ul>
+          <li>Changed: ${String(recent.filter((x) => x.status === "applied").length)} (automatic: ${String(recent.filter((x) => x.status === "applied" && x.applied_by === "system").length)})</li>
+          <li>Reverted: ${String(recent.filter((x) => x.status === "rolled_back" || x.status === "undone").length)}</li>
+          <li>Needs a decision: ${String(queued.length)}</li>
+          <li>Improved: ${String(recent.filter((x) => x.status === "applied" && x.eval?.trainingPass && x.eval.trainingPass.candidate > x.eval.trainingPass.baseline).length)} changes with a measured gain</li></ul>
+        <h2>Applied changes</h2>${table(["Change", "What", "Why", "Evaluation", "Live effect", "Undo"], applied.map((x) => [
+          `#${x.id} ${x.applied_by === "system" ? "automatic" : "by a person"} ${new Date(x.applied_at).toISOString()}`,
+          html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all clients)"}<pre>${x.proposed_text}</pre>`,
+          x.reason, evalText(x.eval ?? {}), liveText(x), form(Number(x.id), "undo", "Undo"),
+        ]))}
+        <h2>Proposals waiting for you</h2>${table(["Change", "What", "Why", "Evaluation and reasons it was not applied", "Decide"], queued.map((x) => [
+          `#${x.id} ${new Date(x.created_at).toISOString()}`,
+          html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all clients)"}<pre>${x.proposed_text}</pre>`,
+          x.reason, `${evalText(x.eval ?? {})}${(x.eval?.reasons ?? []).length ? `. Not applied: ${(x.eval.reasons as string[]).join("; ")}` : ""}`,
+          ["prompt_wording", "report_template", "client_note"].includes(x.class) ? html`${form(Number(x.id), "apply", "Apply")}${form(Number(x.id), "reject", "Reject")}` : html`<p>Not changed through this loop (forbidden class): change it through its own path if you agree.</p>${form(Number(x.id), "reject", "Close")}`,
+        ]))}
+        <h2>Rolled back, undone or rejected</h2>${table(["Change", "What", "Status", "Why"], ended.map((x) => [`#${x.id}`, `${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : ""}`, x.status, untrusted(x.rollback_reason ?? "")]))}
+        <h2>Weekly trends (report drafts)</h2>${table(["Week", "Runs", "First-pass rate", "Rejection rate", "Escalations", "Operator edits", "Cost per report (USD)"], d.trends.map((t) => [
+          new Date(t.wk).toISOString().slice(0, 10), t.runs, pct(t.first_pass / t.runs), pct(t.rejected / t.runs), t.escalated, t.edits, Number(t.cost).toFixed(6),
+        ]))}
+        <h2>Failures by client and category</h2>${table(["Client", "Category", "Count", "Last"], d.failures.map((f) => [f.project_id, f.category, f.n, new Date(f.last).toISOString()]))}
+        <h2>Evaluation sets</h2>${table(["Client", "Set", "Cases"], [...d.cases.map((k) => [k.project_id, k.set_name, k.n]), ...d.heldout.map((h) => [h.project_id, "held-out (not shown to the loop)", h.n])])}`);
+    });
+    this.route("POST", /^\/improvements\/(\d+)\/(undo|reject|apply)$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const note = (first(f, "note") ?? "").trim().slice(0, 1000);
+      if (!note) return this.page(c, "Improvements", html`<p class="warn">A note is required.</p>`, 400);
+      const decision = c.params[1] as "undo" | "reject" | "apply";
+      try {
+        await db.improvementDecide(this.o.pool, Number(c.params[0]), decision, this.op(c), note);
+      } catch (err) {
+        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+      }
+      await db.audit(this.o.pool, this.op(c), `improvement_${decision}`, c.params[0]!, { note });
+      this.redirect(c.res, "/improvements");
     });
     // ---- batch 5: problem reports and maybe-sent decisions ----
     this.route("POST", /^\/problems\/(\d+)\/resolve$/, async (c) => {

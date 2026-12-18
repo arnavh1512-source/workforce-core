@@ -163,6 +163,38 @@ export async function approve(pool: Pool, id: string, contentHash: string, opera
   });
 }
 
+// ---- batch 6: the self-improvement loop ------------------------------------------
+export async function improvements(pool: Pool) {
+  return read(pool, async (c) => {
+    const changes = (await c.query(`SELECT * FROM wf.improvement_changes ORDER BY id DESC`)).rows as Array<Record<string, any>>;
+    const failures = (await c.query(`SELECT project_id, category, count(*)::int AS n, max(recorded_at) AS last FROM wf.improvement_failures GROUP BY project_id, category ORDER BY project_id, category`)).rows;
+    const heldout = (await c.query(`SELECT project_id, n::int FROM wf.heldout_counts()`)).rows;
+    const cases = (await c.query(`SELECT project_id, set_name, count(*)::int AS n FROM wf.eval_cases GROUP BY project_id, set_name ORDER BY 1, 2`)).rows;
+    // Weekly trends over report drafts (test runs excluded): first-pass and rejection rates, escalations, operator edits, cost per report.
+    const trends = (await c.query(
+      `WITH d AS (
+         SELECT t.id, date_trunc('week', o.created_at) AS wk,
+                (SELECT v.decision FROM wf.verdicts v WHERE v.task_id = t.id AND v.enforced ORDER BY v.id LIMIT 1) AS first,
+                EXISTS (SELECT 1 FROM wf.verdicts v WHERE v.task_id = t.id AND v.enforced AND v.decision = 'fail') AS rejected,
+                EXISTS (SELECT 1 FROM wf.messages m WHERE m.task_id = t.id AND m.type = 'escalation') AS escalated,
+                COALESCE((SELECT sum(u.cost_usd) FROM wf.usage_records u WHERE u.objective_id = o.id), 0)::float8 AS cost
+           FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id
+          WHERE t.idempotency_key = 'plan:draft' AND o.statement NOT LIKE 'TEST RUN%')
+       SELECT wk, count(*)::int AS runs, count(*) FILTER (WHERE first = 'pass')::int AS first_pass, count(*) FILTER (WHERE rejected)::int AS rejected,
+              count(*) FILTER (WHERE escalated)::int AS escalated, avg(cost)::float8 AS cost,
+              (SELECT count(*)::int FROM wf.improvement_failures f WHERE f.source = 'operator_edit' AND date_trunc('week', f.recorded_at) = d.wk) AS edits
+         FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`,
+    )).rows;
+    return { changes, failures, heldout, cases, trends };
+  });
+}
+
+export async function improvementDecide(pool: Pool, id: number, decision: "undo" | "reject" | "apply", operator: string, note: string): Promise<void> {
+  await asRole(pool, "wf_human", false, (c) =>
+    decision === "apply" ? c.query(`SELECT wf.improvement_apply_by_operator($1, $2, $3)`, [id, operator, note]) : c.query(`SELECT wf.improvement_decide($1, $2, $3, $4)`, [id, decision, operator, note]),
+  );
+}
+
 // ---- batch 5: problem reports and maybe-sent decisions ------------------------
 export async function problemReports(pool: Pool) {
   return read(pool, async (c) =>

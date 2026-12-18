@@ -71,7 +71,9 @@ export function reportTools(): ToolAdapter[] {
       if (report.type !== input.type || report.period !== input.period) throw new Error(`the artifact holds a ${report.type} report for ${report.period}, not ${input.type} ${input.period}`);
       const contentHash = sha(report);
       const key = reportKey(report);
-      const version = await putNext(ctx, "report", key, { report, contentHash, source: { artifact: art.name, version: art.version } });
+      // Batch 6: the report stores the exact prompt, template and client-note versions its draft used.
+      const versionsUsed = (await ctx.services?.runVersions?.())?.draft ?? {};
+      const version = await putNext(ctx, "report", key, { report, contentHash, source: { artifact: art.name, version: art.version }, versionsUsed });
       return { kind: "report", key, version };
     },
     async reconcile(input, ctx) {

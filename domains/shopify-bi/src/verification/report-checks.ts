@@ -148,6 +148,29 @@ export function checkExportDisclosed(host: BiHost, projectId: string, content: u
   return problems;
 }
 
+/**
+ * Batch 6 (anti-gaming): a report may not dodge the checks by saying less.
+ * Every section has a body; the report quotes at least one figure or says
+ * which figures are unavailable; every claim it carries is cited in the text.
+ */
+export function checkComplete(content: unknown): string[] {
+  let r: Report;
+  try {
+    r = parseReport(content);
+  } catch (err) {
+    return [`the report does not match the report schema: ${(err as Error).message.slice(0, 300)}`];
+  }
+  const problems: string[] = [];
+  r.sections.forEach((s, i) => {
+    if (!s.body.trim()) problems.push(`section ${i + 1} ("${s.heading.slice(0, 60)}") is empty`);
+  });
+  if (r.claims.length === 0 && r.dataUnavailable.length === 0) problems.push("the report quotes no figures and lists none as unavailable");
+  const text = texts(r).map((t) => t.text).join(" ");
+  const uncited = r.claims.filter((c) => !text.includes(`[${c.id}]`)).map((c) => c.id);
+  if (uncited.length) problems.push(`claims not cited in the text: ${uncited.slice(0, 10).join(", ")}`);
+  return problems;
+}
+
 export function reportChecks(host: BiHost): CheckRegistry {
   return new Map([
     [
@@ -162,6 +185,13 @@ export function reportChecks(host: BiHost): CheckRegistry {
       async ({ content, projectId }) => {
         const p = await checkNumbers(host, projectId, content);
         return p.length ? { passed: false, reason: p.slice(0, 8).join("; ") } : { passed: true, reason: "every number matches its recomputed claim and cites its records" };
+      },
+    ],
+    [
+      "bi.report_complete",
+      async ({ content }) => {
+        const p = checkComplete(content);
+        return p.length ? { passed: false, reason: p.slice(0, 8).join("; ") } : { passed: true, reason: "every section has content and every figure is cited or listed as unavailable" };
       },
     ],
     [
