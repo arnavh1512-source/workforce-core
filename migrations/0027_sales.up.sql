@@ -193,7 +193,7 @@ BEGIN
   l := wf._sales_lead(t.project_id, p_lead);
   RETURN jsonb_build_object(
     'lead', to_jsonb(l) - 'phone_hash' - 'email_hash',
-    'blocked', wf._sales_blocked(l),
+    'blocked', l.status = 'do_not_contact' OR wf._sales_blocked(l),
     'facts', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'kind', f.kind, 'value', f.value, 'sourceUrl', f.source_url, 'fetchedAt', f.fetched_at, 'trust', f.trust) ORDER BY f.id)
                        FROM wf.sales_lead_facts f WHERE f.lead_id = l.id), '[]'),
     'events', COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', e.kind, 'detail', e.detail, 'at', e.at) ORDER BY e.id)

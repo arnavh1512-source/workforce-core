@@ -2,7 +2,10 @@ import { z } from "zod";
 import type { ToolAdapter, ToolContext } from "../../../src/tools/types.ts";
 import { dedupeKey, leadContact, maskContacts } from "./contact.ts";
 import { CATEGORIES, readLeads, type LeadField } from "./import.ts";
-import type { BusinessDirectory, PoliteFetcher } from "./web.ts";
+import { auditSite } from "./audit.ts";
+import { latestAudit, readLead } from "./record.ts";
+import { DEFAULT_SCORE_CONFIG, scoreLead, type ScoreConfig } from "./score.ts";
+import type { BusinessDirectory, FetchedPage, PoliteFetcher } from "./web.ts";
 
 /**
  * Sales tools, batch 2 (ADR-0034). All three read the outside world or the
@@ -78,4 +81,51 @@ export function salesReadTools(deps: { fetcher: PoliteFetcher; directory: Busine
     },
   };
   return [fetchPage, search, importCsv];
+}
+
+const LEAD_ID = z.strictObject({ leadId: z.string().uuid() });
+const SUBPAGE = /(menu|services|treatments|contact|book|booking|appointment|about|rooms|tariff|prices?)/i;
+
+/** The lead's own site: the home page (https, then http) and up to two of its own pages that matter. */
+export async function fetchLeadSite(fetcher: PoliteFetcher, domain: string, agentId: string, signal?: AbortSignal): Promise<FetchedPage[]> {
+  for (const scheme of ["https", "http"]) {
+    const home = await fetcher.fetch(`${scheme}://${domain}/`, agentId, signal);
+    if ("refused" in home) continue;
+    const pages: FetchedPage[] = [home];
+    const base = new URL(home.url);
+    const subs = [...new Set(home.links.map((l) => { try { return new URL(l, base).toString(); } catch { return ""; } }))]
+      .filter((u) => u && new URL(u).host === base.host && u !== home.url && SUBPAGE.test(new URL(u).pathname)).slice(0, 2);
+    for (const u of subs) {
+      const p = await fetcher.fetch(u, agentId, signal);
+      if (!("refused" in p)) pages.push(p);
+    }
+    return pages;
+  }
+  return [];
+}
+
+/** Batch 3: the deterministic audit and score, as read-only tools (code records the results). */
+export function salesAuditTools(deps: { fetcher: PoliteFetcher; now?: () => Date; scoreConfig?: ScoreConfig }): ToolAdapter[] {
+  const now = deps.now ?? (() => new Date());
+  const audit: ToolAdapter<{ leadId: string }> = {
+    ...base, name: "site_audit", intent: "compute", sideEffects: "none", outputTrust: "untrusted", requiredPermissions: ["web:read", "leads:read"], timeoutMs: 60_000,
+    description: "Audit a lead's own website with fixed checks (https, phone-friendly, booking, WhatsApp, hours, prices, contact, upkeep, search details). Each result is pass, fail or unknown, with the page and a quote as evidence.",
+    inputSchema: LEAD_ID,
+    execute: async (i, ctx) => {
+      const v = await readLead(domainOf(ctx), i.leadId);
+      if (v.blocked) return { refused: "this lead is on the do-not-contact list" };
+      const pages = v.lead.domain ? await fetchLeadSite(deps.fetcher, v.lead.domain, ctx.identity.agentId, ctx.signal) : [];
+      return auditSite(pages, now());
+    },
+  };
+  const score: ToolAdapter<{ leadId: string }> = {
+    ...base, name: "lead_score", intent: "compute", sideEffects: "none", outputTrust: "untrusted", requiredPermissions: ["leads:read"], timeoutMs: 10_000,
+    description: "Score a lead 0 to 100 from its category, city and latest site audit, with every point's reason. Unknown checks add nothing.",
+    inputSchema: LEAD_ID,
+    execute: async (i, ctx) => {
+      const v = await readLead(domainOf(ctx), i.leadId);
+      return scoreLead({ category: v.lead.category as never, city: v.lead.city }, latestAudit(v), deps.scoreConfig ?? DEFAULT_SCORE_CONFIG);
+    },
+  };
+  return [audit, score];
 }

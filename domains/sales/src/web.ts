@@ -102,7 +102,7 @@ export function robotsAllows(txt: string, agent: string, pathAndQuery: string): 
 }
 
 // ---- page text ----------------------------------------------------------------
-const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", "#39": "'", "#8377": "₹" };
+const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", copy: "©", reg: "®", trade: "™", "#39": "'", "#8377": "₹" };
 const decode = (s: string) => s.replace(/&(#\d+|#x[0-9a-f]+|[a-z]+\d*);/gi, (m, e: string) => {
   const k = e.toLowerCase();
   if (ENT[k]) return ENT[k]!;
@@ -112,7 +112,13 @@ const decode = (s: string) => s.replace(/&(#\d+|#x[0-9a-f]+|[a-z]+\d*);/gi, (m, 
 });
 
 /** Visible text of an HTML page: scripts, styles, comments and hidden elements dropped; tags removed. */
-export function pageText(html: string): { title: string; text: string; hasPasswordField: boolean; links: string[] } {
+export type PageMeta = { viewport: boolean; description: string | null; structuredData: string[] };
+export function pageText(html: string): { title: string; text: string; hasPasswordField: boolean; links: string[]; meta: PageMeta } {
+  const meta: PageMeta = {
+    viewport: /<meta[^>]+name\s*=\s*["']viewport["']/i.test(html),
+    description: decode((/<meta[^>]+name\s*=\s*["']description["'][^>]*content\s*=\s*["']([^"']*)["']/i.exec(html)?.[1] ?? "").trim()).slice(0, 300) || null,
+    structuredData: [...html.matchAll(/"@type"\s*:\s*"([A-Za-z]+)"/g)].map((m) => m[1]!).slice(0, 20),
+  };
   const hasPasswordField = /<input[^>]+type\s*=\s*["']?password/i.test(html);
   const title = decode((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").replace(/\s+/g, " ").trim()).slice(0, 200);
   const links = [...html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"'#]+)["']/gi)].map((m) => m[1]!).slice(0, 100);
@@ -123,10 +129,10 @@ export function pageText(html: string): { title: string; text: string; hasPasswo
     .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)\b[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ");
   const text = decode(body).replace(/[ \t\f\v]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
-  return { title, text, hasPasswordField, links };
+  return { title, text, hasPasswordField, links, meta };
 }
 
-export type FetchedPage = { url: string; fetchedAt: string; title: string; text: string; truncated: boolean; links: string[] };
+export type FetchedPage = { url: string; fetchedAt: string; title: string; text: string; truncated: boolean; links: string[]; meta: PageMeta };
 export type FetchRefusal = { refused: string };
 
 /** The only way Sales reads a page: policy, robots.txt, shared limits, then the page source. */
@@ -181,10 +187,10 @@ export class PoliteFetcher {
     if (r.status < 200 || r.status >= 300) return { refused: `the page answered ${r.status}` };
     if (!/^text\/html|^text\/plain/i.test(r.contentType)) return { refused: `pages of type ${r.contentType.split(";")[0]} are not read` };
     const raw = r.body.length > MAX_PAGE_BYTES ? r.body.slice(0, MAX_PAGE_BYTES) : r.body;
-    const p = /html/i.test(r.contentType) ? pageText(raw) : { title: "", text: raw, hasPasswordField: false, links: [] };
+    const p = /html/i.test(r.contentType) ? pageText(raw) : { title: "", text: raw, hasPasswordField: false, links: [], meta: { viewport: false, description: null, structuredData: [] } };
     if (p.hasPasswordField) return { refused: "the page is a login form" };
     const truncated = p.text.length > MAX_TEXT_CHARS || r.body.length > MAX_PAGE_BYTES;
-    return { url: u.toString(), fetchedAt: this.now().toISOString(), title: p.title, text: p.text.slice(0, MAX_TEXT_CHARS), truncated, links: p.links };
+    return { url: u.toString(), fetchedAt: this.now().toISOString(), title: p.title, text: p.text.slice(0, MAX_TEXT_CHARS), truncated, links: p.links, meta: p.meta };
   }
 }
 
