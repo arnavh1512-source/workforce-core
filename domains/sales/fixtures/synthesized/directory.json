@@ -1,0 +1,53 @@
+{
+ "note": "Synthesized (Sales batch 2): invented listings for FixtureDirectory. Not scraped from any real directory or from Google Maps.",
+ "entries": [
+  {
+   "name": "Smile Dental Care",
+   "category": "dental_clinic",
+   "city": "Ahmedabad",
+   "website": "https://smiledental-ahd.in/",
+   "phone": "+91 90000 10001",
+   "sourceUrl": "https://directory.example.in/listing/1001"
+  },
+  {
+   "name": "Care Dental Studio",
+   "category": "dental_clinic",
+   "city": "Ahmedabad",
+   "website": "https://hostile-clinic.in/",
+   "phone": "90000 10003",
+   "email": "owner@hostile-clinic.in",
+   "sourceUrl": "https://directory.example.in/listing/1003"
+  },
+  {
+   "name": "Bright Teeth Clinic",
+   "category": "dental_clinic",
+   "city": "Ahmedabad",
+   "phone": "90000 10005",
+   "sourceUrl": "https://directory.example.in/listing/1005"
+  },
+  {
+   "name": "Chai Time Cafe",
+   "category": "cafe",
+   "city": "Ahmedabad",
+   "website": "https://chaitime-cafe.in/",
+   "phone": "90000 10002",
+   "sourceUrl": "https://directory.example.in/listing/1002"
+  },
+  {
+   "name": "Hotel Riverside Stay",
+   "category": "hotel",
+   "city": "Ahmedabad",
+   "website": "http://plainhttp-hotel.in/",
+   "phone": "079 4000 1004",
+   "sourceUrl": "https://directory.example.in/listing/1004"
+  },
+  {
+   "name": "Smile Dental Care",
+   "category": "dental_clinic",
+   "city": "Surat",
+   "website": "https://smiledental-surat.in/",
+   "phone": "90000 20001",
+   "sourceUrl": "https://directory.example.in/listing/2001"
+  }
+ ]
+}

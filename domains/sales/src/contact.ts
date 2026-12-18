@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalisePhone } from "../../../src/ingest/values.ts";
 
 /**
  * Contact details (Sales batch 1). The store never keeps a full phone number
@@ -8,21 +9,7 @@ import { createHash } from "node:crypto";
  */
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** Indian numbers to +91XXXXXXXXXX; other numbers kept as +<digits>. Null if it is not a phone number. */
-export function normalisePhone(raw: string): string | null {
-  const plus = raw.trim().startsWith("+");
-  let d = raw.replace(/\D/g, "");
-  if (plus) {
-    if (d.length < 8 || d.length > 15) return null;
-    return `+${d}`;
-  }
-  if (d.startsWith("0091")) d = d.slice(4);
-  else if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
-  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
-  if (/^[6-9]\d{9}$/.test(d)) return `+91${d}`;
-  if (/^[1-9]\d{9}$/.test(d)) return `+91${d}`; // landline with STD code
-  return null;
-}
+export { normalisePhone };
 
 export function normaliseEmail(raw: string): string | null {
   const e = raw.trim().toLowerCase();
