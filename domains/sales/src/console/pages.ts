@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { humanAct, humanRead } from "../../../../src/console/db.ts";
 import { csrfField, html, table, untrusted, type Safe } from "../../../../src/console/html.ts";
 import type { DomainPages, PageContext } from "../../../../src/console/pages.ts";
+import { boardRoutes } from "./board.ts";
 
 /**
  * Sales pages in the operator console (Sales batches 6 and 7; ADR-0033).
@@ -148,6 +149,7 @@ export function salesPages(pool: Pool, extra: DomainPages["routes"] = []): Domai
           c.redirect(`/sales/settings/${project}`);
         },
       },
+      ...boardRoutes(pool),
       ...extra,
     ],
   };
