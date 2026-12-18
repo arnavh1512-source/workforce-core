@@ -98,7 +98,11 @@ describe("verifier_independence at startup", () => {
 
   it("observe: starts, reports the shared model and logs it", async () => {
     const r = await orchestrator({ definitions: defs }).preflight();
-    expect(r.warnings).toEqual(['observe mode: verifier "verifier" uses the same model as writer "worker" (anthropic/m1)']);
+    expect(r.warnings).toEqual([
+      'observe mode: verifier "verifier" uses the same model as writer "worker" (anthropic/m1)',
+      // Add-on D: no person has locked a copy of the verifier's rules in this database yet.
+      expect.stringMatching(/^no locked copy of the verifier's rules/),
+    ]);
     expect((await audits("verifier_independence_observed")).length).toBeGreaterThan(0);
   });
 

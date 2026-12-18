@@ -36,10 +36,13 @@ export function evaluateBasic(
   criteria: Criterion[],
   method: VerificationMethod,
   artifacts: ReadonlyMap<string, unknown> = new Map(),
+  opts: { othersChecked?: boolean } = {},
 ): AcceptanceDecision {
   const c = (content ?? {}) as { status?: unknown; result?: unknown; unmetCriteria?: unknown };
   if (c.status === "infeasible") return { decision: "escalate", reasons: ["the producer reported the task infeasible: " + String(c.result ?? "").slice(0, 500)], failedCriteria: [] };
   if (method === "none") return { decision: "pass", reasons: ["policy pass: no executable criteria (not verified)"], failedCriteria: [] };
+  // Fail closed (add-on A): with nothing checked there is nothing to pass on.
+  if (criteria.length === 0 && !opts.othersChecked) return { decision: "fail", reasons: [`no criteria were checked under method ${method} (counted as failed)`], failedCriteria: [] };
   const text = typeof c.result === "string" ? c.result : JSON.stringify(content);
   const failed: string[] = [];
   const failedIds: string[] = [];
@@ -85,7 +88,9 @@ export async function evaluateWithRegistry(
   opts: { checkTimeoutMs?: number } = {},
 ): Promise<AcceptanceDecision> {
   const plain = criteria.filter((c) => c.check?.type !== "registered");
-  const base = evaluateBasic(content, plain, method, artifacts);
+  const registered = criteria.length - plain.length;
+  // The registered checks below count as checked criteria, so an empty plain set is not "nothing checked".
+  const base = evaluateBasic(content, plain, method, artifacts, { othersChecked: registered > 0 });
   if (base.decision === "escalate" || method === "none") return base;
   const failedReasons: string[] = [];
   const passedReasons: string[] = [];

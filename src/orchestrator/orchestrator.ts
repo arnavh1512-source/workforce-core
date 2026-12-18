@@ -1,4 +1,5 @@
 import type { AgentDefinition } from "../agents/loader.ts";
+import { ConfigError } from "../core/errors.ts";
 import { routeModel } from "../quality/routing.ts";
 import { runAgent } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
@@ -11,6 +12,7 @@ import type { CheckRegistry, Criterion } from "../verification/checks.ts";
 import { buildVerifierInput, interpretVerifierOutput, type VerifierOutput } from "../verification/verifier.ts";
 import { validatePlan, type PlannerOutput, type ValidatedPlan } from "./plan.ts";
 import { applyTags, tagFindings } from "../quality/findings.ts";
+import { rulesFingerprint, VERIFIER_RULES } from "../quality/locks.ts";
 import { independenceCheck, independenceProblems, quorumDecision, realCheckRan, type IndependenceOverride, type Voter } from "../quality/verification.ts";
 
 export type OrchestratorOptions = {
@@ -38,7 +40,36 @@ export type OrchestratorOptions = {
   quorum?: { voters: Voter[]; need?: number };
   /** Batch 2: a person's override of the verifier-independence check, logged at preflight. */
   independenceOverride?: IndependenceOverride;
+  /** Add-on A: how long one judgement may take before it counts as not passed (default 120 s). */
+  reviewTimeoutMs?: number;
 };
+
+/** Add-on A: the longest one judgement (verifier, check set, voter) may take. */
+export const REVIEW_TIMEOUT_MS = 120_000;
+const DECISIONS = new Set(["pass", "fail", "escalate"]);
+
+/**
+ * Fail closed (add-on A): a judgement that throws, times out or answers with
+ * anything but pass/fail/escalate never passes. It escalates to a person, with
+ * the reason, because the work was not shown to be wrong either.
+ */
+export async function judgeClosed(gate: string, run: () => Promise<AcceptanceDecision>, timeoutMs: number): Promise<AcceptanceDecision> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const r = await Promise.race([
+      run(),
+      new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs))),
+    ]);
+    if (!r || !DECISIONS.has(r.decision as string)) {
+      return { decision: "escalate", reasons: [`${gate} gave an unknown verdict (${JSON.stringify((r as { decision?: unknown } | null)?.decision ?? null)}); counted as not passed`], failedCriteria: [] };
+    }
+    return { decision: r.decision, reasons: Array.isArray(r.reasons) ? r.reasons : [], failedCriteria: Array.isArray(r.failedCriteria) ? r.failedCriteria : [] };
+  } catch (err) {
+    return { decision: "escalate", reasons: [`${gate} could not judge: ${(err as Error).message}; counted as not passed`], failedCriteria: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A gate's judgement of one deliverable against its stored criteria. */
 export type Judge = (d: Deliverable, criteria: Criterion[], task: { taskId: string; objectiveId: string }) => Promise<AcceptanceDecision>;
@@ -71,7 +102,8 @@ export type ObjectiveSummary = {
  * deadlines and budgets). Workers do the work.
  */
 export class Orchestrator {
-  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks" | "quorum" | "independenceOverride">> & {
+  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks" | "quorum" | "independenceOverride" | "reviewTimeoutMs">> & {
+    reviewTimeoutMs: number;
     quorum?: { voters: Voter[]; need?: number };
     independenceOverride?: IndependenceOverride;
     plannerId: string;
@@ -82,8 +114,21 @@ export class Orchestrator {
     shadowVerifier: boolean;
     checks: CheckRegistry;
   };
+  /** Add-on D: the fingerprint of the verifier's rules as they were when this orchestrator started. */
+  readonly rulesAtStart: string;
   constructor(o: OrchestratorOptions) {
-    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), ...o };
+    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), reviewTimeoutMs: REVIEW_TIMEOUT_MS, ...o };
+    // Add-on D: private copies, so a caller changing its maps later cannot change the judge.
+    this.o.definitions = new Map(this.o.definitions);
+    this.o.checks = new Map(this.o.checks);
+    this.rulesAtStart = rulesFingerprint(this.o.definitions.get(this.o.verifierId), this.o.checks);
+  }
+
+  /** Add-on D: null if the verifier's rules are unchanged since start, else the reason. */
+  private rulesChanged(): string | null {
+    return rulesFingerprint(this.o.definitions.get(this.o.verifierId), this.o.checks) === this.rulesAtStart
+      ? null
+      : "the verifier's rules (definition or check code) changed after the orchestrator started, so it cannot judge; counted as not passed";
   }
 
   /**
@@ -100,6 +145,16 @@ export class Orchestrator {
     const r = independenceCheck(problems, mode, this.o.independenceOverride);
     if (r.override) await this.o.queue.audit("verifier_independence_override", "verifier_independence", { approvedBy: r.override.approvedBy, note: r.override.note, problems }, "orchestrator");
     else if (r.warnings.length) await this.o.queue.audit("verifier_independence_observed", "verifier_independence", { problems }, "orchestrator");
+    // Add-on D: the rules must match the copy a person locked (gate "locked_rules").
+    const locked = await this.o.queue.ruleLock(VERIFIER_RULES);
+    if (locked !== this.rulesAtStart) {
+      const problem = locked ? `the verifier's rules differ from the locked copy (locked ${locked.slice(0, 12)}, running ${this.rulesAtStart.slice(0, 12)})` : `no locked copy of the verifier's rules (running ${this.rulesAtStart.slice(0, 12)})`;
+      // A missing gate row reads as enforce: the safe reading when the database cannot say.
+      const lockMode = (await this.o.queue.gateMode("locked_rules")) === "observe" ? "observe" : "enforce";
+      await this.o.queue.audit(lockMode === "enforce" ? "locked_rules_refused" : "locked_rules_observed", "locked_rules", { locked, running: this.rulesAtStart }, "orchestrator");
+      if (lockMode === "enforce") throw new ConfigError(`refusing to start: ${problem}. A person locks the current copy with wf.lock_rules('${VERIFIER_RULES}', '${this.rulesAtStart}').`);
+      r.warnings.push(problem);
+    }
     return { warnings: r.warnings };
   }
 
@@ -116,7 +171,8 @@ export class Orchestrator {
     const objective = await queue.getObjective(objectiveId);
     const planner = this.o.definitions.get(this.o.plannerId);
     if (!planner) throw new Error(`planner definition "${this.o.plannerId}" not loaded`);
-    const taskAgents = new Set([...this.o.definitions.values()].filter((d) => d.id !== planner.id && !d.quarantined).map((d) => d.id));
+    const taskAgents = new Set([...this.o.definitions.values()].filter((d) => d.id !== planner.id && d.id !== this.o.verifierId && !d.quarantined).map((d) => d.id));
+    // Add-on D: the verifier never writes, so it can never be asked to judge its own work.
     let feedback: string[] = [];
     for (let attempt = 1; attempt <= this.o.maxPlanningAttempts; attempt++) {
       try {
@@ -182,21 +238,25 @@ export class Orchestrator {
     const { queue } = this.o;
     let n = 0;
     for (const t of await queue.tasksInReview(objectiveId)) {
+      let version: number | null = null;
       try {
         const d = await queue.deliverable(t.taskId);
         if (!d) continue;
+        version = d.version;
         const criteria = await queue.criteria(t.taskId);
         const task = { taskId: t.taskId, objectiveId: t.objectiveId };
+        const ms = this.o.reviewTimeoutMs;
         for (const obs of this.observerGates(t.method)) {
-          const r = await obs.judge(d, criteria, task);
+          const r = await judgeClosed(obs.gate, () => obs.judge(d, criteria, task), ms);
           await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate: obs.gate, decision: r.decision, reasons: r.reasons, failedCriteria: r.failedCriteria });
         }
-        const raw =
-          t.method === "verifier_agent"
+        const changed = this.rulesChanged();
+        const raw = await judgeClosed(t.method, async () =>
+          changed ? { decision: "escalate", reasons: [changed], failedCriteria: [] } : t.method === "verifier_agent"
             ? await this.verifierJudge(d, criteria, task)
             : criteria.some((c) => c.check?.type === "registered")
               ? await evaluateWithRegistry(d.content, criteria, t.method, artifactMap(d), this.o.checks, { projectId: t.projectId, objectiveId: t.objectiveId, taskId: t.taskId })
-              : evaluateBasic(d.content, criteria, t.method, artifactMap(d));
+              : evaluateBasic(d.content, criteria, t.method, artifactMap(d)), ms);
         // Batch 1: tag findings. Style findings are dropped; a finding that also
         // fails on the state before this task (pre-existing) is reported but
         // never blamed on this change. Only new findings fail the task.
@@ -204,7 +264,8 @@ export class Orchestrator {
         // Batch 2.1: several independent checks; a finding stands only with a quorum.
         let quorumEnforces = false;
         if (this.o.quorum) {
-          const qd = await quorumDecision(this.o.quorum.voters, d, criteria, this.o.quorum.need ?? 2);
+          const quorum = this.o.quorum;
+          const qd = await quorumDecision(quorum.voters.map((v) => ({ ...v, judge: (dd, cc) => judgeClosed(`voter ${v.id}`, () => v.judge(dd, cc), ms) })), d, criteria, quorum.need ?? 2);
           const decided = { decision: qd.decision, reasons: [...qd.reasons, `votes: ${qd.votes.map((v) => `${v.voter}=${v.decision}`).join(", ")}`], failedCriteria: qd.failedCriteria };
           if (t.method === "verifier_agent" && (await queue.gateMode("quorum")) === "enforce") {
             judged = decided;
@@ -237,6 +298,12 @@ export class Orchestrator {
         // the next tick re-reads. Anything else is reported, never hidden.
         if (err instanceof QueueRefusal && ["WF076", "WF094"].includes(err.sqlState)) continue;
         await queue.audit("review_error", t.taskId, { message: (err as Error).message }, "orchestrator").catch(() => {});
+        // Add-on A: a review that errors never leaves the task looking fine; it goes to a person.
+        if (version !== null) {
+          await queue
+            .reviewVersion({ taskId: t.taskId, outputVersion: version, gate: t.method, decision: "escalate", method: t.method, reasons: [`the review could not be completed: ${(err as Error).message}; counted as not passed`.slice(0, 1900)], failedCriteria: [] })
+            .catch(() => {});
+        }
       }
     }
     return n;

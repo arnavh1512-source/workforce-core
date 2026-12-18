@@ -64,7 +64,8 @@ export function interpretVerifierOutput(out: VerifierOutput, criteria: Criterion
     if (!f) {
       failed.push(c.id);
       reasons.push(`${c.id}: not assessed by the verifier`);
-    } else if (!f.met) {
+    } else if (f.met !== true) {
+      // Fail closed (add-on A): only an explicit true counts as met.
       failed.push(c.id);
       reasons.push(`${c.id}: ${f.reason}`);
     }

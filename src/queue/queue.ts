@@ -580,6 +580,12 @@ export class Queue {
     return r.rows[0]?.mode ?? null;
   }
 
+  /** Add-on D: the latest fingerprint a person locked under this name, or null. */
+  async ruleLock(name: string): Promise<string | null> {
+    const r = await this.o((x) => x.query(`SELECT wf.rule_lock($1) AS fp`, [name]));
+    return r.rows[0]?.fp ?? null;
+  }
+
   /** New gates always start in observe mode. */
   async registerGate(gate: string, method: VerificationMethod): Promise<void> {
     await this.o((x) => x.query(`SELECT wf.register_gate($1, $2)`, [gate, method]));

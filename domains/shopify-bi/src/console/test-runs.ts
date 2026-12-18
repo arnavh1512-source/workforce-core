@@ -12,6 +12,7 @@ import type { ToolAdapter } from "../../../../src/tools/types.ts";
 import { artifactRead, artifactWrite } from "../../../../src/tools/workspace.ts";
 import { WorkerEngine } from "../../../../src/workers/engine.ts";
 import type { ClientRegistry } from "../clients.ts";
+import { preflightSandbox } from "../../../../src/core/sandbox.ts";
 import { metricAt } from "../verification/report-checks.ts";
 import type { BiHost } from "../host.ts";
 import { addDays } from "../model.ts";
@@ -162,6 +163,8 @@ export class TestRunner {
     this.orch = new Orchestrator({ queue, definitions, registry: this.registry, providerFor, prices, checks: reportChecks(this.o.host) });
     // Batch 2.2: the verifier-independence check runs before any work (observe: logged; enforce: refuses).
     await this.orch.preflight();
+    // Add-on C: real client data (uploaded exports, live sources) needs an attested sandbox (gate "sandbox_required").
+    await preflightSandbox(queue, this.o.clients.all().filter((c) => c.dataSource.kind === "export" || c.dataSource.kind === "live").map((c) => c.id));
     this.engine = new WorkerEngine({
       queue, definitions, registry: this.registry, providerFor, prices, workerId: "console-test-runs", agents: [TEST_AGENT],
       concurrency: 2, leaseSeconds: 10, heartbeatMs: 1000, pollMs: 50, projectPermissions: this.o.clients.permissionsFor,

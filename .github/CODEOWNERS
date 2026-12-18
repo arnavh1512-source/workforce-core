@@ -1,0 +1,27 @@
+# Add-on E: changes to what judges the work, to the database schema and to
+# console sign-in need the owner's review. Enforced once branch protection
+# requires code-owner review on main (a GitHub setting; see the M1 checklist).
+
+# The stop check and the agent guardrails
+/scripts/stop-check.sh                      @arnavh1512-source
+/.claude/                                   @arnavh1512-source
+/.github/CODEOWNERS                         @arnavh1512-source
+
+# Golden and acceptance sets, checks and the verifier
+/test/fixtures/                             @arnavh1512-source
+/domains/shopify-bi/fixtures/               @arnavh1512-source
+/src/testing/seeded-corpus.ts               @arnavh1512-source
+/src/testing/workaround-fixture.ts          @arnavh1512-source
+/src/verification/                          @arnavh1512-source
+/domains/shopify-bi/src/verification/       @arnavh1512-source
+/definitions/agents/verifier.json           @arnavh1512-source
+/definitions/agents/instructions/verifier.md @arnavh1512-source
+/src/improve/policy.ts                      @arnavh1512-source
+
+# The migrations folder (roles, grants, guards, gates)
+/migrations/                                @arnavh1512-source
+
+# Console sign-in
+/domains/shopify-bi/src/console/auth.ts     @arnavh1512-source
+/domains/shopify-bi/src/cli/console-passwd.ts @arnavh1512-source
+/domains/shopify-bi/src/cli/console-login.ts  @arnavh1512-source
