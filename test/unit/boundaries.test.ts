@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
  * Domain boundaries (ADR-0032; Sales batch 0).
  * - The engine (src/**) imports nothing from domains/.
  * - A domain imports nothing from another domain. Each may import the engine.
+ * - Only a composition root in apps/ may import several domains (ADR-0033);
+ *   neither the engine nor a domain imports apps/.
  * Checked on every static import, dynamic import() and require() in .ts files.
  */
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -33,8 +35,8 @@ describe("domain boundaries", () => {
     expect(domains).toEqual(expect.arrayContaining(["inbound", "shopify-bi"]));
   });
 
-  it("the engine imports nothing from domains/", () => {
-    const bad = walk(join(ROOT, "src")).flatMap((f) => importsOf(f).map((s) => [relative(ROOT, f), target(f, s)] as const)).filter(([, t]) => t.startsWith("domains/"));
+  it("the engine imports nothing from domains/ or apps/", () => {
+    const bad = walk(join(ROOT, "src")).flatMap((f) => importsOf(f).map((s) => [relative(ROOT, f), target(f, s)] as const)).filter(([, t]) => t.startsWith("domains/") || t.startsWith("apps/"));
     expect(bad).toEqual([]);
   });
 
@@ -44,7 +46,7 @@ describe("domain boundaries", () => {
       for (const f of walk(join(ROOT, "domains", d))) {
         for (const s of importsOf(f)) {
           const t = target(f, s);
-          if (t.startsWith("domains/") && !t.startsWith(`domains/${d}/`)) bad.push(`${relative(ROOT, f)} -> ${t}`);
+          if ((t.startsWith("domains/") && !t.startsWith(`domains/${d}/`)) || t.startsWith("apps/")) bad.push(`${relative(ROOT, f)} -> ${t}`);
         }
       }
     }

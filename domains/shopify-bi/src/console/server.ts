@@ -22,6 +22,7 @@ import * as db from "./db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
 import type { TestRunner } from "./test-runs.ts";
+import { firstSegments, validatePages, type DomainPages, type PageContext } from "../../../../src/console/pages.ts";
 
 /**
  * The operator console (ADR-0025): one trusted operator, localhost by
@@ -45,6 +46,8 @@ export type ConsoleOptions = {
   limiter?: LoginLimiter;
   sessions?: Sessions;
   now?: () => Date;
+  /** Other domains' pages (ADR-0033), passed in by a composition root; never imported by this domain. */
+  pages?: DomainPages[];
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[] };
@@ -111,11 +114,42 @@ export class ConsoleServer {
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
-    this.o = { secureCookies: false, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), ...o };
+    this.o = { secureCookies: false, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
     this.defineRoutes();
+    this.registerDomainPages();
+  }
+
+  /** ADR-0033: each domain's pages, under /<domain>/, behind the same login, same-origin and CSRF checks. */
+  private registerDomainPages(): void {
+    const core = [...this.routes];
+    validatePages(this.o.pages, (path) => core.some((r) => r.path.test(path)), firstSegments(core.map((r) => r.path)));
+    for (const p of this.o.pages) {
+      for (const r of p.routes) {
+        this.route(r.method, r.path, async (c) => {
+          const ctx: PageContext = {
+            url: c.url,
+            params: c.params,
+            operator: this.op(c),
+            csrf: c.session!.csrf,
+            page: (title, body, status = 200) => this.page(c, title, body, status),
+            redirect: (to) => this.redirect(c.res, to),
+            form: () => this.form(c),
+            multipart: async (limit) => {
+              const m = await readMultipart(c.req, limit);
+              return (await this.checkCsrf(c, m.fields.get("_csrf"))) ? m : null;
+            },
+            audit: (action, target, details) => db.audit(this.o.pool, this.op(c), action, target, details),
+          };
+          await r.handler(ctx);
+        });
+      }
+    }
+  }
+  private get extraNav() {
+    return this.o.pages.flatMap((p) => p.nav);
   }
 
   /** Listen on loopback unless told otherwise; a non-loopback bind must be explicit. */
@@ -144,7 +178,7 @@ export class ConsoleServer {
     res.end(body);
   }
   private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number } = {}): void {
-    this.send(c.res, status, layout(title, body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", ...extra }));
+    this.send(c.res, status, layout(title, body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, ...extra }));
   }
   private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
     res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...headers });
