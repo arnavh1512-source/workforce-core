@@ -148,7 +148,7 @@ export class Orchestrator {
     // Add-on D: the rules must match the copy a person locked (gate "locked_rules").
     const locked = await this.o.queue.ruleLock(VERIFIER_RULES);
     if (locked !== this.rulesAtStart) {
-      const problem = locked ? `the verifier's rules differ from the locked copy (locked ${locked.slice(0, 12)}, running ${this.rulesAtStart.slice(0, 12)})` : `no locked copy of the verifier's rules (running ${this.rulesAtStart.slice(0, 12)})`;
+      const problem = locked ? `the verifier's rules differ from the locked copy (locked ${locked}, running ${this.rulesAtStart})` : `no locked copy of the verifier's rules (running ${this.rulesAtStart}; a person locks it with wf.lock_rules('${VERIFIER_RULES}', '${this.rulesAtStart}'))`;
       // A missing gate row reads as enforce: the safe reading when the database cannot say.
       const lockMode = (await this.o.queue.gateMode("locked_rules")) === "observe" ? "observe" : "enforce";
       await this.o.queue.audit(lockMode === "enforce" ? "locked_rules_refused" : "locked_rules_observed", "locked_rules", { locked, running: this.rulesAtStart }, "orchestrator");

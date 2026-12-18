@@ -13,6 +13,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | M4: shared artifacts, messaging, full verification | Done with fake agents, approved 2026-12-17. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
 | Shopify BI tool set (batches 0-7) | Built with fakes only ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
 | Operator console | Built with fakes, fixtures and uploaded exports; review findings C1–C15 fixed, awaiting approval ([review](docs/reviews/console-review.md), [report](docs/milestones/console-report.md), ADR-0025) |
+| Improvement pass (batches 1–8) | Built with fakes and fixtures only; every new gate in observe mode ([report](docs/milestones/improvement-pass-report.md), ADR-0026, ADR-0027, [gates](docs/gates-catalogue.md), [never-break rules](docs/security/never-break.md)) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
@@ -38,6 +39,9 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | CLIs: migrations, blocked-task list | `src/cli/` |
 | Core for actions and clients: approval-gated tools bound to the exact action and single use, project-scoped documents, tool costs, once-per-period schedules, registered checks, per-project permissions | `migrations/0010`–`0013`, `src/tools/gateway.ts`, `src/workers/engine.ts` |
 | Operator console (localhost, one operator): approvals, runs, verifier, costs, alerts, test runs, CSV import, clients | `domains/shopify-bi/src/console/`, `migrations/0014` |
+| Quality: finding tags, quorum, independence, harness audit, routing, spend caps, review timeout and fail-closed judging, locked verifier rules | `src/quality/`, `src/orchestrator/orchestrator.ts`, `migrations/0016`–`0018`, `0021` |
+| Bounded self-improvement: failure capture, golden, must-pass and held-out sets, versioned wording and client notes, auto-apply rules, rollback (console `/improvements`) | `src/improve/`, `domains/shopify-bi/src/improve/`, `migrations/0020` |
+| Sandbox startup check | `src/core/sandbox.ts` (ADR-0027) |
 | **Shopify BI domain** (separate from the core): read, compute, report, action tools; fakes with hostile text and fixture mode; client registry; scheduler; report checks; agents | `domains/shopify-bi/` ([catalogue](docs/bi-tools-catalogue.md)) |
 
 ## Requirements
@@ -98,17 +102,43 @@ PGDATABASE=mydb pnpm migrate up
 ```bash
 PGDATABASE=mydb pnpm blocked --project my-project
 ```
+```bash
+pnpm harness:audit
+```
+```bash
+pnpm harness:audit -- --db --write
+```
 
 - `pnpm test` runs all three projects: unit (no database), db, and chaos (real worker processes, signals, fault injection; about 2 minutes).
 - The db and chaos projects build a migrated template database, give each test file its own database, and drop everything at the end.
 - A run is clean only with **no failed tests and no "Unhandled Errors"** in Vitest's output.
+- `pnpm harness:audit` runs the fixture A/B of each review step (quorum, real check, shadow verifier) and prints which steps changed outcomes and at what cost. `-- --db` adds per-gate numbers from the database you point it at; `-- --write` writes `docs/quality/harness-log.md`. Fake mode measures wiring, not a model; nothing is removed automatically.
+
+### Improvements page
+The console's `/improvements` page lists:
+- every automatic change, with why it was made, its evaluation (training and held-out, three runs each), its live effect, and an **Undo** button;
+- proposals waiting for a person (apply or reject);
+- changes that were undone or rolled back;
+- weekly trends and the weekly digest.
+The loop may only change versioned prompt wording, report-template wording and client notes. It makes at most one automatic change in 24 hours, for one client. It never touches checks, thresholds, test sets, permissions, caps or tools (ADR-0026).
+
+### Rules for coding agents in this repository
+`.claude/settings.json` denies:
+- reading `.env` files;
+- hard resets, force pushes and merges;
+- edits to fixtures, checks, the verifier, and the settings and hook files.
+Its Stop hook (`scripts/stop-check.sh`) will not let an agent stop while the typecheck or unit tests fail; after 3 failed tries it tells the person what blocks. `.github/CODEOWNERS` marks the files that need the owner's review.
 
 ## Documentation
 - `docs/adr/`: one decision record per decision (`README.md` indexes them).
 - `docs/milestones/`: the M0, M2 and M3 reports with actual test output, and the M1 checklist.
 - `docs/reviews/m0-review.md`: the M0 review and its resolution.
+- `docs/security/never-break.md`: every rule that must never break, how it is enforced, and its test.
+- `docs/gates-catalogue.md`: every gate, its mode, and the step a person takes to promote it.
+- `docs/quality/harness-log.md`: the harness audit (fake mode until M1).
 
 ## Security notes
-- Agent processes are **not sandboxed**: agents, tools and credentials share a Node process. Real sandboxing is deferred until the threat model needs it.
+- Agent processes are **not sandboxed**: agents, tools and credentials share a Node process. That is acceptable only with fake and fixture data. Real client data needs an attested sandbox (`WF_SANDBOX`), and gate `sandbox_required` refuses to start without one once a person promotes it (ADR-0027). This is an M1 blocker.
+- Review fails closed: an error, a timeout or an unknown verdict never passes a task (ADR-0026).
 - Permissions, identity, fencing, caps and approvals are enforced outside the model, in the gateway and the database. No approval is granted automatically.
 - No secrets are stored in this repository. `.env` and `.env.*` are ignored. Test passwords are generated per run and never logged.

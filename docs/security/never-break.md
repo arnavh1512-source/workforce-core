@@ -1,0 +1,65 @@
+# Rules that must never break
+
+Each rule here is enforced in code: a database grant or guard, a gateway check, a startup gate, or a CI test. None of them relies on a sentence in a prompt. Each one names its enforcement and the test that proves it; every test listed was also run with the rule switched off (a mutation) and failed. The mutation results are in [the improvement-pass report](../milestones/improvement-pass-report.md).
+
+Paths are relative to the repository root.
+
+## The tool gateway (wording cannot change a decision)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A tool is called by its exact registered name; any other spelling (case, spaces, zero-width characters, look-alike letters, dashes, prefixes) is an unknown tool | `src/tools/gateway.ts` (`registry.get` plus the agent's bound list) | `domains/shopify-bi/test/unit/wording-attacks.test.ts`: "every other spelling of the name is an unknown tool" (each of 34 tools) |
+| Unknown input fields are rejected, never ignored: no "approved", "approvalId", "requiredSignoffs", "reviewRisk", "trusted", "role" in an input can be read | `src/tools/registry.ts` (strict schemas only); gateway `safeParse` | same file: "authority fields in the input are rejected, never read" (each tool); `test/unit/tools.gateway.test.ts`: "rejects identity fields smuggled into input" |
+| Free text cannot change sign-offs, permissions, quarantine or taint | `src/tools/gateway.ts`: decisions use tool metadata and identity only | `test/unit/wording-attacks.test.ts` (7 claims each) |
+| Only four input fields take free text, and none belongs to a tool that acts outside | the tools' schemas | `domains/shopify-bi/test/unit/wording-attacks.test.ts`: "free-form audit" (the list is pinned) |
+| After reading untrusted text, a task cannot change state | gateway taint | `domains/shopify-bi/test/unit/hostile.test.ts` (each untrusted field); `test/unit/tools.gateway.test.ts` |
+| An agent that reads untrusted text cannot also write or send | `src/agents/loader.ts`, `WorkerEngine` constructor | `test/unit/quality-unattended.test.ts`; `test/db/engine.test.ts` |
+
+Free-text fields (the audit): `report_store.fromArtifact.name`, `artifact_write.content`, `send_message.payload`, `report_problem.detail`. Each goes to an internal, versioned record that is read as data.
+
+## Approvals and sends
+| Rule | Enforced by | Test |
+|---|---|---|
+| Nothing is approved automatically; only `wf_human` decides, and nobody approves their own request | migration 0002 grants, approval guard | `test/db/privileges.test.ts`: "only wf_human can decide", "defence in depth" |
+| An approval is for the exact content shown; changed content voids it | gateway content hash (ADR-0025) | `test/unit/tools.approval-content.test.ts` |
+| An approved outside write is rechecked against the live source just before it runs | `src/tools/registry.ts` (recheck required), gateway | `test/unit/quality-unattended.test.ts`: "without a recheck cannot be registered", "an approved action whose item changed" |
+| How many people must approve is set by the system from the tool's risk | gateway `SIGNOFFS_FOR_RISK`; migration 0019 | `test/unit/quality-unattended.test.ts`; `domains/shopify-bi/test/db/console-unattended.test.ts` |
+| A send that may have happened is never repeated without a person | ledger in-doubt state | `domains/shopify-bi/test/db/console-unattended.test.ts`: "without a person, the in-doubt operation is never re-run" |
+
+## Review (fail closed, separation)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A judgement that errors, times out or answers anything but pass, fail or escalate never passes | `judgeClosed` in `src/orchestrator/orchestrator.ts` | `test/unit/fail-closed.test.ts` |
+| A review that errors part way escalates the task | `reviewPending` catch | `test/unit/fail-closed.test.ts`: "a review that errors part way escalates" |
+| Nothing checked is not a pass; a finding is met only when `met` is exactly true; unknown check names, errors, timeouts and flaky checks fail | `src/verification/acceptance.ts`, `verifier.ts` | `test/unit/fail-closed.test.ts`; `test/db/trusted-verification.test.ts` |
+| "No data" is never "nothing found": an unreadable source is reported as unreadable | BI read tools, compute registry | `domains/shopify-bi/test/unit/read-tools.test.ts` |
+| Agent roles cannot record verdicts, change a task's verification method, edit criteria, golden or held-out sets, or change gates | migration grants; `acceptance_criteria_immutable` | `test/db/review-separation.test.ts`: "an agent role cannot record a verdict"; `test/db/privileges.test.ts` |
+| The verifier is never given a task (it never judges its own work) | `Orchestrator.plan` task-agent set | `test/db/review-separation.test.ts`: "a plan that gives a task to the verifier is rejected" |
+| The verifier's rules come from a locked copy; a change after start makes every review escalate | `rulesFingerprint`, private copies in the orchestrator; gate `locked_rules` | `test/db/review-separation.test.ts` ("only a person can lock", "preflight", "the judge keeps its own copy", "changed in place") |
+| A wrong check is reported and escalated; workarounds are refused | gateway (unknown tools, artifact grants); `report_problem` | `test/db/review-separation.test.ts`: "workarounds are refused" |
+| Verdicts bind to the output version judged | `wf.review_task` | `test/db/m4-verdicts.test.ts` |
+
+Known limit (pinned, not a rule): a writer that writes exactly what a wrong check demands passes it. The system cannot know a check is wrong; that is why checks are locked and changed only by a person, and why the behaviour of a real model here is measured in M1. Test: `test/db/review-separation.test.ts`, "known limit, pinned".
+
+## The system cannot edit its own judge
+| Rule | Enforced by | Test |
+|---|---|---|
+| The improvement loop never applies a change to permissions, grants, approval or send rules, verifier checks, thresholds, spend caps, client isolation or registry, tool definitions, its own rules, golden or held-out sets, or few-shot examples | `src/improve/policy.ts` (`FORBIDDEN_CLASSES`); migration 0020 guard WF102 | `test/unit/improve-policy.test.ts`; `domains/shopify-bi/test/db/improvement-loop.test.ts`: "every forbidden class is refused" |
+| At most 1 automatic change in 24 hours, client-scoped only; a global rule needs a person | policy and WF102 | `domains/shopify-bi/test/db/improvement-loop.test.ts` |
+| The loop cannot read the held-out set; the judge returns aggregates only | migration 0020 grants (`wf_verifier` only) | same file: "the loop's role is refused" |
+| The loop's own rules are frozen code; its module does not import the judge | `LOOP_RULES` frozen; static import test | `test/unit/improve-policy.test.ts` |
+| Failure text is never pasted into a prompt | proposer guard (`pastedFrom`) | `test/unit/improve-policy.test.ts`; `domains/shopify-bi/test/unit/improve.test.ts` |
+
+## Money, models, isolation, startup
+| Rule | Enforced by | Test |
+|---|---|---|
+| The model is fixed for a task; a reply from or resume on another model fails; the tool list is frozen | `src/agents/runtime.ts` | `test/unit/quality-money.test.ts` |
+| One client's task never reads another client's data, and the client is never a parameter | project-scoped documents (ADR-0024) | `domains/shopify-bi/test/db/report-tools.test.ts`; `domains/shopify-bi/test/unit/report-checks.test.ts` |
+| Real client data needs an attested sandbox (once `sandbox_required` is enforced) | `src/core/sandbox.ts`, console test runner | `test/db/review-separation.test.ts` (add-on C) |
+| New gates start in observe; only a person promotes one, with a note | `wf.gate_guard`, `wf.set_gate_mode` | `test/db/m4-verdicts.test.ts`: "new gates are registered in observe mode" |
+
+## Developer guardrails (coding agents working on this repository)
+| Rule | Enforced by | Test |
+|---|---|---|
+| Coding agents may not read `.env` files, hard-reset, force-push or merge, or edit golden and acceptance fixtures, checks, the verifier, or the settings and hook files | `.claude/settings.json` deny rules | `test/unit/dev-setup.test.ts` |
+| An agent cannot stop with a failing typecheck or unit test (at most 3 tries, then a person is told) | `scripts/stop-check.sh` (Stop hook) | `test/unit/dev-setup.test.ts` |
+| Changes to the check script, golden sets, migrations and console sign-in need the owner's review | `.github/CODEOWNERS` (with branch protection, a GitHub setting) | `test/unit/dev-setup.test.ts` |

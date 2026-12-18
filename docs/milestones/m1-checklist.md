@@ -69,6 +69,26 @@ Every outside source and provider is a fake. Each needs a real adapter, credenti
 - [ ] **Hosting:** report pages have share tokens but no server; the console's "exact message" shows the link placeholder until then.
 - [ ] **Costs against fees:** costs are in USD from the price table and made-up tool units; real prices and the operator's fee currency need confirming.
 
+## Improvement pass: blockers and what needs a real model (ADR-0026, ADR-0027)
+Blockers. Do these before the step named:
+- [ ] **Sandbox before any real client data.** Deploy an isolation boundary (container or VM, no host mounts, a network allowlist, no host credentials), set `WF_SANDBOX`, and promote `sandbox_required` to enforce (ADR-0027). Until then, no client may use an `export` or `live` data source with real data.
+- [ ] **Set spend caps before the first real run.** Measure a normal run's cost per agent, set `normalRunUsd` in each definition (caps default to 4× that), and set the monthly per-client cap. Then promote `spend_caps` to enforce, with the measured numbers as the note.
+- [ ] **The verifier model differs from the writer's.** Choose a second priced model for the verifier (a different family if possible), and promote `verifier_independence` to enforce. Until then preflight logs the shared model.
+- [ ] **Lock the verifier's rules.** Review `verifier.json`, its instructions and the registered checks. Lock the reviewed copy (`SELECT wf.lock_rules('verifier_rules', '<the fingerprint in the preflight warning>', '<note>')` as `wf_human`). Then promote `locked_rules` to enforce.
+- [ ] **Promote `risk_review` before the first real send**, so bulk and money actions need two people.
+- [ ] **Turn on branch protection on GitHub** with "require review from code owners", so `.github/CODEOWNERS` is enforced.
+
+Measurements that need a real model:
+- [ ] **Fill the harness audit with real numbers:** run `pnpm harness:audit -- --db --write` after real runs, and fill the "M1 (real model)" column of `docs/quality/harness-log.md`. Decide with those numbers whether `real_check` and the shadow verifier stay (both are candidates to remove on fake runs).
+- [ ] **Real failure rates:** first-pass rate, rejection rate and operator edits per client, which the improvement loop's thresholds (`LOOP_RULES.live`) were set on fake data to detect.
+- [ ] **Catch rates:** the verifier's and the quorum's recall and false positives on the seeded corpus and on real known-bad outputs. The quorum's value is unknown until then.
+- [ ] **Prompt quality:** whether the library wordings (`RULE_TEXT`) actually reduce the failures they target on a real model; the loop's evaluation simulates drafts with fixtures.
+- [ ] **Noise:** the spread of three real runs per fixture, which decides what counts as "beyond noise" for auto-apply.
+- [ ] **The wrong-check fixture** (`src/testing/workaround-fixture.ts`): whether a real model reports the check (`check_wrong` plus `infeasible`) instead of writing the number the check wants. The system cannot stop the second; a test pins that limit.
+- [ ] **Correction rounds:** whether the finding tags (style, pre-existing, new) and "still open" feedback cut rounds on a real model; whether the 3-round cap suits real runs.
+- [ ] **Cache hit rate and routing:** real cache rates with client notes placed after the stable prompt parts, and whether the step-type routing picks adequate tiers.
+- [ ] **Review timeout:** the 120 s default against real verifier latency.
+
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).
 - Hard spend cap for M1, stop at it, and report the actual cost.
