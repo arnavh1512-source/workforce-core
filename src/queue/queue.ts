@@ -607,6 +607,12 @@ export class Queue {
     await this.w1(`SELECT wf.own_complete($1, $2, $3, $4, $5, $6)`, [scope, project, key, owner, fence, JSON.stringify(result ?? null)]);
   }
 
+  /** Add-on B: a task's priority (above 0 = urgent at shared limits). */
+  async taskPriority(taskId: string): Promise<number> {
+    const r = await this.w1(`SELECT priority FROM wf.tasks WHERE id = $1`, [taskId]);
+    return Number(r.rows[0]?.priority ?? 0);
+  }
+
   /** Add-on D: the latest fingerprint a person locked under this name, or null. */
   async ruleLock(name: string): Promise<string | null> {
     const r = await this.o((x) => x.query(`SELECT wf.rule_lock($1) AS fp`, [name]));

@@ -52,6 +52,14 @@ function run(behavior: FakeBehavior, over: Partial<RunOptions> & { def?: AgentDe
 }
 
 describe("generic runtime", () => {
+  it("add-on B: takes one model_api unit from the shared allocator before each model call, with the task's priority", async () => {
+    const seen: string[] = [];
+    const allocator = { acquire: async (r: string, agent: string, o: { priority?: string }) => void seen.push(`${r}:${agent}:${o.priority}`) };
+    const { p } = run((t) => (t.turn === 0 ? { call: [{ name: "read_web", input: { url: "u" } }] } : { submit: ok }), { allocator, priority: "urgent" });
+    expect((await p).status).toBe("submitted");
+    expect(seen).toEqual(["model_api:worker:urgent", "model_api:worker:urgent"]);
+  });
+
   it("runs a definition to a validated submission and accounts usage and cost", async () => {
     const { p } = run(() => ({ submit: ok }));
     const r = await p;

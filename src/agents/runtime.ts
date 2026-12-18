@@ -84,6 +84,10 @@ export type RunOptions = {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
   now?: () => number;
+  /** Add-on B: the shared-limit allocator; every model call takes one "model_api" unit first. */
+  allocator?: { acquire(resource: string, agent: string, opts: { priority?: "urgent" | "normal"; signal?: AbortSignal }): Promise<void> };
+  /** Add-on B: urgent work goes first at shared limits. */
+  priority?: "urgent" | "normal";
 };
 
 /** Tokens and fixed overhead the guard adds to the byte count of a request. */
@@ -202,6 +206,14 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       return finish({ status: "budget_exhausted", detail: `next call could cost up to $${worst.toFixed(6)}; $${Math.max(0, left).toFixed(6)} left (run cap $${limits.maxCostUsd}, objective ${objectiveLeft === Infinity ? "uncapped" : "$" + objectiveLeft.toFixed(6)})` });
     }
 
+    if (opts.allocator) {
+      try {
+        await opts.allocator.acquire("model_api", def.id, { priority: opts.priority ?? "normal", signal });
+      } catch {
+        if (signal.aborted) return finish(stopped());
+        return finish({ status: "failed", reason: "internal_error", detail: "the shared model limit could not be acquired", retryable: true });
+      }
+    }
     let response;
     try {
       response = await opts.provider.generate(request, { signal });

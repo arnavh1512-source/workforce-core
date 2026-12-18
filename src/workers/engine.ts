@@ -47,6 +47,8 @@ export type WorkerEngineOptions = {
   improvements?: boolean;
   /** Batch 4/6: the client's notes for a task's project (placed after the stable prompt parts). */
   clientNotes?: (projectId: string) => Promise<string | null> | string | null;
+  /** Add-on B: the shared-limit allocator (model API calls go through it). Tasks with priority > 0 are urgent. */
+  allocator?: NonNullable<import("../agents/runtime.ts").RunOptions["allocator"]>;
   /** Test hook: replace the runtime's backoff sleep and jitter source. */
   runtime?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number };
 };
@@ -254,6 +256,7 @@ export class WorkerEngine {
         ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
         ...(notes ? { clientNotes: notes } : {}),
+        ...(this.o.allocator ? { allocator: this.o.allocator, priority: (await queue.taskPriority(ctx.taskId)) > 0 ? ("urgent" as const) : ("normal" as const) } : {}),
         ...(addendum ? { promptAddendum: addendum } : {}),
         remainingBudgetUsd: async () => {
           try {

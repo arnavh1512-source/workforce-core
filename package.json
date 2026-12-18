@@ -18,7 +18,8 @@
     "console": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console.ts",
     "console:passwd": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-passwd.ts",
     "harness:audit": "node --experimental-strip-types --no-warnings src/cli/harness-audit.ts",
-    "console:login": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-login.ts"
+    "console:login": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-login.ts",
+    "allocator:sim": "node --experimental-strip-types --no-warnings src/cli/allocator-sim.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",
