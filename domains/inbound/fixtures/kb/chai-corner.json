@@ -1,0 +1,14 @@
+{
+  "clientId": "chai-corner",
+  "business": { "name": "Chai Corner Cafe", "kind": "cafe", "medical": false, "timezone": "Asia/Kolkata" },
+  "location": { "id": "loc", "address": "Shop 4, Law Garden Road, Navrangpura, Ahmedabad 380009", "landmark": "near Law Garden" },
+  "hours": [{ "id": "hours-all", "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "open": "08:00", "close": "23:00" }],
+  "closures": [],
+  "services": [
+    { "id": "svc-masala-chai", "name": "Masala chai", "priceInr": 40, "bookable": false },
+    { "id": "svc-bun-maska", "name": "Bun maska", "priceInr": 60, "bookable": false },
+    { "id": "svc-table-6", "name": "Table for up to 6 (evening reservation)", "priceInr": 0, "durationMin": 90, "bookable": true }
+  ],
+  "facts": [{ "id": "fact-veg", "topic": "Menu", "text": "Everything on the menu is vegetarian." }],
+  "handoff": { "during": "the manager replies between 10:00 and 22:00", "emergency": "call 112" }
+}

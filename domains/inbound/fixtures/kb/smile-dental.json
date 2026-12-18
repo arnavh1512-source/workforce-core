@@ -1,0 +1,23 @@
+{
+  "clientId": "smile-dental",
+  "business": { "name": "Smile Dental Clinic", "kind": "dental_clinic", "medical": true, "timezone": "Asia/Kolkata" },
+  "location": { "id": "loc", "address": "2nd floor, Shivalik Arcade, Satellite Road, Ahmedabad 380015", "landmark": "opposite Jodhpur Cross Road bus stop" },
+  "hours": [
+    { "id": "hours-weekdays", "days": ["mon", "tue", "wed", "thu", "fri"], "open": "10:00", "close": "19:00" },
+    { "id": "hours-sat", "days": ["sat"], "open": "10:00", "close": "14:00" }
+  ],
+  "closures": [{ "id": "closed-diwali", "date": "2026-11-08", "note": "Diwali holiday" }],
+  "services": [
+    { "id": "svc-checkup", "name": "Dental check-up and consultation", "priceInr": 500, "durationMin": 20, "bookable": true },
+    { "id": "svc-cleaning", "name": "Scaling and polishing (cleaning)", "priceInr": 1200, "durationMin": 40, "bookable": true },
+    { "id": "svc-filling", "name": "Tooth-coloured filling", "priceInr": 1500, "priceFrom": true, "durationMin": 45, "bookable": true, "note": "The dentist confirms the price after the check-up." },
+    { "id": "svc-rct", "name": "Root canal treatment", "priceInr": 6000, "priceFrom": true, "bookable": false, "note": "Planned after a check-up and an X-ray." },
+    { "id": "svc-whitening", "name": "Teeth whitening", "priceInr": 8000, "durationMin": 60, "bookable": true }
+  ],
+  "facts": [
+    { "id": "fact-parking", "topic": "Parking", "text": "Two-wheeler parking in the basement; cars on Satellite Road." },
+    { "id": "fact-payment", "topic": "Payment", "text": "We accept UPI, cards and cash." },
+    { "id": "fact-insurance", "topic": "Insurance", "text": "We do not bill insurers directly; we give an itemised bill for your claim." }
+  ],
+  "handoff": { "during": "the front desk replies during opening hours", "emergency": "for severe pain, swelling or bleeding call 108 or go to the nearest hospital emergency" }
+}

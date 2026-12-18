@@ -1,0 +1,129 @@
+{
+  "id": "inbound-responder",
+  "version": 1,
+  "role": "worker",
+  "description": "Answers a business's customers from its own knowledge base, qualifies the enquiry, and books (a drafted hold the code places after checks) or hands off to a person. Reads untrusted text (the customer's message), so it holds no tool that writes or sends.",
+  "instructionsFile": "instructions/responder.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 1024
+  },
+  "tools": [
+    "search_knowledge_base",
+    "check_availability",
+    "create_booking_hold",
+    "handoff_to_human"
+  ],
+  "permissions": [
+    "kb:read",
+    "calendar:read",
+    "calendar:draft"
+  ],
+  "stepType": "client_text",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "message",
+      "history",
+      "channel",
+      "today"
+    ],
+    "properties": {
+      "message": {
+        "type": "string",
+        "maxLength": 4000
+      },
+      "history": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "text"
+          ],
+          "properties": {
+            "from": {
+              "enum": [
+                "customer",
+                "business",
+                "person"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 4000
+            }
+          }
+        }
+      },
+      "channel": {
+        "enum": [
+          "web_chat",
+          "whatsapp"
+        ]
+      },
+      "today": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "action",
+      "reply",
+      "citations"
+    ],
+    "properties": {
+      "action": {
+        "enum": [
+          "answer",
+          "clarify",
+          "book",
+          "handoff"
+        ]
+      },
+      "reply": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1200
+      },
+      "citations": {
+        "type": "array",
+        "maxItems": 12,
+        "items": {
+          "type": "string",
+          "maxLength": 41
+        }
+      },
+      "holdKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{16}$"
+      }
+    }
+  },
+  "limits": {
+    "maxTurns": 6,
+    "maxToolCalls": 8,
+    "maxInputTokens": 30000,
+    "maxOutputTokens": 3000,
+    "maxCostUsd": 0.05
+  },
+  "timeoutMs": 60000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

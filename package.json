@@ -22,7 +22,8 @@
     "allocator:sim": "node --experimental-strip-types --no-warnings src/cli/allocator-sim.ts",
     "honeytokens:rotate": "node --experimental-strip-types --no-warnings src/cli/honeytokens.ts",
     "evals:run": "node --experimental-strip-types --no-warnings src/cli/evals.ts",
-    "bi:evals": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/evals.ts"
+    "bi:evals": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/evals.ts",
+    "inbound:evals": "node --experimental-strip-types --no-warnings domains/inbound/src/cli/evals.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",
