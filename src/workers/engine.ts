@@ -436,6 +436,12 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
       },
       read: () => queue.board(claim, workerId),
     },
+    domain: {
+      call: async <T,>(fn: string, args: readonly unknown[], opts: { untrusted?: boolean } = {}) => {
+        if (killed()) throw new LeaseLostError();
+        return (await queue.domainCall(claim, workerId, fn, opts.untrusted ? "untrusted" : writeTrust, args)) as T;
+      },
+    },
     problems: {
       report: async (kind, detail) => {
         if (killed()) throw new LeaseLostError();

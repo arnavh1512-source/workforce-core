@@ -32,7 +32,7 @@ describe("domain boundaries", () => {
   });
 
   it("there are domains to check, inbound among them", () => {
-    expect(domains).toEqual(expect.arrayContaining(["inbound", "shopify-bi"]));
+    expect(domains).toEqual(expect.arrayContaining(["inbound", "sales", "shopify-bi"]));
   });
 
   it("the engine imports nothing from domains/ or apps/", () => {

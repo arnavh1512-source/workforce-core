@@ -33,6 +33,9 @@ export class DocumentConflictError extends WorkforceError {
 }
 
 /** Any refusal from a database guard, with its WF code. */
+/** ADR-0034: the only shape of function name a domain may call through the engine. */
+export const DOMAIN_FN = /^d_[a-z][a-z0-9_]{1,60}$/;
+
 export class QueueRefusal extends WorkforceError {
   readonly sqlState: string;
   constructor(sqlState: string, message: string, options?: { cause?: unknown }) {
@@ -650,6 +653,20 @@ export class Queue {
   async board(c: Claim, worker: string): Promise<Array<{ id: number; artifact: string; version: number; quote: string; trust: string }>> {
     const r = await this.w1(`SELECT * FROM wf.board($1, $2, $3)`, [c.taskId, worker, c.fenceToken]);
     return r.rows.map((x) => ({ id: Number(x.id), artifact: x.artifact, version: x.version, quote: x.quote, trust: x.trust }));
+  }
+
+  /**
+   * ADR-0034: call a domain's fenced function wf.d_<name>(task, worker, fence, trust, ...args).
+   * The name is checked here; what the function may do is decided by its grants and its own checks.
+   */
+  async domainCall(c: Claim, worker: string, fn: string, trust: "trusted" | "untrusted", args: readonly unknown[]): Promise<unknown> {
+    if (!DOMAIN_FN.test(fn)) throw new Error(`not a domain function: ${fn}`);
+    if (args.length > 16) throw new Error("a domain function takes at most 16 arguments");
+    const params = args.map((a) => (a !== null && typeof a === "object" && !(a instanceof Date) ? JSON.stringify(a) : a));
+    const ph = params.map((_, i) => "$" + String(i + 5)).join(", ");
+    const sql = "SELECT to_jsonb(wf." + fn + "($1, $2, $3, $4" + (ph ? ", " + ph : "") + ")) AS r";
+    const r = await this.w1(sql, [c.taskId, worker, c.fenceToken, trust, ...params]);
+    return r.rows[0].r;
   }
 
   /** Add-on B: a task's priority (above 0 = urgent at shared limits). */

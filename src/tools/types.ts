@@ -86,6 +86,14 @@ export type TaskServices = {
     post(artifact: string, version: number, quote: string): Promise<{ id: number }>;
     read(): Promise<Array<{ id: number; artifact: string; version: number; quote: string; trust: string }>>;
   };
+  /**
+   * ADR-0034: a domain's own database functions. Only functions named
+   * wf.d_<name> can be called; the engine passes the task, worker, fence and
+   * the write trust first, so the function derives the client from the task
+   * and the caller can never name another client. Results come back as JSON.
+   * opts.untrusted marks the written data untrusted even in a clean task.
+   */
+  domain?: { call<T = unknown>(fn: string, args: readonly unknown[], opts?: { untrusted?: boolean }): Promise<T> };
   /** Batch 5.1: report a problem to a person (Needs-me page). */
   problems?: { report(kind: ProblemKind, detail: string): Promise<{ id: number }> };
   /**

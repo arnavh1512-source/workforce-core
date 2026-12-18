@@ -1,0 +1,23 @@
+-- Rollback of 0027.
+DROP FUNCTION wf.sales_lead_outcome(text, uuid, text, text, text);
+DROP FUNCTION wf.sales_dnc_add(text, text, text, text, text);
+DROP FUNCTION wf.sales_mark_sent_manually(text, uuid, text);
+DROP FUNCTION wf.sales_draft_decide(text, uuid, text, text, text, text);
+DROP FUNCTION wf.d_sales_blocked(uuid, text, bigint, text, uuid);
+DROP FUNCTION wf.d_sales_draft_add(uuid, text, bigint, text, uuid, text, text, jsonb, jsonb);
+DROP FUNCTION wf.d_sales_event(uuid, text, bigint, text, uuid, text, jsonb);
+DROP FUNCTION wf.d_sales_lead_list(uuid, text, bigint, text, text);
+DROP FUNCTION wf.d_sales_lead_get(uuid, text, bigint, text, uuid);
+DROP FUNCTION wf.d_sales_fact_add(uuid, text, bigint, text, uuid, text, text, text, timestamptz);
+DROP FUNCTION wf.d_sales_lead_add(uuid, text, bigint, text, jsonb);
+DROP FUNCTION wf._sales_rank(text);
+DROP FUNCTION wf._sales_blocked(wf.sales_leads);
+DROP FUNCTION wf._sales_lead(text, uuid);
+DROP FUNCTION wf._sales_event(text, uuid, text, jsonb);
+DROP TABLE wf.sales_do_not_contact;
+DROP TABLE wf.sales_pipeline_events;
+DROP TABLE wf.sales_drafts;
+DROP TABLE wf.sales_lead_facts;
+DROP TABLE wf.sales_leads;
+DROP FUNCTION wf.sales_drafts_guard();
+DROP FUNCTION wf.sales_append_only();
