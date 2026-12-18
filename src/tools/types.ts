@@ -83,6 +83,18 @@ export type TaskServices = {
   runVersions?(): Promise<Record<string, Record<string, number>>>;
   /** Batch 5.1: report a problem to a person (Needs-me page). */
   problems?: { report(kind: ProblemKind, detail: string): Promise<{ id: number }> };
+  /**
+   * Add-on A (ADR-0028): the client's single-owner lane for irreversible
+   * actions. At most one holder per client at a time; a holder that goes
+   * silent past its lease is replaced. acquire waits up to waitMs and returns
+   * null if the lane stayed busy.
+   */
+  lane?: {
+    acquire(ttlMs: number, waitMs: number): Promise<{ fence: string } | null>;
+    /** Extend the lease while the action runs; false if the lane was lost. */
+    renew(fence: string, ttlMs: number): Promise<boolean>;
+    release(fence: string): Promise<void>;
+  };
   /** Approvals for actions of this task's objective (ADR-0023). */
   approvals?: {
     find(actionHash: string): Promise<FoundApproval | null>;
@@ -152,6 +164,12 @@ export interface ToolAdapter<I = unknown, O = unknown> {
    * done. Required for approval-gated tools that write outside.
    */
   recheck?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
+  /**
+   * Add-on A: run through the client's single-owner lane (one at a time per
+   * client). Always on for irreversible and external_write tools; set it for
+   * internal steps that must not run twice at once (mark sent, status to booked).
+   */
+  readonly singleOwnerLane?: boolean;
   /** Batch 5.5: the action's risk, which sets how many people must approve it. Default client_facing. */
   reviewRisk?: ReviewRisk;
   checkPreconditions?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
@@ -207,7 +225,8 @@ export type GatewayEvent = {
     | "approval_requested"
     | "approval_used"
     | "approval_already_used"
-    | "approval_voided";
+    | "approval_voided"
+    | "lane_acquired";
   at: string;
   agentId: string;
   projectId: string;

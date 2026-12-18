@@ -33,6 +33,14 @@ export class ToolGateway {
   }
 }
 
+/** Add-on A: how long a call waits for a busy lane, and the lease margin past the tool's timeout. */
+export const LANE_WAIT_MS = 5_000;
+/** The lane's lease, renewed every third of it while the action runs. Shorter than LANE_WAIT_MS, so a crashed holder never blocks the next one past the wait. */
+export const LANE_LEASE_MS = 3_000;
+export function needsLane(tool: Pick<ToolAdapter, "sideEffects" | "singleOwnerLane">): boolean {
+  return tool.sideEffects === "irreversible" || tool.sideEffects === "external_write" || tool.singleOwnerLane === true;
+}
+
 /** The batch 5.4 problem with a set of tools, or null. */
 export function untrustedWithWrites(tools: ReadonlyArray<{ name: string; outputTrust: string; sideEffects: string }>): string | null {
   const readers = tools.filter((t) => t.outputTrust === "untrusted");
@@ -125,6 +133,10 @@ export class ToolSession {
       const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(input)"}: ${i.message}`).join("; ");
       return this.refuse(toolName, "invalid_input", `The input for "${toolName}" is invalid: ${issues}`);
     }
+    // Add-on A: irreversible steps run one at a time per client. Without a lane, nothing runs (fail closed).
+    if (needsLane(tool) && !this.services?.lane) {
+      return this.refuse(toolName, "lane_unavailable", `"${toolName}" must run through the client's single-owner lane, which is not available, so it was not run.`);
+    }
     if (options.signal?.aborted) return this.refuse(toolName, "cancelled", "The task was cancelled before this call ran.");
 
     const controller = new AbortController();
@@ -132,6 +144,8 @@ export class ToolSession {
     options.signal?.addEventListener("abort", onAbort, { once: true });
     const useLedger = tool.sideEffects !== "none" && this.ledger !== null && options.callId !== undefined;
     const opKey = useLedger ? fingerprint({ task: this.identity.taskId, call: options.callId, tool: tool.name }) : undefined;
+    let laneFence: string | null = null;
+    let laneTimer: NodeJS.Timeout | undefined;
     let ctx: ToolContext = {
       identity: this.identity,
       signal: controller.signal,
@@ -217,6 +231,20 @@ export class ToolSession {
           // native: safe to repeat with the same idempotency key.
         }
       }
+      if (needsLane(tool)) {
+        // Add-on A: after the ledger (a replay or an in-doubt result needs no lane), before the effect.
+        const lane = this.services!.lane!;
+        const got = await lane.acquire(LANE_LEASE_MS, LANE_WAIT_MS);
+        if (!got) {
+          if (useLedger && opKey) await this.ledger!.finish(opKey, "FAILED", null, "lane busy: not run").catch(() => {});
+          await this.emit("tool_refused", tool.name, { code: "lane_busy" });
+          return { status: "error", message: `Another irreversible action for this client is running; "${toolName}" did not run. Try again shortly.`, retryable: true };
+        }
+        laneFence = got.fence;
+        // Keep the lease while the action runs; a crashed holder stops renewing and the lane frees within one lease.
+        laneTimer = setInterval(() => void lane.renew(got.fence, LANE_LEASE_MS).catch(() => {}), Math.floor(LANE_LEASE_MS / 3));
+        await this.emit("lane_acquired", tool.name, { fence: got.fence });
+      }
       await this.emit("tool_started", tool.name);
       let data: unknown;
       try {
@@ -269,6 +297,8 @@ export class ToolSession {
       return { status: "error", message: timedOut ? `"${toolName}" timed out` : `"${toolName}" failed: ${(err as Error).message}`, retryable: timedOut };
     } finally {
       options.signal?.removeEventListener("abort", onAbort);
+      clearInterval(laneTimer);
+      if (laneFence !== null) await this.services!.lane!.release(laneFence).catch(() => {});
     }
   }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MemoryLanes } from "../../src/tools/lane.ts";
 import { z } from "zod";
 import { compileSchema } from "../../src/agents/schema.ts";
 import { fingerprint } from "../../src/core/canonical.ts";
@@ -50,7 +51,7 @@ function world() {
     { agentId: "a", projectId: "p", objectiveId: "o", taskId: "t", grantedPermissions: new Set(["send"]), quarantined: false },
     ["send_note"],
     compileSchema({ type: "object", additionalProperties: false, properties: {} }, "t"),
-    { services: { approvals: svc } },
+    { services: { approvals: svc, lane: new MemoryLanes().for("p") } },
   );
   return { state, approvals, voids, decide, session };
 }

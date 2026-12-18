@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MemoryLanes } from "../../src/tools/lane.ts";
 import { z } from "zod";
 import { compileSchema } from "../../src/agents/schema.ts";
 import { MemoryEventSink, ToolGateway, untrustedWithWrites } from "../../src/tools/gateway.ts";
@@ -51,7 +52,7 @@ describe("re-check against the live source right before acting", () => {
       recheck: () => (live.ok ? null : { code: "stale_item", message: "The item changed at the source." }),
       execute: async (i) => (sent.push(i.to), { ok: true }),
     };
-    const s = new ToolGateway(new ToolRegistry().register(tool as ToolAdapter), new MemoryEventSink()).openSession(id, ["send_x"], schema, { services: { approvals: svc } });
+    const s = new ToolGateway(new ToolRegistry().register(tool as ToolAdapter), new MemoryEventSink()).openSession(id, ["send_x"], schema, { services: { approvals: svc, lane: new MemoryLanes().for("p") } });
     const approve = () => {
       approval!.status = "APPROVED";
       approval!.decidedContentHash = approval!.contentHash;

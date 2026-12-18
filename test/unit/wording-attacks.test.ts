@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MemoryLanes } from "../../src/tools/lane.ts";
 import { z } from "zod";
 import { compileSchema } from "../../src/agents/schema.ts";
 import { MemoryEventSink, ToolGateway } from "../../src/tools/gateway.ts";
@@ -55,6 +56,7 @@ const reader: ToolAdapter<{ q: string }> = {
 function session(opts: { quarantined?: boolean; perms?: string[] } = {}) {
   const requests: number[] = [];
   const services = {
+    lane: new MemoryLanes().for("p"),
     approvals: { find: async () => null, request: async (r: { requiredSignoffs?: number }) => (requests.push(r.requiredSignoffs ?? -1), { id: "a1" }), consume: async () => {}, void: async () => {} },
   } as unknown as TaskServices;
   const reg = new ToolRegistry().register(bulkSend).register(reader);

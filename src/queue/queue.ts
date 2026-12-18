@@ -580,6 +580,33 @@ export class Queue {
     return r.rows[0]?.mode ?? null;
   }
 
+  /**
+   * Add-on A (ADR-0028): one owner per (scope, project, key), with a lease and
+   * a fence. claim returns the fence, or null while another owner's lease is
+   * live (or the key is already complete). An owner silent past its lease is
+   * replaced, and its later calls are refused.
+   */
+  async ownClaim(scope: string, project: string, key: string, owner: string, ttlSeconds: number): Promise<string | null> {
+    const r = await this.w1(`SELECT wf.own_claim($1, $2, $3, $4, $5) AS f`, [scope, project, key, owner, Math.max(1, Math.ceil(ttlSeconds))]);
+    return r.rows[0].f === null ? null : String(r.rows[0].f);
+  }
+  async ownCheck(scope: string, project: string, key: string, owner: string, fence: string): Promise<boolean> {
+    const r = await this.w1(`SELECT wf.own_check($1, $2, $3, $4, $5) AS ok`, [scope, project, key, owner, fence]);
+    return r.rows[0].ok === true;
+  }
+  async ownRenew(scope: string, project: string, key: string, owner: string, fence: string, ttlSeconds: number): Promise<boolean> {
+    const r = await this.w1(`SELECT wf.own_renew($1, $2, $3, $4, $5, $6) AS ok`, [scope, project, key, owner, fence, Math.max(1, Math.ceil(ttlSeconds))]);
+    return r.rows[0].ok === true;
+  }
+  async ownRelease(scope: string, project: string, key: string, owner: string, fence: string): Promise<boolean> {
+    const r = await this.w1(`SELECT wf.own_release($1, $2, $3, $4, $5) AS ok`, [scope, project, key, owner, fence]);
+    return r.rows[0].ok === true;
+  }
+  /** Complete once; refused (QueueRefusal WF105) for a stale owner and (WF106) a second time. */
+  async ownComplete(scope: string, project: string, key: string, owner: string, fence: string, result: unknown): Promise<void> {
+    await this.w1(`SELECT wf.own_complete($1, $2, $3, $4, $5, $6)`, [scope, project, key, owner, fence, JSON.stringify(result ?? null)]);
+  }
+
   /** Add-on D: the latest fingerprint a person locked under this name, or null. */
   async ruleLock(name: string): Promise<string | null> {
     const r = await this.o((x) => x.query(`SELECT wf.rule_lock($1) AS fp`, [name]));

@@ -9,6 +9,7 @@ import { ConfigError } from "../core/errors.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import type { GatewayEvent, GatewayEventSink, OperationLedger, TaskServices } from "../tools/types.ts";
 import { composeFeedback } from "../quality/findings.ts";
+import { databaseLane } from "../tools/lane.ts";
 
 export type WorkerEngineOptions = {
   queue: Queue;
@@ -415,6 +416,8 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
         return { id: await queue.reportProblem(claim, workerId, kind, detail) };
       },
     },
+    // Add-on A: one irreversible action at a time per client, across workers and processes.
+    lane: databaseLane(queue, ctx.projectId, `${workerId}:${claim.taskId}:${claim.fenceToken}`, { killed }),
     approvals: {
       find: (hash) => queue.findActionApproval(claim, workerId, hash),
       request: async (r) => {
