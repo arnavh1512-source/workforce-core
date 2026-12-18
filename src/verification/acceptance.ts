@@ -1,5 +1,12 @@
 import type { VerificationMethod } from "../queue/queue.ts";
-import { runCheck, type CheckRegistry, type Criterion } from "./checks.ts";
+import { runCheck, type CheckRegistry, type Criterion, type RegisteredCheck } from "./checks.ts";
+
+/** How long a registered check may run before it counts as failed. */
+export const CHECK_TIMEOUT_MS = 30_000;
+function withTimeout<T>(p: Promise<T>, ms: number, name: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  return Promise.race([p, new Promise<T>((_, reject) => (timer = setTimeout(() => reject(new Error(`check ${name} timed out after ${ms} ms`)), ms)))]).finally(() => clearTimeout(timer));
+}
 
 export type AcceptanceDecision = {
   decision: "pass" | "fail" | "escalate";
@@ -75,6 +82,7 @@ export async function evaluateWithRegistry(
   artifacts: ReadonlyMap<string, unknown>,
   registry: CheckRegistry,
   task: { projectId: string; objectiveId: string; taskId: string },
+  opts: { checkTimeoutMs?: number } = {},
 ): Promise<AcceptanceDecision> {
   const plain = criteria.filter((c) => c.check?.type !== "registered");
   const base = evaluateBasic(content, plain, method, artifacts);
@@ -91,10 +99,23 @@ export async function evaluateWithRegistry(
     else if (cr.artifact !== undefined && !artifacts.has(cr.artifact)) r = { passed: false, reason: `artifact "${cr.artifact}" is not part of the deliverable` };
     else {
       const target = cr.artifact !== undefined ? artifacts.get(cr.artifact) : (content as { result?: unknown })?.result ?? content;
+      // Fail closed (batch 2.5, add-on A): a check that errors, times out or
+      // answers with anything but a boolean counts as failed, never passed. A
+      // check declared flaky-prone runs twice by policy; different answers are
+      // reported as "flaky" and fail. Nothing is silently rerun or skipped.
+      const once = async () => {
+        const out = await withTimeout(check({ text: artifactText(target), content: target, ...task }), opts.checkTimeoutMs ?? CHECK_TIMEOUT_MS, name);
+        if (!out || typeof out.passed !== "boolean") return { passed: false, reason: `check ${name} gave an unknown result (counted as failed)` };
+        return out;
+      };
       try {
-        r = await check({ text: artifactText(target), content: target, ...task });
+        r = await once();
+        if ((check as RegisteredCheck & { flakyProbe?: boolean }).flakyProbe) {
+          const second = await once();
+          if (second.passed !== r.passed) r = { passed: false, reason: `flaky check ${name}: two runs disagreed (${r.passed ? "pass" : "fail"}, then ${second.passed ? "pass" : "fail"}); reported as flaky and counted as failed` };
+        }
       } catch (err) {
-        r = { passed: false, reason: `check ${name} failed to run: ${(err as Error).message}` };
+        r = { passed: false, reason: `check ${name} failed to run: ${(err as Error).message} (counted as failed)` };
       }
     }
     if (r.passed) passedReasons.push(`${cr.id}: ${r.reason}${where}`);

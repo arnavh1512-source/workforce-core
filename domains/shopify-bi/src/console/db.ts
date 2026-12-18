@@ -1,3 +1,5 @@
+import { stampFor } from "../../../../src/quality/verification.ts";
+import type { Criterion } from "../../../../src/verification/checks.ts";
 import type { Pool, PoolClient } from "pg";
 import { listBlockedTasks, type BlockedTask } from "../../../../src/db/blocked.ts";
 
@@ -275,8 +277,9 @@ export async function taskDetail(pool: Pool, id: string) {
     if (!t) return null;
     const events = (await c.query(`SELECT from_status, to_status, actor, at FROM wf.task_events WHERE task_id = $1 ORDER BY at`, [id])).rows;
     const outputs = (await c.query(`SELECT version, content, trust, created_at FROM wf.task_outputs WHERE task_id = $1 ORDER BY version`, [id])).rows;
-    const verdicts = (await c.query(`SELECT output_version, gate, enforced, decision, reasons, created_at FROM wf.verdicts WHERE task_id = $1 ORDER BY id`, [id])).rows;
-    return { task: t, events, outputs, verdicts };
+    const verdicts = (await c.query(`SELECT output_version, gate, method, enforced, decision, reasons, artifact_versions, created_at FROM wf.verdicts WHERE task_id = $1 ORDER BY id`, [id])).rows;
+    const criteria = ((await c.query(`SELECT criteria FROM wf.acceptance_criteria WHERE task_id = $1`, [id])).rows[0]?.criteria ?? []) as Criterion[];
+    return { task: t, events, outputs, verdicts, stamps: verdicts.map((v) => stampFor(v, criteria)) };
   });
 }
 

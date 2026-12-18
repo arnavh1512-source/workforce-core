@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import { WorkforceError } from "../core/errors.ts";
 import type { ValidatedPlan } from "../orchestrator/plan.ts";
 import type { Criterion } from "../verification/checks.ts";
+import { stampFor, type VerificationStamp } from "../quality/verification.ts";
 
 /** A write was refused because the caller no longer holds the task (WF070). */
 export class StaleWriteError extends WorkforceError {
@@ -487,6 +488,15 @@ export class Queue {
         [JSON.stringify(o.artifact_versions)],
       );
       return { taskId, version: o.version, content: o.content, trust: o.trust, artifactVersions: o.artifact_versions, artifacts: arts.rows };
+    });
+  }
+
+  /** Batch 2.4: how each output of a task was verified (every verdict, enforcing or observing, with its checks). */
+  async verificationStamps(taskId: string): Promise<VerificationStamp[]> {
+    return this.o(async (x) => {
+      const criteria = ((await x.query(`SELECT criteria FROM wf.acceptance_criteria WHERE task_id = $1`, [taskId])).rows[0]?.criteria ?? []) as Criterion[];
+      const vs = await x.query(`SELECT output_version, gate, method, decision, enforced, artifact_versions, created_at FROM wf.verdicts WHERE task_id = $1 ORDER BY id`, [taskId]);
+      return vs.rows.map((v) => stampFor(v, criteria));
     });
   }
 

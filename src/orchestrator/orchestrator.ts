@@ -11,6 +11,7 @@ import type { CheckRegistry, Criterion } from "../verification/checks.ts";
 import { buildVerifierInput, interpretVerifierOutput, type VerifierOutput } from "../verification/verifier.ts";
 import { validatePlan, type PlannerOutput, type ValidatedPlan } from "./plan.ts";
 import { applyTags, tagFindings } from "../quality/findings.ts";
+import { independenceCheck, independenceProblems, quorumDecision, realCheckRan, type IndependenceOverride, type Voter } from "../quality/verification.ts";
 
 export type OrchestratorOptions = {
   queue: Queue;
@@ -33,6 +34,10 @@ export type OrchestratorOptions = {
   shadowVerifier?: boolean;
   /** Deterministic domain checks for criteria of type "registered" (unknown names fail). */
   checks?: CheckRegistry;
+  /** Batch 2: independent voters; a finding stands only if `need` agree (gate "quorum", observe until promoted). */
+  quorum?: { voters: Voter[]; need?: number };
+  /** Batch 2: a person's override of the verifier-independence check, logged at preflight. */
+  independenceOverride?: IndependenceOverride;
 };
 
 /** A gate's judgement of one deliverable against its stored criteria. */
@@ -66,7 +71,9 @@ export type ObjectiveSummary = {
  * deadlines and budgets). Workers do the work.
  */
 export class Orchestrator {
-  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks">> & {
+  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks" | "quorum" | "independenceOverride">> & {
+    quorum?: { voters: Voter[]; need?: number };
+    independenceOverride?: IndependenceOverride;
     plannerId: string;
     defaultTaskAgent: string;
     maxPlanningAttempts: number;
@@ -77,6 +84,23 @@ export class Orchestrator {
   };
   constructor(o: OrchestratorOptions) {
     this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), ...o };
+  }
+
+  /**
+   * Batch 2.2: run before starting work. The verifier must not use the same
+   * provider and model as a writer. Gate "verifier_independence": in observe
+   * mode the problem is logged; in enforce mode this refuses to start unless a
+   * person's override was given, which is logged.
+   */
+  async preflight(): Promise<{ warnings: string[] }> {
+    const verifier = this.o.definitions.get(this.o.verifierId);
+    const writers = [...this.o.definitions.values()].filter((d) => d.id !== this.o.verifierId && d.id !== this.o.plannerId);
+    const problems = independenceProblems(verifier, writers);
+    const mode = (await this.o.queue.gateMode("verifier_independence")) === "enforce" ? "enforce" : "observe";
+    const r = independenceCheck(problems, mode, this.o.independenceOverride);
+    if (r.override) await this.o.queue.audit("verifier_independence_override", "verifier_independence", { approvedBy: r.override.approvedBy, note: r.override.note, problems }, "orchestrator");
+    else if (r.warnings.length) await this.o.queue.audit("verifier_independence_observed", "verifier_independence", { problems }, "orchestrator");
+    return { warnings: r.warnings };
   }
 
   /** Verifier runs so far (for tests and reports). */
@@ -176,8 +200,27 @@ export class Orchestrator {
         // Batch 1: tag findings. Style findings are dropped; a finding that also
         // fails on the state before this task (pre-existing) is reported but
         // never blamed on this change. Only new findings fail the task.
-        const judged = raw.decision === "fail" ? applyTags(raw, tagFindings(raw, criteria, await this.baselineFailures(t, criteria))) : raw;
-        const gate = t.method;
+        let judged = raw.decision === "fail" ? applyTags(raw, tagFindings(raw, criteria, await this.baselineFailures(t, criteria))) : raw;
+        // Batch 2.1: several independent checks; a finding stands only with a quorum.
+        let quorumEnforces = false;
+        if (this.o.quorum) {
+          const qd = await quorumDecision(this.o.quorum.voters, d, criteria, this.o.quorum.need ?? 2);
+          const decided = { decision: qd.decision, reasons: [...qd.reasons, `votes: ${qd.votes.map((v) => `${v.voter}=${v.decision}`).join(", ")}`], failedCriteria: qd.failedCriteria };
+          if (t.method === "verifier_agent" && (await queue.gateMode("quorum")) === "enforce") {
+            judged = decided;
+            quorumEnforces = true;
+          } else await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate: "quorum", ...decided });
+        }
+        // Batch 2.3: a task is not done unless a real check ran.
+        if (judged.decision === "pass") {
+          const rc = realCheckRan(t.method, criteria);
+          if (!rc.ran) {
+            if ((await queue.gateMode("real_check")) === "enforce") judged = { decision: "escalate", reasons: [`not reported done: ${rc.reason}`, ...judged.reasons], failedCriteria: [] };
+            else await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate: "real_check", decision: "fail", reasons: [rc.reason], failedCriteria: [] });
+          }
+        }
+        // A promoted quorum decides through its own gate.
+        const gate = quorumEnforces ? "quorum" : t.method;
         if ((await queue.gateMode(gate)) === "enforce") {
           await queue.reviewVersion({ taskId: t.taskId, outputVersion: d.version, gate, decision: judged.decision, method: t.method, reasons: judged.reasons, failedCriteria: judged.failedCriteria });
         } else {

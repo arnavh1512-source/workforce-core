@@ -160,6 +160,8 @@ export class TestRunner {
     const definitions = new Map<string, AgentDefinition>([[def.id, def]]);
     const providerFor = () => new FakeAgentProvider(fixtureReportAgent);
     this.orch = new Orchestrator({ queue, definitions, registry: this.registry, providerFor, prices, checks: reportChecks(this.o.host) });
+    // Batch 2.2: the verifier-independence check runs before any work (observe: logged; enforce: refuses).
+    await this.orch.preflight();
     this.engine = new WorkerEngine({
       queue, definitions, registry: this.registry, providerFor, prices, workerId: "console-test-runs", agents: [TEST_AGENT],
       concurrency: 2, leaseSeconds: 10, heartbeatMs: 1000, pollMs: 50, projectPermissions: this.o.clients.permissionsFor,

@@ -239,6 +239,8 @@ describe("hostile text on the Needs-me and task pages (T4)", () => {
       expect(page.text).toContain("&lt;script&gt;");
     }
     expect((await c.get("/")).text).toMatch(/class="untrusted"/);
+    // Batch 2.4: the task page says how each output was verified.
+    expect((await c.get(`/tasks/${task}`)).text).toMatch(/How it was verified<\/h2><ul><li>Verified by acceptance_checks \(acceptance_checks\) on output v1: fail\. Checks: c1 non_empty/);
   });
 });
 

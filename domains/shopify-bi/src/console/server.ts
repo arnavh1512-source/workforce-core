@@ -15,6 +15,7 @@ import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts"
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
 import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
 import { sectionAvailability } from "../report/sections.ts";
+import { stampText } from "../../../../src/quality/verification.ts";
 import * as db from "./db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
@@ -429,6 +430,7 @@ export class ConsoleServer {
           <tr><th>Attempts</th><td>task ${t.task_attempt}, corrections ${t.correction_round}, provider ${t.provider_attempt}</td></tr>
           <tr><th>Failure or block</th><td>${untrusted(JSON.stringify(t.failure ?? t.blocked_detail ?? t.cancel_reason ?? ""))}</td></tr></tbody></table>
         <h2>Verdicts</h2>${table(["Output", "Gate", "Enforced", "Decision", "Reasons"], d.verdicts.map((v) => [v.output_version, v.gate, v.enforced ? "yes" : "observe", v.decision, untrusted((v.reasons as string[]).join("; "))]))}
+        <h2>How it was verified</h2><ul>${d.stamps.map((s) => html`<li>${stampText(s)}</li>`)}</ul>
         <h2>Outputs</h2>${table(["Version", "Trust", "Content"], d.outputs.map((o) => [o.version, o.trust, untrusted(JSON.stringify(o.content).slice(0, 2000))]))}
         <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, new Date(e.at).toISOString()]))}`);
     });
