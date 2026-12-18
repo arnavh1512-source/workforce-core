@@ -18,6 +18,11 @@ A gate row that cannot be read counts as the safe reading: review gates read a m
 | `risk_review` | human | observe | Sign-offs scale with risk (internal 0, client-facing 1, bulk or money 2); enforce refuses an approval with too few | 0019 | Before the first real send |
 | `sandbox_required` | none | observe | A runner with real-data clients (export or live) needs `WF_SANDBOX` attested; enforce refuses to start (ADR-0027) | 0021 | **Before any real client data** (M1 blocker) |
 | `locked_rules` | verifier_agent | observe | The verifier's rules (definition and check code) must match the copy a person locked with `wf.lock_rules`; enforce refuses to start | 0021 | After a person locks the reviewed copy, before M1 runs |
+| `sales_claims_supported` | acceptance_checks | observe | A Sales draft's statements rest on the audit, a fact or the owner's offer; no promised results; enforce refuses approval of a draft that failed it (WF119) | 0028 | After the owner has read enough drafts to trust the check's false-alarm rate |
+| `sales_no_fake_personalisation` | acceptance_checks | observe | No pretended visits, referrals, meetings or unknown names in a Sales draft; enforce refuses approval | 0028 | As above |
+| `sales_no_fake_urgency` | acceptance_checks | observe | No deadlines, scarcity or pressure in a Sales draft; enforce refuses approval | 0028 | As above |
+| `sales_has_opt_out_line` | acceptance_checks | observe | A Sales draft offers a plain way to say no; enforce refuses approval | 0028 | As above |
+| `sales_send_limits` | none | observe | Daily cap and quiet hours when the owner records a manual send; observe records `send_limits_observed`, enforce refuses (WF122) | 0029 | Before the owner's first real outreach week, with the cap and hours they choose |
 
 ## Checks that are not gates
 These are enforced always, in code or in the database, not switchable:
@@ -30,6 +35,7 @@ These are enforced always, in code or in the database, not switchable:
 - the shared-limit allocator (`src/core/allocator.ts`, ADR-0029);
 - rule hygiene: evidence minimum, a person to apply, caps, sunset (migration 0023, ADR-0030);
 - honeytoken scanning of every prompt and tool result, failing closed (`src/core/honeytokens.ts`, migration 0025, ADR-0031);
-- the inbound responder's order of steps and its checks `inbound.answers_from_kb`, `inbound.no_medical_advice`, `inbound.urgent_handed_off`, `inbound.no_other_client`, `inbound.booking_has_hold` (`domains/inbound/src/responder.ts`, ADR-0032). These always block the reply and hand off to a person; they are a domain's own checks, not engine gates, so they have no observe mode. No new engine gate was added by the add-on.
+- Sales: the send switch is off by default and only a person turns it on (WF121); approval and "I sent it manually" are a person's acts; do-not-contact always blocks drafting, approval and recording a send (WF117); no Sales tool sends (migrations 0027 and 0029, ADR-0034);
+- the inbound responder's order of steps and its checks `inbound.answers_from_kb`, `inbound.no_medical_advice`, `inbound.urgent_handed_off`, `inbound.no_other_client`, `inbound.booking_has_hold` (`domains/inbound/src/responder.ts`, ADR-0032). These always block the reply and hand off to a person; they are a domain's own checks, not engine gates, so they have no observe mode. No new engine gate was added by the add-on. The Sales gates above are domain gates, all in observe mode.
 
 See [security/never-break.md](security/never-break.md) for each rule and its test.

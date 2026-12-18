@@ -99,6 +99,14 @@ Measurements that need a real model:
 - [ ] **Inbound retention:** choose a retention period and build the deletion job before real conversations are stored.
 - [ ] **Fold test:** run it on real models before adding any sub-agent.
 
+## Sales: what needs a real model, source or person (ADR-0034)
+- [ ] **Offer file:** replace the EXAMPLE values in `domains/sales/config/offer.json` with the owner's real services and prices.
+- [ ] **Real adapters** behind `PageSource` and `BusinessDirectory` (see the reference tools in `docs/milestones/sales-report.md`); keep the PoliteFetcher rules in front of them.
+- [ ] **Drafts with a real model:** how often each `sales.*` check fires and how often the owner edits a draft; then decide whether to promote any gate.
+- [ ] **Compliance review** of `docs/compliance-assumptions.md` (TRAI DND checks, DPDP retention and requests, WhatsApp opt-in) with a lawyer before the first real outreach.
+- [ ] **Retention job** for leads and facts, keeping do-not-contact hashes.
+- [ ] **Send limits:** choose the daily cap and quiet hours, then decide whether to enforce `sales_send_limits`.
+
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).
 - Hard spend cap for M1, stop at it, and report the actual cost.

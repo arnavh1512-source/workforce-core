@@ -52,9 +52,48 @@ All channels in this repository are fakes. Nothing is sent to a real person.
 - **Code:** the responder may state only facts in the business's own knowledge base, and must cite them (`inbound.answers_from_kb`). It makes no promises (discounts, "free", guarantees) that are not in the knowledge base.
 - **Flagged:** the business is responsible for keeping its knowledge base correct. A wrong price in the knowledge base will be quoted.
 
-## Sales outreach (`domains/sales`, to be built)
-This section will be filled in when the Sales domain is built. The rules it must follow:
-- cold outreach is draft-only;
-- a person sends it manually;
-- the send gate is off by default;
-- TRAI, DPDP and the WhatsApp Business policy are assumed and flagged, not legal advice.
+## Sales outreach (`domains/sales`)
+The owner contacts local businesses (clinics, cafes, restaurants, hotels) about their websites. **Everything below is assumed and flagged, not legal advice.** The code is draft-only: the system never sends anything. The owner sends each approved message personally and records it.
+
+### TRAI (unsolicited commercial communication, TCCCPR 2018)
+- **Assumed:** a one-to-one message or call that the owner makes personally to a business's published number may still count as commercial communication. Numbers registered on the National Customer Preference Register (DND) may not be contacted for commercial purposes, and bulk or automated telemarketing needs registration.
+- **Code:**
+  - No bulk or automated sending exists.
+  - The send gate is off by default.
+  - There is a daily cap (default 10 per client).
+  - Quiet hours (default 21:00 to 09:00 India time) are recorded when breached (observe mode; a person can enforce them).
+- **Flagged:**
+  - The system does **not** check the DND register. The owner must check a number before calling or texting it, or use email.
+  - Whether the owner's volume needs registration as a telemarketer is a question for a lawyer.
+
+### DPDP Act 2023 (personal data)
+- **Assumed:** a business's published phone number and email can be the personal data of its owner (for a small clinic or cafe they often are).
+- **Kept:**
+  - business name, category, city and website domain;
+  - phone and email only as one-way hashes, plus the last 4 digits or the email domain;
+  - facts from public pages, each with its page and fetch time;
+  - the pipeline history;
+  - the do-not-contact list, as hashes or domains.
+- **Not kept:** full phone numbers or emails. Facts are masked before they are stored, and the console never shows a full number.
+- **Opt-out:**
+  - A business that says no is put on the do-not-contact list at once, by phone, email or domain.
+  - That blocks new drafts, approval and recording a send.
+  - The list is append-only, so a "no" cannot be undone by mistake.
+- **Flagged:**
+  - **Retention:** none is set yet. Before real use, choose one (for example, delete leads with no reply after 6 months, but keep the do-not-contact hash) and build the deletion job.
+  - **Data requests:** access and erasure requests need a process. Erasure must keep the do-not-contact hash, or the person could be contacted again.
+  - **Notice:** a first message should say who is writing and how the contact was found (the public website). The drafts' opt-out line covers the way to say no.
+
+### WhatsApp Business policy
+- **Assumed:** WhatsApp Business messaging generally needs the person's opt-in before a business starts a conversation, and cold outreach over WhatsApp can get a number restricted.
+- **Code:** a WhatsApp draft is possible, but nothing sends it.
+- **Flagged:** the owner should use WhatsApp only with businesses that have written first or agreed to it, and use email or a call otherwise. This is not enforced in code; it is the owner's decision per lead.
+
+### Honesty in messages
+- **Code:**
+  - Every statement about the business must rest on its audit or a stored fact.
+  - Prices, discounts and "free" must come from the owner's offer file.
+  - No pretended visits, referrals or meetings; no names not found in the facts.
+  - No urgency or pressure; a plain opt-out line.
+  These are the `sales.*` checks, in observe mode.
+- **Flagged:** the checks are patterns, not understanding. The owner reads every draft before approving it.

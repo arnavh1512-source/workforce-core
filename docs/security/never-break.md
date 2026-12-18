@@ -79,6 +79,20 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | A prompt version is used only after it passes staging as it is now, and a person promotes it | `domains/inbound/src/prompts.ts` | `domains/inbound/test/unit/prompts.test.ts` |
 | The engine imports no domain, and no domain imports another | `test/unit/boundaries.test.ts` | itself (with a self-test) |
 
+## Sales (ADR-0034)
+| Rule | Enforced by | Test |
+|---|---|---|
+| The system never sends outreach; no Sales tool sends, approves or marks sent | tool definitions (all read-only), `wf_human`-only functions | `domains/sales/test/db/pipeline.test.ts`; `store.test.ts` |
+| Recording a send is impossible until a person turns sending on for the client | `wf.sales_mark_sent_manually` (WF121) | `domains/sales/test/db/send-gate.test.ts` |
+| A do-not-contact lead gets no draft, approval or recorded send | `wf._sales_blocked` in the Sales functions (WF117) | `store.test.ts`, `send-gate.test.ts`, `drafts.test.ts` |
+| Approval is bound to the exact text the person saw | content hash (WF118) | `store.test.ts`; `apps/test/db/sales-console.test.ts` |
+| A client's leads are never reachable from another client's task | `wf.d_sales_*` take the client from the task (WF120) | `store.test.ts`; `pipeline.test.ts` |
+| Full phone numbers and emails are never stored or shown | hashes in `contact.ts`; facts masked before storing; console masking | `contact.test.ts`; `pipeline.test.ts`; `apps/test/db/sales-board.test.ts` |
+| No Google Maps, no logins, robots.txt honoured | `domains/sales/src/web.ts` | `domains/sales/test/unit/web.test.ts` |
+| Facts need a source URL and fetch time, and only pages actually fetched count | constraint (migration 0027); `pipeline.ts` | `store.test.ts`; `pipeline.test.ts` |
+| Pipeline events, facts and do-not-contact entries are append-only | triggers (WF115) | `store.test.ts` |
+| Sales and BI never import each other; only `apps/` wires domains together | `test/unit/boundaries.test.ts` | itself |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|
