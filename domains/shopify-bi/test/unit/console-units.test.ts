@@ -3,6 +3,7 @@ import { hashPassword, LoginLimiter, sameToken, verifyPassword } from "../../src
 import { applyReturns, checkCsvFile, combineImports, ImportError, importOrders, parseCsv, toPaise } from "../../src/console/csv-import.ts";
 import { html, maskPhones, untrusted } from "../../src/console/html.ts";
 import { isLoopback, runState } from "../../src/console/server.ts";
+import { costSummary, formatUsd, verifierCounts } from "../../src/console/summaries.ts";
 
 const HEAD = "Name,Created at,Financial Status,Payment Method,Subtotal,Discount Amount,Shipping,Total,Refunded Amount,Shipping Zip,Lineitem sku,Lineitem quantity,Lineitem price";
 
@@ -122,5 +123,25 @@ describe("console helpers (review C4, C15)", () => {
   it("loopback means any 127.x.y.z, ::1 or localhost", () => {
     for (const h of ["127.0.0.1", "127.77.0.1", "127.255.255.254", "::1", "localhost"]) expect([h, isLoopback(h)]).toEqual([h, true]);
     for (const h of ["0.0.0.0", "128.0.0.1", "127.0.0.256", "127.0.0.1.example", "::", "10.0.0.1", "localhost.example"]) expect([h, isLoopback(h)]).toEqual([h, false]);
+  });
+});
+
+describe("verifier counts and costs leave test runs out of reports (review C13)", () => {
+  const at = "2026-11-18T10:00:00Z";
+  it("verifier counts per week are for reports; test runs are counted on their own", () => {
+    const r = (decision: string, statement: string) => ({ decision, enforced: true, created_at: at, project_id: "a", statement });
+    const c = verifierCounts([r("pass", "Report for a"), r("fail", "Report for a"), r("fail", "TEST RUN (nothing is sent): x"), r("pass", "TEST RUN (nothing is sent): y"), { ...r("fail", "Report for a"), enforced: false }]);
+    expect(c.reports).toEqual([["a 2026-W47", { pass: 1, reject: 1 }]]);
+    expect(c.testRuns).toEqual([["a 2026-W47", { pass: 1, reject: 1 }]]);
+  });
+
+  it("per-report and per-week costs exclude test runs; the month margin is fee minus reports minus test runs, exactly", () => {
+    const row = (id: string, statement: string, model: string, tool: string) => ({ id, project_id: "a", statement, created_at: at, model_usd: model, tool_usd: tool, run: null });
+    const s = costSummary([row("1", "Report for a", "0.10000001", "0.02"), row("2", "TEST RUN (nothing is sent): x", "0.05", "0")], (c) => (c === "a" ? 199 : undefined));
+    expect(s.reports.map((r) => r.id)).toEqual(["1"]);
+    expect(s.testRuns.map((r) => r.id)).toEqual(["2"]);
+    expect(s.weeks.map(([c, w, v]) => [c, w, formatUsd(v)])).toEqual([["a", "2026-W47", "$0.12000001"]]);
+    expect(s.months.map((m) => [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), formatUsd(m.fee!), formatUsd(m.margin!)])).toEqual([["a", "2026-11", "$0.12000001", "$0.05000000", "$199.00000000", "$198.82999999"]]);
+    expect(costSummary([row("3", "Report for b", "1", "0")].map((x) => ({ ...x, project_id: "b" })), () => undefined).months[0]).toMatchObject({ fee: null, margin: null });
   });
 });

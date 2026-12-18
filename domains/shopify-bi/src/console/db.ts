@@ -83,6 +83,10 @@ export async function pendingGatePromotions(pool: Pool): Promise<Array<{ id: num
 // ---- one approval -----------------------------------------------------------
 export type ApprovalDetail = PendingApproval & {
   status: string;
+  /** An action approval (a send), decided by its content hash; otherwise decided with a note (review C8). */
+  actionApproval: boolean;
+  /** For accept-with-caveats: the attempt that would be accepted (fewest unmet criteria). */
+  bestVersion: number | null;
   contentHash: string | null;
   decidedContentHash: string | null;
   decidedOperator: string | null;
@@ -116,6 +120,8 @@ export async function approvalDetail(pool: Pool, id: string): Promise<ApprovalDe
       voided: a.void_reason ? { reason: a.void_reason, at: a.voided_at } : null,
       used: a.used_at ? { at: a.used_at } : null,
       verifier: ver ? { decision: ver.decision, reasons: ver.reasons, outputVersion: ver.output_version, at: ver.created_at } : null,
+      actionApproval: a.action_hash !== null,
+      bestVersion: a.task_id && a.kind === "accept_with_caveats" ? (((await c.query(BEST_ATTEMPT, [a.task_id])).rows[0].v as number | null) ?? null) : null,
     };
   });
 }
@@ -138,6 +144,41 @@ export async function approve(pool: Pool, id: string, contentHash: string, opera
       const t = (await c.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0];
       if (t?.status === "BLOCKED" && t.blocked_reason === "awaiting_approval") await c.query(`SELECT wf.resolve_blocked($1, 'retry', $2)`, [task, `approval ${id} approved by ${operator}`]);
     }
+  });
+}
+
+/** The same rule as wf._best_attempt (0009), which wf_human may not execute: fewest unmet criteria, latest on a tie. */
+const BEST_ATTEMPT = `SELECT COALESCE(
+    (SELECT v.output_version FROM wf.verdicts v WHERE v.task_id = $1 AND v.enforced AND v.decision = 'fail'
+      ORDER BY cardinality(v.failed_criteria), v.output_version DESC LIMIT 1),
+    (SELECT max(version) FROM wf.task_outputs WHERE task_id = $1)) AS v`;
+
+/**
+ * Review C8: an approval that is not an action approval (no content to hash,
+ * such as accepting an escalated task's best attempt with caveats) is decided
+ * with a required note. Accepting with caveats then completes the escalated
+ * task on its best attempt through wf.resolve_blocked; a task waiting on the
+ * approval continues. Nothing here applies to send approvals.
+ */
+export async function approveNonAction(pool: Pool, id: string, note: string, operator: string): Promise<{ accepted: number | null }> {
+  return asRole(pool, "wf_human", false, async (c) => {
+    const r = await c.query(
+      `UPDATE wf.approvals SET status = 'APPROVED', rationale = $3, decided_operator = $2
+        WHERE id = $1 AND status = 'PENDING' AND action_hash IS NULL RETURNING task_id, kind`,
+      [id, operator, note],
+    );
+    if (r.rowCount !== 1) throw new Error("this approval is not a pending approval of this kind");
+    const { task_id: task, kind } = r.rows[0] as { task_id: string | null; kind: string };
+    if (!task) return { accepted: null };
+    const t = (await c.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0];
+    if (t?.status !== "BLOCKED") return { accepted: null };
+    if (kind === "accept_with_caveats" && t.blocked_reason === "escalated") {
+      const best = (await c.query(BEST_ATTEMPT, [task])).rows[0].v as number;
+      await c.query(`SELECT wf.resolve_blocked($1, 'accept_with_caveats', $2, $3)`, [task, `${note} (accepted by ${operator})`, best]);
+      return { accepted: best };
+    }
+    if (t.blocked_reason === "awaiting_approval") await c.query(`SELECT wf.resolve_blocked($1, 'retry', $2)`, [task, `approval ${id} approved by ${operator}`]);
+    return { accepted: null };
   });
 }
 
@@ -264,7 +305,12 @@ export async function costRows(pool: Pool) {
 export async function alertRows(pool: Pool) {
   return read(pool, async (c) => ({
     expired: (await c.query(`SELECT t.id, o.project_id, t.status, t.lease_owner, t.lease_expires_at FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status IN ('CLAIMED','IN_PROGRESS') AND t.lease_expires_at < clock_timestamp() ORDER BY t.lease_expires_at`)).rows,
-    stuck: (await c.query(`SELECT t.id, o.project_id, t.status, t.updated_at FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status IN ('CLAIMED','IN_PROGRESS','REVIEW') AND t.updated_at < clock_timestamp() - interval '30 minutes' ORDER BY t.updated_at`)).rows,
+    // Review C14: updated_at moves on every heartbeat (0003 trigger), so "stuck" is time since the last status change.
+    stuck: (await c.query(
+      `SELECT * FROM (SELECT t.id, o.project_id, t.status, COALESCE((SELECT max(e.at) FROM wf.task_events e WHERE e.task_id = t.id), t.created_at) AS changed_at
+                        FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status IN ('CLAIMED','IN_PROGRESS','REVIEW')) s
+        WHERE s.changed_at < clock_timestamp() - interval '30 minutes' ORDER BY s.changed_at`,
+    )).rows,
     retrying: (await c.query(`SELECT t.id, o.project_id, t.status, t.task_attempt, t.correction_round, t.provider_attempt FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status NOT IN ('COMPLETED','FAILED','CANCELLED') AND (t.task_attempt > 0 OR t.correction_round > 0) ORDER BY t.updated_at DESC`)).rows,
     spend: (await c.query(
       `SELECT o.id, o.project_id, o.max_cost_usd::text AS cap, COALESCE(sum(u.cost_usd), 0)::text AS spent

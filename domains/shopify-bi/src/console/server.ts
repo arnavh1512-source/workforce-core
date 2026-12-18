@@ -9,6 +9,7 @@ import { mask, renderTemplate, WHATSAPP_TEMPLATES } from "../fakes/messaging.ts"
 import type { BiHost } from "../host.ts";
 import { addDays } from "../model.ts";
 import { isoWeek, localDay, weekdayOf } from "../scheduler.ts";
+import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.ts";
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, SOURCE_LABEL, type ImportedOrders, type ImportedReturns } from "./csv-import.ts";
@@ -311,7 +312,11 @@ export class ConsoleServer {
         ${recipients ? html`<h2>Recipients (all ${String(recipients.length)})</h2>${table(["Customer", "Recipient", "Message"], recipients.map((r) => [r.customerId, maskPhones(r.recipient), untrusted(r.body)]))}` : ""}
         <h2>Verifier result for this report</h2>${verifier}
         ${stale ? html`<p class="warn">${stale}</p>` : ""}
-        ${pending && !stale ? html`
+        ${pending && !a.actionApproval ? html`
+          <form method="post" action="/approvals/${a.id}/decide">${csrfField(c.session!.csrf)}
+            <p>${a.kind === "accept_with_caveats" ? (a.bestVersion !== null ? `Accept version ${a.bestVersion} with caveats (the attempt with the fewest unmet criteria). The task completes as accepted with caveats.` : "There is no attempt to accept.") : `Approve: ${a.kind}.`}</p>
+            <label>Note (required: what you checked and why it is acceptable) <input type="text" name="note" required></label><button>Approve</button></form>` : ""}
+        ${pending && a.actionApproval && !stale ? html`
           <form method="post" action="/approvals/${a.id}/approve">${csrfField(c.session!.csrf)}<input type="hidden" name="content_hash" value="${a.contentHash ?? ""}"><button>Approve this exact message</button></form>
           ${a.tool === "send_approved_draft" ? html`<p><a href="/approvals/${a.id}/edit">Edit the draft</a></p>` : html`<p>Edit: report messages come from an approved template and the verified report, so they are not edited here. Reject, then re-run the report.</p>`}` : ""}
         ${pending ? html`<form method="post" action="/approvals/${a.id}/reject">${csrfField(c.session!.csrf)}<label>Reason (required) <input type="text" name="reason" required></label><button>Reject</button></form>` : ""}`);
@@ -328,6 +333,21 @@ export class ConsoleServer {
         return this.page(c, "Not approved", html`<p class="warn">Not approved: ${maskPhones((err as Error).message)}</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), "approved", c.params[0]!, { contentHash: hash });
+      this.redirect(c.res, `/approvals/${c.params[0]!}`);
+    });
+    this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/decide$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const note = (first(f, "note") ?? "").trim().slice(0, 1000);
+      if (!note) return this.page(c, "Approve", html`<p class="warn">A note is required.</p>`, 400);
+      let accepted: number | null;
+      try {
+        ({ accepted } = await db.approveNonAction(this.o.pool, c.params[0]!, note, this.op(c)));
+      } catch (err) {
+        await db.audit(this.o.pool, this.op(c), "approve_refused", c.params[0]!, { error: String((err as Error).message).slice(0, 200) });
+        return this.page(c, "Not approved", html`<p class="warn">Not approved: ${maskPhones((err as Error).message)}</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 409);
+      }
+      await db.audit(this.o.pool, this.op(c), "approved", c.params[0]!, { note, ...(accepted !== null ? { acceptedVersion: accepted } : {}) });
       this.redirect(c.res, `/approvals/${c.params[0]!}`);
     });
     this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/reject$/, async (c) => {
@@ -409,46 +429,28 @@ export class ConsoleServer {
     // ---- 4. verifier ----
     this.route("GET", /^\/verifier$/, async (c) => {
       const rows = await db.verifierRows(this.o.pool);
-      const weeks = new Map<string, { pass: number; reject: number }>();
-      for (const r of rows.filter((x) => x.enforced)) {
-        const w = `${r.project_id} ${isoWeek(new Date(r.created_at).toISOString().slice(0, 10)).key}`;
-        const e = weeks.get(w) ?? { pass: 0, reject: 0 };
-        if (r.decision === "pass") e.pass++;
-        else e.reject++;
-        weeks.set(w, e);
-      }
+      const counts = verifierCounts(rows);
       const caught = rows.filter((r) => r.decision !== "pass" && r.enforced);
-      this.page(c, "Verifier", html`<h2>Pass and reject counts per client and week</h2>${table(["Client and week", "Passed", "Rejected"], [...weeks.entries()].sort().map(([w, e]) => [w, e.pass, e.reject]))}
-        <h2>What was caught</h2>${table(["Client", "When", "Decision", "Failed checks", "Reasons", "Task"], caught.map((r) => [
-          r.project_id, new Date(r.created_at).toISOString(), r.decision, (r.failed_criteria as string[]).join(", "), untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
-        ]))}`);
+      const caughtTable = (xs: typeof caught) => table(["Client", "When", "Decision", "Failed checks", "Reasons", "Task"], xs.map((r) => [
+        r.project_id, new Date(r.created_at).toISOString(), r.decision, (r.failed_criteria as string[]).join(", "), untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
+      ]));
+      this.page(c, "Verifier", html`<h2>Pass and reject counts per client and week (reports)</h2>${table(["Client and week", "Passed", "Rejected"], counts.reports.map(([w, e]) => [w, e.pass, e.reject]))}
+        <h2>What was caught (reports)</h2>${caughtTable(caught.filter((r) => !isTestRun(r.statement)))}
+        <h2>Test runs (not counted above)</h2>${table(["Client and week", "Passed", "Rejected"], counts.testRuns.map(([w, e]) => [w, e.pass, e.reject]))}
+        ${caughtTable(caught.filter((r) => isTestRun(r.statement)))}`);
     });
 
     // ---- 5. costs ----
     this.route("GET", /^\/costs$/, async (c) => {
-      const rows = await db.costRows(this.o.pool);
-      const units = (usd: string) => {
-        const [i, f = ""] = usd.split(".");
-        return BigInt(i!) * 100000000n + BigInt((f + "00000000").slice(0, 8));
-      };
-      const usd = (u: bigint) => `${u < 0n ? "-" : ""}$${(u < 0n ? -u : u) / 100000000n}.${String((u < 0n ? -u : u) % 100000000n).padStart(8, "0")}`;
-      const perReport = rows.map((r) => ({ ...r, model: units(r.model_usd), tool: units(r.tool_usd) }));
-      const agg = (key: (r: (typeof perReport)[number]) => string) => {
-        const m = new Map<string, bigint>();
-        for (const r of perReport) m.set(key(r), (m.get(key(r)) ?? 0n) + r.model + r.tool);
-        return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
-      };
-      const months = agg((r) => `${r.project_id}|${new Date(r.created_at).toISOString().slice(0, 7)}`);
-      this.page(c, "Costs", html`<p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per client on the Clients page.</p>
-        <h2>Per report</h2>${table(["Client", "Report", "Model", "Tools", "Total"], perReport.map((r) => [r.project_id, r.run ?? untrusted(r.statement.slice(0, 80)), usd(r.model), usd(r.tool), usd(r.model + r.tool)]))}
-        <h2>Per week</h2>${table(["Client", "Week", "Cost"], agg((r) => `${r.project_id}|${isoWeek(new Date(r.created_at).toISOString().slice(0, 10)).key}`).map(([k, v]) => [...k.split("|"), usd(v)]))}
-        <h2>Per month, against your fee</h2>${table(["Client", "Month", "Cost", "Monthly fee", "Margin"], months.map(([k, v]) => {
-          const [client, month] = k.split("|");
-          const fee = this.o.clients.get(client!)?.billing?.monthlyFeeUsd;
-          if (fee === undefined) return [client, month, usd(v), "not entered", "margin unavailable: enter a fee"];
-          const feeUnits = BigInt(Math.round(fee * 100)) * 1000000n;
-          return [client, month, usd(v), usd(feeUnits), usd(feeUnits - v)];
-        }))}`);
+      const sum = costSummary(await db.costRows(this.o.pool), (id) => this.o.clients.get(id)?.billing?.monthlyFeeUsd);
+      const line = (r: (typeof sum.reports)[number]) => [r.project_id, r.run ?? untrusted(r.statement.slice(0, 80)), formatUsd(r.model), formatUsd(r.tool), formatUsd(r.total)];
+      this.page(c, "Costs", html`<p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per client on the Clients page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
+        <h2>Per report</h2>${table(["Client", "Report", "Model", "Tools", "Total"], sum.reports.map(line))}
+        <h2>Per week (reports)</h2>${table(["Client", "Week", "Cost"], sum.weeks.map(([client, week, v]) => [client, week, formatUsd(v)]))}
+        <h2>Test runs</h2>${table(["Client", "Test run", "Model", "Tools", "Total"], sum.testRuns.map(line))}
+        <h2>Per month, against your fee</h2>${table(["Client", "Month", "Reports", "Test runs", "Monthly fee", "Margin"], sum.months.map((m) =>
+          m.fee === null ? [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), "not entered", "margin unavailable: enter a fee"] : [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), formatUsd(m.fee), formatUsd(m.margin!)],
+        ))}`);
     });
 
     // ---- 6. alerts ----
@@ -458,7 +460,7 @@ export class ConsoleServer {
       this.page(c, "Alerts", html`
         <h2>Ambiguous sends needing a decision</h2>${table(["Task", "Client", "Detail"], a.ambiguous.map((r) => [link(r.id), r.project_id, untrusted(r.blocked_detail ?? "")]))}
         <h2>Expired leases</h2>${table(["Task", "Client", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
-        <h2>Stuck (no progress for 30 minutes)</h2>${table(["Task", "Client", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.updated_at).toISOString()]))}
+        <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Client", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.changed_at).toISOString()]))}
         <h2>Retrying</h2>${table(["Task", "Client", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
         <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Client", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, r.spent, r.cap]))}`);
     });

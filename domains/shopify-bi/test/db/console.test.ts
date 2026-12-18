@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Queue } from "../../../../src/queue/queue.ts";
 import { buildTaskServices } from "../../../../src/workers/engine.ts";
-import { freshDb, type TestDb } from "../../../../test/db/helpers.ts";
+import { asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { ClientRegistry } from "../../src/clients.ts";
 import { hashPassword, LoginLimiter, Sessions } from "../../src/console/auth.ts";
@@ -258,6 +258,34 @@ describe("approvals in the console", () => {
     const page = await c.get(`/approvals/${req.approvalId}`);
     expect(page.text).not.toContain("Approve this exact message");
     expect((await c.post(`/approvals/${req.approvalId}/approve`, { content_hash: "a".repeat(64) })).status).toBe(409);
+  });
+
+  it("an escalated task's accept-with-caveats approval is decided in the console with a note, and accepts the best attempt (review C8)", async () => {
+    const { objectiveId, ids } = await objectiveFor(q, "cesc", chainPlan([{ key: "only" }]));
+    const task = ids.get("only")!;
+    const failed = [["c1", "c2"], ["c1"], ["c1", "c2"]];
+    for (const [i, f] of failed.entries()) {
+      const claim = (await q.claim("w-esc", 30, { project: "cesc" }))!;
+      await q.start(claim, "w-esc");
+      await q.submitOutput(claim, "w-esc", { status: "completed", result: i === 1 ? "attempt B" : "attempt A" }, "trusted");
+      await q.reviewVersion({ taskId: task, outputVersion: i + 1, gate: "acceptance_checks", decision: "fail", method: "acceptance_checks", reasons: [`unmet: ${f.join(", ")}`], failedCriteria: f });
+    }
+    expect((await db.pool.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0]).toEqual({ status: "BLOCKED", blocked_reason: "escalated" });
+    await asRoleCommit(db.pool, "wf_orchestrator", (x) => x.query(`INSERT INTO wf.approvals (objective_id, task_id, kind, summary) VALUES ($1, $2, 'accept_with_caveats', 'accept the best attempt <script>x</script>')`, [objectiveId, task]));
+    const id = (await db.pool.query(`SELECT id FROM wf.approvals WHERE objective_id = $1`, [objectiveId])).rows[0].id as string;
+    const c = await loggedIn();
+    const page = await c.get(`/approvals/${id}`);
+    expect(page.text).not.toContain("Approve this exact message");
+    expect(page.text).not.toContain("<script>x</script>");
+    expect(page.text).toContain("Accept version 2 with caveats");
+    expect((await c.post(`/approvals/${id}/decide`, { note: " " })).status).toBe(400);
+    expect((await c.post(`/approvals/${id}/approve`, { content_hash: "" })).status).toBe(400); // the hash path is only for action approvals
+    expect((await c.post(`/approvals/${id}/decide`, { note: "numbers checked by hand; c1 accepted" })).status).toBe(303);
+    expect((await db.pool.query(`SELECT status, decided_operator, rationale FROM wf.approvals WHERE id = $1`, [id])).rows[0]).toEqual({ status: "APPROVED", decided_operator: "owner", rationale: "numbers checked by hand; c1 accepted" });
+    expect((await db.pool.query(`SELECT status, completion_kind FROM wf.tasks WHERE id = $1`, [task])).rows[0]).toEqual({ status: "COMPLETED", completion_kind: "accepted_with_caveats" });
+    const v = (await db.pool.query(`SELECT output_version, decision FROM wf.verdicts WHERE task_id = $1 AND gate = 'human'`, [task])).rows;
+    expect(v).toEqual([{ output_version: 2, decision: "accepted_with_caveats" }]);
+    expect((await audits("approved")).some((d) => d.note === "numbers checked by hand; c1 accepted")).toBe(true);
   });
 
   it("rejecting needs a reason; a rejected send cannot happen", async () => {
