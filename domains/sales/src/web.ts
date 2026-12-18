@@ -137,6 +137,8 @@ export type FetchRefusal = { refused: string };
 
 /** The only way Sales reads a page: policy, robots.txt, shared limits, then the page source. */
 export class PoliteFetcher {
+  /** Pages this fetcher returned, by URL, with when: facts may cite only these (provenance). */
+  readonly fetched = new Map<string, string>();
   private readonly robots = new Map<string, Promise<string | null>>(); // host -> robots text, or null = do not fetch (one read per host, shared)
   private readonly source: PageSource;
   private readonly allocator: Allocator;
@@ -190,7 +192,9 @@ export class PoliteFetcher {
     const p = /html/i.test(r.contentType) ? pageText(raw) : { title: "", text: raw, hasPasswordField: false, links: [], meta: { viewport: false, description: null, structuredData: [] } };
     if (p.hasPasswordField) return { refused: "the page is a login form" };
     const truncated = p.text.length > MAX_TEXT_CHARS || r.body.length > MAX_PAGE_BYTES;
-    return { url: u.toString(), fetchedAt: this.now().toISOString(), title: p.title, text: p.text.slice(0, MAX_TEXT_CHARS), truncated, links: p.links, meta: p.meta };
+    const fetchedAt = this.now().toISOString();
+    this.fetched.set(u.toString(), fetchedAt);
+    return { url: u.toString(), fetchedAt, title: p.title, text: p.text.slice(0, MAX_TEXT_CHARS), truncated, links: p.links, meta: p.meta };
   }
 }
 

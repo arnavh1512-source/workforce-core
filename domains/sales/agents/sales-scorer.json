@@ -1,0 +1,62 @@
+{
+  "id": "sales-scorer",
+  "version": 1,
+  "role": "worker",
+  "description": "Scores a lead from its category, city and latest audit. Deterministic: run without a model.",
+  "instructionsFile": "instructions/sales-scorer.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 1500
+  },
+  "tools": [
+    "lead_score"
+  ],
+  "permissions": [
+    "leads:read"
+  ],
+  "stepType": "lookup",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leadId"
+    ],
+    "properties": {
+      "leadId": {
+        "type": "string",
+        "pattern": "^[0-9a-f-]{36}$"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "done"
+    ],
+    "properties": {
+      "done": {
+        "type": "boolean"
+      }
+    }
+  },
+  "limits": {
+    "maxTurns": 2,
+    "maxToolCalls": 1,
+    "maxInputTokens": 40000,
+    "maxOutputTokens": 4000,
+    "maxCostUsd": 0.001
+  },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

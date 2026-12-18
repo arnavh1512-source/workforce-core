@@ -1,0 +1,166 @@
+{
+  "id": "sales-reviewer",
+  "version": 1,
+  "role": "worker",
+  "description": "Reads a draft, its check results and the lead, and says whether it is ready for the owner or needs a revision. It cannot approve or send anything.",
+  "instructionsFile": "instructions/sales-reviewer.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 1500
+  },
+  "tools": [
+    "read_lead"
+  ],
+  "permissions": [
+    "leads:read"
+  ],
+  "stepType": "judgment",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leadId",
+      "draft",
+      "checks"
+    ],
+    "properties": {
+      "leadId": {
+        "type": "string",
+        "pattern": "^[0-9a-f-]{36}$"
+      },
+      "draft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel",
+          "body",
+          "claims"
+        ],
+        "properties": {
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp",
+              "call_script"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 3000
+          },
+          "claims": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "basis"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 300
+                },
+                "basis": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "check": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "fact": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "offer": {
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "checks": {
+        "type": "array",
+        "maxItems": 10,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "check",
+            "ok",
+            "problems"
+          ],
+          "properties": {
+            "check": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "problems": {
+              "type": "array",
+              "maxItems": 30,
+              "items": {
+                "type": "string",
+                "maxLength": 400
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "decision",
+      "notes"
+    ],
+    "properties": {
+      "decision": {
+        "enum": [
+          "ready_for_owner",
+          "revise"
+        ]
+      },
+      "notes": {
+        "type": "array",
+        "maxItems": 10,
+        "items": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    }
+  },
+  "limits": {
+    "maxTurns": 3,
+    "maxToolCalls": 2,
+    "maxInputTokens": 40000,
+    "maxOutputTokens": 4000,
+    "maxCostUsd": 0.03
+  },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "sales-researcher",
+  "version": 1,
+  "role": "worker",
+  "description": "Reads a lead's public pages and reports facts, each with the page it came from. Reads untrusted pages, so it holds no tool that writes; code stores the facts.",
+  "instructionsFile": "instructions/sales-researcher.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 1500
+  },
+  "tools": [
+    "read_lead",
+    "fetch_public_page"
+  ],
+  "permissions": [
+    "leads:read",
+    "web:read"
+  ],
+  "stepType": "lookup",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leadId"
+    ],
+    "properties": {
+      "leadId": {
+        "type": "string",
+        "pattern": "^[0-9a-f-]{36}$"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "facts"
+    ],
+    "properties": {
+      "facts": {
+        "type": "array",
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value",
+            "sourceUrl"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,40}$"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "sourceUrl": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
+        }
+      }
+    }
+  },
+  "limits": {
+    "maxTurns": 6,
+    "maxToolCalls": 6,
+    "maxInputTokens": 40000,
+    "maxOutputTokens": 4000,
+    "maxCostUsd": 0.05
+  },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

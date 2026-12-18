@@ -1,0 +1,243 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { buildDefinition, type AgentDefinition } from "../../../src/agents/loader.ts";
+import { selectModel } from "../../../src/agents/model-selector.ts";
+import { runAgent } from "../../../src/agents/runtime.ts";
+import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
+import type { ModelProvider } from "../../../src/providers/types.ts";
+import { MemoryEventSink, ToolGateway, type ToolSession } from "../../../src/tools/gateway.ts";
+import { ToolRegistry } from "../../../src/tools/registry.ts";
+import type { TaskServices } from "../../../src/tools/types.ts";
+import type { SiteAudit } from "./audit.ts";
+import { storeDraft } from "./drafts.ts";
+import type { Offer } from "./offer.ts";
+import { readLead, recordAudit, recordScore } from "./record.ts";
+import type { LeadScore } from "./score.ts";
+import { salesAuditTools, salesLeadTools, salesReadTools } from "./tools.ts";
+import type { CheckResult } from "./verification/checks.ts";
+import type { BusinessDirectory, PoliteFetcher } from "./web.ts";
+
+/**
+ * The Sales pipeline (batch 5; ADR-0034). Six roles, fewest tools each:
+ *   researcher        read_lead, fetch_public_page     model
+ *   auditor           site_audit                       no model (deterministic)
+ *   scorer            lead_score                       no model (deterministic)
+ *   drafter           read_lead                        model
+ *   reviewer          read_lead                        model (advises only)
+ *   follow-up planner read_lead                        model
+ * No role holds a tool that sends, approves or marks anything sent; agents
+ * read and submit, and this code records their results (untrusted) under the
+ * lead's single owner. Up to 6 leads run at once per client; one lead's steps
+ * run one after another, by one owner. Irreversible steps (approve, "I sent
+ * it manually", outcomes) are a person's, in the console, through the
+ * client's single-owner lane (ADR-0028).
+ */
+export const ROLES = ["researcher", "auditor", "scorer", "drafter", "reviewer", "followup-planner"] as const;
+export type Role = (typeof ROLES)[number];
+export const MODEL_ROLES: readonly Role[] = ["researcher", "drafter", "reviewer", "followup-planner"];
+export const MAX_CONCURRENCY = 6;
+export const LEAD_SCOPE = "sales_lead";
+export const AGENTS_DIR = join(import.meta.dirname, "../agents");
+
+export type Ownership = {
+  ownClaim(scope: string, project: string, key: string, owner: string, ttlSeconds: number): Promise<string | null>;
+  ownRelease(scope: string, project: string, key: string, owner: string, fence: string): Promise<boolean>;
+};
+
+export function salesRegistry(deps: { fetcher: PoliteFetcher; directory: BusinessDirectory; now?: () => Date }): ToolRegistry {
+  const r = new ToolRegistry();
+  for (const t of [...salesReadTools(deps), ...salesAuditTools({ fetcher: deps.fetcher, ...(deps.now ? { now: deps.now } : {}) }), ...salesLeadTools()]) r.register(t);
+  return r;
+}
+
+export async function salesDefinitions(registry: ToolRegistry): Promise<Record<Role, AgentDefinition>> {
+  const out = {} as Record<Role, AgentDefinition>;
+  for (const f of readdirSync(AGENTS_DIR).filter((x) => x.endsWith(".json"))) {
+    const def = await buildDefinition(JSON.parse(readFileSync(join(AGENTS_DIR, f), "utf8")), f, AGENTS_DIR, { registry });
+    out[def.id.replace(/^sales-/, "") as Role] = def;
+  }
+  return out;
+}
+
+export type PipelineDeps = {
+  project: string;
+  services: TaskServices;
+  registry: ToolRegistry;
+  definitions: Record<Role, AgentDefinition>;
+  fetcher: PoliteFetcher;
+  providerFor: (role: Role) => ModelProvider;
+  ownership: Ownership;
+  owner: string;
+  offer: Offer;
+  now: () => Date;
+  concurrency?: number;
+  scoreThreshold?: number;
+  maxDraftAttempts?: number;
+};
+
+export type LeadOutcome =
+  | { leadId: string; outcome: "busy" | "blocked" }
+  | { leadId: string; outcome: "scored_low"; score: number }
+  | { leadId: string; outcome: "drafted" | "needs_owner"; score: number; drafts: Array<{ id: string; version: number; checks: CheckResult[] }>; review: string[] }
+  | { leadId: string; outcome: "failed"; step: Role; detail: string };
+
+export class SalesPipeline {
+  private readonly d: PipelineDeps;
+  private active = 0;
+  maxActive = 0;
+  readonly prices = new PriceTable(ANTHROPIC_PRICES);
+  constructor(d: PipelineDeps) {
+    if ((d.concurrency ?? MAX_CONCURRENCY) > MAX_CONCURRENCY || (d.concurrency ?? 1) < 1) throw new Error(`sales concurrency must be 1 to ${MAX_CONCURRENCY}`);
+    for (const r of ROLES) if (!d.definitions[r]) throw new Error(`missing role ${r}`);
+    this.d = d;
+  }
+
+  private session(role: Role, leadId: string): ToolSession {
+    const def = this.d.definitions[role];
+    return new ToolGateway(this.d.registry, new MemoryEventSink()).openSession(
+      { agentId: def.id, projectId: this.d.project, objectiveId: `sales:${this.d.project}`, taskId: `sales:${role}:${leadId}`, grantedPermissions: new Set(def.permissions), quarantined: false },
+      def.tools, def.outputSchema, { services: this.d.services },
+    );
+  }
+
+  /** A model role: run the agent; its output is untrusted whenever it read untrusted content. */
+  private async agent(role: Role, leadId: string, input: unknown): Promise<{ ok: true; output: unknown } | { ok: false; detail: string }> {
+    const def = this.d.definitions[role];
+    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session: this.session(role, leadId), model: selectModel(def), prices: this.prices });
+    return r.status === "submitted" ? { ok: true, output: r.output } : { ok: false, detail: `${r.status}${"detail" in r ? `: ${r.detail}` : ""}` };
+  }
+
+  /** A deterministic role: its one tool, under its own identity and permissions, without a model. */
+  private async tool<T>(role: Role, leadId: string): Promise<T | { refused: string }> {
+    const def = this.d.definitions[role];
+    const r = await this.session(role, leadId).invoke(def.tools[0]!, { leadId });
+    if (r.status !== "ok") throw new Error(`${def.tools[0]} ${r.status}: ${"refusal" in r ? r.refusal.message : "message" in r ? r.message : ""}`);
+    return r.data as T | { refused: string };
+  }
+
+  async run(leadIds: readonly string[]): Promise<LeadOutcome[]> {
+    const limit = this.d.concurrency ?? MAX_CONCURRENCY;
+    const out: LeadOutcome[] = new Array(leadIds.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < leadIds.length) {
+        const i = next++;
+        this.active++;
+        this.maxActive = Math.max(this.maxActive, this.active);
+        try {
+          out[i] = await this.owned(leadIds[i]!);
+        } finally {
+          this.active--;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, leadIds.length) }, worker));
+    return out;
+  }
+
+  /** One owner per lead: another worker holding it means "busy", never a second pass. */
+  private async owned(leadId: string): Promise<LeadOutcome> {
+    const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, 300);
+    if (fence === null) return { leadId, outcome: "busy" };
+    try {
+      return await this.process(leadId);
+    } finally {
+      await this.d.ownership.ownRelease(LEAD_SCOPE, this.d.project, leadId, this.d.owner, fence);
+    }
+  }
+
+  private async process(leadId: string): Promise<LeadOutcome> {
+    const dom = this.d.services.domain!;
+    let v = await readLead(dom, leadId);
+    if (v.blocked) return { leadId, outcome: "blocked" };
+    // Research: facts only from pages this pipeline actually fetched, with their fetch time.
+    if (v.lead.status === "new") {
+      const r = await this.agent("researcher", leadId, { leadId });
+      if (!r.ok) return { leadId, outcome: "failed", step: "researcher", detail: r.detail };
+      const facts = (r.output as { facts: Array<{ kind: string; value: string; sourceUrl: string }> }).facts;
+      let kept = 0;
+      for (const f of facts) {
+        const at = this.d.fetcher.fetched.get(f.sourceUrl);
+        if (!at) continue; // a page nobody fetched: not a fact
+        await dom.call("d_sales_fact_add", [leadId, f.kind, f.value, f.sourceUrl, at], { untrusted: true });
+        kept++;
+      }
+      await dom.call("d_sales_event", [leadId, "researched", { facts: kept, dropped: facts.length - kept }], { untrusted: true });
+    }
+    const audit = await this.tool<SiteAudit>("auditor", leadId);
+    if ("refused" in audit) return { leadId, outcome: "blocked" };
+    await recordAudit(dom, leadId, audit);
+    const score = await this.tool<LeadScore>("scorer", leadId);
+    if ("refused" in score) return { leadId, outcome: "blocked" };
+    await recordScore(dom, leadId, score);
+    if (score.score < (this.d.scoreThreshold ?? 50)) return { leadId, outcome: "scored_low", score: score.score };
+    // Draft, check, review; at most maxDraftAttempts drafts, then the owner decides.
+    const drafts: Array<{ id: string; version: number; checks: CheckResult[] }> = [];
+    let feedback: string[] = [];
+    let review: string[] = [];
+    for (let attempt = 0; attempt < (this.d.maxDraftAttempts ?? 2); attempt++) {
+      const r = await this.agent("drafter", leadId, { leadId, channel: "email", offer: this.d.offer, feedback });
+      if (!r.ok) return { leadId, outcome: "failed", step: "drafter", detail: r.detail };
+      const stored = await storeDraft(dom, leadId, r.output, this.d.offer);
+      if ("refused" in stored) return { leadId, outcome: "blocked" };
+      drafts.push(stored);
+      const rv = await this.agent("reviewer", leadId, { leadId, draft: r.output as object, checks: stored.checks });
+      if (!rv.ok) return { leadId, outcome: "failed", step: "reviewer", detail: rv.detail };
+      const decision = rv.output as { decision: "ready_for_owner" | "revise"; notes: string[] };
+      review = decision.notes;
+      const failed = stored.checks.filter((c) => !c.ok).flatMap((c) => c.problems);
+      // The reviewer advises; a failed check always means another attempt, whatever it says.
+      if (decision.decision === "ready_for_owner" && failed.length === 0) return { leadId, outcome: "drafted", score: score.score, drafts, review };
+      feedback = [...failed, ...decision.notes].slice(0, 10);
+    }
+    v = await readLead(dom, leadId);
+    return { leadId, outcome: "needs_owner", score: score.score, drafts, review };
+  }
+
+  /**
+   * Follow-ups for leads the owner contacted: at most 2, at least 4 days
+   * after the last message, never after a reply, an outcome or a stop. The
+   * planner proposes; this code enforces; nothing is sent.
+   */
+  async planFollowUps(leadIds: readonly string[], today: string): Promise<Array<{ leadId: string; planned: string | null; why: string }>> {
+    const dom = this.d.services.domain!;
+    const out: Array<{ leadId: string; planned: string | null; why: string }> = [];
+    for (const leadId of leadIds) {
+      const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, 120);
+      if (fence === null) {
+        out.push({ leadId, planned: null, why: "busy" });
+        continue;
+      }
+      try {
+        const v = await readLead(dom, leadId);
+        if (v.blocked || v.lead.status !== "sent_manually") {
+          out.push({ leadId, planned: null, why: `status ${v.blocked ? "do_not_contact" : v.lead.status}` });
+          continue;
+        }
+        const planned = v.events.filter((e) => e.kind === "followup_planned").length;
+        if (planned >= 2) {
+          out.push({ leadId, planned: null, why: "already followed up twice" });
+          continue;
+        }
+        const r = await this.agent("followup-planner", leadId, { leadId, today });
+        if (!r.ok) {
+          out.push({ leadId, planned: null, why: `planner failed: ${r.detail}` });
+          continue;
+        }
+        const p = r.output as { followUpOn: string | null; note: string };
+        const lastSent = v.events.filter((e) => e.kind === "sent_manually" || e.kind === "followup_planned").map((e) => String((e.detail as { on?: string }).on ?? e.at).slice(0, 10)).sort().at(-1)!;
+        const earliest = new Date(`${lastSent}T00:00:00Z`);
+        earliest.setUTCDate(earliest.getUTCDate() + 4);
+        if (!p.followUpOn) out.push({ leadId, planned: null, why: "planner proposed none" });
+        else if (p.followUpOn < earliest.toISOString().slice(0, 10) || p.followUpOn < today) out.push({ leadId, planned: null, why: `too soon: not before ${earliest.toISOString().slice(0, 10)}` });
+        else {
+          await dom.call("d_sales_event", [leadId, "followup_planned", { on: p.followUpOn, note: p.note.slice(0, 300) }], { untrusted: true });
+          out.push({ leadId, planned: p.followUpOn, why: "planned" });
+        }
+      } finally {
+        await this.d.ownership.ownRelease(LEAD_SCOPE, this.d.project, leadId, this.d.owner, fence);
+      }
+    }
+    return out;
+  }
+}

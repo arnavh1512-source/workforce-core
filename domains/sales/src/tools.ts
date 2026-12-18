@@ -3,7 +3,7 @@ import type { ToolAdapter, ToolContext } from "../../../src/tools/types.ts";
 import { dedupeKey, leadContact, maskContacts } from "./contact.ts";
 import { CATEGORIES, readLeads, type LeadField } from "./import.ts";
 import { auditSite } from "./audit.ts";
-import { latestAudit, readLead } from "./record.ts";
+import { latestAudit, latestScore, readLead } from "./record.ts";
 import { DEFAULT_SCORE_CONFIG, scoreLead, type ScoreConfig } from "./score.ts";
 import type { BusinessDirectory, FetchedPage, PoliteFetcher } from "./web.ts";
 
@@ -128,4 +128,27 @@ export function salesAuditTools(deps: { fetcher: PoliteFetcher; now?: () => Date
     },
   };
   return [audit, score];
+}
+
+/** Batch 5: one read of a lead for the agents (contacts masked; facts are outside content). */
+export function salesLeadTools(): ToolAdapter[] {
+  const read: ToolAdapter<{ leadId: string }> = {
+    ...base, name: "read_lead", intent: "read", sideEffects: "none", outputTrust: "untrusted", requiredPermissions: ["leads:read"], timeoutMs: 10_000,
+    description: "Read one lead: its business details, facts (with the page each came from and a fact id to cite), the latest audit's failed checks with evidence, its score, and its history.",
+    inputSchema: LEAD_ID,
+    execute: async (i, ctx) => {
+      const v = await readLead(domainOf(ctx), i.leadId);
+      const audit = latestAudit(v);
+      return {
+        lead: { id: v.lead.id, name: maskContacts(v.lead.business_name), category: v.lead.category, city: v.lead.city, website: v.lead.domain, status: v.lead.status, phoneLast4: v.lead.phone_last4 },
+        blocked: v.blocked,
+        facts: v.facts.filter((f) => !f.kind.startsWith("audit_")).map((f) => ({ id: f.id, kind: f.kind, value: maskContacts(f.value), sourceUrl: f.sourceUrl })),
+        failedChecks: (audit?.checks ?? []).filter((c) => c.result === "fail").map((c) => ({ check: c.id, note: c.note, evidence: c.evidence.slice(0, 1) })),
+        unknownChecks: (audit?.checks ?? []).filter((c) => c.result === "unknown").map((c) => c.id),
+        score: latestScore(v)?.score ?? null,
+        history: v.events.map((e) => ({ kind: e.kind, at: e.at })),
+      };
+    },
+  };
+  return [read];
 }
