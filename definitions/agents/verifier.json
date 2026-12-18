@@ -76,6 +76,11 @@
             }
           }
         }
+      },
+      "changedSincePreviousVersion": {
+        "type": "string",
+        "maxLength": 20000,
+        "description": "Later review rounds: lines of the work that changed since the previous version (+ added, - removed). Review the change; earlier unchanged parts were reviewed before."
       }
     }
   },

@@ -7,6 +7,7 @@ import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../qu
 import { ToolGateway } from "../tools/gateway.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import type { GatewayEvent, GatewayEventSink, OperationLedger, TaskServices } from "../tools/types.ts";
+import { composeFeedback } from "../quality/findings.ts";
 
 export type WorkerEngineOptions = {
   queue: Queue;
@@ -390,7 +391,17 @@ export function taskEnvelope(ctx: TaskContext): Record<string, unknown> {
     })),
   };
   if (ctx.instructions) env.instructions = ctx.instructions;
-  if (ctx.lastVerdict && !ctx.lastVerdict.passed) env.feedback = ctx.lastVerdict.reasons;
+  if (ctx.lastVerdict && !ctx.lastVerdict.passed) {
+    // Batch 1: a finding raised in an earlier round is marked still open, not raised again as new.
+    const earlier = (ctx.messages ?? [])
+      .filter((m) => m.type === "correction_request")
+      .map((m) => m.payload as { round?: number; reasons?: string[]; failedCriteria?: string[] })
+      .filter((p) => typeof p.round === "number")
+      .map((p) => ({ round: p.round!, reasons: p.reasons ?? [], failedCriteria: p.failedCriteria ?? [] }));
+    const f = composeFeedback({ reasons: ctx.lastVerdict.reasons, failedCriteria: ctx.lastVerdict.failedCriteria }, earlier);
+    env.feedback = f.feedback;
+    env.feedbackInstruction = f.instruction;
+  }
   const inputArtifacts = ctx.inputs.map((i) => i.artifacts ?? []);
   if (inputArtifacts.some((a) => a.length)) (env.inputs as Array<Record<string, unknown>>).forEach((x, k) => (x.artifacts = inputArtifacts[k]));
   if (ctx.artifacts?.length) env.artifacts = ctx.artifacts.map((a) => ({ name: a.name, access: a.access, headVersion: a.headVersion }));

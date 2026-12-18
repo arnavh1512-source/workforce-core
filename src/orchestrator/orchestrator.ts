@@ -10,6 +10,7 @@ import { evaluateBasic, evaluateWithRegistry, type AcceptanceDecision } from "..
 import type { CheckRegistry, Criterion } from "../verification/checks.ts";
 import { buildVerifierInput, interpretVerifierOutput, type VerifierOutput } from "../verification/verifier.ts";
 import { validatePlan, type PlannerOutput, type ValidatedPlan } from "./plan.ts";
+import { applyTags, tagFindings } from "../quality/findings.ts";
 
 export type OrchestratorOptions = {
   queue: Queue;
@@ -166,12 +167,16 @@ export class Orchestrator {
           const r = await obs.judge(d, criteria, task);
           await queue.recordObservation({ taskId: t.taskId, outputVersion: d.version, gate: obs.gate, decision: r.decision, reasons: r.reasons, failedCriteria: r.failedCriteria });
         }
-        const judged =
+        const raw =
           t.method === "verifier_agent"
             ? await this.verifierJudge(d, criteria, task)
             : criteria.some((c) => c.check?.type === "registered")
               ? await evaluateWithRegistry(d.content, criteria, t.method, artifactMap(d), this.o.checks, { projectId: t.projectId, objectiveId: t.objectiveId, taskId: t.taskId })
               : evaluateBasic(d.content, criteria, t.method, artifactMap(d));
+        // Batch 1: tag findings. Style findings are dropped; a finding that also
+        // fails on the state before this task (pre-existing) is reported but
+        // never blamed on this change. Only new findings fail the task.
+        const judged = raw.decision === "fail" ? applyTags(raw, tagFindings(raw, criteria, await this.baselineFailures(t, criteria))) : raw;
         const gate = t.method;
         if ((await queue.gateMode(gate)) === "enforce") {
           await queue.reviewVersion({ taskId: t.taskId, outputVersion: d.version, gate, decision: judged.decision, method: t.method, reasons: judged.reasons, failedCriteria: judged.failedCriteria });
@@ -192,6 +197,19 @@ export class Orchestrator {
       }
     }
     return n;
+  }
+
+  /** Criteria (with an executable check on an artifact) that already fail on the baseline: the state before the task. */
+  private async baselineFailures(t: { taskId: string; projectId: string; objectiveId: string; method: VerificationMethod }, criteria: Criterion[]): Promise<Set<string>> {
+    const onArtifacts = criteria.filter((c) => c.artifact !== undefined && c.check !== undefined && c.kind !== "style");
+    if (!onArtifacts.length || t.method === "verifier_agent" || t.method === "none") return new Set();
+    const base = await this.o.queue.baselineArtifacts(t.taskId);
+    const present = onArtifacts.filter((c) => base.has(c.artifact!));
+    if (!present.length) return new Set();
+    const r = present.some((c) => c.check?.type === "registered")
+      ? await evaluateWithRegistry({ status: "completed", result: "" }, present, t.method, base, this.o.checks, { projectId: t.projectId, objectiveId: t.objectiveId, taskId: t.taskId })
+      : evaluateBasic({ status: "completed", result: "" }, present, t.method, base);
+    return new Set(r.failedCriteria);
   }
 
   private observerGates(method: VerificationMethod): Array<{ gate: string; judge: Judge }> {
@@ -225,7 +243,8 @@ export class Orchestrator {
     );
     const run = await runAgent({
       definition: def,
-      input: buildVerifierInput(d, criteria),
+      // Later rounds: the change since the previous version too (the work only, never an earlier verdict).
+      input: buildVerifierInput(d, criteria, d.version > 1 ? ((await queue.outputVersion(task.taskId, d.version - 1)) ?? undefined) : undefined),
       provider: this.o.providerFor(def, model.model),
       session,
       model,

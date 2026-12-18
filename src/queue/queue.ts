@@ -490,6 +490,34 @@ export class Queue {
     });
   }
 
+  /** One stored output version of a task (its content only). */
+  async outputVersion(taskId: string, version: number): Promise<{ content: unknown } | null> {
+    const r = await this.o((x) => x.query(`SELECT content FROM wf.task_outputs WHERE task_id = $1 AND version = $2`, [taskId, version]));
+    return r.rows[0] ? { content: r.rows[0].content } : null;
+  }
+
+  /**
+   * The state before this task changed anything (improvement pass, batch 1):
+   * for each artifact bound into its latest deliverable, the latest version
+   * written before the task's first write to it. An artifact the task created
+   * has no baseline.
+   */
+  async baselineArtifacts(taskId: string): Promise<Map<string, unknown>> {
+    return this.o(async (x) => {
+      const r = await x.query(
+        `WITH o AS (SELECT artifact_versions FROM wf.task_outputs WHERE task_id = $1 ORDER BY version DESC LIMIT 1),
+              b AS (SELECT key::uuid AS artifact_id FROM o, jsonb_each_text(o.artifact_versions))
+         SELECT a.name, v.content FROM b JOIN wf.artifacts a ON a.id = b.artifact_id
+           JOIN LATERAL (SELECT w.content FROM wf.artifact_versions w
+                          WHERE w.artifact_id = b.artifact_id
+                            AND w.version < COALESCE((SELECT min(x2.version) FROM wf.artifact_versions x2 WHERE x2.artifact_id = b.artifact_id AND x2.source_task = $1), 2147483647)
+                          ORDER BY w.version DESC LIMIT 1) v ON true`,
+        [taskId],
+      );
+      return new Map(r.rows.map((row) => [row.name as string, row.content as unknown]));
+    });
+  }
+
   /** An enforcing verdict on a specific output version through a gate (WF094 if the version is not current). */
   async reviewVersion(v: {
     taskId: string;

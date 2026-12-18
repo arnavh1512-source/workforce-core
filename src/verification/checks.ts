@@ -24,6 +24,8 @@ export const Criterion = z.strictObject({
   check: Check.optional(),
   /** Run the check on this shared artifact (as bound into the deliverable) instead of the result text. */
   artifact: z.string().regex(/^[a-z0-9][a-z0-9._/-]{0,127}$/).optional(),
+  /** "style": never fails a task and is not sent back (improvement pass, batch 1). Default "required". */
+  kind: z.enum(["required", "style"]).optional(),
 });
 export type Criterion = z.infer<typeof Criterion>;
 

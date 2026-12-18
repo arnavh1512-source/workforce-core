@@ -145,6 +145,10 @@
           }
         }
       },
+      "feedbackInstruction": {
+        "type": "string",
+        "maxLength": 1000
+      },
       "feedback": {
         "type": "array",
         "maxItems": 20,

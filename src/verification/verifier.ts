@@ -2,6 +2,7 @@ import type { Deliverable } from "../queue/queue.ts";
 import type { AcceptanceDecision } from "./acceptance.ts";
 import { artifactText } from "./acceptance.ts";
 import type { Criterion } from "./checks.ts";
+import { changedLines } from "../quality/diff.ts";
 
 /**
  * The verifier boundary (ADR-0016, ADR-0022). The verifier's input is built
@@ -16,6 +17,8 @@ export type VerifierInput = {
   artifact: string;
   acceptanceCriteria: Array<{ id: string; text: string }>;
   artifacts?: Array<{ name: string; version: number; content: string }>;
+  /** Later rounds (batch 1): the lines of the work that changed since the previous output version. Never an earlier verdict. */
+  changedSincePreviousVersion?: string;
 };
 
 /** Output fields a producer uses to describe its own work. They never reach the verifier. */
@@ -31,12 +34,13 @@ export function deliverableText(content: unknown): string {
   return typeof content === "string" ? content : JSON.stringify(content);
 }
 
-export function buildVerifierInput(d: Pick<Deliverable, "content" | "artifacts">, criteria: Criterion[]): VerifierInput {
+export function buildVerifierInput(d: Pick<Deliverable, "content" | "artifacts">, criteria: Criterion[], previous?: { content: unknown }): VerifierInput {
   const input: VerifierInput = {
     artifact: deliverableText(d.content).slice(0, 40_000),
     acceptanceCriteria: criteria.map((c) => ({ id: c.id, text: c.artifact ? `${c.text} (judged on artifact "${c.artifact}")` : c.text })),
   };
   if (d.artifacts.length) input.artifacts = d.artifacts.map((a) => ({ name: a.name, version: a.version, content: artifactText(a.content).slice(0, 40_000) }));
+  if (previous) input.changedSincePreviousVersion = changedLines(deliverableText(previous.content).slice(0, 40_000), input.artifact);
   return input;
 }
 
