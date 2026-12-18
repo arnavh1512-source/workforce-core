@@ -1,0 +1,92 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { freshDb, type TestDb } from "../../../../test/db/helpers.ts";
+import { ClientRegistry } from "../../src/clients.ts";
+import { hashPassword } from "../../src/console/auth.ts";
+import { operatorPut } from "../../src/console/db.ts";
+import { buildHost } from "../../src/console/host-builder.ts";
+import { ConsoleServer } from "../../src/console/server.ts";
+import { TestRunner } from "../../src/console/test-runs.ts";
+import type { BiHost } from "../../src/host.ts";
+import { ConsoleClient, ORDERS_CSV, RETURNS_CSV } from "./console-helpers.ts";
+
+/** T2 (review C2, C15): imports interplay and startup with an inconsistent stored state. */
+const PW = "correct horse battery staple";
+const DEMO = JSON.parse(await readFile(join(import.meta.dirname, "../../clients/demo.json"), "utf8"));
+let runner: TestRunner, db: TestDb, dir: string, clients: ClientRegistry, host: BiHost, server: ConsoleServer, base: string;
+beforeAll(async () => {
+  db = await freshDb();
+  dir = await mkdtemp(join(tmpdir(), "wf-imp-"));
+  clients = new ClientRegistry();
+  clients.add({ ...DEMO, id: "ia", name: "A", dataSource: { kind: "export" } });
+  clients.add({ ...DEMO, id: "ib", name: "B", dataSource: { kind: "export" } });
+  clients.add({ ...DEMO, id: "ifk", name: "Fake" });
+  for (const c of clients.all()) await writeFile(join(dir, `${c.id}.json`), JSON.stringify(c));
+  host = await buildHost(db.pool, clients);
+  runner = new TestRunner({ pool: db.pool, host, clients });
+  server = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, operator: { username: "owner", passwordHash: await hashPassword(PW) }, host, testRunner: runner });
+  base = `http://127.0.0.1:${await server.listen(0)}`;
+});
+afterAll(async () => {
+  await runner?.stop();
+  await server?.close();
+  await db?.drop();
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+const login = async () => {
+  const c = new ConsoleClient(base);
+  expect(await c.login("owner", PW)).toBe(303);
+  return c;
+};
+const upload = async (c: ConsoleClient, client: string, kind: "orders" | "returns", data: string, extra: Record<string, string> = {}) => {
+  await c.get("/import");
+  return c.upload("/import", { client, kind, ...extra }, { name: `${kind}.csv`, type: "text/csv", data });
+};
+const versions = async (client: string, key: string) => (await db.pool.query(`SELECT COALESCE(max(version), 0)::int AS v FROM wf.project_documents WHERE project_id = $1 AND kind = 'import' AND key = $2`, [client, key])).rows[0].v as number;
+const without1004 = ORDERS_CSV.split("\r\n").filter((l) => !l.startsWith("#1004")).join("\r\n");
+
+describe("imports: orders and returns together", () => {
+  it("orders that no longer match the stored returns are refused and nothing is stored; the console still starts", async () => {
+    const c = await login();
+    expect((await upload(c, "ia", "orders", ORDERS_CSV)).status).toBe(200);
+    expect((await upload(c, "ia", "returns", RETURNS_CSV)).status).toBe(200);
+    const r = await upload(c, "ia", "orders", without1004);
+    expect(r.status).toBe(422);
+    expect(r.text).toContain("Nothing was stored");
+    expect(r.text).toContain("return for unknown order 1004");
+    expect(r.text).toContain("Discard the stored returns");
+    expect(await versions("ia", "orders")).toBe(1);
+    const again = await buildHost(db.pool, clients);
+    expect(again.ids()).toContain("ia");
+  });
+
+  it("the operator can choose to discard the stored returns with the new orders export", async () => {
+    const c = await login();
+    const r = await upload(c, "ia", "orders", without1004, { discard_returns: "yes" });
+    expect(r.status).toBe(200);
+    expect(r.text).toContain("The stored returns were discarded");
+    expect(await versions("ia", "orders")).toBe(2);
+    expect(await versions("ia", "returns")).toBe(2);
+    const orders = await host.forIdentity({ projectId: "ia" }).sources.shopify!.orders({ from: "2026-11-16", to: "2026-11-23" });
+    expect(Array.isArray(orders) && orders.length).toBe(3);
+  });
+
+  it("an inconsistent stored state never stops startup: that client reports data unavailable, others still work", async () => {
+    await operatorPut(db.pool, "ib", "import", "orders", { source: "uploaded export", kind: "orders", range: { from: "2026-11-16", to: "2026-11-23" }, orders: [], rowCount: 0, sha256: "", fileName: "o.csv", uploadedAt: "2026-11-23T00:00:00Z", operator: "t" }, "t", "seed");
+    await operatorPut(db.pool, "ib", "import", "returns", { source: "uploaded export", kind: "returns", range: { from: "2026-11-16", to: "2026-11-23" }, returns: [{ orderId: "ord_ib-7", date: "2026-11-17", refund: 100, reason: "" }], rowCount: 1, sha256: "", fileName: "r.csv", uploadedAt: "2026-11-23T00:00:00Z", operator: "t" }, "t", "seed");
+    const h = await buildHost(db.pool, clients);
+    const got = await h.forIdentity({ projectId: "ib" }).sources.shopify!.orders({ from: "2026-11-16", to: "2026-11-23" });
+    expect(got).toEqual({ unavailable: true, reason: expect.stringMatching(/^data unavailable: the stored exports do not fit together: return for unknown order 7/) });
+    expect(Array.isArray(await h.forIdentity({ projectId: "ia" }).sources.shopify!.orders({ from: "2026-11-16", to: "2026-11-23" }))).toBe(true);
+    expect(Array.isArray(await h.forIdentity({ projectId: "ifk" }).sources.shopify!.orders({ from: "2026-11-16", to: "2026-11-23" }))).toBe(true);
+  });
+
+  it("importing for a client whose data source is not an export warns that the data will not be used (review C15)", async () => {
+    const c = await login();
+    const r = await upload(c, "ifk", "orders", ORDERS_CSV.replaceAll("+0530", "+0530"));
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('This client\'s data source is "fake", so this export is stored but not used until the source is set to "export".');
+  });
+});

@@ -39,7 +39,7 @@ export type ClientRuntime = {
   /** Outbound providers (fakes until M1). */
   outbound: { whatsapp: FakeWhatsApp; email: FakeEmail };
   /** Set when the data is an uploaded export, which reports must disclose. */
-  dataLabel?: { kind: "export"; label: string; from: string; to: string };
+  dataLabel?: { kind: "export"; label: string; from: string; to: string; problem?: string };
 };
 
 export class UnknownClientError extends Error {

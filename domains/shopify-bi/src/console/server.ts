@@ -11,7 +11,7 @@ import { addDays } from "../model.ts";
 import { isoWeek, localDay, weekdayOf } from "../scheduler.ts";
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
-import { applyReturns, checkCsvFile, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, type ImportedOrders } from "./csv-import.ts";
+import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, SOURCE_LABEL, type ImportedOrders, type ImportedReturns } from "./csv-import.ts";
 import * as db from "./db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
@@ -476,6 +476,7 @@ export class ConsoleServer {
         <form method="post" action="/import" enctype="multipart/form-data">${csrfField(c.session!.csrf)}
           <label>Client <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id}</option>`)}</select></label>
           <label>Kind <select name="kind"><option value="orders">orders export</option><option value="returns">returns export</option></select></label>
+          <label><input type="checkbox" name="discard_returns" value="yes"> Discard the stored returns (orders export only; use when the new orders no longer match them)</label>
           <label>CSV file (at most 2 MB) <input type="file" name="file" accept=".csv,text/csv" required></label><button>Upload</button></form>
         ${lists.map(([id, docs]) => html`<h2>${id}</h2>${table(["Kind", "Version", "Range", "Rows", "File", "Uploaded"], docs.map((d) => {
           const x = d.content as { range: { from: string; to: string }; rowCount: number; fileName: string };
@@ -494,25 +495,54 @@ export class ConsoleServer {
         return this.page(c, "Import refused", html`<p class="warn">${bad}.</p>`, 415);
       }
       const text = up.file.data.toString("utf8");
+      const discard = kind === "orders" && up.fields.get("discard_returns") === "yes";
+      let parsed: ImportedOrders | ImportedReturns;
       try {
-        const parsed = kind === "orders" ? importOrders(client, text) : importReturns(client, text);
+        parsed = kind === "orders" ? importOrders(client, text) : importReturns(client, text);
+        // Review C2: check the combined state (new file plus the stored other half)
+        // before anything is stored, so a stored state is always loadable.
         if (parsed.kind === "returns") {
           const orders = await db.latestDocument(this.o.pool, client, "import", "orders");
           if (!orders) throw new ImportError(["upload the orders export first: returns are applied to it"]);
           applyReturns((orders.content as ImportedOrders).orders, parsed.returns);
+        } else if (!discard) {
+          const returns = await db.latestDocument(this.o.pool, client, "import", "returns");
+          if (returns) {
+            const r = combineImports(parsed.orders, (returns.content as ImportedReturns).returns);
+            if (!r.ok) throw new ImportError([...r.problems, `these orders do not fit the stored returns export (version ${returns.version}). To replace both, tick "Discard the stored returns" and upload this orders export again, then upload a matching returns export.`]);
+          }
         }
-        const version = await db.operatorPut(this.o.pool, client, "import", kind, { ...parsed, fileName: up.file.fileName.slice(0, 200), uploadedAt: this.o.now().toISOString(), operator: this.op(c) }, this.op(c), `${kind} export uploaded`);
-        await refreshClient(this.o.host, this.o.pool, this.o.clients, client);
-        await db.audit(this.o.pool, this.op(c), "import_stored", client, { kind, version, rows: parsed.rowCount, sha256: parsed.sha256 });
-        const preview = parsed.kind === "orders"
-          ? table(["Order", "Created", "Total", "Refunded", "Payment", "Pincode", "Note"], parsed.orders.slice(0, 20).map((o) => [o.id, o.createdAt, formatInr(o.total), formatInr(o.refundedAmount), o.paymentMethod, o.pincode, untrusted(o.note)]))
-          : table(["Order", "Date", "Refund", "Reason"], parsed.returns.slice(0, 20).map((r) => [r.orderId, r.date, formatInr(r.refund), untrusted(r.reason)]));
-        this.page(c, "Import stored", html`<p class="ok">Stored ${kind} export version ${version} for ${client}: ${parsed.rowCount} rows, ${parsed.range.from} to ${parsed.range.to}, labelled "${parsed.source}".</p><p>File: ${untrusted(up.file.fileName)}</p><h2>Preview (first 20)</h2>${preview}`);
       } catch (err) {
         if (!(err instanceof ImportError)) throw err;
         await db.audit(this.o.pool, this.op(c), "import_refused", client, { kind, problems: err.problems.length, missingColumns: err.missingColumns });
-        this.page(c, "Import refused", html`${err.missingColumns.length ? html`<p class="warn">Missing columns: ${err.missingColumns.join(", ")}</p>` : ""}<p class="warn">Nothing was stored. Problems:</p><ul>${err.problems.slice(0, 50).map((p) => html`<li>${untrusted(p)}</li>`)}</ul>`, 422);
+        return this.page(c, "Import refused", html`${err.missingColumns.length ? html`<p class="warn">Missing columns: ${err.missingColumns.join(", ")}</p>` : ""}<p class="warn">Nothing was stored. Problems:</p><ul>${err.problems.slice(0, 50).map((p) => html`<li>${untrusted(p)}</li>`)}</ul>`, 422);
       }
+      const now = this.o.now().toISOString();
+      const version = await db.operatorPut(this.o.pool, client, "import", kind, { ...parsed, fileName: up.file.fileName.slice(0, 200), uploadedAt: now, operator: this.op(c) }, this.op(c), `${kind} export uploaded`);
+      await db.audit(this.o.pool, this.op(c), "import_stored", client, { kind, version, rows: parsed.rowCount, sha256: parsed.sha256 });
+      let discarded: number | null = null;
+      if (discard && (await db.latestDocument(this.o.pool, client, "import", "returns"))) {
+        const empty: ImportedReturns = { source: SOURCE_LABEL, kind: "returns", range: parsed.range, returns: [], rowCount: 0, sha256: "" };
+        discarded = await db.operatorPut(this.o.pool, client, "import", "returns", { ...empty, fileName: "(stored returns discarded)", uploadedAt: now, operator: this.op(c) }, this.op(c), "stored returns discarded with a new orders export");
+        await db.audit(this.o.pool, this.op(c), "import_returns_discarded", client, { version: discarded });
+      }
+      // Stored. Loading it is a separate step: a failure here is reported, never as "nothing stored".
+      let loadProblem: string | null = null;
+      try {
+        await refreshClient(this.o.host, this.o.pool, this.o.clients, client);
+        loadProblem = this.o.host.forIdentity({ projectId: client }).dataLabel?.problem ?? null;
+      } catch (err) {
+        loadProblem = (err as Error).message;
+      }
+      const source = this.o.clients.get(client)!.dataSource.kind;
+      const preview = parsed.kind === "orders"
+        ? table(["Order", "Created", "Total", "Refunded", "Payment", "Pincode", "Note"], parsed.orders.slice(0, 20).map((o) => [o.id, o.createdAt, formatInr(o.total), formatInr(o.refundedAmount), o.paymentMethod, o.pincode, untrusted(o.note)]))
+        : table(["Order", "Date", "Refund", "Reason"], parsed.returns.slice(0, 20).map((r) => [r.orderId, r.date, formatInr(r.refund), untrusted(r.reason)]));
+      this.page(c, "Import stored", html`<p class="ok">Stored ${kind} export version ${version} for ${client}: ${parsed.rowCount} rows, ${parsed.range.from} to ${parsed.range.to}, labelled "${parsed.source}".</p>
+        ${discarded !== null ? html`<p class="warn">The stored returns were discarded (returns version ${discarded} is empty). Upload a matching returns export.</p>` : ""}
+        ${source !== "export" ? html`<p class="warn">This client's data source is "${source}", so this export is stored but not used until the source is set to "export".</p>` : ""}
+        ${loadProblem ? html`<p class="warn">Stored, but the data could not be loaded: ${untrusted(loadProblem)}</p>` : ""}
+        <p>File: ${untrusted(up.file.fileName)}</p><h2>Preview (first 20)</h2>${preview}`);
     });
 
     // ---- 9. clients ----
@@ -537,7 +567,7 @@ export class ConsoleServer {
           html`<b>${cl.id}</b><br>${cl.name}`,
           `weekly ${cl.schedule.weeklyReport.enabled ? cl.schedule.weeklyReport.weekday : "off"}; daily alerts ${cl.schedule.dailyAlerts.enabled ? "on" : "off"}; monthly ${cl.schedule.monthlyReview.enabled ? `day ${cl.schedule.monthlyReview.dayOfMonth}` : "off"}`,
           `sales drop ${cl.alerts.salesDropPct}%, RTO +${cl.alerts.rtoSpikePoints} pts, refunds +${cl.alerts.refundSpikePct}%`,
-          cl.dataSource.kind === "export" ? "export (uploaded, not live)" : cl.dataSource.kind === "live" ? "live (not built: data unavailable)" : cl.dataSource.kind,
+          cl.dataSource.kind === "export" ? html`export (uploaded, not live)${this.o.host.ids().includes(cl.id) && this.o.host.forIdentity({ projectId: cl.id }).dataLabel?.problem ? html`<br><span class="warn">${untrusted(this.o.host.forIdentity({ projectId: cl.id }).dataLabel!.problem!)}</span>` : ""}` : cl.dataSource.kind === "live" ? "live (not built: data unavailable)" : cl.dataSource.kind,
           lr ? `${lr.key} v${lr.version} (${lr.createdAt.toISOString().slice(0, 10)})` : "none",
           next,
           cl.billing ? `$${cl.billing.monthlyFeeUsd}/month` : "not entered",

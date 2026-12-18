@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { formatInr } from "../compute/metric.ts";
 import { Order } from "../model.ts";
 
 /**
@@ -224,17 +225,36 @@ export function importReturns(clientId: string, text: string): ImportedReturns {
 /** Orders with the returns export applied (refunds added; unknown orders are an error, not dropped). */
 export function applyReturns(orders: Order[], returns: ImportedReturns["returns"]): Order[] {
   const byId = new Map(orders.map((o) => [o.id, structuredClone(o)]));
+  const name = (id: string) => id.split("-").slice(1).join("-");
   const problems: string[] = [];
+  const sums = new Map<string, number>();
   for (const r of returns) {
-    const o = byId.get(r.orderId);
-    if (!o) {
-      problems.push(`return for unknown order ${r.orderId.split("-").slice(1).join("-")}`);
+    if (!byId.has(r.orderId)) problems.push(`return for unknown order ${name(r.orderId)}`);
+    else sums.set(r.orderId, (sums.get(r.orderId) ?? 0) + r.refund);
+  }
+  for (const [id, sum] of sums) {
+    const o = byId.get(id)!;
+    // Review C6: an export that already shows a refund has counted it. The
+    // returns must then explain exactly that amount and are not added again;
+    // any difference is an error, never a guess.
+    if (o.refundedAmount > 0) {
+      if (sum !== o.refundedAmount) problems.push(`order ${name(id)}: the orders export already shows ${formatInr(o.refundedAmount)} refunded, but the returns add up to ${formatInr(sum)}`);
       continue;
     }
-    o.refundedAmount += r.refund;
-    if (o.refundedAmount > o.total) problems.push(`returns for ${r.orderId.split("-").slice(1).join("-")} exceed its total`);
+    o.refundedAmount = sum;
+    if (o.refundedAmount > o.total) problems.push(`returns for ${name(id)} exceed its total`);
     o.financialStatus = o.refundedAmount === o.total ? "refunded" : "partially_refunded";
   }
   if (problems.length) throw new ImportError(problems);
   return [...byId.values()];
+}
+
+/** Review C2: the combined state of stored exports, as a value. Never throws for inconsistent data. */
+export function combineImports(orders: Order[], returns: ImportedReturns["returns"]): { ok: true; orders: Order[] } | { ok: false; problems: string[] } {
+  try {
+    return { ok: true, orders: applyReturns(orders, returns) };
+  } catch (err) {
+    if (err instanceof ImportError) return { ok: false, problems: err.problems };
+    throw err;
+  }
 }

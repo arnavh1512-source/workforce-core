@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import type { Order } from "../model.ts";
 import { inRange } from "../model.ts";
 import type { ClientSources } from "../sources.ts";
-import { applyReturns, SOURCE_LABEL, type ImportedOrders, type ImportedReturns } from "./csv-import.ts";
+import { combineImports, SOURCE_LABEL, type ImportedOrders, type ImportedReturns } from "./csv-import.ts";
 
 /**
  * Uploaded exports as a client's data source. Imports are project documents
@@ -32,21 +32,26 @@ export async function latestImport<T>(pool: Pool, clientId: string, key: "orders
   }
 }
 
-export type ExportLabel = { kind: "export"; label: typeof SOURCE_LABEL; from: string; to: string; ordersVersion: number; returnsVersion: number | null };
+export type ExportLabel = { kind: "export"; label: typeof SOURCE_LABEL; from: string; to: string; ordersVersion: number; returnsVersion: number | null; problem?: string };
 
 export async function exportSources(pool: Pool, clientId: string): Promise<{ sources: ClientSources; label: ExportLabel | null }> {
   const orders = await latestImport<ImportedOrders>(pool, clientId, "orders");
   if (!orders) return { sources: {}, label: null };
   const returns = await latestImport<ImportedReturns>(pool, clientId, "returns");
-  const list: Order[] = returns ? applyReturns(orders.content.orders, returns.content.returns) : orders.content.orders;
+  // Review C2: an inconsistent stored state (it should not happen: the import
+  // page checks before storing) makes this client's orders unavailable, with
+  // the reason. It never throws, so startup and other clients are unaffected.
+  const combined = returns ? combineImports(orders.content.orders, returns.content.returns) : { ok: true as const, orders: orders.content.orders };
+  const problem = combined.ok ? null : `data unavailable: the stored exports do not fit together: ${combined.problems.slice(0, 3).join("; ")}`;
+  const list: Order[] = combined.ok ? combined.orders : [];
   const why = `not in an uploaded orders export (${SOURCE_LABEL})`;
   const sources: ClientSources = {
     shopify: {
-      orders: async (r) => structuredClone(list.filter((o) => inRange(o.createdAt, r))),
+      orders: async (r) => (problem ? { unavailable: true, reason: problem } : structuredClone(list.filter((o) => inRange(o.createdAt, r)))),
       products: async () => ({ unavailable: true, reason: why }),
       customers: async () => ({ unavailable: true, reason: why }),
       abandonedCheckouts: async () => ({ unavailable: true, reason: why }),
     },
   };
-  return { sources, label: { kind: "export", label: SOURCE_LABEL, from: orders.content.range.from, to: orders.content.range.to, ordersVersion: orders.version, returnsVersion: returns?.version ?? null } };
+  return { sources, label: { kind: "export", label: SOURCE_LABEL, from: orders.content.range.from, to: orders.content.range.to, ordersVersion: orders.version, returnsVersion: returns?.version ?? null, ...(problem ? { problem } : {}) } };
 }

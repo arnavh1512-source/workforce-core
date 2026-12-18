@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashPassword, LoginLimiter, sameToken, verifyPassword } from "../../src/console/auth.ts";
-import { applyReturns, checkCsvFile, ImportError, importOrders, parseCsv, toPaise } from "../../src/console/csv-import.ts";
+import { applyReturns, checkCsvFile, combineImports, ImportError, importOrders, parseCsv, toPaise } from "../../src/console/csv-import.ts";
 import { html, maskPhones, untrusted } from "../../src/console/html.ts";
 
 const HEAD = "Name,Created at,Financial Status,Payment Method,Subtotal,Discount Amount,Shipping,Total,Refunded Amount,Shipping Zip,Lineitem sku,Lineitem quantity,Lineitem price";
@@ -31,6 +31,26 @@ describe("CSV import", () => {
     expect(err(`${HEAD}\n${row.replace("2026-11-16 10:15:00 +0530", "yesterday")}`)).toEqual(['row 2: "Created at" is not a date and time']);
     expect(err(`${HEAD}\n${row.replace(",100.00,0.00,110001", ",99.00,0.00,110001")}`).join()).toMatch(/Subtotal - Discount \+ Shipping is not Total/);
     expect(err("Name,Total\n#1,10.00")).toEqual(expect.arrayContaining([expect.stringMatching(/^missing columns: Created at/)]));
+  });
+
+  it("returns are not counted twice: an exported refunded amount must equal the returns for that order (review C6)", () => {
+    const row = (refunded: string) => `#1,2026-11-16 10:15:00 +0530,partially_refunded,UPI,100.00,0.00,0.00,100.00,${refunded},110001,SKU,1,100.00`;
+    const counted = importOrders("c", `${HEAD}\n${row("40.00")}`).orders;
+    const ret = (paise: number, id = "ord_c-1") => ({ orderId: id, date: "2026-11-17", refund: paise, reason: "" });
+    // Already counted in the export: the returns explain it, they are not added again.
+    expect(applyReturns(counted, [ret(1500), ret(2500)])[0]).toMatchObject({ refundedAmount: 4000, financialStatus: "partially_refunded" });
+    // Returns that disagree with the exported amount are an error, never a guess.
+    expect(() => applyReturns(counted, [ret(1500)])).toThrow(/order 1: the orders export already shows ₹40.00 refunded, but the returns add up to ₹15.00/);
+    // No refund in the export: the returns are added.
+    const plain = importOrders("c", `${HEAD}\n${row("0.00").replace("partially_refunded", "paid")}`).orders;
+    expect(applyReturns(plain, [ret(1500), ret(2500)])[0]).toMatchObject({ refundedAmount: 4000 });
+    expect(applyReturns(plain, [ret(10000)])[0]).toMatchObject({ refundedAmount: 10000, financialStatus: "refunded" });
+  });
+
+  it("combineImports never throws: an inconsistent stored state becomes problems (review C2)", () => {
+    const o = importOrders("c", `${HEAD}\n#1,2026-11-16 10:15:00 +0530,paid,UPI,100.00,0.00,0.00,100.00,0.00,110001,SKU,1,100.00`).orders;
+    expect(combineImports(o, [{ orderId: "ord_c-9", date: "2026-11-17", refund: 1, reason: "" }])).toEqual({ ok: false, problems: ["return for unknown order 9"] });
+    expect(combineImports(o, [])).toMatchObject({ ok: true, orders: [{ refundedAmount: 0 }] });
   });
 
   it("returns for unknown orders, or over the total, are refused", () => {
