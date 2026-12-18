@@ -4,7 +4,7 @@ import type { PlanFor, ScheduledKind } from "./scheduler.ts";
 
 /**
  * Fixed plans for scheduled objectives (no planner run: the work is known).
- * Each is draft -> publish. The draft is verified by the deterministic report
+ * Each is draft -> publish, plus a quality-log step (batch 5.4: a separate agent). The draft is verified by the deterministic report
  * checks on the artifact "report"; the publish task archives exactly that
  * verified version and asks for approval before sending anything.
  */
@@ -45,11 +45,23 @@ export const planFor: PlanFor = (kind, client, period) => {
       },
       {
         key: "publish",
-        description: `Publish the verified ${type} report for ${period.key}: archive the artifact version from your input, render it, record cost and quality, and ask for approval to send it to the owner.`,
+        description: `Publish the verified ${type} report for ${period.key}: archive the artifact version from your input, render it, record cost, and ask for approval to send it to the owner.`,
         instructions: "",
         agent: "bi-publish-agent",
         dependsOn: ["draft"],
         criteria: [{ id: "c1", text: "The result names the stored report version.", check: { type: "non_empty" } }],
+        verificationMethod: "acceptance_checks",
+        priority: 0,
+        sharedResources: [],
+      },
+      {
+        // Batch 5.4: the quality log reads untrusted text (reasons can quote a model), so a separate agent records it; the agent that sends never reads it.
+        key: "quality",
+        description: `Record the quality log for the ${type} report ${period.key} (type ${type}, period ${period.key}).`,
+        instructions: "",
+        agent: "bi-quality-agent",
+        dependsOn: ["draft"],
+        criteria: [{ id: "c1", text: "The result names the stored quality log version.", check: { type: "non_empty" } }],
         verificationMethod: "acceptance_checks",
         priority: 0,
         sharedResources: [],

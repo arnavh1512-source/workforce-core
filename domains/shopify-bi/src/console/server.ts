@@ -263,7 +263,7 @@ export class ConsoleServer {
 
     // ---- 1. needs me ----
     this.route("GET", /^\/$/, async (c) => {
-      const [approvals, blocked, gates] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool)]);
+      const [approvals, blocked, gates, problems, maybe] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool), db.problemReports(this.o.pool), db.maybeSent(this.o.pool)]);
       const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
       const reports = approvals.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
       const drafts = approvals.filter((a) => a.tool === "send_approved_draft");
@@ -274,6 +274,15 @@ export class ConsoleServer {
         <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Client", "What would be sent", "Requested"], reports.map(row))}
         <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Client", "What would be sent", "Requested"], drafts.map(row))}
         ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Client", "Summary", "Requested"], other.map(row))}` : ""}
+        <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Client", "Tool", "Attempts", "Decide"], maybe.map((m) => [
+          html`<a href="/tasks/${m.task_id}">${m.task_id.slice(0, 8)}</a>`, m.project_id, m.tool, m.attempts,
+          html`<form method="post" action="/maybe-sent/${m.op_key}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="how you checked (required)" required>
+            <button name="outcome" value="sent">It was sent: do not send again</button><button name="outcome" value="not_sent">It was not sent: allow one send</button></form>`,
+        ]))}
+        <h2>Problems reported by agents</h2>${table(["Task", "Client", "Kind", "Detail", "Resolve"], problems.map((p) => [
+          html`<a href="/tasks/${p.task_id}">${p.task_id.slice(0, 8)}</a>`, p.project_id, p.kind, untrusted(p.detail),
+          html`<form method="post" action="/problems/${String(p.id)}/resolve">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you did (required)" required><button>Resolved</button></form>`,
+        ]))}
         <h2>Escalated tasks</h2>${table(["Task", "Client", "Kind", "Best attempt", "Why"], esc.map((b) => [
           html`<a href="/tasks/${b.taskId}">${b.description.slice(0, 60)}</a>`, b.projectId, b.escalation?.kind ?? "escalated",
           b.escalation?.bestVersion ? `output v${b.escalation.bestVersion}` : "-", untrusted((b.escalation?.reasons ?? [b.detail ?? ""]).join("; ").slice(0, 600)),
@@ -335,14 +344,39 @@ export class ConsoleServer {
       if (!f) return;
       const hash = first(f, "content_hash") ?? "";
       if (!/^[0-9a-f]{64}$/.test(hash)) return this.page(c, "Approve", html`<p class="warn">Missing content hash. Reload the approval.</p>`, 400);
+      let res: { approved: boolean; signoffs: number; required: number };
       try {
-        await db.approve(this.o.pool, c.params[0]!, hash, this.op(c));
+        res = await db.approve(this.o.pool, c.params[0]!, hash, this.op(c));
       } catch (err) {
         await db.audit(this.o.pool, this.op(c), "approve_refused", c.params[0]!, { error: String((err as Error).message).slice(0, 200) });
         return this.page(c, "Not approved", html`<p class="warn">Not approved: ${maskPhones((err as Error).message)}</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 409);
       }
+      if (!res.approved) {
+        await db.audit(this.o.pool, this.op(c), "signed_off", c.params[0]!, { contentHash: hash, signoffs: res.signoffs, required: res.required });
+        return this.page(c, "Signed off", html`<p class="ok">Signed off (${String(res.signoffs)} of ${String(res.required)}). This action's risk needs sign-offs from ${String(res.required)} different people; nothing is sent until then.</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 202);
+      }
       await db.audit(this.o.pool, this.op(c), "approved", c.params[0]!, { contentHash: hash });
       this.redirect(c.res, `/approvals/${c.params[0]!}`);
+    });
+    // ---- batch 5: problem reports and maybe-sent decisions ----
+    this.route("POST", /^\/problems\/(\d+)\/resolve$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const note = (first(f, "note") ?? "").trim().slice(0, 2000);
+      if (!note) return this.page(c, "Problem", html`<p class="warn">A note is required.</p>`, 400);
+      await db.resolveProblem(this.o.pool, Number(c.params[0]), note, this.op(c));
+      await db.audit(this.o.pool, this.op(c), "problem_resolved", c.params[0]!, {});
+      this.redirect(c.res, "/");
+    });
+    this.route("POST", /^\/maybe-sent\/([0-9a-f]{64})\/decide$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const outcome = first(f, "outcome");
+      const note = (first(f, "note") ?? "").trim().slice(0, 1000);
+      if ((outcome !== "sent" && outcome !== "not_sent") || !note) return this.page(c, "Maybe sent", html`<p class="warn">Choose what happened and give a note (how you checked).</p>`, 400);
+      await db.decideMaybeSent(this.o.pool, c.params[0]!, outcome, note, this.op(c));
+      await db.audit(this.o.pool, this.op(c), "maybe_sent_decided", c.params[0]!, { outcome });
+      this.redirect(c.res, "/");
     });
     this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/decide$/, async (c) => {
       const f = await this.form(c);

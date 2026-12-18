@@ -133,8 +133,21 @@ export async function approvalDetail(pool: Pool, id: string): Promise<ApprovalDe
  * hash that differs from the request's (WF100), a void approval, and anyone
  * but a wf_human member. The waiting task is then released to continue.
  */
-export async function approve(pool: Pool, id: string, contentHash: string, operator: string): Promise<void> {
-  await asRole(pool, "wf_human", false, async (c) => {
+/**
+ * Approve an action: the operator signs off on the exact content (batch 5.5).
+ * When the system set more than one sign-off for the action's risk and gate
+ * risk_review enforces, the approval waits for sign-offs from different
+ * people; the database refuses an approval with too few (WF101).
+ */
+export async function approve(pool: Pool, id: string, contentHash: string, operator: string): Promise<{ approved: boolean; signoffs: number; required: number }> {
+  return asRole(pool, "wf_human", false, async (c) => {
+    const a = (await c.query(`SELECT required_signoffs, status FROM wf.approvals WHERE id = $1`, [id])).rows[0] as { required_signoffs: number; status: string } | undefined;
+    if (!a || a.status !== "PENDING") throw new Error("this approval is no longer pending");
+    const already = (await c.query(`SELECT 1 FROM wf.approval_signoffs WHERE approval_id = $1 AND operator = $2`, [id, operator])).rowCount;
+    if (!already) await c.query(`INSERT INTO wf.approval_signoffs (approval_id, operator, content_hash) VALUES ($1, $2, $3)`, [id, operator, contentHash]);
+    const signoffs = Number((await c.query(`SELECT count(DISTINCT operator)::int AS n FROM wf.approval_signoffs WHERE approval_id = $1 AND content_hash = $2`, [id, contentHash])).rows[0].n);
+    const enforce = (await c.query(`SELECT mode FROM wf.gates WHERE id = 'risk_review'`)).rows[0]?.mode === "enforce";
+    if (enforce && signoffs < a.required_signoffs) return { approved: false, signoffs, required: a.required_signoffs };
     const r = await c.query(
       `UPDATE wf.approvals SET status = 'APPROVED', rationale = $3, decided_operator = $2, decided_content_hash = $4
         WHERE id = $1 AND status = 'PENDING' RETURNING task_id`,
@@ -146,6 +159,41 @@ export async function approve(pool: Pool, id: string, contentHash: string, opera
       const t = (await c.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0];
       if (t?.status === "BLOCKED" && t.blocked_reason === "awaiting_approval") await c.query(`SELECT wf.resolve_blocked($1, 'retry', $2)`, [task, `approval ${id} approved by ${operator}`]);
     }
+    return { approved: true, signoffs, required: a.required_signoffs };
+  });
+}
+
+// ---- batch 5: problem reports and maybe-sent decisions ------------------------
+export async function problemReports(pool: Pool) {
+  return read(pool, async (c) =>
+    (await c.query(`SELECT id, task_id, project_id, kind, detail, reported_at FROM wf.problem_reports WHERE resolved_at IS NULL ORDER BY id`)).rows as Array<{ id: string; task_id: string; project_id: string; kind: string; detail: string; reported_at: Date }>,
+  );
+}
+
+export async function resolveProblem(pool: Pool, id: number, note: string, operator: string): Promise<void> {
+  await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.resolve_problem($1, $2, $3)`, [id, note, operator]));
+}
+
+/** Sends whose outcome is unknown: the task is blocked, the operation waits for a person. Nothing is resent automatically. */
+export async function maybeSent(pool: Pool) {
+  return read(pool, async (c) =>
+    (await c.query(
+      `SELECT op.op_key, op.tool, op.status, op.attempts, op.updated_at, t.id AS task_id, o.project_id
+         FROM wf.tool_operations op JOIN wf.tasks t ON t.id = op.task_id JOIN wf.objectives o ON o.id = t.objective_id
+        WHERE op.status IN ('AMBIGUOUS', 'STARTED') AND t.status = 'BLOCKED' AND t.blocked_reason = 'ambiguous_side_effect'
+        ORDER BY op.updated_at`,
+    )).rows as Array<{ op_key: string; tool: string; status: string; attempts: number; updated_at: Date; task_id: string; project_id: string }>,
+  );
+}
+
+/** A person's decision: "sent" records it as done (a retry replays, never resends); "not_sent" allows one send. */
+export async function decideMaybeSent(pool: Pool, opKey: string, outcome: "sent" | "not_sent", note: string, operator: string): Promise<void> {
+  await asRole(pool, "wf_human", false, async (c) => {
+    const task = (await c.query(`SELECT task_id FROM wf.tool_operations WHERE op_key = $1`, [opKey])).rows[0]?.task_id as string | undefined;
+    await c.query(`SELECT wf.resolve_maybe_sent($1, $2, $3, $4)`, [opKey, outcome, note, operator]);
+    if (!task) return;
+    const t = (await c.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0];
+    if (t?.status === "BLOCKED" && t.blocked_reason === "ambiguous_side_effect") await c.query(`SELECT wf.resolve_blocked($1, 'retry', $2)`, [task, `maybe-sent decided by ${operator}: ${outcome}`]);
   });
 }
 

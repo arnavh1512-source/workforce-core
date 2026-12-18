@@ -302,9 +302,15 @@ export class Queue {
   }
 
   /** Request approval of an exact action; the task then waits. Null at the approval cap (the task is escalated). */
-  async requestActionApproval(c: Claim, worker: string, r: { tool: string; actionHash: string; contentHash: string; summary: string; view: Record<string, unknown> }): Promise<string | null> {
-    const q = await this.w1(`SELECT wf.request_action_approval($1, $2, $3, $4, $5, $6, $7, $8) AS id`, [c.taskId, worker, c.fenceToken, r.tool, r.actionHash, r.contentHash, r.summary, JSON.stringify(r.view)]);
+  async requestActionApproval(c: Claim, worker: string, r: { tool: string; actionHash: string; contentHash: string; summary: string; view: Record<string, unknown>; requiredSignoffs?: number }): Promise<string | null> {
+    const q = await this.w1(`SELECT wf.request_action_approval_scaled($1, $2, $3, $4, $5, $6, $7, $8, $9) AS id`, [c.taskId, worker, c.fenceToken, r.tool, r.actionHash, r.contentHash, r.summary, JSON.stringify(r.view), r.requiredSignoffs ?? 1]);
     return q.rows[0].id;
+  }
+
+  /** Batch 5.1: an agent's report of a problem, for a person (fenced to the lease holder). */
+  async reportProblem(c: Claim, worker: string, kind: string, detail: string): Promise<number> {
+    const q = await this.w1(`SELECT wf.report_problem($1, $2, $3, $4, $5) AS id`, [c.taskId, worker, c.fenceToken, kind, detail]);
+    return Number(q.rows[0].id);
   }
 
   /** Void an approval of this objective whose content changed (ADR-0025). */

@@ -38,6 +38,7 @@ function world() {
   const send: ToolAdapter<{ to: string }> = {
     name: "send_note", description: "Send a note.", intent: "communicate", inputSchema: z.strictObject({ to: z.string() }), requiredPermissions: ["send"],
     sideEffects: "external_write", requiresApproval: true, idempotency: "native", outputTrust: "trusted", interruptible: false, timeoutMs: 1000,
+    recheck: () => null, // batch 5.3: an approval-gated outside write re-checks before acting
     // The content is read at call time: it can change between approval and send.
     actionContent: async (input) => ({ content: { to: input.to, body: state.message }, view: { recipient: input.to, body: state.message }, summary: `to ${input.to}: ${state.message}` }),
     execute: async (input) => {

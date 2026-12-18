@@ -46,6 +46,7 @@ All tools are fakes-backed until M1: no real service calls. `trust` is the outpu
 | `cost_tracker` | internal_write | no | reconcilable | trusted | `costs:read`, `reports:write` | 15 s |
 | `quality_log` | internal_write | no | reconcilable | untrusted | `quality:read`, `reports:write` | 15 s |
 | `report_compare` | none | no | not_applicable | trusted (per result) | `reports:read` | 15 s |
+| `report_problem` | none | no | not_applicable | trusted |  | 10 s |
 | `report_render_page` | internal_write | no | reconcilable | trusted | `reports:write` | 15 s |
 | `report_render_pdf` | internal_write | no | reconcilable | trusted | `reports:write` | 15 s |
 | `report_store` | internal_write | no | reconcilable | trusted | `reports:write` | 15 s |
@@ -87,6 +88,7 @@ All tools are fakes-backed until M1: no real service calls. `trust` is the outpu
 - **cost_tracker**: Record what producing this client's report cost: model spend and outside-call (tool) spend for this objective, summed in code, with the records behind each total.
 - **quality_log**: Record the verifier and check rejections for this client's report (this objective): counts by gate and decision, and each rejection's reasons.
 - **report_compare**: Compare two stored reports of this client (for example month over month): for every metric both quote, the two values and the change, computed in code.
+- **report_problem**: Report a problem to a person: tool_broken, data_missing, unreadable (the data could not be read: never report that as nothing found), instruction_unclear, check_wrong or source_unreachable. If a check looks wrong or a source cannot be reached, report it and stop (submit infeasible); never work around it.
 - **report_render_page**: Render a stored report as a standalone, escaped HTML page and store it as a shareable version with a share token. (No hosting is built: the token identifies the page for a future share service.)
 - **report_render_pdf**: Render a stored report as a PDF and store it for this client and period.
 - **report_store**: Archive a verified report for this client and period. Copies the named artifact version verbatim (no report text is taken from you), validates it, and stores the next version under type/period.

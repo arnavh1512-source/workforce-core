@@ -36,13 +36,14 @@ export async function claimSession(
   tools: string[],
   permissions: string[],
   worker = "w-bi",
+  taintedBy?: string,
 ): Promise<{ claim: Claim; session: ToolSession; events: MemoryEventSink }> {
   const claim = await q.claim(worker, 30, { project: client });
   if (!claim) throw new Error(`nothing to claim for ${client}`);
   await q.start(claim, worker);
   const ctx = await q.context(claim, worker);
   const events = new MemoryEventSink();
-  const session = sessionFor(registry, ctx.projectId, tools, permissions, { services: buildTaskServices(q, claim, worker, ctx), events, taskId: claim.taskId, objectiveId: claim.objectiveId });
+  const session = sessionFor(registry, ctx.projectId, tools, permissions, { services: buildTaskServices(q, claim, worker, ctx), events, taskId: claim.taskId, objectiveId: claim.objectiveId, ...(taintedBy ? { taintedBy } : {}) });
   return { claim, session, events };
 }
 

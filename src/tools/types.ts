@@ -48,6 +48,14 @@ export type ToolContext = {
 };
 
 /** Host capabilities a tool may use on behalf of the task that holds the lease. */
+/** Batch 5.1: what an agent can report. Reading failures are "unreadable", never "nothing found". */
+export const PROBLEM_KINDS = ["tool_broken", "data_missing", "unreadable", "instruction_unclear", "check_wrong", "source_unreachable"] as const;
+export type ProblemKind = (typeof PROBLEM_KINDS)[number];
+
+/** Batch 5.5: how many people must approve an action, set by the system from the tool's risk (never by an agent). */
+export type ReviewRisk = "internal" | "client_facing" | "bulk_or_money";
+export const SIGNOFFS_FOR_RISK: Record<ReviewRisk, number> = { internal: 0, client_facing: 1, bulk_or_money: 2 };
+
 export type TaskServices = {
   artifacts?: {
     create(name: string, content: unknown): Promise<{ version: number }>;
@@ -71,11 +79,13 @@ export type TaskServices = {
   };
   /** Verdicts on the task's own objective. */
   verdicts?: { objective(): Promise<ObjectiveVerdict[]> };
+  /** Batch 5.1: report a problem to a person (Needs-me page). */
+  problems?: { report(kind: ProblemKind, detail: string): Promise<{ id: number }> };
   /** Approvals for actions of this task's objective (ADR-0023). */
   approvals?: {
     find(actionHash: string): Promise<FoundApproval | null>;
     /** Request approval of this action with this exact content (content hash and the view a person is shown). */
-    request(r: { actionHash: string; contentHash: string; tool: string; summary: string; view: Record<string, unknown> }): Promise<{ id: string | null }>;
+    request(r: { actionHash: string; contentHash: string; tool: string; summary: string; view: Record<string, unknown>; requiredSignoffs?: number }): Promise<{ id: string | null }>;
     consume(approvalId: string, result: unknown): Promise<void>;
     /** Void an approval whose content changed (ADR-0025). */
     void(approvalId: string, reason: string): Promise<void>;
@@ -134,6 +144,14 @@ export interface ToolAdapter<I = unknown, O = unknown> {
    */
   actionContent?(input: I, ctx: ToolContext): Promise<ActionContent>;
   /** Optional extra checks; return a plain-language refusal to stop the call. */
+  /**
+   * Batch 5.3: re-check the item against the live source right before acting
+   * (after the approval check, before execute). A refusal means nothing is
+   * done. Required for approval-gated tools that write outside.
+   */
+  recheck?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
+  /** Batch 5.5: the action's risk, which sets how many people must approve it. Default client_facing. */
+  reviewRisk?: ReviewRisk;
   checkPreconditions?(input: I, ctx: ToolContext): Promise<Refusal | null> | Refusal | null;
   execute(input: I, ctx: ToolContext): Promise<O>;
   /**

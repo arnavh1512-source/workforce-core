@@ -182,6 +182,14 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     inputSchema: waReportInput,
     requiredPermissions: ["messages:send_whatsapp"],
     idempotency: "native",
+    reviewRisk: "client_facing",
+    // Batch 5.3: right before sending, the page must still exist and be the latest rendering.
+    async recheck(input, ctx) {
+      const latest = await docs(ctx).get("page", `${input.type}/${input.period}`);
+      if (!latest) return { code: "stale_item", message: `The page for ${input.type} ${input.period} is gone.` };
+      if (latest.version !== input.pageVersion) return { code: "stale_item", message: `Page version ${input.pageVersion} is no longer the latest (now ${latest.version}).` };
+      return null;
+    },
     async actionContent(input, ctx) {
       const c = host.forIdentity(ctx.identity);
       const page = await docs(ctx).get("page", `${input.type}/${input.period}`, input.pageVersion);
@@ -213,6 +221,14 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     requiredPermissions: ["messages:send_email"],
     // The provider does not deduplicate: the tool looks the approval's key up before sending.
     idempotency: "reconcilable",
+    reviewRisk: "client_facing",
+    // Batch 5.3: right before sending, the PDF must still exist and be the latest.
+    async recheck(input, ctx) {
+      const latest = await docs(ctx).get("pdf", `${input.type}/${input.period}`);
+      if (!latest) return { code: "stale_item", message: `The PDF for ${input.type} ${input.period} is gone.` };
+      if (latest.version !== input.pdfVersion) return { code: "stale_item", message: `PDF version ${input.pdfVersion} is no longer the latest (now ${latest.version}).` };
+      return null;
+    },
     async actionContent(input, ctx) {
       const c = host.forIdentity(ctx.identity);
       const pdf = await docs(ctx).get("pdf", `${input.type}/${input.period}`, input.pdfVersion);
@@ -259,6 +275,19 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     inputSchema: draftSendInput,
     requiredPermissions: ["messages:send_whatsapp"],
     idempotency: "native",
+    // Batch 5.5: a bulk send to customers needs two people (when gate risk_review enforces).
+    reviewRisk: "bulk_or_money",
+    // Batch 5.3: right before sending, the proposal must still be the latest version
+    // and the customer source must answer (each recipient's opt-in is then checked one by one).
+    async recheck(input, ctx) {
+      const latest = (await docs(ctx).get("proposal", input.proposalKey))?.version;
+      if (latest !== input.version) return { code: "stale_item", message: `Proposal ${input.proposalKey} version ${input.version} is not the latest (${latest ?? "gone"}).` };
+      const c = host.forIdentity(ctx.identity);
+      if (!c.sources.shopify) return { code: "source_unreachable", message: "The customer source is not connected, so opt-in cannot be re-checked." };
+      const customers = await c.sources.shopify.customers();
+      if (isUnavailable(customers)) return { code: "source_unreachable", message: `The customer source did not answer (${customers.reason}), so opt-in cannot be re-checked.` };
+      return null;
+    },
     // Review C1: only the latest version of a proposal can be sent. A person's
     // edit (for example removing a recipient) writes a new version, so a pinned
     // older version must never reach an approval request or a send.

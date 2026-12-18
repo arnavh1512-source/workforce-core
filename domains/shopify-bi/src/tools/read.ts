@@ -16,7 +16,9 @@ export const MAX_RECORDS = 500;
 
 export type ReadOk<T> = { status: "ok"; source: string; range: DayRange | null; count: number; truncated: boolean; records: T[] };
 export type DataUnavailable = { status: "data_unavailable"; source: string; reason: string };
-export type ReadOutput<T> = ReadOk<T> | DataUnavailable;
+/** Batch 5.1: the source could not be read. Never reported as "nothing found". */
+export type Unreadable = { status: "unreadable"; source: string; reason: string };
+export type ReadOutput<T> = ReadOk<T> | DataUnavailable | Unreadable;
 
 function unavailable(source: string, reason: string): DataUnavailable {
   return { status: "data_unavailable", source, reason };
@@ -29,7 +31,13 @@ async function fetchFrom<T, U = T>(
   shape: (rows: T[]) => U[] = (rows) => rows as unknown as U[],
 ): Promise<ReadOutput<U>> {
   if (!get) return unavailable(source, `${source} is not connected for this client`);
-  const r = await get();
+  // Batch 5.1: a source that fails to answer or cannot be read is "unreadable", never "nothing found".
+  let r: Result<T>;
+  try {
+    r = await get();
+  } catch (err) {
+    return { status: "unreadable", source, reason: `could not read ${source}: ${(err as Error).message}`.slice(0, 500) };
+  }
   if (isUnavailable(r)) return unavailable(source, r.reason);
   const rows = shape(r);
   return { status: "ok", source, range, count: rows.length, truncated: rows.length > MAX_RECORDS, records: rows.slice(0, MAX_RECORDS) };

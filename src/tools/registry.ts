@@ -23,6 +23,9 @@ export class ToolRegistry {
     if (adapter.sideEffects !== "none" && adapter.idempotency === "not_applicable") {
       throw new ConfigError(`tool "${adapter.name}" has side effects, so it must declare native, reconcilable or none idempotency`);
     }
+    if (adapter.requiresApproval && adapter.sideEffects === "external_write" && !adapter.recheck) {
+      throw new ConfigError(`tool "${adapter.name}" writes outside after an approval, so it must re-check the item against the live source right before acting (recheck)`);
+    }
     this.tools.set(adapter.name, adapter);
     return this;
   }

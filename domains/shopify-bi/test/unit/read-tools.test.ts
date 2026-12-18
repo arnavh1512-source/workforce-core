@@ -128,3 +128,19 @@ describe("committed fixtures", () => {
     }
   });
 });
+
+describe("reading failures (batch 5.1)", () => {
+  it("a source that fails to answer is reported as unreadable, never as nothing found; computations say unreadable too", async () => {
+    const host = new BiHost();
+    const boom = async () => { throw new Error("export file is corrupt at line 12"); };
+    host.register("ux", { shopify: { orders: boom, products: boom, customers: boom, abandonedCheckouts: boom } });
+    const s = sessionFor(registryOf(readTools(host)), "ux", ["shopify_read_orders"], ["shopify:read_orders"]);
+    const out = (await s.invoke("shopify_read_orders", RANGE)) as { status: string; data: { status: string; reason: string; count?: number } };
+    expect(out.status).toBe("ok");
+    expect(out.data).toEqual({ status: "unreadable", source: "shopify.orders", reason: "could not read shopify.orders: export file is corrupt at line 12" });
+    expect(out.data).not.toHaveProperty("count");
+    const { runComputation } = await import("../../src/compute/registry.ts");
+    const r = (await runComputation("compute_weekly_metrics", { weekStart: "2026-11-16" }, host.forIdentity({ projectId: "ux" }).sources)) as { unavailable?: string };
+    expect(r.unavailable).toMatch(/^orders: unreadable: could not read shopify: export file is corrupt at line 12/);
+  });
+});

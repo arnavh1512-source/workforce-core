@@ -26,18 +26,27 @@ function world() {
   const all = [...actionTools(host), ...reportTools(), ...computeTools(host), ...readTools(host)];
   return { host, acme, beta, registry: registryOf(all), all };
 }
-const ALL_NAMES = [...DRAFT_TOOL_NAMES, ...SEND_TOOL_NAMES, "report_render_page", "report_render_pdf", "shopify_read_orders", "compute_weekly_metrics"];
+// Batch 5.4: no session holds a tool that returns untrusted text together with tools that write or send.
+const ALL_NAMES = [...DRAFT_TOOL_NAMES, ...SEND_TOOL_NAMES, "report_render_page", "report_render_pdf", "compute_weekly_metrics"];
 
 async function approve(approvalId: string, decision: "APPROVED" | "REJECTED" = "APPROVED") {
   await asRoleCommit(db.pool, "wf_human", (c) => c.query(`UPDATE wf.approvals SET status = $2::wf.approval_status, rationale = 'checked the exact message', decided_operator = 'test-operator', decided_content_hash = CASE WHEN $2::text = 'APPROVED' THEN content_hash END WHERE id = $1`, [approvalId, decision]));
 }
 /** Store a page and a PDF for the client so the send tools have something to send. */
+/** A newer rendering of the page (version 2). */
+async function page2(client: string) {
+  await db.pool.query(
+    `INSERT INTO wf.project_documents (project_id, kind, key, version, content, checksum, trust, objective_id, source_task, fence_token, worker, created_by)
+     SELECT $1, 'page', 'weekly/2026-W47', 2, '{"html":"<p>r2</p>","shareToken":"fedcba9876543210fedcba9876543210"}'::jsonb, 'x', 'trusted', t.objective_id, t.id, 1, 'seed', 'test'
+       FROM (SELECT id, objective_id FROM wf.tasks WHERE project_id = $1 LIMIT 1) t ON CONFLICT DO NOTHING`,
+    [client],
+  );
+}
 async function pageAndPdf(client: string) {
   await db.pool.query(
     `INSERT INTO wf.project_documents (project_id, kind, key, version, content, checksum, trust, objective_id, source_task, fence_token, worker, created_by)
      SELECT $1, k.kind, 'weekly/2026-W47', k.v, k.content, 'x', 'trusted', t.objective_id, t.id, 1, 'seed', 'test'
        FROM (VALUES ('page', 1, '{"html":"<p>r</p>","shareToken":"0123456789abcdef0123456789abcdef"}'::jsonb),
-                    ('page', 2, '{"html":"<p>r2</p>","shareToken":"fedcba9876543210fedcba9876543210"}'::jsonb),
                     ('pdf', 1, '{"base64":"","bytes":1234}'::jsonb)) k(kind, v, content),
             (SELECT id, objective_id FROM wf.tasks WHERE project_id = $1 LIMIT 1) t`,
     [client],
@@ -121,6 +130,7 @@ describe("send tools: approval of the exact action, then at most once", () => {
     expect(host.forIdentity({ projectId: "acme" }).outbound.whatsapp.delivered).toHaveLength(1);
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.approval_uses u JOIN wf.approvals a ON a.id = u.approval_id WHERE a.objective_id = $1`, [objectiveId])).rows[0].n).toBe(1);
     // A different action (another page version) needs its own approval.
+    await page2("acme");
     expect(await second.session.invoke("send_whatsapp_report", { ...args, pageVersion: 2 })).toMatchObject({ status: "awaiting_approval" });
   });
 
@@ -148,7 +158,8 @@ describe("send tools: approval of the exact action, then at most once", () => {
     await pageAndPdf("acme");
     const out = host.forIdentity({ projectId: "acme" }).outbound;
     const a = await claimSession(q, "acme", registry, ALL_NAMES, PERMS);
-    const wa = { type: "weekly", period: "2026-W47", pageVersion: 1, templateId: "report_ready_v1" };
+    const latestPage = (await db.pool.query(`SELECT max(version)::int AS v FROM wf.project_documents WHERE project_id = 'acme' AND kind = 'page' AND key = 'weekly/2026-W47'`)).rows[0].v as number;
+    const wa = { type: "weekly", period: "2026-W47", pageVersion: latestPage, templateId: "report_ready_v1" }; // only the latest page can be sent (batch 5.3)
     const em = { type: "weekly", period: "2026-W47", pdfVersion: 1 };
     const r1 = (await a.session.invoke("send_whatsapp_report", wa)) as { approvalId: string };
     await approve(r1.approvalId);
@@ -196,12 +207,15 @@ describe("send tools: approval of the exact action, then at most once", () => {
     for (const d of wa.delivered) expect(d.body).toMatch(/^Hi [A-Za-z]+|^Hi there/);
   });
 
-  it("a tainted task cannot even ask for approval to send", async () => {
+  it("a tainted task cannot even ask for approval to send; a reader and a sender are never one agent", async () => {
     const { registry, host } = world();
     await objectiveFor(q, "acme", chainPlan([{ key: "only" }]));
     await pageAndPdf("acme");
-    const { session, claim } = await claimSession(q, "acme", registry, ALL_NAMES, PERMS);
-    await session.invoke("shopify_read_orders", { from: "2026-11-01", to: "2026-11-30" }); // untrusted: taints
+    // Batch 5.4: the rule the loader and the engine apply refuses a reader together with senders.
+    const { untrustedWithWrites } = await import("../../../../src/tools/gateway.ts");
+    expect(untrustedWithWrites(["shopify_read_orders", "send_whatsapp_report"].map((n) => registry.get(n)!))).toMatch(/reads untrusted text \(shopify_read_orders\) and can also write or send \(send_whatsapp_report\)/);
+    // A task whose input came from an untrusted source starts tainted (ADR-0007).
+    const { session, claim } = await claimSession(q, "acme", registry, ALL_NAMES, PERMS, "w-bi", "untrusted input from task upstream");
     expect(await session.invoke("send_whatsapp_report", { type: "weekly", period: "2026-W47", pageVersion: 1, templateId: "report_ready_v1" })).toMatchObject({ status: "refused", refusal: { code: "tainted" } });
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.approvals WHERE task_id = $1`, [claim.taskId])).rows[0].n).toBe(0);
     expect(host.forIdentity({ projectId: "acme" }).outbound.whatsapp.delivered).toEqual([]);

@@ -4,7 +4,8 @@ import { LeaseLostError, runAgent, type RunResult, type RuntimeState } from "../
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ModelProvider } from "../providers/types.ts";
 import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../queue/queue.ts";
-import { ToolGateway } from "../tools/gateway.ts";
+import { ToolGateway, untrustedWithWrites } from "../tools/gateway.ts";
+import { ConfigError } from "../core/errors.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import type { GatewayEvent, GatewayEventSink, OperationLedger, TaskServices } from "../tools/types.ts";
 import { composeFeedback } from "../quality/findings.ts";
@@ -72,6 +73,12 @@ export class WorkerEngine {
   readonly finished: Array<{ taskId: string; outcome: string }> = [];
 
   constructor(o: WorkerEngineOptions) {
+    // Batch 5.4 (a rule in code): the engine refuses to start with an agent that
+    // reads untrusted text and can also write or send, however it was built.
+    for (const d of o.definitions.values()) {
+      const mix = untrustedWithWrites(d.resolvedTools);
+      if (mix) throw new ConfigError(`agent "${d.id}": ${mix}`);
+    }
     if (!(o.concurrency >= 1)) throw new Error("concurrency must be at least 1");
     if (o.heartbeatMs * 2 >= o.leaseSeconds * 1000) throw new Error("heartbeat must be well inside the lease (heartbeatMs < lease/2)");
     this.o = o;
@@ -388,6 +395,12 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
       objectiveSpend: () => queue.objectiveSpend(claim, workerId),
     },
     verdicts: { objective: () => queue.objectiveVerdicts(claim, workerId) },
+    problems: {
+      report: async (kind, detail) => {
+        if (killed()) throw new LeaseLostError();
+        return { id: await queue.reportProblem(claim, workerId, kind, detail) };
+      },
+    },
     approvals: {
       find: (hash) => queue.findActionApproval(claim, workerId, hash),
       request: async (r) => {

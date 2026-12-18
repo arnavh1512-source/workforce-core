@@ -17,7 +17,13 @@ const AsOf = z.strictObject({ asOf: Day });
 
 async function get<T>(fn: (() => Promise<Result<T>>) | undefined, what: string): Promise<F.U<T>> {
   if (!fn) return { unavailable: `${what} is not connected for this client` };
-  const r = await fn();
+  // Batch 5.1: a source that cannot be read is "unreadable", never an empty result.
+  let r: Result<T>;
+  try {
+    r = await fn();
+  } catch (err) {
+    return { unavailable: `unreadable: could not read ${what}: ${(err as Error).message}`.slice(0, 500) };
+  }
   return isUnavailable(r) ? { unavailable: r.reason } : r;
 }
 

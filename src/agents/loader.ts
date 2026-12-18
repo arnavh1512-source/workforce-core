@@ -1,4 +1,5 @@
 import { toolCountWarnings } from "../quality/routing.ts";
+import { untrustedWithWrites } from "../tools/gateway.ts";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep, isAbsolute } from "node:path";
 import { ConfigError } from "../core/errors.ts";
@@ -48,6 +49,11 @@ export async function buildDefinition(raw: unknown, sourceFile: string, baseDir:
     if (missing.length) problems.push(`tool "${tool.name}" needs permissions the definition does not hold: ${missing.join(", ")}`);
     if (def.quarantined && tool.sideEffects !== "none") problems.push(`quarantined agent cannot bind state-changing tool "${tool.name}"`);
   }
+  // Batch 5.4 (a rule in code): an agent that reads untrusted text holds no
+  // other tool that writes or sends. Its summary goes to a separate agent.
+  // (At run time the gateway's taint also disables state changes after an untrusted read.)
+  const mix = untrustedWithWrites(resolvedTools);
+  if (mix) problems.push(mix);
   if (problems.length) throw new ConfigError(`${sourceFile}:\n  ${problems.join("\n  ")}`);
 
   // Batch 4: keep each agent's tool list small.

@@ -52,12 +52,14 @@ beforeAll(async () => {
   defs.set(
     "ws-worker",
     await buildDefinition(
-      { ...workerRaw, id: "ws-worker", tools: ["artifact_read", "artifact_write", "send_message", "fetch_page"], permissions: ["artifacts:read", "artifacts:write", "messages:send"] },
+      { ...workerRaw, id: "ws-worker", tools: ["artifact_read", "artifact_write", "send_message"], permissions: ["artifacts:read", "artifacts:write", "messages:send"] },
       "inline:ws-worker",
       DIR,
       { registry },
     ),
   );
+  // Batch 5.4: reading untrusted text is a separate agent from writing.
+  defs.set("ws-fetcher", await buildDefinition({ ...workerRaw, id: "ws-fetcher", tools: ["fetch_page"], permissions: [] }, "inline:ws-fetcher", DIR, { registry }));
 });
 afterAll(async () => db?.drop());
 
@@ -167,7 +169,7 @@ describe("shared artifacts through the tools", () => {
   function editorsPlan(): ValidatedPlan {
     const crit = [{ id: "c1", text: "not empty", check: { type: "non_empty" as const } }];
     const t = (key: string, dependsOn: string[], artifacts: Array<{ name: string; access: "read" | "write" }>) => ({
-      key, description: key, instructions: "", agent: "ws-worker", dependsOn, criteria: crit, verificationMethod: "acceptance_checks" as const, priority: 0, sharedResources: [], artifacts,
+      key, description: key, instructions: "", agent: key === "fetch" ? "ws-fetcher" : "ws-worker", dependsOn, criteria: crit, verificationMethod: "acceptance_checks" as const, priority: 0, sharedResources: [], artifacts,
     });
     // Built directly: validatePlan rejects concurrent writers, so this exercises the database's conflict detection itself.
     return {
@@ -244,16 +246,15 @@ describe("shared artifacts through the tools", () => {
     const o = await objective();
     const crit = [{ id: "c1", text: "not empty", check: { type: "non_empty" as const } }];
     const t = (key: string, dependsOn: string[], artifacts: Array<{ name: string; access: "read" | "write" }>) => ({
-      key, description: key, instructions: "", agent: "ws-worker", dependsOn, criteria: crit, verificationMethod: "acceptance_checks" as const, priority: 0, sharedResources: [], artifacts,
+      key, description: key, instructions: "", agent: key === "fetch" ? "ws-fetcher" : "ws-worker", dependsOn, criteria: crit, verificationMethod: "acceptance_checks" as const, priority: 0, sharedResources: [], artifacts,
     });
     await q.persistPlan(o, {
       mode: "sequential", delegationReason: "independent_parallel_work", estimatedTokenMultiple: 2, notes: { uncheckedCriteria: [], sharedResources: {} },
       tasks: [t("fetch", [], []), t("write", ["fetch"], [{ name: "notes", access: "write" }])],
     });
     const writeResults: string[] = [];
+    behaviors.set("ws-fetcher", (x: FakeTurn) => (x.turn === 0 ? { call: [{ name: "fetch_page", input: { url: "https://example.invalid" } }] } : submit("page text")));
     behaviors.set("ws-worker", (x: FakeTurn) => {
-      const task = x.input.task as string;
-      if (task === "fetch") return x.turn === 0 ? { call: [{ name: "fetch_page", input: { url: "https://example.invalid" } }] } : submit("page text");
       if (x.turn === 0) return { call: [{ name: "artifact_write", input: { name: "notes", expectedVersion: 0, content: "from the page" } }] };
       writeResults.push(x.lastResults[0]!.content);
       return submit("notes not written");

@@ -33,13 +33,13 @@ export function sessionFor(
   projectId: string,
   tools: string[],
   permissions: string[],
-  opts: { services?: TaskServices; events?: MemoryEventSink; taskId?: string; objectiveId?: string } = {},
+  opts: { services?: TaskServices; events?: MemoryEventSink; taskId?: string; objectiveId?: string; taintedBy?: string } = {},
 ): ToolSession {
   return new ToolGateway(registry, opts.events ?? new MemoryEventSink()).openSession(
     { agentId: "test-agent", projectId, objectiveId: opts.objectiveId ?? "obj-1", taskId: opts.taskId ?? "task-1", grantedPermissions: new Set(permissions), quarantined: false },
     tools,
     compileSchema({ type: "object", additionalProperties: false, properties: {} }, "test"),
-    opts.services ? { services: opts.services } : {},
+    { ...(opts.services ? { services: opts.services } : {}), ...(opts.taintedBy ? { taintedBy: opts.taintedBy } : {}) },
   );
 }
 

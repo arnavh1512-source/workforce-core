@@ -1,3 +1,5 @@
+import { ConfigError } from "../core/errors.ts";
+import { SIGNOFFS_FOR_RISK } from "./types.ts";
 import type { CompiledSchema } from "../agents/schema.ts";
 import { validateAgainst } from "../agents/schema.ts";
 import { fingerprint } from "../core/canonical.ts";
@@ -29,6 +31,14 @@ export class ToolGateway {
     if (opts.taintedBy) session.restoreTaint(opts.taintedBy);
     return session;
   }
+}
+
+/** The batch 5.4 problem with a set of tools, or null. */
+export function untrustedWithWrites(tools: ReadonlyArray<{ name: string; outputTrust: string; sideEffects: string }>): string | null {
+  const readers = tools.filter((t) => t.outputTrust === "untrusted");
+  if (!readers.length) return null;
+  const writers = tools.filter((t) => t.sideEffects !== "none" && !readers.includes(t));
+  return writers.length ? `reads untrusted text (${readers.map((t) => t.name).join(", ")}) and can also write or send (${writers.map((t) => t.name).join(", ")}): split it into a reading agent and a separate acting agent` : null;
 }
 
 export type SubmitOutcome =
@@ -159,12 +169,17 @@ export class ToolSession {
             await this.emit("approval_voided", tool.name, { approvalId: found.id });
             return this.refuse(toolName, "approval_void", `The content of this "${toolName}" action changed after it was approved (approval ${found.id}), so that approval is void and nothing was sent. A new approval is needed.`);
           }
+          // Batch 5.3: re-check against the live source right before acting.
+          const stale = await tool.recheck?.(parsed.data, ctx);
+          if (stale) return this.refuse(toolName, stale.code, `${stale.message} Nothing was done; the approval is still unused.`);
           approvalId = found.id;
           ctx = { ...ctx, approval: { id: found.id } };
         } else if (found && !found.voided && found.status === "REJECTED" && found.contentHash === contentHash) {
           return this.refuse(toolName, "approval_rejected", `A person rejected this exact "${toolName}" action (approval ${found.id}). It was not run.`);
         } else {
-          const req = await approvals.request({ actionHash, contentHash, tool: tool.name, summary: ac.summary.slice(0, 4000), view: ac.view });
+          // Batch 5.5: how many people must approve is set here, by the system, from the tool's risk.
+          const requiredSignoffs = Math.max(1, SIGNOFFS_FOR_RISK[tool.reviewRisk ?? "client_facing"]);
+          const req = await approvals.request({ actionHash, contentHash, tool: tool.name, summary: ac.summary.slice(0, 4000), view: { ...ac.view, requiredSignoffs }, requiredSignoffs });
           await this.emit("approval_requested", tool.name, { approvalId: req.id, actionHash, contentHash });
           return {
             status: "awaiting_approval",

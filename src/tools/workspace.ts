@@ -1,3 +1,4 @@
+import { PROBLEM_KINDS } from "./types.ts";
 import { z } from "zod";
 import type { Reconciliation, ToolAdapter, ToolContext } from "./types.ts";
 
@@ -110,4 +111,35 @@ export const sendMessage: ToolAdapter<z.infer<typeof sendInput>, { id: number }>
   },
 };
 
-export const WORKSPACE_TOOLS = [artifactRead, artifactWrite, sendMessage] as const;
+const problemInput = z.strictObject({
+  kind: z.enum(PROBLEM_KINDS),
+  detail: z.string().min(1).max(2000),
+});
+/**
+ * Batch 5.1: report a problem a person must see (Needs-me page): a broken
+ * tool, missing data, data that could not be read ("unreadable", never
+ * "nothing found"), an unclear instruction, a check that looks wrong, or an
+ * unreachable source. When a check is wrong or a source is unreachable, stop
+ * and report; never work around it. It changes nothing the agent acts on, so
+ * it stays available after untrusted reads; the text is shown as untrusted.
+ */
+export const reportProblem: ToolAdapter<z.infer<typeof problemInput>, { id: number; reported: true }> = {
+  name: "report_problem",
+  description:
+    "Report a problem to a person: tool_broken, data_missing, unreadable (the data could not be read: never report that as nothing found), instruction_unclear, check_wrong or source_unreachable. If a check looks wrong or a source cannot be reached, report it and stop (submit infeasible); never work around it.",
+  intent: "communicate",
+  inputSchema: problemInput,
+  requiredPermissions: [],
+  sideEffects: "none",
+  idempotency: "not_applicable",
+  outputTrust: "trusted",
+  interruptible: true,
+  timeoutMs: 10_000,
+  async execute(input, ctx) {
+    if (!ctx.services?.problems) throw new Error("problem reports are not available in this session");
+    const r = await ctx.services.problems.report(input.kind, input.detail);
+    return { id: r.id, reported: true };
+  },
+};
+
+export const WORKSPACE_TOOLS = [artifactRead, artifactWrite, sendMessage, reportProblem] as const;

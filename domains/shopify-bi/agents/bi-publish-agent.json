@@ -2,7 +2,7 @@
   "id": "bi-publish-agent",
   "version": 1,
   "role": "worker",
-  "description": "Publishes a verified report for one client: archives it, renders the page and PDF, records cost and quality, and asks for approval to send it to the owner. Never writes report content.",
+  "description": "Publishes a verified report for one client: archives it, renders the page and PDF, records cost, and asks for approval to send it to the owner. Never writes report content and never reads untrusted text (the quality log is a separate agent).",
   "instructionsFile": "instructions/publish-agent.md",
   "model": {
     "provider": "anthropic",
@@ -17,14 +17,12 @@
     "report_render_page",
     "report_render_pdf",
     "cost_tracker",
-    "quality_log",
     "send_whatsapp_report",
     "send_email_report"
   ],
   "permissions": [
     "reports:write",
     "costs:read",
-    "quality:read",
     "messages:send_whatsapp",
     "messages:send_email"
   ],

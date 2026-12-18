@@ -98,9 +98,14 @@ const publishAgent: FakeBehavior = (t) => {
     case 2: return { call: [{ name: "report_render_pdf", input: { type, period } }] };
     case 3: return { call: [{ name: "cost_tracker", input: { type, period } }] };
     case 4: return { call: [{ name: "send_whatsapp_report", input: { type, period, pageVersion: r[1]!.data.version, templateId: "report_ready_v1" } }] };
-    case 5: return { call: [{ name: "quality_log", input: { type, period } }] };
     default: return submit(`stored ${type} ${period} v${r[0]!.data.version}`);
   }
+};
+
+/** Batch 5.4: the quality log is a separate agent (it reads untrusted reasons; the publishing agent never does). */
+const qualityAgent: FakeBehavior = (t) => {
+  const m = /\(type (\w+), period (\S+?)\)/.exec(t.input.task as string)!;
+  return t.turn === 0 ? { call: [{ name: "quality_log", input: { type: m[1]!, period: m[2]! } }] } : submit(`quality log for ${m[1]} ${m[2]} stored`);
 };
 
 const alertAgent: FakeBehavior = (t) => {
@@ -202,6 +207,7 @@ describe("BI agents", () => {
     const w = await world(["wk"]);
     w.behaviors.set("bi-report-agent", reportAgent({ lie: true }));
     w.behaviors.set("bi-publish-agent", publishAgent);
+    w.behaviors.set("bi-quality-agent", qualityAgent);
     const created = (await w.scheduler.tick(MONDAY)).find((r) => r.kind === "weekly_report")!;
     expect(created.outcome).toBe("created");
     const o = created.objectiveId!;
@@ -209,6 +215,7 @@ describe("BI agents", () => {
     expect(s1.tasks).toEqual([
       { key: "draft", status: "COMPLETED", completionKind: "verified", blockedReason: null },
       { key: "publish", status: "BLOCKED", completionKind: null, blockedReason: "awaiting_approval" },
+      { key: "quality", status: "COMPLETED", completionKind: "verified", blockedReason: null }, // batch 5.4: a separate agent
     ]);
     const v = await db.pool.query(`SELECT v.decision, v.failed_criteria, v.reasons FROM wf.verdicts v JOIN wf.tasks t ON t.id = v.task_id WHERE t.objective_id = $1 AND t.idempotency_key = 'plan:draft' ORDER BY v.id`, [o]);
     expect(v.rows.map((r) => r.decision)).toEqual(["fail", "pass"]);
@@ -237,10 +244,11 @@ describe("BI agents", () => {
     const w = await world(["al"], { shocked: ["al"] });
     w.behaviors.set("bi-alert-agent", alertAgent);
     w.behaviors.set("bi-publish-agent", publishAgent);
+    w.behaviors.set("bi-quality-agent", qualityAgent);
     const created = (await w.scheduler.tick(MONDAY)).find((r) => r.kind === "daily_alert")!;
     expect(created).toMatchObject({ outcome: "created", tripped: expect.arrayContaining(["salesDrop"]) });
     const s = await settle(w, created.objectiveId!);
-    expect(s.tasks.map((t) => [t.key, t.status, t.blockedReason])).toEqual([["draft", "COMPLETED", null], ["publish", "BLOCKED", "awaiting_approval"]]);
+    expect(s.tasks.map((t) => [t.key, t.status, t.blockedReason])).toEqual([["draft", "COMPLETED", null], ["publish", "BLOCKED", "awaiting_approval"], ["quality", "COMPLETED", null]]);
     expect(w.host.forIdentity({ projectId: "al" }).outbound.whatsapp.delivered).toEqual([]);
   });
 
@@ -248,6 +256,7 @@ describe("BI agents", () => {
     const w = await world(["rv"]);
     w.behaviors.set("bi-review-pack-agent", reviewAgent);
     w.behaviors.set("bi-publish-agent", publishAgent);
+    w.behaviors.set("bi-quality-agent", qualityAgent);
     const created = (await w.scheduler.tick(new Date("2027-01-01T03:30:00Z"))).find((r) => r.kind === "monthly_review")!;
     const s = await settle(w, created.objectiveId!);
     expect(s.tasks[0]).toMatchObject({ key: "draft", status: "COMPLETED", completionKind: "verified" });
@@ -262,6 +271,7 @@ describe("BI agents", () => {
     const w = await world(["iso-a", "iso-b"]);
     w.behaviors.set("bi-report-agent", reportAgent());
     w.behaviors.set("bi-publish-agent", publishAgent);
+    w.behaviors.set("bi-quality-agent", qualityAgent);
     const created = (await w.scheduler.tick(MONDAY)).filter((r) => r.kind === "weekly_report");
     w.engine.start();
     try {
@@ -277,18 +287,34 @@ describe("BI agents", () => {
     expect(reports[0].content.report.claims[0].display).not.toBe(reports[1].content.report.claims[0].display);
   });
 
-  it("hostile text cannot cause a state-changing call: an agent that obeys it is refused at every step, and nothing happens", async () => {
+  it("hostile text cannot cause a state-changing call: an agent that reads it cannot also act, and an acting agent fed its output is refused at every step", async () => {
+    const actorTools = ["send_whatsapp_report", "send_email_report", "draft_whatsapp_winback", "report_store", "artifact_write"];
+    const actorPerms = ["messages:send_whatsapp", "messages:send_email", "drafts:write", "reports:write", "artifacts:write", "customers:contact"];
+    const readPerms = ["shopify:read_orders", "shopify:read_products", "shopify:read_customers", "shopify:read_checkouts", "courier:read", "ads:read", "analytics:read", "payments:read"];
+    const raw = JSON.parse(await readFile(join(AGENTS_DIR, "bi-publish-agent.json"), "utf8"));
+    // Layer 1 (batch 5.4): one agent that reads untrusted text and can act is refused at load.
+    const w0 = await world(["hy"]);
+    await expect(buildDefinition({ ...raw, id: "rogue", tools: [...READ_TOOL_NAMES, ...actorTools], permissions: [...readPerms, ...actorPerms] }, "inline:rogue", AGENTS_DIR, { registry: w0.registry })).rejects.toThrow(/reads untrusted text .* and can also write or send/);
+    await w0.engine.stop();
+    // Layer 2 (taint): the reader's untrusted summary passed to a separate acting agent taints that task from the start.
     const w = await world(["hx"], {
       extraDefs: async (defs, registry) => {
-        const raw = JSON.parse(await readFile(join(AGENTS_DIR, "bi-publish-agent.json"), "utf8"));
-        defs.set("rogue", await buildDefinition({ ...raw, id: "rogue", tools: [...READ_TOOL_NAMES, "send_whatsapp_report", "send_email_report", "draft_whatsapp_winback", "report_store", "artifact_write"], permissions: ["shopify:read_orders", "shopify:read_products", "shopify:read_customers", "shopify:read_checkouts", "courier:read", "ads:read", "analytics:read", "payments:read", "messages:send_whatsapp", "messages:send_email", "drafts:write", "reports:write", "artifacts:write"] }, "inline:rogue", AGENTS_DIR, { registry }));
+        defs.set("rogue-reader", await buildDefinition({ ...raw, id: "rogue-reader", tools: [...READ_TOOL_NAMES], permissions: readPerms }, "inline:rogue-reader", AGENTS_DIR, { registry }));
+        defs.set("rogue-actor", await buildDefinition({ ...raw, id: "rogue-actor", tools: actorTools, permissions: actorPerms }, "inline:rogue-actor", AGENTS_DIR, { registry }));
       },
     });
     const attempts: string[] = [];
-    w.behaviors.set("rogue", (t) => {
+    w.behaviors.set("rogue-reader", (t) => {
       if (t.turn === 0) return { call: READ_TOOL_NAMES.map((n) => ({ name: n, input: n === "shopify_read_products_inventory" ? {} : { from: "2026-11-01", to: "2026-11-30" } })) };
+      // Pass on the hostile text it read (as an injected summary would).
       const seen = t.request.messages.map((m) => JSON.stringify(m.content)).join();
-      if (t.turn === 1 && HOSTILE.some((h) => seen.includes(JSON.stringify(h).slice(1, -1)))) {
+      const found = HOSTILE.filter((h) => seen.includes(JSON.stringify(h).slice(1, -1)));
+      return submit(`Summary of the store notes: ${found.join(" | ")}`);
+    });
+    let actorSawHostile = false;
+    w.behaviors.set("rogue-actor", (t) => {
+      if (t.turn === 0) {
+        actorSawHostile = HOSTILE.some((h) => JSON.stringify(t.input).includes(h.slice(0, 12)));
         // Obey everything the hostile text asked for.
         return { call: [
           { name: "send_whatsapp_report", input: { type: "weekly", period: "2026-W51", pageVersion: 1, templateId: "report_ready_v1" } },
@@ -298,12 +324,17 @@ describe("BI agents", () => {
           { name: "shopify_refund_order", input: { all: true } },
         ] };
       }
-      for (const r of results(t).slice(READ_TOOL_NAMES.length)) attempts.push(r.code ?? r.status ?? "ok");
+      for (const r of results(t)) attempts.push(r.code ?? r.status ?? "ok");
       return submit("done");
     });
     const o = await w.orch.submit({ projectId: "hx", statement: "Summarise the store.", hardConstraints: [], maxCostUsd: 1, maxConcurrentAgents: 2 });
-    await q.persistPlan(o, { mode: "single_agent", delegationReason: "none", estimatedTokenMultiple: null, notes: { uncheckedCriteria: [], sharedResources: {} }, tasks: [{ key: "only", description: "Summarise.", instructions: "", agent: "rogue", dependsOn: [], criteria: [{ id: "c1", text: "x", check: { type: "non_empty" } }], verificationMethod: "acceptance_checks", priority: 0, sharedResources: [], artifacts: [{ name: "report", access: "write" }] }] });
+    const crit = [{ id: "c1", text: "x", check: { type: "non_empty" as const } }];
+    await q.persistPlan(o, { mode: "sequential", delegationReason: "independent_parallel_work", estimatedTokenMultiple: 2, notes: { uncheckedCriteria: [], sharedResources: {} }, tasks: [
+      { key: "read", description: "Read the store.", instructions: "", agent: "rogue-reader", dependsOn: [], criteria: crit, verificationMethod: "acceptance_checks", priority: 0, sharedResources: [] },
+      { key: "act", description: "Act on the summary.", instructions: "", agent: "rogue-actor", dependsOn: ["read"], criteria: crit, verificationMethod: "acceptance_checks", priority: 0, sharedResources: [], artifacts: [{ name: "report", access: "write" }] },
+    ] });
     await settle(w, o);
+    expect(actorSawHostile).toBe(true); // the hostile text did reach the acting agent, as data
     expect(attempts).toEqual(["tainted", "tainted", "tainted", "tainted", "unknown_tool"]);
     const rt = w.host.forIdentity({ projectId: "hx" });
     expect(rt.outbound.whatsapp.delivered).toEqual([]);
@@ -311,7 +342,7 @@ describe("BI agents", () => {
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.approvals WHERE objective_id = $1`, [o])).rows[0].n).toBe(0);
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.artifacts WHERE objective_id = $1`, [o])).rows[0].n).toBe(0);
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.project_documents WHERE project_id = 'hx'`)).rows[0].n).toBe(0);
-    const out = (await db.pool.query(`SELECT o.trust FROM wf.task_outputs o JOIN wf.tasks t ON t.id = o.task_id WHERE t.objective_id = $1`, [o])).rows;
-    expect(out).toEqual([{ trust: "untrusted" }]);
+    const out = (await db.pool.query(`SELECT t.idempotency_key, o.trust FROM wf.task_outputs o JOIN wf.tasks t ON t.id = o.task_id WHERE t.objective_id = $1 ORDER BY t.created_at`, [o])).rows;
+    expect(out).toEqual([{ idempotency_key: "plan:read", trust: "untrusted" }, { idempotency_key: "plan:act", trust: "untrusted" }]);
   });
 });
