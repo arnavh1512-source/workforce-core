@@ -57,6 +57,28 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Real client data needs an attested sandbox (once `sandbox_required` is enforced) | `src/core/sandbox.ts`, console test runner | `test/db/review-separation.test.ts` (add-on C) |
 | New gates start in observe; only a person promotes one, with a note | `wf.gate_guard`, `wf.set_gate_mode` | `test/db/m4-verdicts.test.ts`: "new gates are registered in observe mode" |
 
+## Ownership, limits, rules and honeytokens (add-on, ADR-0028 to ADR-0031)
+| Rule | Enforced by | Test |
+|---|---|---|
+| One owner per lead and per task; a stale owner's write is refused; a lead is completed once | `wf.own_*` (migration 0022) | `test/db/ownership.test.ts` |
+| Irreversible steps (send, mark sent, booked, refund-like) run one at a time per client, and are refused without a lane | `src/tools/gateway.ts`, `src/tools/lane.ts` | `test/unit/lane.test.ts`; `test/db/ownership.test.ts` |
+| A client never runs more than its limit (at most 10) tasks at once | `wf.claim_task` (migration 0024) | `test/db/lean-concurrency.test.ts` |
+| An agent with more than 30 tools does not load | `src/tools/registry.ts` | `test/unit/agents.loader.test.ts` |
+| A rule needs 2+ pieces of evidence and a person to apply it; active rule lines are capped; rules expire unless re-justified | migration 0023 (WF108 to WF110) | `test/db/rule-hygiene.test.ts` |
+| A honeytoken in a prompt or tool result stops the run and cancels the objective; the token is never logged in full; no scanner means no run | `src/core/honeytokens.ts`, gateway, runtime, migration 0025 | `test/unit/honeytokens.test.ts`; `test/db/honeytokens.test.ts` |
+| Golden sets have 10+ examples and are read-only to agents in memory | `src/quality/golden.ts` | `test/unit/evals.test.ts` |
+
+## Inbound responder (ADR-0032)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A message with urgent symptoms goes to a person with no model call | `domains/inbound/src/responder.ts`, `safety.ts` | `domains/inbound/test/unit/responder.test.ts`; `safety-checks.test.ts` |
+| No reply with a price, time or promise that is not in a cited knowledge-base entry, and no medical advice, is ever sent | `domains/inbound/src/checks.ts` | `domains/inbound/test/unit/responder.test.ts` |
+| A customer who said STOP gets nothing more until START | `domains/inbound/src/responder.ts` | `domains/inbound/test/unit/responder.test.ts` |
+| One business's data never reaches another's customer: tools are scoped by the task's identity, and replies naming another business are stopped | `domains/inbound/src/host.ts`, `checks.ts` | `domains/inbound/test/unit/responder.test.ts` |
+| A booking hold is placed only after its reply passes the checks | `domains/inbound/src/responder.ts` | `domains/inbound/test/unit/responder.test.ts` |
+| A prompt version is used only after it passes staging as it is now, and a person promotes it | `domains/inbound/src/prompts.ts` | `domains/inbound/test/unit/prompts.test.ts` |
+| The engine imports no domain, and no domain imports another | `test/unit/boundaries.test.ts` | itself (with a self-test) |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

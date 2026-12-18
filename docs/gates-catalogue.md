@@ -24,6 +24,12 @@ These are enforced always, in code or in the database, not switchable:
 - the improvement loop's limits and forbidden classes (`src/improve/policy.ts`, migration 0020 guard WF102);
 - fail closed review (`judgeClosed` in `src/orchestrator/orchestrator.ts`);
 - the tool gateway's checks (names, permissions, strict inputs, quarantine, taint, approvals);
-- review separation grants (agent roles cannot record verdicts or edit criteria, golden sets, gates or rule locks).
+- review separation grants (agent roles cannot record verdicts or edit criteria, golden sets, gates or rule locks);
+- one owner per lead and task, and the single-owner lane for irreversible steps (migration 0022, `src/tools/lane.ts`, ADR-0028);
+- per-client concurrency at most 10 (migration 0024) and at most 30 tools per agent (registry);
+- the shared-limit allocator (`src/core/allocator.ts`, ADR-0029);
+- rule hygiene: evidence minimum, a person to apply, caps, sunset (migration 0023, ADR-0030);
+- honeytoken scanning of every prompt and tool result, failing closed (`src/core/honeytokens.ts`, migration 0025, ADR-0031);
+- the inbound responder's order of steps and its checks `inbound.answers_from_kb`, `inbound.no_medical_advice`, `inbound.urgent_handed_off`, `inbound.no_other_client`, `inbound.booking_has_hold` (`domains/inbound/src/responder.ts`, ADR-0032). These always block the reply and hand off to a person; they are a domain's own checks, not engine gates, so they have no observe mode. No new engine gate was added by the add-on.
 
 See [security/never-break.md](security/never-break.md) for each rule and its test.

@@ -89,6 +89,16 @@ Measurements that need a real model:
 - [ ] **Cache hit rate and routing:** real cache rates with client notes placed after the stable prompt parts, and whether the step-type routing picks adequate tiers.
 - [ ] **Review timeout:** the 120 s default against real verifier latency.
 
+## Add-on: what needs a real model, provider or deployment (ADR-0028 to ADR-0032)
+- [ ] **Effort:** the Anthropic adapter does not send `effort` yet; it is only fingerprinted on replay. Add it, then run `compareEffort` per role on real runs.
+- [ ] **Shared limits:** replace `DEFAULT_SHARED_LIMITS` with the provider's real limits, and check the limit-hit rate in `pnpm allocator:sim` against real 429s.
+- [ ] **Honeytoken plants:** plant the tokens in real places (a real secrets store entry, a DNS name that resolves to nothing, an internal service name, an unshared directory on the deployment) and connect an alert channel beyond the console.
+- [ ] **Inbound quality:** run the inbound golden set (`pnpm inbound:evals`) with a real model instead of the scripted careful agent. Measure invented facts caught, false handoffs, and clarify rate.
+- [ ] **Inbound urgent patterns:** review the urgent-symptom list with a clinic, in the languages its customers use.
+- [ ] **Inbound channels:** WhatsApp Business API and a web chat widget behind `ReplyChannel`, with WhatsApp templates for replies outside the 24-hour window, if wanted. Confirm the compliance assumptions with a lawyer first (`docs/compliance-assumptions.md`).
+- [ ] **Inbound retention:** choose a retention period and build the deletion job before real conversations are stored.
+- [ ] **Fold test:** run it on real models before adding any sub-agent.
+
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).
 - Hard spend cap for M1, stop at it, and report the actual cost.

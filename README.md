@@ -14,6 +14,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Shopify BI tool set (batches 0-7) | Built with fakes only ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
 | Operator console | Built with fakes, fixtures and uploaded exports; review findings C1–C15 fixed, awaiting approval ([review](docs/reviews/console-review.md), [report](docs/milestones/console-report.md), ADR-0025) |
 | Improvement pass (batches 1–8) | Built with fakes and fixtures only; every new gate in observe mode ([report](docs/milestones/improvement-pass-report.md), ADR-0026, ADR-0027, [gates](docs/gates-catalogue.md), [never-break rules](docs/security/never-break.md)) |
+| Add-on (batches A–H): ownership, shared limits, rule hygiene, lean concurrency, honeytokens, evals, inbound responder | Built with fakes and fixtures only; no new engine gate ([report](docs/milestones/addon-report.md), ADR-0028 to ADR-0032, [compliance assumptions](docs/compliance-assumptions.md)) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
@@ -42,7 +43,13 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Quality: finding tags, quorum, independence, harness audit, routing, spend caps, review timeout and fail-closed judging, locked verifier rules | `src/quality/`, `src/orchestrator/orchestrator.ts`, `migrations/0016`–`0018`, `0021` |
 | Bounded self-improvement: failure capture, golden, must-pass and held-out sets, versioned wording and client notes, auto-apply rules, rollback (console `/improvements`) | `src/improve/`, `domains/shopify-bi/src/improve/`, `migrations/0020` |
 | Sandbox startup check | `src/core/sandbox.ts` (ADR-0027) |
+| One owner per lead and task (leases with fences), single-owner lane for irreversible steps, per-client concurrency cap | `migrations/0022`, `0024`, `src/tools/lane.ts` (ADR-0028) |
+| Shared-limit allocator (model API, fetches, per host) | `src/core/allocator.ts` (ADR-0029) |
+| Rule hygiene: evidence minimum, caps, sunset, withdrawn notices, raw-evidence board | `migrations/0023`, `src/improve/` (ADR-0030) |
+| Honeytokens: per-client tokens, every prompt and tool result scanned, trips cancel and alert | `src/core/honeytokens.ts`, `migrations/0025` (ADR-0031) |
+| Evals over 3+ runs, verifier eval, golden sets, effort comparison, case retirement | `src/quality/evals.ts`, `golden.ts`, `evals/golden/`, `migrations/0026` |
 | **Shopify BI domain** (separate from the core): read, compute, report, action tools; fakes with hostile text and fixture mode; client registry; scheduler; report checks; agents | `domains/shopify-bi/` ([catalogue](docs/bi-tools-catalogue.md)) |
+| **Inbound responder domain** (clinics, cafes; separate from the core): answers from the business's knowledge base, books or hands off; urgent symptoms to a person; fake web chat and WhatsApp | `domains/inbound/` (ADR-0032) |
 
 ## Requirements
 - Node.js ≥ 22.12 and pnpm 10.28 (exact versions are pinned in `package.json`).
@@ -108,6 +115,21 @@ pnpm harness:audit
 ```bash
 pnpm harness:audit -- --db --write
 ```
+```bash
+pnpm evals:run
+```
+```bash
+pnpm bi:evals
+```
+```bash
+pnpm inbound:evals
+```
+```bash
+pnpm allocator:sim
+```
+```bash
+PGDATABASE=mydb pnpm honeytokens:rotate -- --client my-client
+```
 
 - `pnpm test` runs all three projects: unit (no database), db, and chaos (real worker processes, signals, fault injection; about 2 minutes).
 - The db and chaos projects build a migrated template database, give each test file its own database, and drop everything at the end.
@@ -136,6 +158,8 @@ Its Stop hook (`scripts/stop-check.sh`) will not let an agent stop while the typ
 - `docs/security/never-break.md`: every rule that must never break, how it is enforced, and its test.
 - `docs/gates-catalogue.md`: every gate, its mode, and the step a person takes to promote it.
 - `docs/quality/harness-log.md`: the harness audit (fake mode until M1).
+- `docs/quality/eval-log.md`, `bi-eval-log.md`, `inbound-eval-log.md`, `allocator-log.md`: eval and allocator logs (fakes).
+- `docs/compliance-assumptions.md`: consent, opt-out and data-kept assumptions (assumed and flagged, not legal advice).
 
 ## Security notes
 - Agent processes are **not sandboxed**: agents, tools and credentials share a Node process. That is acceptable only with fake and fixture data. Real client data needs an attested sandbox (`WF_SANDBOX`), and gate `sandbox_required` refuses to start without one once a person promotes it (ADR-0027). This is an M1 blocker.
