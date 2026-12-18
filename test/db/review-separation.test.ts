@@ -34,6 +34,22 @@ const denied = async (role: string, sql: string, params: unknown[] = []) => {
   const err = await asRole(db.pool, role, (c) => c.query(sql, params)).then(() => null, (e: { code?: string; message: string }) => e);
   return err ? `${err.code}` : "allowed";
 };
+/**
+ * As the role the test pool logs in as (the admin that created the database),
+ * with no role switch, in a transaction that is rolled back. Whatever that
+ * role is called on this machine, it owns every table, so a refusal here comes
+ * from a trigger, not from a missing grant.
+ */
+const deniedAsAdmin = async (sql: string, params: unknown[] = []) => {
+  const c = await db.pool.connect();
+  try {
+    await c.query("BEGIN");
+    return await c.query(sql, params).then(() => "allowed", (e: { code?: string }) => `${e.code}`);
+  } finally {
+    await c.query("ROLLBACK").catch(() => {});
+    c.release();
+  }
+};
 const orchestrator = (extra: Partial<ConstructorParameters<typeof Orchestrator>[0]> = {}) =>
   new Orchestrator({ queue: q, definitions: new Map(), registry: new ToolRegistry(), providerFor: () => { throw new Error("no model"); }, prices: {} as PriceTable, ...extra });
 
@@ -85,8 +101,11 @@ describe("add-on D: the verifier's rules come from a locked copy", () => {
       expect([role, await denied(role, `INSERT INTO wf.rule_locks (name, fingerprint, locked_by) VALUES ('verifier_rules', $1, 'x')`, [fp])]).toEqual([role, "42501"]);
     }
     await asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.lock_rules('scratch', $1, 'test')`, [fp]));
-    expect(await denied("root", `UPDATE wf.rule_locks SET fingerprint = $1 WHERE name = 'scratch'`, ["b".repeat(64)])).toBe("WF103");
-    expect(await denied("root", `DELETE FROM wf.rule_locks WHERE name = 'scratch'`)).toBe("WF103");
+    // Even the admin connection (owner of the table, so no grant stops it) is refused by the append-only guard.
+    const admin = (await db.pool.query(`SELECT rolsuper OR pg_has_role(current_user, (SELECT tableowner FROM pg_tables WHERE schemaname = 'wf' AND tablename = 'rule_locks'), 'USAGE') AS ok FROM pg_roles WHERE rolname = current_user`)).rows[0].ok;
+    expect(admin).toBe(true);
+    expect(await deniedAsAdmin(`UPDATE wf.rule_locks SET fingerprint = $1 WHERE name = 'scratch'`, ["b".repeat(64)])).toBe("WF103");
+    expect(await deniedAsAdmin(`DELETE FROM wf.rule_locks WHERE name = 'scratch'`)).toBe("WF103");
   });
 
   it("preflight: no lock or a different lock is logged in observe mode and refused once promoted; the locked copy starts", async () => {

@@ -68,12 +68,16 @@ leftover test databases: 0, leftover test roles: 0
 ```
 Each run: no failed tests, no unhandled errors, no leftover databases or roles.
 
-Batch 8 added 108 tests:
+Batch 8's new test files hold 107 tests:
 - `test/unit/fail-closed.test.ts` (13);
 - `test/unit/wording-attacks.test.ts` (8);
 - `domains/shopify-bi/test/unit/wording-attacks.test.ts` (69: 34 tools × 2 attacks, plus the audit);
-- `test/db/review-separation.test.ts` (14);
+- `test/db/review-separation.test.ts` (13);
 - `test/unit/dev-setup.test.ts` (4).
+
+(An earlier version of this report said 108 and 14 for `review-separation.test.ts`; the run shows 13.)
+
+`review-separation.test.ts` no longer assumes the database role is called `root`. Its append-only check runs as whatever admin role the test pool logs in as, and first confirms that role owns the table, so it is the guard, not a missing grant, that refuses. It passes both as `root` and as a differently named superuser login.
 
 One existing test changed: the observe-mode preflight test in `trusted-verification.test.ts` now also expects the new "no locked copy" warning. It still checks the independence warning exactly, so nothing was loosened. The Stop hook was also run by hand: a passing tree gives exit 0; with a type error it gives exit 2, then exit 2, then on the third try exit 0 with a message naming the error.
 
