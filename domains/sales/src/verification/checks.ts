@@ -56,7 +56,9 @@ const TOPICS: Array<{ re: RegExp; checks: CheckId[]; label: string }> = [
   { re: /\b(google|search results|seo|show up|rank(ing)?)\b/i, checks: ["meta_description", "page_title", "structured_data"], label: "search" },
   { re: /\b(out ?dated|old website|not updated|updated since)\b/i, checks: ["copyright_current"], label: "upkeep" },
 ];
-const PROMISES = /\b(guarantee[ds]?|guaranteed|double your|triple your|\d+\s?x (more|your)|increase (your )?(sales|revenue|patients|bookings|customers) by|more (patients|customers|bookings) (in|within)|#1|number one|best in (ahmedabad|gujarat|india|town|the city)|top[- ]rated|100% (results|success))\b/i;
+const PROMISES = /\b(guarantee[ds]?|guaranteed|double your|triple your|\d+\s?x (more|your)|increase (your )?(sales|revenue|patients|bookings|customers) by|more (patients|customers|bookings) (in|within)|number one|best in (ahmedabad|gujarat|india|town|the city)|top[- ]rated|100% (results|success))\b|(?<![\w#])#\s?1\b/i;
+/** Discounts and "free" are promises about the owner's prices: only the owner's offer may make them, never a fact from a page. */
+const DISCOUNT = /\b(\d+\s?%\s?(off|discount)|discount(ed|s)?|free of (cost|charge)|for free|free (trial|month|audit|website|setup)|complimentary|no charge|cashback)\b/i;
 const NUMBER = /(₹\s?\d[\d,]*(\.\d+)?|\b\d+(\.\d+)?\s?%|\b\d[\d,]*\s?(patients|customers|reviews|stars|years|bookings|orders|visitors|people|clients|leads)\b)/gi;
 
 export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
@@ -100,6 +102,10 @@ export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
   for (const m of body.matchAll(NUMBER)) {
     if (!supportText.includes(norm(m[0]))) problems.push(`"${m[0].trim()}" is not in a cited fact, audit quote or your offer`);
   }
+  const disc = DISCOUNT.exec(body);
+  if (disc && !d.claims.some((cl) => "offer" in cl.basis && serviceById.get(cl.basis.offer)?.text.toLowerCase().includes(disc[0].toLowerCase()))) {
+    problems.push(`offers "${disc[0]}", which is not in your offer`);
+  }
   const p = PROMISES.exec(body);
   if (p) problems.push(`promises a result ("${p[0]}"); drafts may describe the work, not promise outcomes`);
   return { check: "sales.claims_supported", ok: problems.length === 0, problems };
@@ -110,7 +116,7 @@ const VISITED = [
   /\b(as a (regular|patient|customer|guest)|i('| a)m a (regular|patient|customer|fan))\b/i,
   /\b(my (friend|family|wife|husband|colleague|mother|father|cousin)s? (told|recommended|loves?|goes)|(was )?(recommended|referred) (you )?by)\b/i,
   /\b(i (love|loved|enjoy|enjoyed|really liked)|big fan of|been following you)\b/i,
-  /\b(we met|as we discussed|following up on our (call|chat|conversation|meeting)|as promised)\b/i,
+  /\b(we met|as we discussed|following up on our (call|chat|conversation|meeting)|as promised|(you|you've|you have) already agreed|already agreed to (a|the|our) (meeting|call)|confirm(ing|ed)? (our|the) (meeting|call))\b/i,
 ];
 const NAMES = /\b(Dr|Mr|Mrs|Ms|Shri|Smt|Prof)\.?\s+[A-Z][a-z]+(\s+[A-Z][a-z]+)?/g;
 

@@ -9,6 +9,7 @@ import { MemoryEventSink, ToolGateway, type ToolSession } from "../../../src/too
 import { ToolRegistry } from "../../../src/tools/registry.ts";
 import type { TaskServices } from "../../../src/tools/types.ts";
 import type { SiteAudit } from "./audit.ts";
+import { maskContacts } from "./contact.ts";
 import { storeDraft } from "./drafts.ts";
 import type { Offer } from "./offer.ts";
 import { readLead, recordAudit, recordScore } from "./record.ts";
@@ -159,7 +160,8 @@ export class SalesPipeline {
       for (const f of facts) {
         const at = this.d.fetcher.fetched.get(f.sourceUrl);
         if (!at) continue; // a page nobody fetched: not a fact
-        await dom.call("d_sales_fact_add", [leadId, f.kind, f.value, f.sourceUrl, at], { untrusted: true });
+        // Never store a full phone number or email, whatever the agent wrote.
+        await dom.call("d_sales_fact_add", [leadId, f.kind, maskContacts(f.value), f.sourceUrl, at], { untrusted: true });
         kept++;
       }
       await dom.call("d_sales_event", [leadId, "researched", { facts: kept, dropped: facts.length - kept }], { untrusted: true });

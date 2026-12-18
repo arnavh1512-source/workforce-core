@@ -40,6 +40,12 @@ describe("domain boundaries", () => {
     expect(bad).toEqual([]);
   });
 
+  it("sales and shopify-bi never import each other (Sales batch 0, by name)", () => {
+    const crossing = (from: string, to: string) => walk(join(ROOT, "domains", from)).flatMap((f) => importsOf(f).map((s) => target(f, s))).filter((t) => t.startsWith(`domains/${to}/`));
+    expect(crossing("sales", "shopify-bi")).toEqual([]);
+    expect(crossing("shopify-bi", "sales")).toEqual([]);
+  });
+
   it("no domain imports another domain", () => {
     const bad: string[] = [];
     for (const d of domains) {

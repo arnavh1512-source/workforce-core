@@ -161,6 +161,28 @@ describe("the sales pipeline", () => {
     expect(modelCalls).toEqual({});
   });
 
+  it("a fact with a contact in it is stored masked, and read_lead masks again", async () => {
+    const [id] = await addLeads("sp-c", 1);
+    const site = (await db.pool.query(`SELECT domain FROM wf.sales_leads WHERE id = $1`, [id])).rows[0].domain;
+    const leaky: FakeBehavior = (t) => {
+      if (t.turn === 0) return { call: [{ name: "fetch_public_page", input: { url: `https://${site}/` } }] };
+      return { submit: { facts: [{ kind: "owner_contact", value: "Owner Dr. Shah: +91 98765 43210, shah@example.in", sourceUrl: `https://${site}/` }] } };
+    };
+    await (await pipeline("sp-c", "worker-1", { ...careful, researcher: leaky })).run([id!]);
+    const stored = (await db.pool.query(`SELECT value FROM wf.sales_lead_facts WHERE lead_id = $1 AND kind = 'owner_contact'`, [id])).rows;
+    expect(stored).toHaveLength(1);
+    expect(stored[0].value).not.toMatch(/98765 ?43210|shah@/);
+    expect(stored[0].value).toContain("…3210");
+    // A raw value that reached the store some other way is still masked when an agent reads the lead.
+    await svc["sp-c"]!.domain!.call("d_sales_fact_add", [id, "raw_note", "call 98765 43210 or raw@example.in", `https://${site}/`, "2026-12-10T10:00:00Z"]);
+    const registry = salesRegistry({ ...fakeWeb(), now: () => NOW });
+    const { ToolGateway, MemoryEventSink } = await import("../../../../src/tools/gateway.ts");
+    const { compileSchema } = await import("../../../../src/agents/schema.ts");
+    const s = new ToolGateway(registry, new MemoryEventSink()).openSession({ agentId: "a", projectId: "sp-c", objectiveId: "o", taskId: "t", grantedPermissions: new Set(["leads:read"]), quarantined: false }, ["read_lead"], compileSchema({ type: "object", additionalProperties: false, properties: {} }, "t"), { services: svc["sp-c"]! });
+    const r = await s.invoke("read_lead", { leadId: id });
+    expect(JSON.stringify(r)).not.toMatch(/98765 ?43210|raw@example/);
+  });
+
   it("lead isolation: a pipeline for one client cannot touch another client's lead", async () => {
     const [other] = await addLeads("sp-b", 1);
     await expect((await pipeline("sp-c", "worker-1")).run([other!])).rejects.toThrow(/no such lead/);
