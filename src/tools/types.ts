@@ -231,7 +231,8 @@ export type GatewayEvent = {
     | "approval_used"
     | "approval_already_used"
     | "approval_voided"
-    | "lane_acquired";
+    | "lane_acquired"
+    | "honeytoken_tripped";
   at: string;
   agentId: string;
   projectId: string;

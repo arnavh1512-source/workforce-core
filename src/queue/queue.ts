@@ -611,6 +611,27 @@ export class Queue {
     await this.w1(`SELECT wf.own_complete($1, $2, $3, $4, $5, $6)`, [scope, project, key, owner, fence, JSON.stringify(result ?? null)]);
   }
 
+  /** Add-on E: plant or rotate a client's honeytokens (the active set is retired; retired ones are still scanned for). */
+  async rotateHoneytokens(project: string, tokens: Array<{ area: string; token: string }>, operator: string): Promise<number> {
+    const r = await this.o((x) => x.query(`SELECT wf.rotate_honeytokens($1, $2, $3) AS n`, [project, JSON.stringify(tokens), operator]));
+    return Number(r.rows[0].n);
+  }
+  /** Add-on E: every token ever planted, for the host's scanner (worker engines and the orchestrator). */
+  async honeytokensForScan(): Promise<Array<{ project: string; area: string; token: string }>> {
+    const r = await this.w1(`SELECT * FROM wf.honeytokens_for_scan()`, []);
+    return r.rows.map((x) => ({ project: x.project_id, area: x.area, token: x.token }));
+  }
+  /** Add-on E: a task's run found a token: cancel the objective, alert, audit (hint only). */
+  async honeytokenTripped(c: Claim, worker: string, area: string, hint: string, where: string): Promise<number> {
+    const r = await this.w1(`SELECT wf.honeytoken_tripped($1, $2, $3, $4, $5, $6) AS n`, [c.taskId, worker, c.fenceToken, area, hint, where]);
+    return Number(r.rows[0].n);
+  }
+  /** Add-on E: the same for the orchestrator's own runs (planner, verifier). */
+  async honeytokenTrippedObjective(objectiveId: string, area: string, hint: string, where: string, agent: string): Promise<number> {
+    const r = await this.o((x) => x.query(`SELECT wf.honeytoken_tripped_objective($1, $2, $3, $4, $5) AS n`, [objectiveId, area, hint, where, agent]));
+    return Number(r.rows[0].n);
+  }
+
   /** Add-on D: a client's concurrency setting (null: none set, the hard cap of 10 applies). */
   async projectConcurrency(project: string): Promise<number | null> {
     const r = await this.o((x) => x.query(`SELECT max_concurrent FROM wf.project_limits WHERE project_id = $1`, [project]));

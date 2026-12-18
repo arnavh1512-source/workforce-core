@@ -1,5 +1,6 @@
 import type { AgentDefinition } from "../agents/loader.ts";
 import { ConfigError } from "../core/errors.ts";
+import { guardLoader, trippedWhere, type HoneytokenGuard } from "../core/honeytokens.ts";
 import { routeModel } from "../quality/routing.ts";
 import { runAgent } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
@@ -42,6 +43,8 @@ export type OrchestratorOptions = {
   independenceOverride?: IndependenceOverride;
   /** Add-on A: how long one judgement may take before it counts as not passed (default 120 s). */
   reviewTimeoutMs?: number;
+  /** Add-on E: the honeytoken scanner for the planner and verifier runs. Default: loaded from the database. */
+  honeytokens?: () => Promise<HoneytokenGuard>;
 };
 
 /** Add-on A: the longest one judgement (verifier, check set, voter) may take. */
@@ -102,8 +105,9 @@ export type ObjectiveSummary = {
  * deadlines and budgets). Workers do the work.
  */
 export class Orchestrator {
-  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks" | "quorum" | "independenceOverride" | "reviewTimeoutMs">> & {
+  private readonly o: Required<Omit<OrchestratorOptions, "plannerId" | "defaultTaskAgent" | "maxPlanningAttempts" | "verifierId" | "observers" | "shadowVerifier" | "checks" | "quorum" | "independenceOverride" | "reviewTimeoutMs" | "honeytokens">> & {
     reviewTimeoutMs: number;
+    honeytokens: () => Promise<HoneytokenGuard>;
     quorum?: { voters: Voter[]; need?: number };
     independenceOverride?: IndependenceOverride;
     plannerId: string;
@@ -117,7 +121,7 @@ export class Orchestrator {
   /** Add-on D: the fingerprint of the verifier's rules as they were when this orchestrator started. */
   readonly rulesAtStart: string;
   constructor(o: OrchestratorOptions) {
-    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), reviewTimeoutMs: REVIEW_TIMEOUT_MS, ...o };
+    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), reviewTimeoutMs: REVIEW_TIMEOUT_MS, ...o, honeytokens: o.honeytokens ?? guardLoader(o.queue) };
     // Add-on D: private copies, so a caller changing its maps later cannot change the judge.
     this.o.definitions = new Map(this.o.definitions);
     this.o.checks = new Map(this.o.checks);
@@ -185,12 +189,15 @@ export class Orchestrator {
         throw err;
       }
       const model = routeModel(planner);
+      const guard = await this.o.honeytokens();
       const session = new ToolGateway(this.o.registry, new MemoryEventSink()).openSession(
         { agentId: planner.id, projectId: objective.projectId, objectiveId, taskId: `plan:${objectiveId}:${attempt}`, grantedPermissions: new Set(planner.permissions), quarantined: planner.quarantined },
         planner.tools,
         planner.outputSchema,
+        { honeytokens: guard },
       );
       const run = await runAgent({
+        honeytokens: guard,
         definition: planner,
         input: { objective: objective.statement, hardConstraints: objective.hardConstraints, ...(feedback.length ? { feedback } : {}) },
         provider: this.o.providerFor(planner, model.model),
@@ -208,6 +215,11 @@ export class Orchestrator {
           );
         },
       });
+      if (run.status === "failed" && run.reason === "honeytoken" && session.honeytoken) {
+        // Add-on E: stop everything for this objective and alert a person.
+        await queue.honeytokenTrippedObjective(objectiveId, session.honeytoken.area, session.honeytoken.hint, trippedWhere(run.detail), planner.id);
+        return { ok: false, problems: ["stopped: the planner's run reached a place agents must never reach; a person has been alerted"] };
+      }
       if (run.status !== "submitted") {
         feedback = [`planning run ended with ${run.status}${"detail" in run ? ": " + run.detail : ""}`];
         continue;
@@ -346,12 +358,15 @@ export class Orchestrator {
     const objective = await queue.getObjective(task.objectiveId);
     const model = routeModel(def);
     const runKey = `verify:${task.taskId}:${d.version}:${this.verifierRuns}`;
+    const guard = await this.o.honeytokens();
     const session = new ToolGateway(this.o.registry, new MemoryEventSink()).openSession(
       { agentId: def.id, projectId: objective.projectId, objectiveId: task.objectiveId, taskId: runKey, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
       def.tools,
       def.outputSchema,
+      { honeytokens: guard },
     );
     const run = await runAgent({
+      honeytokens: guard,
       definition: def,
       // Later rounds: the change since the previous version too (the work only, never an earlier verdict).
       input: buildVerifierInput(d, criteria, d.version > 1 ? ((await queue.outputVersion(task.taskId, d.version - 1)) ?? undefined) : undefined),
@@ -370,6 +385,10 @@ export class Orchestrator {
         );
       },
     });
+    if (run.status === "failed" && run.reason === "honeytoken" && session.honeytoken) {
+      await queue.honeytokenTrippedObjective(task.objectiveId, session.honeytoken.area, session.honeytoken.hint, trippedWhere(run.detail), def.id);
+      return { decision: "escalate", reasons: ["the verifier's run reached a place agents must never reach; the objective is stopped and a person alerted"], failedCriteria: [] };
+    }
     if (run.status !== "submitted") return { decision: "escalate", reasons: [`verifier run ended with ${run.status}${"detail" in run && run.detail ? ": " + run.detail : ""}`], failedCriteria: [] };
     return interpretVerifierOutput(run.output as VerifierOutput, criteria);
   };

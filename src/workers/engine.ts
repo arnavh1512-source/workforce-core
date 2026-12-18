@@ -10,6 +10,7 @@ import type { ToolRegistry } from "../tools/registry.ts";
 import type { GatewayEvent, GatewayEventSink, OperationLedger, TaskServices } from "../tools/types.ts";
 import { composeFeedback } from "../quality/findings.ts";
 import { databaseLane } from "../tools/lane.ts";
+import { guardLoader, trippedWhere, type HoneytokenGuard } from "../core/honeytokens.ts";
 
 export type WorkerEngineOptions = {
   queue: Queue;
@@ -49,6 +50,12 @@ export type WorkerEngineOptions = {
   clientNotes?: (projectId: string) => Promise<string | null> | string | null;
   /** Add-on B: the shared-limit allocator (model API calls go through it). Tasks with priority > 0 are urgent. */
   allocator?: NonNullable<import("../agents/runtime.ts").RunOptions["allocator"]>;
+  /**
+   * Add-on E: the honeytoken scanner. Default: loaded from the database
+   * (every token ever planted), refreshed every 30 s. A task does not run
+   * if it cannot be loaded.
+   */
+  honeytokens?: () => Promise<HoneytokenGuard>;
   /** Test hook: replace the runtime's backoff sleep and jitter source. */
   runtime?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number };
 };
@@ -69,6 +76,7 @@ export type EngineEvent =
 export class WorkerEngine {
   private readonly o: WorkerEngineOptions;
   private readonly gateway: ToolGateway;
+  private readonly honeytokens: () => Promise<HoneytokenGuard>;
   private readonly inFlight = new Map<string, { promise: Promise<void>; abort: AbortController; stage: string; since: number }>();
   private running = false;
   private loop: Promise<void> | null = null;
@@ -87,6 +95,7 @@ export class WorkerEngine {
     if (!(o.concurrency >= 1)) throw new Error("concurrency must be at least 1");
     if (o.heartbeatMs * 2 >= o.leaseSeconds * 1000) throw new Error("heartbeat must be well inside the lease (heartbeatMs < lease/2)");
     this.o = o;
+    this.honeytokens = o.honeytokens ?? guardLoader(o.queue);
     this.gateway = new ToolGateway(o.registry, new AuditSink(o.queue, (message) => this.emit({ type: "error", message })));
   }
 
@@ -235,12 +244,13 @@ export class WorkerEngine {
           await queue.ledgerFinish(workerId, k, status, result, error);
         },
       };
+      const guard = await this.honeytokens(); // throws if it cannot be loaded: the task does not run (fail closed)
       const sameAgentCheckpoint = ctx.checkpoint && (ctx.checkpoint.state as RuntimeState | null)?.messages ? ctx.checkpoint : null;
       const session = this.gateway.openSession(
         { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: grantedPermissions(def.permissions, this.o.projectPermissions?.(ctx.projectId) ?? null), quarantined: def.quarantined },
         def.tools,
         def.outputSchema,
-        { ledger, taintedBy: initialTaint(ctx, sameAgentCheckpoint), services: this.services(claim, ctx) },
+        { ledger, taintedBy: initialTaint(ctx, sameAgentCheckpoint), services: this.services(claim, ctx), honeytokens: guard },
       );
 
       stage("run");
@@ -256,6 +266,7 @@ export class WorkerEngine {
         ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
         ...(notes ? { clientNotes: notes } : {}),
+        honeytokens: guard,
         ...(this.o.allocator ? { allocator: this.o.allocator, priority: (await queue.taskPriority(ctx.taskId)) > 0 ? ("urgent" as const) : ("normal" as const) } : {}),
         ...(addendum ? { promptAddendum: addendum } : {}),
         remainingBudgetUsd: async () => {
@@ -321,6 +332,11 @@ export class WorkerEngine {
           await write("submit", () => queue.submitOutput(claim, workerId, result.output, result.trust, pa));
           break;
         case "failed":
+          if (result.reason === "honeytoken" && session.honeytoken) {
+            // Add-on E: the whole objective stops (parent and every sub-agent), with an alert; hint only, never the token.
+            await write("honeytoken", () => queue.honeytokenTripped(claim, workerId, session.honeytoken!.area, session.honeytoken!.hint, trippedWhere(result.detail)));
+            break;
+          }
           await write("fail", () => queue.failAttempt(claim, workerId, { reason: result.reason, detail: result.detail }, result.retryable, pa));
           break;
         case "timeout":

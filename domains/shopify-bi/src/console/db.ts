@@ -413,6 +413,8 @@ export async function alertRows(pool: Pool) {
         WHERE o.status IN ('ACTIVE','PARTIAL') GROUP BY o.id HAVING COALESCE(sum(u.cost_usd), 0) >= 0.8 * o.max_cost_usd ORDER BY o.project_id`,
     )).rows,
     ambiguous: (await c.query(`SELECT t.id, o.project_id, t.blocked_detail FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status = 'BLOCKED' AND t.blocked_reason = 'ambiguous_side_effect' ORDER BY t.updated_at`)).rows,
+    // Add-on E: security alerts (honeytokens): hints only, never a token.
+    security: (await c.query(`SELECT id, kind, project_id, objective_id, task_id, detail, raised_at, acknowledged_by, acknowledged_at, note FROM wf.security_alerts ORDER BY id DESC LIMIT 100`)).rows,
     // Batch 4: spend caps near or reached (observe: alert only; enforce: the run was stopped).
     capAlerts: (await c.query(`SELECT task_id, detail, at FROM wf.spend_cap_alerts ORDER BY id DESC LIMIT 100`)).rows,
     // Batch 4: cache hit rate per agent, today against the 7 days before.
@@ -432,4 +434,9 @@ export async function lastReports(pool: Pool): Promise<Map<string, { key: string
     const rows = (await c.query(`SELECT DISTINCT ON (project_id) project_id, key, version, created_at FROM wf.project_documents WHERE kind = 'report' ORDER BY project_id, created_at DESC`)).rows;
     return new Map(rows.map((r) => [r.project_id, { key: r.key, version: r.version, createdAt: r.created_at }]));
   });
+}
+
+/** Add-on E: a person acknowledges a security alert, with a note. */
+export async function acknowledgeAlert(pool: Pool, id: number, operator: string, note: string): Promise<void> {
+  await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.acknowledge_alert($1, $2, $3)`, [id, operator, note]));
 }

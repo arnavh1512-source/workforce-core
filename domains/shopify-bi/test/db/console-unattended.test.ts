@@ -159,3 +159,20 @@ describe("human review scaled by risk, set by the system", () => {
     }
   });
 });
+
+describe("security alerts (add-on E): shown at once, acknowledged by a person with a note", () => {
+  it("lists a honeytoken alert by its hint only; acknowledging needs a note", async () => {
+    await db.pool.query(`INSERT INTO wf.security_alerts (kind, project_id, detail) VALUES ('honeytoken', 'ua', '{"area": "hostname", "hint": "hostname:k7…(18)", "where": "tool_result", "agent": "prober"}')`);
+    const c = await login();
+    let page = await c.get("/alerts");
+    expect(page.text).toContain("Security alerts");
+    expect(page.text).toContain("hostname:k7…(18)");
+    expect(page.text).toContain("Its whole objective was stopped");
+    const id = /action="\/alerts\/(\d+)\/acknowledge"/.exec(page.text)![1]!;
+    expect((await c.post(`/alerts/${id}/acknowledge`, { note: " " })).status).toBe(400);
+    expect((await c.post(`/alerts/${id}/acknowledge`, { note: "the decoy folder was mounted by mistake; fixed" })).status).toBe(303);
+    page = await c.get("/alerts");
+    expect(page.text).not.toContain(`/alerts/${id}/acknowledge`);
+    expect(page.text).toContain("the decoy folder was mounted by mistake; fixed");
+  });
+});

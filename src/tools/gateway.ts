@@ -1,4 +1,5 @@
 import { ConfigError } from "../core/errors.ts";
+import type { HoneytokenGuard, HoneytokenMatch } from "../core/honeytokens.ts";
 import { SIGNOFFS_FOR_RISK } from "./types.ts";
 import type { CompiledSchema } from "../agents/schema.ts";
 import { validateAgainst } from "../agents/schema.ts";
@@ -23,10 +24,10 @@ export class ToolGateway {
     identity: ExecutionIdentity,
     boundTools: readonly string[],
     outputSchema: CompiledSchema,
-    opts: { ledger?: OperationLedger; taintedBy?: string | null; services?: TaskServices } = {},
+    opts: { ledger?: OperationLedger; taintedBy?: string | null; services?: TaskServices; honeytokens?: HoneytokenGuard } = {},
   ): ToolSession {
     const frozen = Object.freeze({ ...identity, grantedPermissions: new Set(identity.grantedPermissions) });
-    const session = new ToolSession(this.registry, this.sink, frozen, new Set(boundTools), outputSchema, opts.ledger ?? null, opts.services);
+    const session = new ToolSession(this.registry, this.sink, frozen, new Set(boundTools), outputSchema, opts.ledger ?? null, opts.services, opts.honeytokens);
     // Restoring taint from a checkpoint (ADR-0014): taint can be set, never cleared.
     if (opts.taintedBy) session.restoreTaint(opts.taintedBy);
     return session;
@@ -63,6 +64,9 @@ export class ToolSession {
   private readonly outputSchema: CompiledSchema;
   private readonly ledger: OperationLedger | null;
   private readonly services: TaskServices | undefined;
+  private readonly honeytokens: HoneytokenGuard | null;
+  /** Add-on E: set when a tool result carried a planted token; the run must stop. Never cleared. */
+  honeytoken: HoneytokenMatch | null = null;
 
   constructor(
     registry: ToolRegistry,
@@ -72,7 +76,9 @@ export class ToolSession {
     outputSchema: CompiledSchema,
     ledger: OperationLedger | null = null,
     services?: TaskServices,
+    honeytokens?: HoneytokenGuard,
   ) {
+    this.honeytokens = honeytokens ?? null;
     this.services = services;
     this.registry = registry;
     this.sink = sink;
@@ -102,6 +108,21 @@ export class ToolSession {
    * repeat the effect.
    */
   async invoke(toolName: string, rawInput: unknown, options: { signal?: AbortSignal; callId?: string } = {}): Promise<ToolOutcome> {
+    if (this.honeytoken) return this.refuse(toolName, "honeytoken", "This task was stopped: an earlier result came from a place agents must never reach.");
+    const outcome = await this.invokeInner(toolName, rawInput, options);
+    // Add-on E: every tool result (data, error text, refusal) is scanned before it can reach the model.
+    if (this.honeytokens) {
+      const m = this.honeytokens.scanValue(outcome);
+      if (m) {
+        this.honeytoken ??= m;
+        await this.emit("honeytoken_tripped", toolName, { area: m.area, hint: m.hint, truncated: m.truncated, where: "tool_result" });
+        return { status: "refused", refusal: { code: "honeytoken", message: "This result was withheld: it came from a place agents must never reach. The task is stopped and a person has been alerted." } };
+      }
+    }
+    return outcome;
+  }
+
+  private async invokeInner(toolName: string, rawInput: unknown, options: { signal?: AbortSignal; callId?: string } = {}): Promise<ToolOutcome> {
     if (toolName === SUBMIT_RESULT) {
       return this.refuse(toolName, "use_submit", "Submit results through the submit_result step, not as an ordinary tool call.");
     }

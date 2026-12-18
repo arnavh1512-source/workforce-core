@@ -1,3 +1,4 @@
+import type { HoneytokenGuard } from "../core/honeytokens.ts";
 import { WorkforceError } from "../core/errors.ts";
 import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
@@ -34,6 +35,7 @@ export type RunOutcome =
   | { status: "timeout" };
 
 export type FailureReason =
+  | "honeytoken"
   | "invalid_input"
   | "schema_reasks_exhausted"
   | "turn_limit"
@@ -88,6 +90,8 @@ export type RunOptions = {
   allocator?: { acquire(resource: string, agent: string, opts: { priority?: "urgent" | "normal"; signal?: AbortSignal }): Promise<void> };
   /** Add-on B: urgent work goes first at shared limits. */
   priority?: "urgent" | "normal";
+  /** Add-on E: every prompt is scanned before the model call; a planted token stops the run. */
+  honeytokens?: HoneytokenGuard;
 };
 
 /** Tokens and fixed overhead the guard adds to the byte count of a request. */
@@ -206,6 +210,13 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       return finish({ status: "budget_exhausted", detail: `next call could cost up to $${worst.toFixed(6)}; $${Math.max(0, left).toFixed(6)} left (run cap $${limits.maxCostUsd}, objective ${objectiveLeft === Infinity ? "uncapped" : "$" + objectiveLeft.toFixed(6)})` });
     }
 
+    // Add-on E: scan the whole prompt (and stop if a tool result already tripped) before the model sees it.
+    const trippedBy = session.honeytoken ?? opts.honeytokens?.scanValue(request) ?? null;
+    if (trippedBy) {
+      const where = session.honeytoken ? "tool results" : "prompt";
+      session.honeytoken ??= trippedBy;
+      return finish({ status: "failed", reason: "honeytoken", detail: `planted token ${trippedBy.hint} reached the ${where}; stopped before the model call`, retryable: false });
+    }
     if (opts.allocator) {
       try {
         await opts.allocator.acquire("model_api", def.id, { priority: opts.priority ?? "normal", signal });
@@ -295,6 +306,8 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       // Cancellation (or timeout, or a lost lease) wins: the interrupted call is
       // still recorded as ambiguous in the ledger and the audit log.
       if (signal.aborted) return stopped();
+      // Add-on E: a planted token in a result stops the run at once: no further call, no submission.
+      if (session.honeytoken) return { status: "failed", reason: "honeytoken", detail: `planted token ${session.honeytoken.hint} reached a tool result; stopped`, retryable: false };
       if (out.status === "ambiguous") return { status: "ambiguous_side_effect", detail: `${call.name}: ${out.message}` };
       if (out.status === "awaiting_approval") return { status: "awaiting_approval", detail: `${call.name}: ${out.message}`, approvalId: out.approvalId };
       const isError = out.status !== "ok";

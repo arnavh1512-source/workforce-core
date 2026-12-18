@@ -615,6 +615,11 @@ export class ConsoleServer {
       const a = await db.alertRows(this.o.pool);
       const link = (id: string) => html`<a href="/tasks/${id}">${id.slice(0, 8)}</a>`;
       this.page(c, "Alerts", html`
+        <h2>Security alerts</h2>${a.security.length ? html`<p class="warn">A run reached a place agents must never reach (a honeytoken). Its whole objective was stopped. Check how it got there before running more work for that client.</p>` : ""}${table(["Alert", "Raised", "Client", "Objective", "What", "Acknowledged"], a.security.map((r) => [
+          `#${r.id}`, new Date(r.raised_at).toISOString(), r.project_id ?? "-", r.objective_id ? String(r.objective_id).slice(0, 8) : "-",
+          `${r.kind}: ${(r.detail as { area?: string }).area ?? ""} ${(r.detail as { hint?: string }).hint ?? ""} in a ${(r.detail as { where?: string }).where ?? ""} (agent ${(r.detail as { agent?: string }).agent ?? "-"})`,
+          r.acknowledged_at ? untrusted(`${r.acknowledged_by}: ${r.note ?? ""}`) : html`<form method="post" action="/alerts/${String(r.id)}/acknowledge">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you checked (required)" required><button>Acknowledge</button></form>`,
+        ]))}
         <h2>Ambiguous sends needing a decision</h2>${table(["Task", "Client", "Detail"], a.ambiguous.map((r) => [link(r.id), r.project_id, untrusted(r.blocked_detail ?? "")]))}
         <h2>Expired leases</h2>${table(["Task", "Client", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
         <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Client", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.changed_at).toISOString()]))}
@@ -630,6 +635,20 @@ export class ConsoleServer {
           return [r.agent, fmt(today), fmt(before), cacheDrop(today, before) ? html`<span class="warn">dropped by 20 points or more</span>` : ""];
         }))}
         <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Client", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, r.spent, r.cap]))}`);
+    });
+
+    this.route("POST", /^\/alerts\/(\d+)\/acknowledge$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const note = (first(f, "note") ?? "").trim().slice(0, 1000);
+      if (!note) return this.page(c, "Alerts", html`<p class="warn">A note is required.</p>`, 400);
+      try {
+        await db.acknowledgeAlert(this.o.pool, Number(c.params[0]), this.op(c), note);
+      } catch (err) {
+        return this.page(c, "Alerts", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/alerts">Back</a></p>`, 409);
+      }
+      await db.audit(this.o.pool, this.op(c), "alert_acknowledge", c.params[0]!, { note });
+      this.redirect(c.res, "/alerts");
     });
 
     // ---- 7. test runs ----
