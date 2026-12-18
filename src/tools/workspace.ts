@@ -143,3 +143,54 @@ export const reportProblem: ToolAdapter<z.infer<typeof problemInput>, { id: numb
 };
 
 export const WORKSPACE_TOOLS = [artifactRead, artifactWrite, sendMessage, reportProblem] as const;
+
+const evidenceInput = z.strictObject({
+  artifact: NAME,
+  version: z.number().int().min(1),
+  quote: z.string().min(8).max(1000),
+});
+/**
+ * Add-on C: the shared board takes raw evidence only: an artifact version and
+ * a verbatim quote from it. The database checks the quote is really there; a
+ * post has no field for a summary or a verdict. Posting writes, so it is
+ * refused after untrusted reads, like any write.
+ */
+export const postEvidence: ToolAdapter<z.infer<typeof evidenceInput>, { id: number }> = {
+  name: "post_evidence",
+  description: "Post raw evidence to the shared board: the artifact name, its version, and a verbatim quote (8 to 1000 characters) copied exactly from that version. Never a summary, an opinion or a verdict: the board refuses anything that is not a quote from the artifact.",
+  intent: "communicate",
+  inputSchema: evidenceInput,
+  requiredPermissions: ["board:post"],
+  sideEffects: "internal_write",
+  idempotency: "none",
+  outputTrust: "trusted",
+  interruptible: false,
+  timeoutMs: 10_000,
+  async execute(input, ctx) {
+    if (!ctx.services?.board) throw new Error("the board is not available in this session");
+    return ctx.services.board.post(input.artifact, input.version, input.quote);
+  },
+};
+
+const boardInput = z.strictObject({});
+/** Add-on C: read the board. A quote from an untrusted artifact version taints the reader. */
+export const readBoard: ToolAdapter<z.infer<typeof boardInput>, Array<{ id: number; artifact: string; version: number; quote: string; trust: string }>> = {
+  name: "read_board",
+  description: "Read the shared board of this objective: verbatim quotes from artifact versions, newest first, each labelled trusted or untrusted.",
+  intent: "read",
+  inputSchema: boardInput,
+  requiredPermissions: ["board:read"],
+  sideEffects: "none",
+  idempotency: "not_applicable",
+  outputTrust: "trusted",
+  resultTrust: (data) => ((data as Array<{ trust: string }>).every((p) => p.trust === "trusted") ? "trusted" : "untrusted"),
+  interruptible: true,
+  timeoutMs: 10_000,
+  async execute(_input, ctx) {
+    if (!ctx.services?.board) throw new Error("the board is not available in this session");
+    return ctx.services.board.read();
+  },
+};
+
+/** Listed by agents that use the board; not part of WORKSPACE_TOOLS. */
+export const BOARD_TOOLS = [postEvidence, readBoard] as const;

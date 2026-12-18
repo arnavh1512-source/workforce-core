@@ -16,7 +16,11 @@ import { estimateCostPerReport, evaluateSet, type EvalCase } from "./simulate.ts
  * it for a person; watch the live effect of automatic changes and roll back
  * when it worsens. A person is notified (console, audit) and can undo any change.
  */
-export type ConsiderResult = { changeId: number; applied: boolean; reasons: string[]; evaluation: Evaluation | null };
+/**
+ * applied is always false since add-on C (ADR-0030): every new rule needs a
+ * person. recommended: it passed every check the loop used to auto-apply on.
+ */
+export type ConsiderResult = { changeId: number; applied: boolean; recommended: boolean; reasons: string[]; evaluation: Evaluation | null };
 export type TickReport = { captured: number; promoted: number; considered: ConsiderResult[]; rolledBack: Array<{ changeId: number; reason: string }> };
 
 /** Monday of an ISO week key such as "2026-W47". */
@@ -70,7 +74,7 @@ export class ImprovementLoop {
       const failures = (await this.store.failures()).filter((f) => ids.includes(f.id));
       const current = await this.store.activeArtifact("prompt_wording", this.defaultAgent, null);
       const cand = proposeWording({ projectId: [...projects][0]!, agentKey: this.defaultAgent, category, failures, current: current?.content ?? null, scope: "global" });
-      if (cand) considered.push({ changeId: await this.store.queue({ cls: cand.cls, key: cand.key, projectId: null, scope: "global", text: cand.text, reason: `${cand.reason} (seen for ${projects.size} clients)`, failures: cand.failures, evaluation: { category, reasons: ["a global rule is promoted only by a person"] } }), applied: false, reasons: ["a global rule is promoted only by a person"], evaluation: null });
+      if (cand) considered.push({ changeId: await this.store.queue({ cls: cand.cls, key: cand.key, projectId: null, scope: "global", text: cand.text, reason: `${cand.reason} (seen for ${projects.size} clients)`, failures: cand.failures, evaluation: { category, reasons: ["a global rule is promoted only by a person"] } }), applied: false, recommended: false, reasons: ["a global rule is promoted only by a person"], evaluation: null });
     }
     const rolledBack = await this.monitor();
     return { captured, promoted, considered, rolledBack };
@@ -133,7 +137,7 @@ export class ImprovementLoop {
 
   /** Evaluate a candidate and apply it automatically only if every rule holds; otherwise queue it for a person. */
   async consider(cand: Candidate): Promise<ConsiderResult> {
-    const evalReasonsOnly = async (reasons: string[]) => ({ changeId: await this.store.queue({ cls: cand.cls, key: cand.key, projectId: cand.projectId, scope: cand.scope, text: cand.text, reason: cand.reason, failures: cand.failures, evaluation: { category: cand.category, reasons } }), applied: false, reasons, evaluation: null });
+    const evalReasonsOnly = async (reasons: string[]) => ({ changeId: await this.store.queue({ cls: cand.cls, key: cand.key, projectId: cand.projectId, scope: cand.scope, text: cand.text, reason: cand.reason, failures: cand.failures, evaluation: { category: cand.category, reasons } }), applied: false, recommended: false, reasons, evaluation: null });
     if (!isAllowedClass(cand.cls)) return evalReasonsOnly([`class ${cand.cls} is never applied automatically; drafted for a person`]);
     if (cand.scope !== "client" || !cand.projectId) return evalReasonsOnly(["a global rule is promoted only by a person"]);
     const project = cand.projectId;
@@ -158,18 +162,15 @@ export class ImprovementLoop {
     const decision = decideAutoApply(evaluation, { cls: cand.cls, scope: cand.scope, autoAppliedLast24h: await this.store.autoAppliedSince(24) });
     const summary = { category: cand.category, reasons: decision.reasons, ...summarise(evaluation) };
     if (decision.apply) {
+      // Add-on C: every rule passed every check, and still a person applies it. It is queued as recommended,
+      // with the live baseline, so the rollback monitor can watch it once a person applies it.
       const now = this.now();
       const baselineLive = await this.store.liveStats(project, new Date(now.getTime() - LOOP_RULES.live.windowDays * 86_400_000), now);
-      try {
-        const r = await this.store.applyAuto({ cls: cand.cls, key: cand.key, projectId: project, text: cand.text, reason: cand.reason, failures: cand.failures, evaluation: summary, baselineLive });
-        return { changeId: r.changeId, applied: true, reasons: [], evaluation };
-      } catch (err) {
-        // The database's own guard refused it (for example a concurrent automatic change): queue it instead.
-        decision.reasons.push(`refused by the database: ${(err as Error).message}`);
-      }
+      const changeId = await this.store.queue({ cls: cand.cls, key: cand.key, projectId: project, scope: cand.scope, text: cand.text, reason: cand.reason, failures: cand.failures, evaluation: { ...summary, recommended: true, reasons: ["passed every check; recommended: a person approves every new rule"] }, baselineLive });
+      return { changeId, applied: false, recommended: true, reasons: [], evaluation };
     }
     const changeId = await this.store.queue({ cls: cand.cls, key: cand.key, projectId: project, scope: cand.scope, text: cand.text, reason: cand.reason, failures: cand.failures, evaluation: { ...summary, reasons: decision.reasons } });
-    return { changeId, applied: false, reasons: decision.reasons, evaluation };
+    return { changeId, applied: false, recommended: false, reasons: decision.reasons, evaluation };
   }
 
   /** Watch automatic changes; roll back the ones whose live effect worsened beyond the thresholds within the window. */
@@ -177,7 +178,8 @@ export class ImprovementLoop {
     const out: Array<{ changeId: number; reason: string }> = [];
     const now = this.now();
     for (const ch of await this.store.changes("applied")) {
-      if (ch.applied_by !== "system" || !ch.project_id || !ch.applied_at || !ch.baseline_live) continue;
+      // Add-on C: applied recommendations (applied by a person) are watched the same way; removing a rule is the safe direction.
+      if (!ch.project_id || !ch.applied_at || !ch.baseline_live) continue;
       if (now.getTime() - new Date(ch.applied_at).getTime() > LOOP_RULES.live.windowDays * 86_400_000) continue;
       const after = await this.store.liveStats(ch.project_id, new Date(ch.applied_at), new Date(now.getTime() + 1000));
       const worse = liveWorse(ch.baseline_live, after);

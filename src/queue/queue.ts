@@ -607,6 +607,16 @@ export class Queue {
     await this.w1(`SELECT wf.own_complete($1, $2, $3, $4, $5, $6)`, [scope, project, key, owner, fence, JSON.stringify(result ?? null)]);
   }
 
+  /** Add-on C: post raw evidence (a verbatim quote from an artifact version) to the objective's board. */
+  async postEvidence(c: Claim, worker: string, artifact: string, version: number, quote: string): Promise<number> {
+    const r = await this.w1(`SELECT wf.post_evidence($1, $2, $3, $4, $5, $6) AS id`, [c.taskId, worker, c.fenceToken, artifact, version, quote]);
+    return Number(r.rows[0].id);
+  }
+  async board(c: Claim, worker: string): Promise<Array<{ id: number; artifact: string; version: number; quote: string; trust: string }>> {
+    const r = await this.w1(`SELECT * FROM wf.board($1, $2, $3)`, [c.taskId, worker, c.fenceToken]);
+    return r.rows.map((x) => ({ id: Number(x.id), artifact: x.artifact, version: x.version, quote: x.quote, trust: x.trust }));
+  }
+
   /** Add-on B: a task's priority (above 0 = urgent at shared limits). */
   async taskPriority(taskId: string): Promise<number> {
     const r = await this.w1(`SELECT priority FROM wf.tasks WHERE id = $1`, [taskId]);

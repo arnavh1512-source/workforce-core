@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import type { Category, LiveStats, SetResult } from "./policy.ts";
+import { LOOP_RULES, type Category, type LiveStats, type SetResult } from "./policy.ts";
 
 /**
  * Database access for the improvement loop (batch 6; ADR-0026).
@@ -49,6 +49,17 @@ export type Change = {
   id: number; class: string; key: string; project_id: string | null; scope: "client" | "global"; proposed_text: string; reason: string; motivating_failures: number[];
   status: string; applied_by: string | null; artifact_id: number | null; previous_artifact_id: number | null; eval: Record<string, unknown>; baseline_live: LiveStats | null;
   decided_by: string | null; rollback_reason: string | null; created_at: Date; applied_at: Date | null; ended_at: Date | null;
+  flagged_at: Date | null; flag_reason: string | null;
+};
+
+/** Add-on C: the weekly prune report. */
+export type PruneReport = {
+  from: Date; to: Date;
+  added: number; removed: number; sunsetInWindow: number;
+  expiringSoon: Array<{ changeId: number; project: string | null; key: string; sunsetAt: Date }>;
+  pastSunset: Array<{ changeId: number; project: string | null; key: string; sunsetAt: Date }>;
+  flagged: Array<{ changeId: number; project: string | null; key: string; reason: string }>;
+  nearCap: Array<{ project: string | null; rules: number; cap: number }>;
 };
 
 export class ImprovementStore {
@@ -114,13 +125,46 @@ export class ImprovementStore {
   }
 
   /** Queue a change for a person, with its evaluation. Forbidden classes always end here. */
-  async queue(ch: { cls: string; key: string; projectId: string | null; scope: "client" | "global"; text: string; reason: string; failures: number[]; evaluation: Record<string, unknown> }): Promise<number> {
+  async queue(ch: { cls: string; key: string; projectId: string | null; scope: "client" | "global"; text: string; reason: string; failures: number[]; evaluation: Record<string, unknown>; baselineLive?: LiveStats }): Promise<number> {
     return this.tx(async (c) =>
       Number((await c.query(
-        `INSERT INTO wf.improvement_changes (class, key, project_id, scope, proposed_text, reason, motivating_failures, status, eval) VALUES ($1,$2,$3,$4,$5,$6,$7,'queued',$8) RETURNING id`,
-        [ch.cls, ch.key, ch.projectId, ch.scope, ch.text, ch.reason, ch.failures, JSON.stringify(ch.evaluation)],
+        `INSERT INTO wf.improvement_changes (class, key, project_id, scope, proposed_text, reason, motivating_failures, status, eval, baseline_live) VALUES ($1,$2,$3,$4,$5,$6,$7,'queued',$8,$9) RETURNING id`,
+        [ch.cls, ch.key, ch.projectId, ch.scope, ch.text, ch.reason, ch.failures, JSON.stringify(ch.evaluation), ch.baselineLive ? JSON.stringify(ch.baselineLive) : null],
       )).rows[0].id),
     );
+  }
+
+  /**
+   * Add-on C: the weekly prune report. Rules added and removed, rules reaching
+   * their sunset soon or already past it (no longer used until a person
+   * re-justifies them), rules flagged because a notice they rest on was
+   * withdrawn, and clients close to the rule cap.
+   */
+  async pruneReport(from: Date, to: Date): Promise<PruneReport> {
+    return this.tx(async (c) => {
+      const churn = (await c.query(`SELECT * FROM wf.rule_churn($1, $2)`, [from, to])).rows[0];
+      const rows = (await c.query(
+        `SELECT ch.id, ch.project_id, ch.key, a.sunset_at, ch.flag_reason FROM wf.improvement_changes ch JOIN wf.improvement_artifacts a ON a.id = ch.artifact_id
+          WHERE ch.status = 'applied' AND NOT a.rolled_back ORDER BY ch.id`,
+      )).rows;
+      const soon = new Date(to.getTime() + LOOP_RULES.rules.pruneSoonDays * 86_400_000);
+      const now = new Date();
+      const caps = (await c.query(
+        `SELECT project_id, sum(lines)::int AS rules FROM (
+           SELECT DISTINCT ON (class, key, project_id) project_id, wf._rule_lines(content) AS lines FROM wf.improvement_artifacts
+            WHERE class IN ('prompt_wording', 'report_template') AND NOT rolled_back AND sunset_at > clock_timestamp()
+            ORDER BY class, key, project_id, version DESC) x GROUP BY project_id`,
+      )).rows;
+      return {
+        from, to, added: churn.added, removed: churn.removed, sunsetInWindow: churn.sunset,
+        expiringSoon: rows.filter((r) => r.sunset_at > now && r.sunset_at <= soon).map((r) => ({ changeId: Number(r.id), project: r.project_id, key: r.key, sunsetAt: r.sunset_at })),
+        pastSunset: rows.filter((r) => r.sunset_at <= now).map((r) => ({ changeId: Number(r.id), project: r.project_id, key: r.key, sunsetAt: r.sunset_at })),
+        flagged: rows.filter((r) => r.flag_reason).map((r) => ({ changeId: Number(r.id), project: r.project_id, key: r.key, reason: r.flag_reason })),
+        nearCap: caps
+          .map((r) => ({ project: r.project_id, rules: r.rules, cap: r.project_id ? LOOP_RULES.rules.maxPerClient : LOOP_RULES.rules.maxGlobal }))
+          .filter((r) => r.rules >= r.cap - 2),
+      };
+    });
   }
 
   /**

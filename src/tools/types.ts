@@ -81,6 +81,11 @@ export type TaskServices = {
   verdicts?: { objective(): Promise<ObjectiveVerdict[]> };
   /** Batch 6: the improvement artifact versions each task of this objective ran with. */
   runVersions?(): Promise<Record<string, Record<string, number>>>;
+  /** Add-on C: the objective's shared board (raw evidence only). */
+  board?: {
+    post(artifact: string, version: number, quote: string): Promise<{ id: number }>;
+    read(): Promise<Array<{ id: number; artifact: string; version: number; quote: string; trust: string }>>;
+  };
   /** Batch 5.1: report a problem to a person (Needs-me page). */
   problems?: { report(kind: ProblemKind, detail: string): Promise<{ id: number }> };
   /**

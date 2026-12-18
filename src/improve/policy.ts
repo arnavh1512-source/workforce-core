@@ -47,7 +47,18 @@ export const LOOP_RULES = Object.freeze({
   promoteMinOccurrences: 2,
   /** A promoted rule that has not fired in this many days is flagged for pruning. */
   staleRuleDays: 30,
+  /**
+   * Add-on C (ADR-0030): rule hygiene, enforced by the database too (0023).
+   * A rule is one line of wording. Every new rule needs at least minEvidence
+   * occurrences that were not withdrawn, and a person's approval.
+   */
+  rules: Object.freeze({ maxPerAgent: 5, maxPerClient: 12, maxGlobal: 10, minEvidence: 2, sunsetDays: 30, pruneSoonDays: 7 }),
 });
+
+/** Add-on C: the number of rules (non-empty lines) in a piece of wording. */
+export function ruleLines(text: string | null | undefined): number {
+  return (text ?? "").split("\n").filter((l) => l.trim()).length;
+}
 
 /** Mean and spread (max - min) of repeated runs. */
 export type RunStats = { mean: number; spread: number; runs: number[] };

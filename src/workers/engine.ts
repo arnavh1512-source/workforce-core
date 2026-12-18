@@ -413,6 +413,13 @@ export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, 
     },
     verdicts: { objective: () => queue.objectiveVerdicts(claim, workerId) },
     runVersions: () => queue.objectiveRunVersions(claim, workerId),
+    board: {
+      post: async (artifact, version, quote) => {
+        if (killed()) throw new LeaseLostError();
+        return { id: await queue.postEvidence(claim, workerId, artifact, version, quote) };
+      },
+      read: () => queue.board(claim, workerId),
+    },
     problems: {
       report: async (kind, detail) => {
         if (killed()) throw new LeaseLostError();

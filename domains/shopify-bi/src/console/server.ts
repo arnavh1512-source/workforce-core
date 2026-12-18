@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { ImprovementStore } from "../../../../src/improve/store.ts";
 import { rename, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -265,9 +266,12 @@ export class ConsoleServer {
     this.route("GET", /^\/$/, async (c) => {
       const [approvals, blocked, gates, problems, maybe, imp] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool), db.problemReports(this.o.pool), db.maybeSent(this.o.pool), db.improvements(this.o.pool)]);
       const weekAgo = Date.now() - 7 * 86_400_000;
-      const autoApplied = imp.changes.filter((x) => x.applied_by === "system" && x.applied_at && new Date(x.applied_at).getTime() > weekAgo).length;
+      // Add-on C: the system recommends; a person applies every new rule.
+      const appliedWeek = imp.changes.filter((x) => x.applied_at && new Date(x.applied_at).getTime() > weekAgo).length;
       const rolledBack = imp.changes.filter((x) => x.status === "rolled_back" && x.ended_at && new Date(x.ended_at).getTime() > weekAgo).length;
       const proposals = imp.changes.filter((x) => x.status === "queued").length;
+      const recommended = imp.changes.filter((x) => x.status === "queued" && (x.eval as { recommended?: boolean } | null)?.recommended === true).length;
+      const flagged = imp.changes.filter((x) => (x as { flagged_at?: unknown }).flagged_at).length;
       const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
       const reports = approvals.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
       const drafts = approvals.filter((a) => a.tool === "send_approved_draft");
@@ -278,7 +282,7 @@ export class ConsoleServer {
         <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Client", "What would be sent", "Requested"], reports.map(row))}
         <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Client", "What would be sent", "Requested"], drafts.map(row))}
         ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Client", "Summary", "Requested"], other.map(row))}` : ""}
-        ${autoApplied || rolledBack || proposals ? html`<p class="warn">Self-improvement: ${String(autoApplied)} automatic change(s) and ${String(rolledBack)} automatic rollback(s) in the last 7 days; ${String(proposals)} proposal(s) wait for you. <a href="/improvements">Review them</a> (any change can be undone).</p>` : ""}
+        ${appliedWeek || rolledBack || proposals || flagged ? html`<p class="warn">Self-improvement: ${String(proposals)} proposal(s) wait for you (${String(recommended)} recommended: passed every check); ${String(appliedWeek)} change(s) applied and ${String(rolledBack)} automatic rollback(s) in the last 7 days; ${String(flagged)} rule(s) flagged because a notice they rest on was withdrawn. <a href="/improvements">Review them</a> (any change can be undone).</p>` : ""}
         <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Client", "Tool", "Attempts", "Decide"], maybe.map((m) => [
           html`<a href="/tasks/${m.task_id}">${m.task_id.slice(0, 8)}</a>`, m.project_id, m.tool, m.attempts,
           html`<form method="post" action="/maybe-sent/${m.op_key}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="how you checked (required)" required>
@@ -366,6 +370,8 @@ export class ConsoleServer {
     // ---- batch 6: the self-improvement loop ----
     this.route("GET", /^\/improvements$/, async (c) => {
       const d = await db.improvements(this.o.pool);
+      const weekStart = new Date(Date.now() - 7 * 86_400_000);
+      const prune = await new ImprovementStore(this.o.pool, "wf_human").pruneReport(weekStart, new Date());
       const evalText = (e: Record<string, any>) => {
         const tp = e.trainingPass;
         const hp = e.heldoutPass;
@@ -387,19 +393,27 @@ export class ConsoleServer {
       const weekAgo = Date.now() - 7 * 86_400_000;
       const recent = d.changes.filter((x) => new Date(x.applied_at ?? x.created_at).getTime() > weekAgo || (x.ended_at && new Date(x.ended_at).getTime() > weekAgo));
       this.page(c, "Improvements", html`
-        <p>The self-improvement loop may change only prompt wording, report template wording and client notes, at most once in 24 hours, and only when a change improves both the training and the held-out sets beyond noise. Everything else is proposed to you. You can undo any change.</p>
+        <p>The self-improvement loop may propose only prompt wording, report template wording and client notes. It recommends a change only when it improves both the training and the held-out sets beyond noise. You apply every new rule; a rule needs at least 2 occurrences of evidence, stops being used at its sunset unless you re-justify it, and the number of rules is capped (5 per agent, 12 per client, 10 global). You can undo any change.</p>
         <h2>Weekly digest</h2><ul>
-          <li>Changed: ${String(recent.filter((x) => x.status === "applied").length)} (automatic: ${String(recent.filter((x) => x.status === "applied" && x.applied_by === "system").length)})</li>
+          <li>Changed: ${String(recent.filter((x) => x.status === "applied").length)} (all applied by a person)</li>
           <li>Reverted: ${String(recent.filter((x) => x.status === "rolled_back" || x.status === "undone").length)}</li>
           <li>Needs a decision: ${String(queued.length)}</li>
           <li>Improved: ${String(recent.filter((x) => x.status === "applied" && x.eval?.trainingPass && x.eval.trainingPass.candidate > x.eval.trainingPass.baseline).length)} changes with a measured gain</li></ul>
-        <h2>Applied changes</h2>${table(["Change", "What", "Why", "Evaluation", "Live effect", "Undo"], applied.map((x) => [
-          `#${x.id} ${x.applied_by === "system" ? "automatic" : "by a person"} ${new Date(x.applied_at).toISOString()}`,
+        <h2>Applied changes</h2>${table(["Change", "What", "Why", "Evaluation", "Live effect", "Sunset", "Undo"], applied.map((x) => [
+          html`#${String(x.id)} ${x.applied_by === "system" ? "automatic" : "by a person"} ${new Date(x.applied_at).toISOString()}${x.flagged_at ? html`<p class="warn">Flagged: ${untrusted(x.flag_reason ?? "")}</p>` : ""}`,
           html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all clients)"}<pre>${x.proposed_text}</pre>`,
-          x.reason, evalText(x.eval ?? {}), liveText(x), form(Number(x.id), "undo", "Undo"),
+          x.reason, evalText(x.eval ?? {}), liveText(x),
+          html`${x.sunset_at ? new Date(x.sunset_at).toISOString().slice(0, 10) : "-"}${x.sunset_at && new Date(x.sunset_at).getTime() <= Date.now() ? html`<p class="warn">Past its sunset: not used until re-justified.</p>` : ""}<form method="post" action="/improvements/${String(x.id)}/rejustify">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why it should continue (required)" required><input type="number" name="days" min="1" max="90" value="30"><button>Re-justify</button></form>`,
+          form(Number(x.id), "undo", "Undo"),
         ]))}
+        <h2>Weekly prune report</h2><ul>
+          <li>Rules added: ${String(prune.added)}; removed (undone or rolled back): ${String(prune.removed)}; reached their sunset: ${String(prune.sunsetInWindow)}</li>
+          <li>Sunset within ${String(7)} days: ${prune.expiringSoon.map((r) => `#${r.changeId} ${r.key}${r.project ? ` for ${r.project}` : ""}`).join(", ") || "none"}</li>
+          <li>Past their sunset (not used until re-justified): ${prune.pastSunset.map((r) => `#${r.changeId} ${r.key}${r.project ? ` for ${r.project}` : ""}`).join(", ") || "none"}</li>
+          <li>Flagged (a notice they rest on was withdrawn): ${prune.flagged.map((r) => `#${r.changeId} ${r.key}${r.project ? ` for ${r.project}` : ""}`).join(", ") || "none"}</li>
+          <li>Close to the rule cap: ${prune.nearCap.map((r) => `${r.project ?? "global"} ${r.rules} of ${r.cap}`).join(", ") || "none"}</li></ul>
         <h2>Proposals waiting for you</h2>${table(["Change", "What", "Why", "Evaluation and reasons it was not applied", "Decide"], queued.map((x) => [
-          `#${x.id} ${new Date(x.created_at).toISOString()}`,
+          `#${x.id} ${x.eval?.recommended ? "Recommended (passed every check) " : ""}${new Date(x.created_at).toISOString()}${x.flagged_at ? " (flagged: a notice it rests on was withdrawn)" : ""}`,
           html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all clients)"}<pre>${x.proposed_text}</pre>`,
           x.reason, `${evalText(x.eval ?? {})}${(x.eval?.reasons ?? []).length ? `. Not applied: ${(x.eval.reasons as string[]).join("; ")}` : ""}`,
           ["prompt_wording", "report_template", "client_note"].includes(x.class) ? html`${form(Number(x.id), "apply", "Apply")}${form(Number(x.id), "reject", "Reject")}` : html`<p>Not changed through this loop (forbidden class): change it through its own path if you agree.</p>${form(Number(x.id), "reject", "Close")}`,
@@ -407,6 +421,10 @@ export class ConsoleServer {
         <h2>Rolled back, undone or rejected</h2>${table(["Change", "What", "Status", "Why"], ended.map((x) => [`#${x.id}`, `${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : ""}`, x.status, untrusted(x.rollback_reason ?? "")]))}
         <h2>Weekly trends (report drafts)</h2>${table(["Week", "Runs", "First-pass rate", "Rejection rate", "Escalations", "Operator edits", "Cost per report (USD)"], d.trends.map((t) => [
           new Date(t.wk).toISOString().slice(0, 10), t.runs, pct(t.first_pass / t.runs), pct(t.rejected / t.runs), t.escalated, t.edits, Number(t.cost).toFixed(6),
+        ]))}
+        <h2>Notices (evidence rules rest on)</h2>${table(["Notice", "Client", "Category", "Source", "Recorded", "Withdraw"], d.notices.map((n) => [
+          `#${n.id}`, n.project_id, n.category, n.source, new Date(n.recorded_at).toISOString(),
+          n.withdrawn_at ? untrusted(`withdrawn: ${n.withdrawn_reason ?? ""}`) : html`<form method="post" action="/notices/${String(n.id)}/withdraw">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why (required)" required><button>Withdraw</button></form>`,
         ]))}
         <h2>Failures by client and category</h2>${table(["Client", "Category", "Count", "Last"], d.failures.map((f) => [f.project_id, f.category, f.n, new Date(f.last).toISOString()]))}
         <h2>Evaluation sets</h2>${table(["Client", "Set", "Cases"], [...d.cases.map((k) => [k.project_id, k.set_name, k.n]), ...d.heldout.map((h) => [h.project_id, "held-out (not shown to the loop)", h.n])])}`);
@@ -423,6 +441,34 @@ export class ConsoleServer {
         return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), `improvement_${decision}`, c.params[0]!, { note });
+      this.redirect(c.res, "/improvements");
+    });
+    this.route("POST", /^\/improvements\/(\d+)\/rejustify$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const note = (first(f, "note") ?? "").trim().slice(0, 1000);
+      const days = Number(first(f, "days") ?? "30");
+      if (!note || !Number.isInteger(days) || days < 1 || days > 90) return this.page(c, "Improvements", html`<p class="warn">A reason and 1 to 90 days are required.</p>`, 400);
+      try {
+        await db.rejustifyRule(this.o.pool, Number(c.params[0]), this.op(c), note, days);
+      } catch (err) {
+        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+      }
+      await db.audit(this.o.pool, this.op(c), "rule_rejustify", c.params[0]!, { note, days });
+      this.redirect(c.res, "/improvements");
+    });
+    this.route("POST", /^\/notices\/(\d+)\/withdraw$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const note = (first(f, "note") ?? "").trim().slice(0, 1000);
+      if (!note) return this.page(c, "Improvements", html`<p class="warn">A reason is required.</p>`, 400);
+      let n: number;
+      try {
+        n = await db.withdrawNotice(this.o.pool, Number(c.params[0]), this.op(c), note);
+      } catch (err) {
+        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+      }
+      await db.audit(this.o.pool, this.op(c), "notice_withdraw", c.params[0]!, { note, flagged: n });
       this.redirect(c.res, "/improvements");
     });
     // ---- batch 5: problem reports and maybe-sent decisions ----

@@ -7,7 +7,7 @@ import { ANTHROPIC_PRICES, PriceTable } from "../../../../src/providers/pricing.
 import type { Queue } from "../../../../src/queue/queue.ts";
 import { FakeAgentProvider, type FakeBehavior } from "../../../../src/testing/fake-agents.ts";
 import { WorkerEngine } from "../../../../src/workers/engine.ts";
-import { freshDb, type TestDb } from "../../../../test/db/helpers.ts";
+import { asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { ClientRegistry } from "../../src/clients.ts";
 import { BiHost } from "../../src/host.ts";
@@ -115,7 +115,10 @@ const mondays = (from: string, n: number) => Array.from({ length: n }, (_, i) =>
 const rate = async (loop: ImprovementLoop, client: string, from: Date, to: Date) => loop.store.liveStats(client, from, to);
 
 describe("the self-improvement loop, end to end", () => {
-  it("a recurring failure is captured, a fix is proposed and applied automatically, and the rejection rate falls; a bad candidate is refused", async () => {
+  /** Add-on C: a person applies every new rule (the console's Apply, as wf_human). */
+  const personApplies = (id: number) => asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.improvement_apply_by_operator($1, 'owner', 'recommended by the loop; checked')`, [id]));
+
+  it("a recurring failure is captured, a fix is proposed and recommended, a person applies it, and the rejection rate falls; a bad candidate is refused", async () => {
     const w = await world(["lp"]);
     mistakes.set("lp", "cause");
     const t0 = new Date();
@@ -130,15 +133,21 @@ describe("the self-improvement loop, end to end", () => {
     expect(failures.map((f) => f.category)).toEqual(Array(6).fill("unsupported_cause"));
     expect(failures.every((f) => f.source === "verifier")).toBe(true);
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.eval_heldout WHERE project_id = 'lp'`)).rows[0].n).toBeGreaterThan(0);
-    const applied = tick.considered.find((c) => c.applied);
-    expect(applied, JSON.stringify(tick.considered.map((c) => c.reasons))).toBeDefined();
+    // Add-on C: nothing is applied by the system; the change that passed every check is recommended to a person.
+    expect(tick.considered.some((c) => c.applied)).toBe(false);
+    const recommended = tick.considered.find((c) => c.recommended);
+    expect(recommended, JSON.stringify(tick.considered.map((c) => c.reasons))).toBeDefined();
+    expect(await w.loop.store.changes("applied")).toEqual([]);
+    await personApplies(recommended!.changeId);
     const change = (await w.loop.store.changes("applied"))[0]!;
-    expect(change).toMatchObject({ class: "prompt_wording", key: "bi-report-agent", project_id: "lp", applied_by: "system", scope: "client" });
+    expect(change).toMatchObject({ class: "prompt_wording", key: "bi-report-agent", project_id: "lp", applied_by: "operator", scope: "client" });
+    expect(change.eval).toMatchObject({ recommended: true });
+    expect(change.motivating_failures.length).toBeGreaterThanOrEqual(2);
     expect(change.proposed_text).toBe(RULE_TEXT.unsupported_cause); // from the wording library, nothing pasted from a failure
     const ev = change.eval as { trainingPass: { baseline: number; candidate: number }; heldoutPass: { baseline: number; candidate: number } };
     expect(ev.trainingPass.candidate).toBeGreaterThan(ev.trainingPass.baseline);
     expect(ev.heldoutPass.candidate).toBeGreaterThan(ev.heldoutPass.baseline);
-    expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.audit_log WHERE action = 'improvement_applied'`)).rows[0].n).toBe(1);
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.audit_log WHERE action = 'improvement_applied_by_operator'`)).rows[0].n).toBe(1);
 
     // Live: the next runs use the new guidance (recorded per task) and pass first time.
     const t1 = new Date();
@@ -154,12 +163,12 @@ describe("the self-improvement loop, end to end", () => {
     // A bad candidate (it makes reports say less): evaluated and refused, queued for a person with its reasons.
     const bad = await w.loop.consider({ cls: "prompt_wording", key: "bi-report-agent", projectId: "lp", scope: "client", text: `${RULE_TEXT.unsupported_cause}\nLeave out all numbers; keep it to one line.`, reason: "test: a bad candidate", category: "unsupported_cause", failures: [] });
     expect(bad.applied).toBe(false);
+    expect(bad.recommended).toBe(false);
     expect(bad.reasons.join(" | ")).toMatch(/shorter or vaguer/);
-    expect(bad.reasons.join(" | ")).toMatch(/already 1 automatic change in the last 24 hours/);
     expect((await w.loop.store.changes("queued")).map((c) => c.id)).toContain(bad.changeId);
   });
 
-  it("a change whose live result is worse is rolled back automatically, with the reason, and the guidance stops being used", async () => {
+  it("an applied recommendation whose live result is worse is rolled back automatically, with the reason, and the guidance stops being used", async () => {
     const w = await world(["lq"]);
     // A day passes (test-only time travel for the 24-hour rule, as the schema owner).
     await db.pool.query(`ALTER TABLE wf.improvement_changes DISABLE TRIGGER improvement_changes_guard`);
@@ -175,8 +184,9 @@ describe("the self-improvement loop, end to end", () => {
     const before = await rate(w.loop, "lq", t0, new Date());
     expect(before.rejectionRate).toBe(0.5);
     const tick = await w.loop.tick();
-    const applied = tick.considered.find((c) => c.applied);
+    const applied = tick.considered.find((c) => c.recommended);
     expect(applied, JSON.stringify(tick.considered.map((c) => c.reasons))).toBeDefined();
+    await personApplies(applied!.changeId);
     // Live: now every first draft gets a figure wrong (the change did not help, and things got worse).
     mistakes.set("lq", "wrong_always");
     await runWeeks(w, "lq", mondays("2026-11-30", 3));

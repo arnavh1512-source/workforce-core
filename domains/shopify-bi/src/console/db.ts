@@ -166,7 +166,9 @@ export async function approve(pool: Pool, id: string, contentHash: string, opera
 // ---- batch 6: the self-improvement loop ------------------------------------------
 export async function improvements(pool: Pool) {
   return read(pool, async (c) => {
-    const changes = (await c.query(`SELECT * FROM wf.improvement_changes ORDER BY id DESC`)).rows as Array<Record<string, any>>;
+    const changes = (await c.query(`SELECT ch.*, a.sunset_at, a.rejustifications FROM wf.improvement_changes ch LEFT JOIN wf.improvement_artifacts a ON a.id = ch.artifact_id ORDER BY ch.id DESC`)).rows as Array<Record<string, any>>;
+    // Add-on C: the notices (failure records) rules rest on; a person can withdraw one.
+    const notices = (await c.query(`SELECT id, project_id, category, source, recorded_at, withdrawn_at, withdrawn_reason FROM wf.improvement_failures ORDER BY id DESC LIMIT 50`)).rows;
     const failures = (await c.query(`SELECT project_id, category, count(*)::int AS n, max(recorded_at) AS last FROM wf.improvement_failures GROUP BY project_id, category ORDER BY project_id, category`)).rows;
     const heldout = (await c.query(`SELECT project_id, n::int FROM wf.heldout_counts()`)).rows;
     const cases = (await c.query(`SELECT project_id, set_name, count(*)::int AS n FROM wf.eval_cases GROUP BY project_id, set_name ORDER BY 1, 2`)).rows;
@@ -185,7 +187,7 @@ export async function improvements(pool: Pool) {
               (SELECT count(*)::int FROM wf.improvement_failures f WHERE f.source = 'operator_edit' AND date_trunc('week', f.recorded_at) = d.wk) AS edits
          FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`,
     )).rows;
-    return { changes, failures, heldout, cases, trends };
+    return { changes, failures, heldout, cases, trends, notices };
   });
 }
 
@@ -193,6 +195,16 @@ export async function improvementDecide(pool: Pool, id: number, decision: "undo"
   await asRole(pool, "wf_human", false, (c) =>
     decision === "apply" ? c.query(`SELECT wf.improvement_apply_by_operator($1, $2, $3)`, [id, operator, note]) : c.query(`SELECT wf.improvement_decide($1, $2, $3, $4)`, [id, decision, operator, note]),
   );
+}
+
+/** Add-on C: a person re-justifies a rule for 1 to 90 more days, with the reason. */
+export async function rejustifyRule(pool: Pool, id: number, operator: string, note: string, days: number): Promise<void> {
+  await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.improvement_rejustify($1, $2, $3, $4)`, [id, operator, note, days]));
+}
+
+/** Add-on C: a person withdraws a notice; every rule resting on it is flagged. Returns how many. */
+export async function withdrawNotice(pool: Pool, id: number, operator: string, reason: string): Promise<number> {
+  return asRole(pool, "wf_human", false, async (c) => Number((await c.query(`SELECT wf.withdraw_failure($1, $2, $3) AS n`, [id, operator, reason])).rows[0].n));
 }
 
 // ---- batch 5: problem reports and maybe-sent decisions ------------------------

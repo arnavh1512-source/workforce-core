@@ -102,13 +102,17 @@ describe("the database refuses what the loop may never do", () => {
     }
   });
 
-  it("a global rule is never applied by the system; a second automatic change within 24 hours is refused; history is immutable", async () => {
+  it("a global rule is never applied by the system, and since add-on C no rule is (a person applies it); history is immutable", async () => {
     await expect(asRoleCommit(db.pool, "wf_orchestrator", (x) => x.query(`INSERT INTO wf.improvement_changes (class, key, scope, proposed_text, reason, status, applied_by) VALUES ('prompt_wording', 'k', 'global', 't', 'r', 'applied', 'system')`))).rejects.toMatchObject({ code: "WF102" });
     const live = { runs: 0, firstPassRate: 0, rejectionRate: 0, editsPerRun: 0 };
-    const first = await store.applyAuto({ cls: "prompt_wording", key: "bi-report-agent", projectId: "ma", text: "Rule one.", reason: "test", failures: [], evaluation: {}, baselineLive: live });
-    await expect(store.applyAuto({ cls: "prompt_wording", key: "bi-report-agent", projectId: "mb", text: "Rule two.", reason: "test", failures: [], evaluation: {}, baselineLive: live })).rejects.toMatchObject({ code: "WF102" });
-    await expect(db.pool.query(`DELETE FROM wf.improvement_changes WHERE id = $1`, [first.changeId])).rejects.toMatchObject({ code: "WF102" });
-    await expect(db.pool.query(`UPDATE wf.improvement_artifacts SET content = 'edited' WHERE id = $1`, [first.artifactId])).rejects.toMatchObject({ code: "WF102" });
+    const evidence = (await db.pool.query(`SELECT id FROM wf.improvement_failures ORDER BY id LIMIT 2`)).rows.map((r) => Number(r.id));
+    expect(evidence).toHaveLength(2);
+    await expect(store.applyAuto({ cls: "prompt_wording", key: "bi-report-agent", projectId: "ma", text: "Rule one.", reason: "test", failures: evidence, evaluation: {}, baselineLive: live })).rejects.toMatchObject({ code: "WF108" });
+    const id = await store.queue({ cls: "prompt_wording", key: "bi-report-agent", projectId: "ma", scope: "client", text: "Rule one.", reason: "test", failures: evidence, evaluation: { recommended: true }, baselineLive: live });
+    await asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.improvement_apply_by_operator($1, 'owner', 'checked')`, [id]));
+    const first = (await store.changes("applied")).find((c) => c.id === id)!;
+    await expect(db.pool.query(`DELETE FROM wf.improvement_changes WHERE id = $1`, [first.id])).rejects.toMatchObject({ code: "WF102" });
+    await expect(db.pool.query(`UPDATE wf.improvement_artifacts SET content = 'edited' WHERE id = $1`, [first.artifact_id])).rejects.toMatchObject({ code: "WF102" });
   });
 });
 
@@ -157,7 +161,7 @@ describe("console: every change, its why and effect, and one-click undo", () => 
     expect(page.text).toContain("Rule one.");
     expect(page.text).toContain("Weekly digest");
     expect(page.text).toContain("Weekly trends (report drafts)");
-    expect((await c.get("/")).text).toMatch(/Self-improvement: 1 automatic change\(s\) and 0 automatic rollback\(s\) in the last 7 days; \d+ proposal\(s\) wait for you/);
+    expect((await c.get("/")).text).toMatch(/Self-improvement: \d+ proposal\(s\) wait for you \(\d+ recommended: passed every check\); 1 change\(s\) applied and 0 automatic rollback\(s\) in the last 7 days/);
     const applied = (await store.changes("applied")).find((x) => x.project_id === "ma")!;
     expect((await c.post(`/improvements/${applied.id}/undo`, { note: "" })).status).toBe(400);
     expect((await c.post(`/improvements/${applied.id}/undo`, { note: "I prefer the old wording" })).status).toBe(303);
@@ -166,7 +170,11 @@ describe("console: every change, its why and effect, and one-click undo", () => 
     expect(page.text).toContain("undone");
     expect(page.text).toContain("I prefer the old wording");
     // A queued proposal in an allowed class can be applied by a person; one in a forbidden class only closed.
-    const okId = await store.queue({ cls: "report_template", key: "weekly", projectId: "ma", scope: "client", text: "Say data unavailable for every missing figure.", reason: "test", failures: [], evaluation: { reasons: ["test"] } });
+    const evidence = (await db.pool.query(`SELECT id FROM wf.improvement_failures ORDER BY id LIMIT 2`)).rows.map((r) => Number(r.id));
+    // Add-on C: a rule with too little evidence cannot be applied, even by a person.
+    const thin = await store.queue({ cls: "report_template", key: "weekly", projectId: "ma", scope: "client", text: "One sighting only.", reason: "test", failures: evidence.slice(0, 1), evaluation: { reasons: ["test"] } });
+    expect((await c.post(`/improvements/${thin}/apply`, { note: "looks right" })).status).toBe(409);
+    const okId = await store.queue({ cls: "report_template", key: "weekly", projectId: "ma", scope: "client", text: "Say data unavailable for every missing figure.", reason: "test", failures: evidence, evaluation: { reasons: ["test"] } });
     page = await c.get("/improvements");
     expect(page.text).toContain("Not changed through this loop (forbidden class)");
     expect((await c.post(`/improvements/${okId}/apply`, { note: "looks right" })).status).toBe(303);
@@ -174,6 +182,26 @@ describe("console: every change, its why and effect, and one-click undo", () => 
     const forbidden = (await store.changes("queued")).find((x) => x.class === "permissions")!;
     expect((await c.post(`/improvements/${forbidden.id}/apply`, { note: "please" })).status).toBe(409);
     expect((await c.post(`/improvements/${forbidden.id}/reject`, { note: "no" })).status).toBe(303);
+  });
+});
+
+describe("console: rule hygiene (add-on C)", () => {
+  it("shows the prune report and notices; a person withdraws a notice and re-justifies a rule, each with a reason", async () => {
+    const c = await login();
+    let page = await c.get("/improvements");
+    expect(page.text).toContain("Weekly prune report");
+    expect(page.text).toContain("Notices (evidence rules rest on)");
+    expect(page.text).toContain("Re-justify");
+    const notice = Number((await db.pool.query(`SELECT id FROM wf.improvement_failures WHERE withdrawn_at IS NULL ORDER BY id DESC LIMIT 1`)).rows[0].id);
+    expect((await c.post(`/notices/${notice}/withdraw`, { note: " " })).status).toBe(400);
+    expect((await c.post(`/notices/${notice}/withdraw`, { note: "the client took it back" })).status).toBe(303);
+    page = await c.get("/improvements");
+    expect(page.text).toContain("withdrawn: the client took it back");
+    const applied = (await store.changes("applied"))[0]!;
+    expect((await c.post(`/improvements/${applied.id}/rejustify`, { note: "still needed", days: "0" })).status).toBe(400);
+    expect((await c.post(`/improvements/${applied.id}/rejustify`, { note: "still needed", days: "20" })).status).toBe(303);
+    const sunset = (await db.pool.query(`SELECT sunset_at FROM wf.improvement_artifacts WHERE id = $1`, [applied.artifact_id])).rows[0].sunset_at as Date;
+    expect(Math.round((sunset.getTime() - Date.now()) / 86_400_000)).toBe(20);
   });
 });
 
