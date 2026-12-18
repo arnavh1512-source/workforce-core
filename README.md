@@ -12,7 +12,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
 | M4: shared artifacts, messaging, full verification | Done with fake agents, approved 2026-12-17. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
 | Shopify BI tool set (batches 0-7) | Built with fakes only ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
-| Operator console | Built with fakes, fixtures and uploaded exports; awaiting review ([report](docs/milestones/console-report.md), ADR-0025) |
+| Operator console | Built with fakes, fixtures and uploaded exports; review findings C1–C15 fixed, awaiting approval ([review](docs/reviews/console-review.md), [report](docs/milestones/console-report.md), ADR-0025) |
 
 **Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
 
@@ -48,17 +48,30 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 - No provider API key is needed for any test.
 
 ## Operator console
-The console is for one trusted operator on this machine. It binds to 127.0.0.1 and uses fakes, recorded fixtures and uploaded exports only.
+The console is for one trusted operator on this machine. It binds to a loopback address (127.77.0.1 on Linux, 127.0.0.1 elsewhere) and uses fakes, recorded fixtures and uploaded exports only.
 
+Create the database login the console runs as. Run this with an admin connection (`PG*` variables). The login is a member of `wf_human`, `wf_orchestrator` and `wf_worker` only. Its generated password is written only to a pgpass file with mode 0600 outside the repository, and is never printed:
+```bash
+pnpm console:login
+```
 Create the operator account (the password is not echoed; only an scrypt hash is written, outside the repository):
 ```bash
 pnpm console:passwd owner
 ```
-Start the console (it reads `WF_CONSOLE_OPERATOR_FILE`, default `~/.workforce/console-operator.json`; `WF_CONSOLE_PORT`, default 4800; and the usual `PG*` variables):
+Start the console as that login. The command `console:login` prints the exact `PGUSER` and `PGPASSFILE` values to use:
 ```bash
-pnpm console
+PGUSER=wf_console PGPASSFILE=~/.workforce/console.pgpass pnpm console
 ```
-Then open http://127.0.0.1:4800 and log in. Binding to another address needs `WF_CONSOLE_HOST` and `WF_CONSOLE_ALLOW_NON_LOOPBACK=1`, and belongs behind TLS (`WF_CONSOLE_SECURE_COOKIES=1`).
+The console refuses to start as a superuser, a BYPASSRLS role or the owner of the `wf` schema.
+
+Settings:
+- `WF_CONSOLE_OPERATOR_FILE`: the operator file (default `~/.workforce/console-operator.json`).
+- `WF_CONSOLE_CLIENTS_DIR`: the client registry folder (default `~/.workforce/clients`).
+- `WF_CONSOLE_PORT`: the port (default 4800).
+- `WF_CONSOLE_HOST`: the address. Anything that is not loopback also needs `WF_CONSOLE_ALLOW_NON_LOOPBACK=1`, and belongs behind TLS (`WF_CONSOLE_SECURE_COOKIES=1`).
+- `WF_CONSOLE_ALLOWED_HOSTS`: extra host names the console may be reached under, comma-separated. Requests under any other Host get 421.
+
+Then open http://127.77.0.1:4800 (or http://127.0.0.1:4800 outside Linux) and log in. Unfinished test runs are resumed at startup.
 
 ## Commands
 ```bash

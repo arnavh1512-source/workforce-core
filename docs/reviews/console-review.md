@@ -10,25 +10,40 @@ Date: 2026-12-18. Scope: everything added for the console, at commit `c4cdb5e`:
 **Method.** I read every file. Each behavioural finding marked "reproduced" was confirmed with a throwaway test run against a live console and database. That test asserts the current, wrong behaviour; it is kept outside the repo for the fix phase. Nothing has been fixed yet.
 
 ## Summary
-| # | Severity | Finding | Status |
-| --- | --- | --- | --- |
-| C1 | High | An edit that removes a recipient can still end with that recipient being messaged | Reproduced |
-| C2 | High | Re-uploading an orders export can store it, report "nothing was stored", and stop the console from starting | Reproduced |
-| C3 | Medium | No Host-header check: a DNS-rebinding page can reach the console as its own origin | Reproduced |
-| C4 | Medium | Session cookies on 127.0.0.1 are shared with every other local web app; a malformed cookie breaks every page | Reproduced (crash); design (sharing) |
-| C5 | Medium | The console connects with the database admin login and only switches roles per query | By reading |
-| C6 | Medium | A returns export is added on top of the orders export's own refunded amounts (double counting) | By reading |
-| C7 | Medium | Day and week boundaries are UTC, not the client's time zone (pre-existing in the BI tools; imports make it visible) | By reading |
-| C8 | Medium | Non-action approvals (accept with caveats) show an Approve button that always fails | Reproduced |
-| C9 | Low | "Add a client" with an existing id silently replaces that client | Reproduced |
-| C10 | Low | Two test runs started at once start two engines; one is never stopped | Reproduced |
-| C11 | Low | Login timing reveals the username; failed logins store the typed username in the audit log | By reading |
-| C12 | Low | The approval view lists only the first 50 recipients, while the approval covers all of them | By reading |
-| C13 | Low | The Verifier and Costs pages mix test runs with real runs | By reading |
-| C14 | Low | The "stuck" alert never fires for a task that keeps heartbeating | Confirmed in the trigger |
-| C15 | Low | Smaller robustness and UX issues (list below) | By reading |
+| # | Severity | Finding | How confirmed | Fix |
+| --- | --- | --- | --- | --- |
+| C1 | High | An edit that removes a recipient can still end with that recipient being messaged | Reproduced | Fixed (f68a4a2) |
+| C2 | High | Re-uploading an orders export can store it, report "nothing was stored", and stop the console from starting | Reproduced | Fixed (20355d1) |
+| C3 | Medium | No Host-header check: a DNS-rebinding page can reach the console as its own origin | Reproduced | Fixed (ed72693) |
+| C4 | Medium | Session cookies on 127.0.0.1 are shared with every other local web app; a malformed cookie breaks every page | Reproduced (crash); design (sharing) | Fixed (ed72693) |
+| C5 | Medium | The console connects with the database admin login and only switches roles per query | By reading | Fixed (ed72693) |
+| C6 | Medium | A returns export is added on top of the orders export's own refunded amounts (double counting) | By reading | Fixed (20355d1) |
+| C7 | Medium | Day and week boundaries are UTC, not the client's time zone (pre-existing in the BI tools; imports make it visible) | By reading | Fixed (a63612a) |
+| C8 | Medium | Non-action approvals (accept with caveats) show an Approve button that always fails | Reproduced | Fixed (f9351bc) |
+| C9 | Low | "Add a client" with an existing id silently replaces that client | Reproduced | Fixed (ed72693) |
+| C10 | Low | Two test runs started at once start two engines; one is never stopped | Reproduced | Fixed (ed72693) |
+| C11 | Low | Login timing reveals the username; failed logins store the typed username in the audit log | By reading | Fixed (ed72693) |
+| C12 | Low | The approval view lists only the first 50 recipients, while the approval covers all of them | By reading | Fixed (f68a4a2) |
+| C13 | Low | The Verifier and Costs pages mix test runs with real runs | By reading | Fixed (f9351bc) |
+| C14 | Low | The "stuck" alert never fires for a task that keeps heartbeating | Confirmed in the trigger | Fixed (f9351bc) |
+| C15 | Low | Smaller robustness and UX issues (list below) | By reading | Fixed (20355d1, ed72693) |
 
-Test gaps: T1 to T4 below.
+Test gaps: T1 to T4 below (all four now have tests: see the console report).
+
+## Status (after "Fix all findings")
+All fifteen findings are fixed. Each review reproduction (R1 to R7) is now a regression test that asserts the fixed behaviour:
+
+| Reproduction | Regression test |
+|---|---|
+| R1 (removed recipient messaged) | `console.test.ts`: "editing a draft after approval voids the approval: the old version can never be sent, and a removed recipient is never messaged (T1, review C1)" |
+| R2 (imports corrupt state, startup fails) | `console-imports.test.ts`: "orders that no longer match the stored returns are refused …" and "an inconsistent stored state never stops startup …" |
+| R3 (accept with caveats cannot be approved) | `console.test.ts`: "an escalated task's accept-with-caveats approval is decided in the console with a note …" |
+| R4 (malformed cookie breaks every page) | `console-hardening.test.ts`: "a malformed cookie … does not break any page" |
+| R5 (add-client overwrites) | `console-hardening.test.ts`: "'Add a client' with an existing id is refused (422) …" |
+| R6 (two engines) | `console-hardening.test.ts`: "two test runs started at once start one engine" |
+| R7 (no Host check) | `console-hardening.test.ts`: "a request under a foreign Host name is refused with 421 …" |
+
+Mutation checks for the fixes are listed in the console report.
 
 ## Findings
 

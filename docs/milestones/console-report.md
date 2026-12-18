@@ -111,7 +111,7 @@ pnpm test      -> 433 / 433 on 3 consecutive runs (116.9 s, 114.4 s, 116.7 s):
 | The Run button cannot send | the registry has no send, store or draft tools; the plan has only a draft task; no approvals; nothing delivered |
 | Import rejects wrong columns, oversized and non-CSV files | 422 with missing columns, 422 for an empty required cell, 413, and 415 (zip signature, `.xlsx`); nothing stored |
 | One client's import is invisible to another client's task | client A's task: `document_list("import")` is empty, `document_get` is null, reads return only A's records, and `exportSources` for A has no label |
-| End to end from CSV | an import with a hostile cell and a returns export, then a test run: the verifier passes. All 7 quoted figures equal the hand-worked ones (`HAND_WORKED` in `console-helpers.ts`): 4 orders, gross ₹5,100.50, discounts ₹160.00, refunds ₹500.00, net ₹4,538.50, AOV ₹1,134.63, COD share 25.00%. The report states "uploaded export, not live, covering 2026-11-16 to 2026-11-20"; COD RTO is "data unavailable" because no courier data is in the export. |
+| End to end from CSV | an import with a hostile cell and a returns export, then a test run: the verifier passes. All 7 quoted figures equal the hand-worked ones (`HAND_WORKED` in `console-helpers.ts`), counted on the client's local days (Asia/Kolkata; updated after review C7): 5 orders, gross ₹5,200.50, discounts ₹160.00, refunds ₹500.00, net ₹4,638.50, AOV ₹927.70, COD share 20.00%. Order #1005 (16 Nov 03:00 IST) is in the week; #1006 (23 Nov 01:30 IST) is not. The report states "uploaded export, not live, covering 2026-11-16 to 2026-11-23"; COD RTO is "data unavailable" because no courier data is in the export. |
 
 ## Left out
 - **Charts.** Your spec said no charts library.
@@ -119,4 +119,59 @@ pnpm test      -> 433 / 433 on 3 consecutive runs (116.9 s, 114.4 s, 116.7 s):
 - **Real sources and sends.** Fakes only.
 - **Report hosting.** Not built.
 - **Multi-operator accounts, roles, 2FA and persistent sessions.** One operator by design.
-- **Editing client offers in the form.** Existing offers are kept as they are; the form edits everything else.
+- ~~Editing client offers in the form.~~ Added after the review (C15): offers are edited as `id|text|code` lines.
+
+## After the review: "Fix all findings"
+All fifteen findings in [the review](../reviews/console-review.md) are fixed, tests first. Each review reproduction (R1 to R7) is now a regression test asserting the fixed behaviour; the review lists which.
+
+| Finding | What changed | Commit |
+| --- | --- | --- |
+| C1 | `send_approved_draft` refuses any proposal version that is not the latest, before an approval is requested and again at send. An edit voids every unused approval of the proposal (new audited `wf.operator_void_approval`, migration 0015) and lets the waiting task ask again. | f68a4a2 |
+| C2 | The import checks the new file together with the stored other half before storing. "Discard the stored returns" is offered for orders that no longer fit. Loading never throws: a bad stored state makes that client "data unavailable: …" and never stops startup. | 20355d1 |
+| C3 | Host allowlist; any other Host gets 421. | ed72693 |
+| C4 | Malformed cookies ignored. Any 127.x address is loopback; the CLI binds 127.77.0.1 on Linux and warns elsewhere. The residual risk is in ADR-0025. | ed72693 |
+| C5 | The CLI refuses a superuser, a BYPASSRLS role or the schema owner. `pnpm console:login` creates the console login. | ed72693 |
+| C6 | Refunds already in the orders export are not added again; the returns must match them exactly. | 20355d1 |
+| C7 | A client's day is its local day, for every tool, the verifier, the scheduler and import ranges (`timezone.ts`). | a63612a |
+| C8 | Approvals that are not sends are decided with a note; accept-with-caveats completes the task on its best attempt. | f9351bc |
+| C9 | The client form has create/edit modes; creating an existing id is refused. | ed72693 |
+| C10 | One engine per test runner (shared start promise). | ed72693 |
+| C11 | The password check always runs; the audit keeps only whether the username matched. | ed72693 |
+| C12 | Every recipient is in the view and on the page (view limit 1 MB, 0015). | f68a4a2 |
+| C13 | Test runs are left out of report counts and costs, shown on their own, and counted in the margin. | f9351bc |
+| C14 | "Stuck" is time since the last status change. | f9351bc |
+| C15 | Edit 404 for a missing proposal; "verified; send rejected" on Runs; test runs resumed at start; fake seed kept; offers editable; default clients folder `~/.workforce/clients`; generic 500 page with the error logged masked; a warning when importing for a client whose source is not `export`. | 20355d1, ed72693 |
+
+Also changed: a client refresh keeps its outbound fakes, so the delivery records that reconciliation checks survive a new import.
+
+### Test results after the fixes (actual output)
+```
+pnpm typecheck -> OK
+pnpm test      -> 461 / 461 on 3 consecutive runs (109.5 s, 110.2 s, 113.6 s); no unhandled errors; no leftover databases or roles
+```
+- **28 new tests:** T1 to T4 and the fixes. These are in `console-imports.test.ts` (4), `console-hardening.test.ts` (12) and `timezone.test.ts` (3). There are 2 more in `console.test.ts` (and the old edit test was rewritten as T1), 6 more console unit tests, and 1 automatic rollback test for migration 0015.
+- **Updated existing tests:** the edit test now expects the stricter behaviour (the edit itself voids the approval; the old version is refused as `stale_version`). The test-run check now compares deliveries before and after instead of an absolute count. One action test now sends the latest proposal version. Two tests post the client form's new `mode` field, and one checks the new refusal message. The hand-worked figures changed with C7 (above). No assertion was weakened.
+
+### Mutation results for the fixes
+| Mutant | Result |
+| --- | --- |
+| C1: stale-version refusal removed (precondition and send) | 1 test fails |
+| C1: an edit does not void approvals | 2 fail |
+| C2: the import skips the combined check | 2 fail |
+| C2: loading throws on an inconsistent state | 1 fails |
+| C3: Host check off | 1 fails |
+| C4: a malformed cookie throws | 1 fails |
+| C5: superuser allowed | 1 fails |
+| C6: an exported refund is counted again | 1 fails |
+| C7: no local-day localization | 3 fail (unit, imports, end-to-end figures) |
+| C7: fetch not widened by a day | 2 fail |
+| C8: accept-with-caveats not applied | 1 fails |
+| C9: create replaces an existing client | 2 fail |
+| C10: engine start not shared | 1 fails |
+| C11: password check skipped for a wrong username | 1 fails |
+| C13: test runs counted as reports | 2 fail |
+| C14: stuck measured by `updated_at` | 1 fails |
+| T4: escalation reasons rendered raw | 1 fails. My first attempt was invalid: it failed on a missing import, not on raw output. I redid it properly. |
+
+### Noticed, not changed
+A test run for a client without `reports:write` is refused `artifact_write`, submits without its report, and escalates as "oscillation" with "artifact report is not part of the deliverable". The escalation is the right outcome, but its reason does not say "permission denied". That would be a clearer message; it is left for a later change.
