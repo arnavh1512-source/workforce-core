@@ -15,6 +15,7 @@
   "tools": [],
   "permissions": [],
   "quarantined": true,
+  "stepType": "judgment",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

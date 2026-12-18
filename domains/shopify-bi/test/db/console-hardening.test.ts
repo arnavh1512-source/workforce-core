@@ -267,5 +267,9 @@ describe("alerts (review C14)", () => {
     expect(stuck).toContain(claimA.taskId);
     expect(stuck).not.toContain(claimB.taskId);
     expect([...ids.values()]).toContain(claimA.taskId);
+    const c2 = await login();
+    const page = await c2.get("/alerts");
+    expect(page.text).toContain("Spend caps (per task and per client; gate spend_caps)");
+    expect(page.text).toContain("Cache hit rate");
   });
 });

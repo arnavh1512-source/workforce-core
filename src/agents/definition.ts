@@ -61,6 +61,10 @@ export const AgentDefinitionFile = z
     retryPolicy: RetryPolicy.default(RetryPolicy.parse({})),
     evaluationCriteria: z.array(EvaluationCriterion).min(1),
     quarantined: z.boolean().default(false),
+    /** Batch 4: what kind of step this agent is; code routes it to the cheap or the main model. Default "judgment". */
+    stepType: z.enum(["lookup", "log_reading", "test_run", "summary", "judgment", "client_text"]).default("judgment"),
+    /** Batch 4: the cost of a normal run (USD); spend caps are set at a multiple of it. */
+    normalRunUsd: z.number().positive().optional(),
   })
   .refine((d) => d.model.tiers[d.model.defaultTier] !== undefined, {
     message: "model.defaultTier must name a tier that has a model",

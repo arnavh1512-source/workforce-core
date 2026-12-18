@@ -46,7 +46,9 @@ export class FakeAgentProvider implements ModelProvider {
 
   async generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse> {
     this.calls++;
-    const first = request.messages[0]?.content.find((p): p is TextPart => p.type === "text")?.text ?? "";
+    // The task input part (client notes, when given, come before it: batch 4 layout).
+    const texts = (request.messages[0]?.content ?? []).filter((p): p is TextPart => p.type === "text");
+    const first = (texts.find((p) => p.text.startsWith("Your task input, as JSON:")) ?? texts[0])?.text ?? "";
     const input = JSON.parse(first.slice(first.indexOf("\n") + 1));
     const turn = request.messages.filter((m) => m.role === "assistant").length;
     const lastUser = [...request.messages].reverse().find((m) => m.role === "user");

@@ -1,5 +1,5 @@
 import type { AgentDefinition } from "../agents/loader.ts";
-import { selectModel } from "../agents/model-selector.ts";
+import { routeModel } from "../quality/routing.ts";
 import { runAgent } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ModelProvider } from "../providers/types.ts";
@@ -128,7 +128,7 @@ export class Orchestrator {
         }
         throw err;
       }
-      const model = selectModel(planner);
+      const model = routeModel(planner);
       const session = new ToolGateway(this.o.registry, new MemoryEventSink()).openSession(
         { agentId: planner.id, projectId: objective.projectId, objectiveId, taskId: `plan:${objectiveId}:${attempt}`, grantedPermissions: new Set(planner.permissions), quarantined: planner.quarantined },
         planner.tools,
@@ -277,7 +277,7 @@ export class Orchestrator {
     }
     this.verifierRuns++;
     const objective = await queue.getObjective(task.objectiveId);
-    const model = selectModel(def);
+    const model = routeModel(def);
     const runKey = `verify:${task.taskId}:${d.version}:${this.verifierRuns}`;
     const session = new ToolGateway(this.o.registry, new MemoryEventSink()).openSession(
       { agentId: def.id, projectId: objective.projectId, objectiveId: task.objectiveId, taskId: runKey, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },

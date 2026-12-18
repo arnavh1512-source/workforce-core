@@ -1,5 +1,5 @@
 import type { AgentDefinition } from "../agents/loader.ts";
-import { selectModel } from "../agents/model-selector.ts";
+import { defaultTaskCap, routeModel, type RoutingConfig, type SpendCaps } from "../quality/routing.ts";
 import { LeaseLostError, runAgent, type RunResult, type RuntimeState } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ModelProvider } from "../providers/types.ts";
@@ -37,6 +37,12 @@ export type WorkerEngineOptions = {
    * Unset = the definition's permissions.
    */
   projectPermissions?: (projectId: string) => ReadonlySet<string> | null;
+  /** Batch 4: model routing by step type (decided by code). Default DEFAULT_ROUTING. */
+  routing?: RoutingConfig;
+  /** Batch 4: per-task and per-client spend caps (gate "spend_caps": observe alerts, enforce stops). */
+  spendCaps?: SpendCaps;
+  /** Batch 4/6: the client's notes for a task's project (placed after the stable prompt parts). */
+  clientNotes?: (projectId: string) => Promise<string | null> | string | null;
   /** Test hook: replace the runtime's backoff sleep and jitter source. */
   runtime?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number };
 };
@@ -192,7 +198,11 @@ export class WorkerEngine {
         }
       })();
 
-      const model = selectModel(def);
+      // Batch 4: the model is chosen by code from the step type, and fixed for the task.
+      const model = routeModel(def, this.o.routing);
+      const notes = this.o.clientNotes ? await this.o.clientNotes(ctx.projectId) : null;
+      let capAlerted = false;
+      const capState: { last: { mode: "observe" | "enforce"; capLeft: number; objectiveLeft: number; detail: Record<string, unknown> } | null } = { last: null };
       const ledger: OperationLedger = {
         begin: async (k, tool, h) => {
           if (this.killed) throw new LeaseLostError();
@@ -223,10 +233,30 @@ export class WorkerEngine {
         ...(this.o.runtime?.sleep ? { sleep: this.o.runtime.sleep } : {}),
         ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
+        ...(notes ? { clientNotes: notes } : {}),
         remainingBudgetUsd: async () => {
           try {
             const b = await queue.objectiveBudget(ctx.objectiveId, "worker");
-            return b.capUsd - b.spentUsd;
+            let left = b.capUsd - b.spentUsd;
+            const caps = this.o.spendCaps;
+            if (caps) {
+              const s = await queue.spendTotals(ctx.taskId, "worker");
+              const taskCap = caps.taskCapUsd ? caps.taskCapUsd(def.id, def) : defaultTaskCap(def);
+              const projectCap = caps.projectMonthCapUsd?.(ctx.projectId) ?? null;
+              const taskLeft = taskCap === null ? Infinity : taskCap - s.taskUsd;
+              const projectLeft = projectCap === null ? Infinity : projectCap - s.projectMonthUsd;
+              const capLeft = Math.min(taskLeft, projectLeft);
+              const detail = { mode: s.mode, project: ctx.projectId, agent: def.id, taskUsd: s.taskUsd, taskCapUsd: taskCap, projectMonthUsd: s.projectMonthUsd, projectMonthCapUsd: projectCap };
+              capState.last = { mode: s.mode, capLeft, objectiveLeft: left, detail };
+              if (s.mode === "enforce") left = Math.min(left, capLeft); // hard stop at the cap
+              // Alert once per run when a cap is near or reached (both modes); the console lists it.
+              const near = (taskCap !== null && s.taskUsd >= 0.8 * taskCap) || (projectCap !== null && s.projectMonthUsd >= 0.8 * projectCap);
+              if (near && !capAlerted) {
+                capAlerted = true;
+                await queue.audit("spend_cap_alert", ctx.taskId, { ...detail, stopped: false }, "worker");
+              }
+            }
+            return left;
           } catch (err) {
             // Fail safe: an unknown budget is treated as none left, and said so.
             this.emit({ type: "error", taskId: claim.taskId, message: `budget check failed: ${(err as Error).message}` });
@@ -252,6 +282,11 @@ export class WorkerEngine {
         },
       });
       stopHeartbeat?.();
+      // Batch 4: a run stopped because the spend cap (not the objective budget) was the limit is a hard stop; say so.
+      const capNow = capState.last;
+      if (result.status === "budget_exhausted" && capNow && capNow.mode === "enforce" && capNow.capLeft <= capNow.objectiveLeft) {
+        await queue.audit("spend_cap_alert", ctx.taskId, { ...capNow.detail, stopped: true, reason: "detail" in result ? result.detail : "" }, "worker").catch(() => {});
+      }
       const pa = result.state.providerAttempts;
       const detail = "detail" in result ? result.detail : undefined;
       this.finished.push({ taskId: claim.taskId, outcome: result.status });

@@ -16,6 +16,7 @@ import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportE
 import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
 import { sectionAvailability } from "../report/sections.ts";
 import { stampText } from "../../../../src/quality/verification.ts";
+import { cacheDrop, cacheHitRate } from "../../../../src/quality/routing.ts";
 import * as db from "./db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
@@ -471,6 +472,16 @@ export class ConsoleServer {
         <h2>Expired leases</h2>${table(["Task", "Client", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
         <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Client", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.changed_at).toISOString()]))}
         <h2>Retrying</h2>${table(["Task", "Client", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
+        <h2>Spend caps (per task and per client; gate spend_caps)</h2>${table(["Task", "When", "Mode", "Client", "Agent", "Task spend / cap (USD)", "Client month / cap (USD)", "Stopped"], a.capAlerts.map((r) => {
+          const x = r.detail as { mode: string; project: string; agent: string; taskUsd: number; taskCapUsd: number | null; projectMonthUsd: number; projectMonthCapUsd: number | null; stopped: boolean };
+          return [link(r.task_id), new Date(r.at).toISOString(), x.mode, x.project, x.agent, `${x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
+        }))}
+        <h2>Cache hit rate</h2>${table(["Agent", "Today", "Previous 7 days", "Flag"], a.cache.map((r) => {
+          const today = cacheHitRate({ inputTokens: (r.total_today ?? 0) - (r.read_today ?? 0), cacheReadTokens: r.read_today ?? 0, cacheWriteTokens: 0 });
+          const before = cacheHitRate({ inputTokens: (r.total_before ?? 0) - (r.read_before ?? 0), cacheReadTokens: r.read_before ?? 0, cacheWriteTokens: 0 });
+          const fmt = (x: number | null) => (x === null ? "-" : `${(x * 100).toFixed(1)}%`);
+          return [r.agent, fmt(today), fmt(before), cacheDrop(today, before) ? html`<span class="warn">dropped by 20 points or more</span>` : ""];
+        }))}
         <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Client", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, r.spent, r.cap]))}`);
     });
 

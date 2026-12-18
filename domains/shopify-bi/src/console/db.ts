@@ -321,6 +321,17 @@ export async function alertRows(pool: Pool) {
         WHERE o.status IN ('ACTIVE','PARTIAL') GROUP BY o.id HAVING COALESCE(sum(u.cost_usd), 0) >= 0.8 * o.max_cost_usd ORDER BY o.project_id`,
     )).rows,
     ambiguous: (await c.query(`SELECT t.id, o.project_id, t.blocked_detail FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id WHERE t.status = 'BLOCKED' AND t.blocked_reason = 'ambiguous_side_effect' ORDER BY t.updated_at`)).rows,
+    // Batch 4: spend caps near or reached (observe: alert only; enforce: the run was stopped).
+    capAlerts: (await c.query(`SELECT task_id, detail, at FROM wf.spend_cap_alerts ORDER BY id DESC LIMIT 100`)).rows,
+    // Batch 4: cache hit rate per agent, today against the 7 days before.
+    cache: (await c.query(
+      `SELECT agent,
+              sum(cache_read_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp()))::float8 AS read_today,
+              sum(input_tokens + cache_read_tokens + cache_write_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp()))::float8 AS total_today,
+              sum(cache_read_tokens) FILTER (WHERE created_at < date_trunc('day', clock_timestamp()))::float8 AS read_before,
+              sum(input_tokens + cache_read_tokens + cache_write_tokens) FILTER (WHERE created_at < date_trunc('day', clock_timestamp()))::float8 AS total_before
+         FROM wf.usage_records WHERE created_at >= date_trunc('day', clock_timestamp()) - interval '7 days' GROUP BY agent ORDER BY agent`,
+    )).rows,
   }));
 }
 

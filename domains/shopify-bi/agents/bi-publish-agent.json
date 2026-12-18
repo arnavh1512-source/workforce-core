@@ -28,6 +28,7 @@
     "messages:send_whatsapp",
     "messages:send_email"
   ],
+  "stepType": "client_text",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

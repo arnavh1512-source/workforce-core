@@ -30,6 +30,7 @@
     "artifacts:read",
     "artifacts:write"
   ],
+  "stepType": "client_text",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

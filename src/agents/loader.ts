@@ -1,3 +1,4 @@
+import { toolCountWarnings } from "../quality/routing.ts";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep, isAbsolute } from "node:path";
 import { ConfigError } from "../core/errors.ts";
@@ -16,7 +17,12 @@ export type AgentDefinition = Readonly<
   }
 >;
 
-export type LoadOptions = { registry: ToolRegistry; maxToolsPerAgent?: number };
+export type LoadOptions = {
+  registry: ToolRegistry;
+  maxToolsPerAgent?: number;
+  /** Batch 4: where warnings go (more than TOOL_WARNING_LIMIT tools). Default console.warn. */
+  onWarning?: (message: string) => void;
+};
 
 /** Parse and check one definition object. Every problem is a ConfigError naming the file. */
 export async function buildDefinition(raw: unknown, sourceFile: string, baseDir: string, opts: LoadOptions): Promise<AgentDefinition> {
@@ -44,6 +50,8 @@ export async function buildDefinition(raw: unknown, sourceFile: string, baseDir:
   }
   if (problems.length) throw new ConfigError(`${sourceFile}:\n  ${problems.join("\n  ")}`);
 
+  // Batch 4: keep each agent's tool list small.
+  for (const w of toolCountWarnings([{ id: def.id, tools: def.tools }])) (opts.onWarning ?? console.warn)(`${sourceFile}: ${w}`);
   const { inputSchema: _i, outputSchema: _o, ...rest } = def;
   return Object.freeze({ ...rest, instructions, inputSchema, outputSchema, resolvedTools, sourceFile });
 }

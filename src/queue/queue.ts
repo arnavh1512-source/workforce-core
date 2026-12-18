@@ -604,6 +604,13 @@ export class Queue {
     return r.rows.map((x) => ({ objectiveId: x.objective_id, reason: x.reason }));
   }
 
+  /** Batch 4: spent by a task (all attempts) and by its client this month, and the spend_caps gate's mode. */
+  async spendTotals(taskId: string, as: "worker" | "orchestrator" = "worker"): Promise<{ taskUsd: number; projectMonthUsd: number; mode: GateMode }> {
+    const run = as === "worker" ? this.w.bind(this) : this.o.bind(this);
+    const r = await run((x) => x.query(`SELECT * FROM wf.spend_totals($1)`, [taskId]));
+    return { taskUsd: Number(r.rows[0].task_usd), projectMonthUsd: Number(r.rows[0].project_month_usd), mode: r.rows[0].caps_mode === "enforce" ? "enforce" : "observe" };
+  }
+
   async objectiveBudget(objectiveId: string, as: "worker" | "orchestrator" = "orchestrator"): Promise<{ spentUsd: number; capUsd: number }> {
     const run = as === "worker" ? this.w.bind(this) : this.o.bind(this);
     const r = await run((x) => x.query(`SELECT * FROM wf.objective_budget($1)`, [objectiveId]));
