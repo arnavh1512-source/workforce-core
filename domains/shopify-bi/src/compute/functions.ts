@@ -1,5 +1,5 @@
-import type { AbandonedCheckout, AdRow, Customer, Order, Product, Settlement, Shipment } from "../model.ts";
-import { addDays, dayOf } from "../model.ts";
+import type { AbandonedCheckout, AdRow, Customer, Order, OrderDataField, Product, Settlement, Shipment } from "../model.ts";
+import { addDays, dayOf, needsText } from "../model.ts";
 import { count, days, money, percent, rate, ratio, unavailableMetric, type Metric } from "./metric.ts";
 
 /**
@@ -20,7 +20,22 @@ const inDays = (iso: string, from: string, to: string) => dayOf(iso) >= from && 
 const FINAL = new Set(["delivered", "rto", "lost"]);
 
 // ---- weekly metrics ---------------------------------------------------------
-export function weeklyMetrics(p: { weekStart: string }, d: { orders: U<Order>; customers: U<Customer> }) {
+/**
+ * What each weekly metric needs beyond order id, date, total and payment method
+ * (forgiving import). Gross sales without a Subtotal column is the sum of order
+ * totals, and average order value without refund data is order totals divided
+ * by orders; both say so in their method. The others become "data unavailable:
+ * needs <column>".
+ */
+export const WEEKLY_NEEDS = {
+  discounts: ["discount"],
+  refunds: ["refundedAmount"],
+  netSales: ["refundedAmount"],
+  netSalesChange: ["refundedAmount"],
+  previousWeekNetSales: ["refundedAmount"],
+} as const satisfies Record<string, readonly OrderDataField[]>;
+
+export function weeklyMetrics(p: { weekStart: string }, d: { orders: U<Order>; customers: U<Customer> }, absent: ReadonlySet<OrderDataField> = new Set()) {
   const cur = { from: p.weekStart, to: addDays(p.weekStart, 6) };
   const prev = { from: addDays(p.weekStart, -7), to: addDays(p.weekStart, -1) };
   if (isU(d.orders)) return { week: cur, unavailable: `orders: ${d.orders.unavailable}` };
@@ -44,19 +59,35 @@ export function weeklyMetrics(p: { weekStart: string }, d: { orders: U<Order>; c
     newCustomers = count(buyers.filter(isNew).length, buyers.filter(isNew), "distinct customers with an order in the week whose first order falls in the week");
     returningCustomers = count(buyers.filter((b) => !isNew(b)).length, buyers.filter((b) => !isNew(b)), "distinct customers with an order in the week whose first order was earlier");
   }
+  const lacks = (fields: readonly OrderDataField[]) => fields.filter((f) => absent.has(f));
+  const needing = <M extends Metric>(fields: readonly OrderDataField[], unit: Metric["unit"], method: string, make: () => M): M | Metric => {
+    const m = lacks(fields);
+    return m.length ? unavailableMetric(unit, [], method, needsText(m)) : make();
+  };
+  const refundsKnown = !absent.has("refundedAmount");
+  const totals = sum(w, (o) => o.total);
   return {
     week: cur,
     orders: count(w.length, ids(w), "orders created in the week, excluding cancelled"),
-    grossSales: money(sum(w, (o) => o.subtotal), ids(w), "sum of order subtotals (before discounts, shipping and refunds)"),
-    discounts: money(sum(w, (o) => o.discount), ids(w.filter((o) => o.discount > 0)), "sum of order discounts"),
-    refunds: money(sum(w, (o) => o.refundedAmount), ids(w.filter((o) => o.refundedAmount > 0)), "sum of refunded amounts on the week's orders"),
-    netSales: money(netSales, ids(w), "sum of order totals minus refunded amounts"),
-    averageOrderValue: w.length ? money(Math.round(netSales / w.length), ids(w), "net sales divided by orders, rounded to the paisa") : unavailableMetric("inr_minor", [], "net sales divided by orders", "no orders in the week"),
+    grossSales: absent.has("subtotal")
+      ? money(totals, ids(w), "sum of order totals: the data has no Subtotal column, so discounts and shipping are not separated")
+      : money(sum(w, (o) => o.subtotal), ids(w), "sum of order subtotals (before discounts, shipping and refunds)"),
+    discounts: needing(WEEKLY_NEEDS.discounts, "inr_minor", "sum of order discounts", () => money(sum(w, (o) => o.discount), ids(w.filter((o) => o.discount > 0)), "sum of order discounts")),
+    refunds: needing(WEEKLY_NEEDS.refunds, "inr_minor", "sum of refunded amounts on the week's orders", () => money(sum(w, (o) => o.refundedAmount), ids(w.filter((o) => o.refundedAmount > 0)), "sum of refunded amounts on the week's orders")),
+    netSales: needing(WEEKLY_NEEDS.netSales, "inr_minor", "sum of order totals minus refunded amounts", () => money(netSales, ids(w), "sum of order totals minus refunded amounts")),
+    averageOrderValue: !w.length
+      ? unavailableMetric("inr_minor", [], "net sales divided by orders", "no orders in the week")
+      : refundsKnown
+        ? money(Math.round(netSales / w.length), ids(w), "net sales divided by orders, rounded to the paisa")
+        : money(Math.round(totals / w.length), ids(w), "order totals divided by orders, rounded to the paisa: the data has no refunds"),
     codShare: percent(cod.length, w.length, ids(w), "COD orders as a share of orders"),
     newCustomers,
     returningCustomers,
-    previousWeek: { orders: count(pw.length, ids(pw), "orders created in the previous week, excluding cancelled"), netSales: money(prevNet, ids(pw), "previous week's net sales") },
-    netSalesChange: percent(netSales - prevNet, prevNet, [...ids(w), ...ids(pw)], "(net sales - previous week's net sales) / previous week's net sales"),
+    previousWeek: {
+      orders: count(pw.length, ids(pw), "orders created in the previous week, excluding cancelled"),
+      netSales: needing(WEEKLY_NEEDS.previousWeekNetSales, "inr_minor", "previous week's net sales", () => money(prevNet, ids(pw), "previous week's net sales")),
+    },
+    netSalesChange: needing(WEEKLY_NEEDS.netSalesChange, "percent", "(net sales - previous week's net sales) / previous week's net sales", () => percent(netSales - prevNet, prevNet, [...ids(w), ...ids(pw)], "(net sales - previous week's net sales) / previous week's net sales")),
     ordersChange: percent(w.length - pw.length, pw.length, [...ids(w), ...ids(pw)], "(orders - previous week's orders) / previous week's orders"),
   };
 }

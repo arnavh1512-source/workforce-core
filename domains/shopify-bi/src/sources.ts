@@ -1,4 +1,4 @@
-import type { AbandonedCheckout, AdRow, Customer, DayRange, Order, Product, Settlement, Shipment, TrafficRow } from "./model.ts";
+import type { AbandonedCheckout, AdRow, Customer, DayRange, Order, OrderDataField, Product, Settlement, Shipment, TrafficRow } from "./model.ts";
 
 /**
  * Read-only source interfaces, one per outside service. There are no write
@@ -12,6 +12,8 @@ export const isUnavailable = (x: unknown): x is Unavailable => typeof x === "obj
 
 export interface ShopifyRead {
   orders(r: DayRange): Promise<Result<Order>>;
+  /** Order data this source does not have (an uploaded export without those columns). Absent means it has everything. */
+  absentOrderFields?(): OrderDataField[];
   products(): Promise<Result<Product>>;
   customers(): Promise<Result<Customer>>;
   abandonedCheckouts(r: DayRange): Promise<Result<AbandonedCheckout>>;

@@ -60,9 +60,20 @@ function rangeTool<O>(
 }
 
 export function readTools(host: BiHost): ToolAdapter[] {
-  const ordersTool = rangeTool(host, { name: "shopify_read_orders", description: "Read the store's orders in a date range.", permission: "shopify:read_orders" }, (s, r) =>
-    fetchFrom("shopify.orders", s.shopify ? () => s.shopify!.orders(r) : undefined, r),
-  );
+  // Forgiving import: data the export does not have is left out of each record
+  // and named in notInData, so a placeholder is never read as a value.
+  const ordersTool = rangeTool(host, { name: "shopify_read_orders", description: "Read the store's orders in a date range. Fields the data does not have are left out and named in notInData.", permission: "shopify:read_orders" }, (s, r) => {
+    const absent = s.shopify?.absentOrderFields?.() ?? [];
+    return fetchFrom("shopify.orders", s.shopify ? () => s.shopify!.orders(r) : undefined, r, (rows) =>
+      absent.length
+        ? rows.map((o) => {
+            const out: Record<string, unknown> = { ...o, notInData: absent };
+            for (const f of absent) delete out[f];
+            return out;
+          })
+        : rows,
+    );
+  });
 
   const productsInput = z.strictObject({});
   const productsTool: ToolAdapter<z.infer<typeof productsInput>, ReadOutput<unknown>> = {

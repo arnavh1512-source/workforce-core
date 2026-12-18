@@ -30,9 +30,9 @@ describe("CSV import", () => {
       }
     };
     expect(err(`${HEAD}\n${row.replace(",UPI,", ",,")}`)).toEqual(['row 2: "Payment Method" is empty']);
-    expect(err(`${HEAD}\n${row.replace("2026-11-16 10:15:00 +0530", "yesterday")}`)).toEqual(['row 2: "Created at" is not a date and time']);
+    expect(err(`${HEAD}\n${row.replace("2026-11-16 10:15:00 +0530", "yesterday")}`)).toEqual(['row 2: "Created at" (Date) is not a date and time (yesterday)']);
     expect(err(`${HEAD}\n${row.replace(",100.00,0.00,110001", ",99.00,0.00,110001")}`).join()).toMatch(/Subtotal - Discount \+ Shipping is not Total/);
-    expect(err("Name,Total\n#1,10.00")).toEqual(expect.arrayContaining([expect.stringMatching(/^missing columns: Created at/)]));
+    expect(err("Name,Total\n#1,10.00")).toEqual(["missing columns: Date, Payment Method"]); // only the four required fields are required now
   });
 
   it("returns are not counted twice: an exported refunded amount must equal the returns for that order (review C6)", () => {

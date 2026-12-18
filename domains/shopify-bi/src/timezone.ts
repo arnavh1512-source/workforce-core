@@ -41,6 +41,18 @@ export function toZonedIso(iso: string, timeZone: string): string {
   return `${p.year}-${pad(p.month!)}-${pad(p.day!)}T${pad(p.hour!)}:${pad(p.minute!)}:${pad(p.second!)}.${ms}${sign}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
 }
 
+/** The instant of a wall-clock time in the zone (for dates written without a zone). */
+export function fromLocal(y: number, mo: number, d: number, h: number, mi: number, s: number, timeZone: string): string {
+  const wall = Date.UTC(y, mo - 1, d, h, mi, s);
+  let t = wall;
+  for (let i = 0; i < 3; i++) {
+    const p = parts(t, timeZone);
+    const shown = Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!);
+    t += wall - shown;
+  }
+  return new Date(t).toISOString();
+}
+
 /** The client's local day of an instant. */
 export function localDayOf(iso: string, timeZone: string): string {
   return toZonedIso(iso, timeZone).slice(0, 10);
@@ -64,6 +76,7 @@ export function localizeSources(s: ClientSources, timeZone: string): ClientSourc
   if (s.shopify) {
     const sh = s.shopify;
     out.shopify = {
+      ...(sh.absentOrderFields ? { absentOrderFields: () => sh.absentOrderFields!() } : {}),
       orders: rangeRead((r) => sh.orders(r), (o) => ({ ...o, createdAt: z(o.createdAt) }), (o) => o.createdAt.slice(0, 10)),
       abandonedCheckouts: rangeRead((r) => sh.abandonedCheckouts(r), (a) => ({ ...a, createdAt: z(a.createdAt) }), (a) => a.createdAt.slice(0, 10)),
       products: async () => {

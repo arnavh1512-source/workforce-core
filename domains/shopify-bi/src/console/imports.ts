@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { Order } from "../model.ts";
-import { inRange } from "../model.ts";
+import { inRange, ORDER_DATA_FIELDS, type OrderDataField } from "../model.ts";
+import { presentDataFields } from "./csv-values.ts";
 import type { ClientSources } from "../sources.ts";
 import { combineImports, SOURCE_LABEL, type ImportedOrders, type ImportedReturns } from "./csv-import.ts";
 
@@ -45,8 +46,14 @@ export async function exportSources(pool: Pool, clientId: string): Promise<{ sou
   const problem = combined.ok ? null : `data unavailable: the stored exports do not fit together: ${combined.problems.slice(0, 3).join("; ")}`;
   const list: Order[] = combined.ok ? combined.orders : [];
   const why = `not in an uploaded orders export (${SOURCE_LABEL})`;
+  // Forgiving import: data whose column was not in the file. Refunds become known
+  // with a returns export (an order not in it had no return); a discarded one does not count.
+  const realReturns = !!returns && returns.content.fileName !== "(stored returns discarded)";
+  const columns = orders.content.columns;
+  const absent: OrderDataField[] = columns ? ORDER_DATA_FIELDS.filter((f) => !presentDataFields(columns).includes(f) && !(f === "refundedAmount" && realReturns)) : [];
   const sources: ClientSources = {
     shopify: {
+      absentOrderFields: () => [...absent],
       orders: async (r) => (problem ? { unavailable: true, reason: problem } : structuredClone(list.filter((o) => inRange(o.createdAt, r)))),
       products: async () => ({ unavailable: true, reason: why }),
       customers: async () => ({ unavailable: true, reason: why }),

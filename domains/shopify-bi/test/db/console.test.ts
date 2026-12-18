@@ -332,10 +332,10 @@ describe("imports", () => {
   it("refuse wrong columns (naming the missing ones), oversized files and non-CSV files", async () => {
     const c = await loggedIn();
     await c.get("/import");
-    const wrong = await c.upload("/import", { client: "conb", kind: "orders" }, { name: "o.csv", type: "text/csv", data: "Name,Total\n#1,10.00\n" });
+    const wrong = await c.importOrders({ client: "conb" }, { name: "o.csv", data: "Name,Total\n#1,10.00\n" });
     expect(wrong.status).toBe(422);
-    expect(wrong.text).toContain("Missing columns: Created at, Financial Status, Payment Method");
-    const missingCell = await c.upload("/import", { client: "conb", kind: "orders" }, { name: "o.csv", type: "text/csv", data: ORDERS_CSV.replace("1000.00,100.00,49.00,949.00", "1000.00,,49.00,949.00") });
+    expect(wrong.text).toContain("Missing columns: Date, Payment Method");
+    const missingCell = await c.importOrders({ client: "conb" }, { name: "o.csv", data: ORDERS_CSV.replace("1000.00,100.00,49.00,949.00", "1000.00,,49.00,949.00") });
     expect(missingCell.status).toBe(422);
     expect(missingCell.text).toContain("&quot;Discount Amount&quot; is empty");
     const big = await c.upload("/import", { client: "conb", kind: "orders" }, { name: "o.csv", type: "text/csv", data: Buffer.alloc(2 * 1024 * 1024 + 100_000, "a") });
@@ -352,7 +352,7 @@ describe("end to end: an imported export with a hostile cell, a test report, and
   it("imports, stays with its client, renders inert, and every number in the report matches the hand-worked figures", async () => {
     const c = await loggedIn();
     await c.get("/import");
-    const imp = await c.upload("/import", { client: "conb", kind: "orders" }, { name: "orders-nov.csv", type: "text/csv", data: ORDERS_CSV });
+    const imp = await c.importOrders({ client: "conb" }, { name: "orders-nov.csv", data: ORDERS_CSV });
     expect(imp.status).toBe(200);
     // Hostile cell: escaped, labelled untrusted, phone masked; no markup survives.
     expect(imp.text).toContain('class="untrusted"');
@@ -364,7 +364,11 @@ describe("end to end: an imported export with a hostile cell, a test report, and
 
     // Stored per client, versioned, labelled; invisible to the other client.
     const docs = (await db.pool.query(`SELECT project_id, key, version, content->>'source' AS source FROM wf.project_documents WHERE kind = 'import' ORDER BY key`)).rows;
-    expect(docs).toEqual([{ project_id: "conb", key: "orders", version: 1, source: "uploaded export, not live" }, { project_id: "conb", key: "returns", version: 1, source: "uploaded export, not live" }]);
+    expect(docs).toEqual([
+      { project_id: "conb", key: "mapping-orders", version: 1, source: null }, // the operator's column mapping, saved for this client only
+      { project_id: "conb", key: "orders", version: 1, source: "uploaded export, not live" },
+      { project_id: "conb", key: "returns", version: 1, source: "uploaded export, not live" },
+    ]);
     expect((await exportSources(db.pool, "cona")).label).toBeNull();
     const reg = registryOf([...readTools(host)]);
     await objectiveFor(q, "cona", chainPlan([{ key: "only" }]));
@@ -417,7 +421,7 @@ describe("end to end: an imported export with a hostile cell, a test report, and
       await page.goto(`${base}/test-runs/${id}`);
       await page.waitForLoadState("networkidle");
       expect(dialogs).toEqual([]);
-      expect(requests.every((x) => /^(GET|POST) \/(import|test-runs\/[0-9a-f-]+|static\/console\.css)$/.test(x))).toBe(true);
+      expect(requests.every((x) => /^(GET|POST) \/(import(\/pending\/[0-9a-f]{32})?|test-runs\/[0-9a-f-]+|static\/console\.css)$/.test(x))).toBe(true);
     } finally {
       await browser.close();
     }

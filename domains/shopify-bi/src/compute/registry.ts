@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { DayRange } from "../model.ts";
-import { addDays, Day } from "../model.ts";
+import type { DayRange, OrderDataField } from "../model.ts";
+import { addDays, Day, needsText } from "../model.ts";
 import { isUnavailable, type ClientSources, type Result } from "../sources.ts";
 import * as F from "./functions.ts";
 
@@ -26,10 +26,14 @@ export const COMPUTATIONS = {
     input: z.strictObject({ weekStart: Day }),
     description: "Weekly KPIs for the 7 days from weekStart: orders, gross and net sales, discounts, refunds, AOV, COD share, new and returning customers, and change against the previous week.",
     run: async (p: { weekStart: string }, s: ClientSources) =>
-      F.weeklyMetrics(p, {
-        orders: await get(s.shopify && (() => s.shopify!.orders(span({ from: addDays(p.weekStart, -7), to: addDays(p.weekStart, 6) }))), "shopify"),
-        customers: await get(s.shopify && (() => s.shopify!.customers()), "shopify"),
-      }),
+      F.weeklyMetrics(
+        p,
+        {
+          orders: await get(s.shopify && (() => s.shopify!.orders(span({ from: addDays(p.weekStart, -7), to: addDays(p.weekStart, 6) }))), "shopify"),
+          customers: await get(s.shopify && (() => s.shopify!.customers()), "shopify"),
+        },
+        new Set(s.shopify?.absentOrderFields?.() ?? []),
+      ),
   },
   compute_cod_rto_analysis: {
     input: z.strictObject({ from: Day, to: Day, top: z.number().int().min(1).max(50).optional() }).refine((r) => r.from <= r.to, "from must not be after to"),
@@ -106,10 +110,31 @@ export const COMPUTATIONS = {
 } as const;
 
 export type ComputationName = keyof typeof COMPUTATIONS;
+
+/**
+ * Order data each computation reads beyond id, date, total and payment method
+ * (forgiving import). When a source lacks any of it, the computation answers
+ * "data unavailable: needs <column>" instead of reading a placeholder. Weekly
+ * metrics decide per metric (F.WEEKLY_NEEDS).
+ */
+export const COMPUTATION_NEEDS: Record<ComputationName, readonly OrderDataField[]> = {
+  compute_weekly_metrics: [],
+  compute_cod_rto_analysis: [],
+  compute_cart_recovery_potential: [],
+  compute_customer_segments: ["customerId", "refundedAmount"],
+  compute_inventory_risk: ["lineItems"],
+  compute_ad_efficiency: ["refundedAmount"],
+  compute_profit_leaks: ["refundedAmount", "discount", "shipping", "financialStatus"],
+  compute_anomalies: ["refundedAmount"],
+  compute_forecast: ["refundedAmount"],
+};
 export const COMPUTATION_NAMES = Object.keys(COMPUTATIONS) as ComputationName[];
 
 export async function runComputation(name: ComputationName, params: unknown, sources: ClientSources): Promise<unknown> {
   const c = COMPUTATIONS[name];
   const p = c.input.parse(params);
+  const absent = new Set(sources.shopify?.absentOrderFields?.() ?? []);
+  const missing = COMPUTATION_NEEDS[name].filter((f) => absent.has(f));
+  if (missing.length) return { unavailable: needsText(missing) };
   return (c.run as (p: unknown, s: ClientSources) => Promise<unknown>)(p, sources);
 }

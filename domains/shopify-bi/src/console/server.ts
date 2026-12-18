@@ -12,7 +12,9 @@ import { isoWeek, localDay, weekdayOf } from "../scheduler.ts";
 import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.ts";
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
-import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, SOURCE_LABEL, type ImportedOrders, type ImportedReturns } from "./csv-import.ts";
+import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
+import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
+import { sectionAvailability } from "../report/sections.ts";
 import * as db from "./db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
@@ -86,6 +88,11 @@ export function runState(status: string, tasks: Array<{ status: string; cancel: 
   if (tasks.some((t) => t.status === "BLOCKED")) return "waiting for a person";
   return "scheduled";
 }
+
+/** An orders upload waiting for its column mapping (in memory, 30 minutes, the uploading operator only). */
+type PendingUpload = { client: string; text: string; fileName: string; discard: boolean; operator: string; headers: string[]; sample: string[][]; at: number };
+const PENDING_MS = 30 * 60_000;
+const sameHeaders = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Any 127.x.y.z address, ::1 or localhost (review C4). */
 export function isLoopback(host: string): boolean {
@@ -520,11 +527,12 @@ export class ConsoleServer {
           <label>Client <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id}</option>`)}</select></label>
           <label>Kind <select name="kind"><option value="orders">orders export</option><option value="returns">returns export</option></select></label>
           <label><input type="checkbox" name="discard_returns" value="yes"> Discard the stored returns (orders export only; use when the new orders no longer match them)</label>
+          <label><input type="checkbox" name="review_mapping" value="yes"> Review the column mapping (orders export only; otherwise a saved mapping is applied to a file with exactly the same columns)</label>
           <label>CSV file (at most 2 MB) <input type="file" name="file" accept=".csv,text/csv" required></label><button>Upload</button></form>
-        ${lists.map(([id, docs]) => html`<h2>${id}</h2>${table(["Kind", "Version", "Range", "Rows", "File", "Uploaded"], docs.map((d) => {
+        ${lists.map(([id, docs]) => html`<h2>${id}</h2>${table(["Kind", "Version", "Range", "Rows", "File", "Uploaded"], docs.filter((d) => d.key === "orders" || d.key === "returns").map((d) => {
           const x = d.content as { range: { from: string; to: string }; rowCount: number; fileName: string };
           return [d.key, d.version, `${x.range.from} to ${x.range.to}`, x.rowCount, untrusted(x.fileName), d.createdAt.toISOString()];
-        }))}`)}`);
+        }))}${docs.some((d) => d.key === "mapping-orders") ? html`<p>A column mapping is saved for ${id}.</p>` : ""}${this.sectionsTable(id)}`)}`);
     });
     this.route("POST", /^\/import$/, async (c) => {
       const up = await readMultipart(c.req, IMPORT_LIMIT_BYTES + 64 * 1024);
@@ -538,54 +546,60 @@ export class ConsoleServer {
         return this.page(c, "Import refused", html`<p class="warn">${bad}.</p>`, 415);
       }
       const text = up.file.data.toString("utf8");
-      const discard = kind === "orders" && up.fields.get("discard_returns") === "yes";
-      let parsed: ImportedOrders | ImportedReturns;
-      try {
-        parsed = kind === "orders" ? importOrders(client, text, this.o.clients.get(client)!.timezone) : importReturns(client, text);
-        // Review C2: check the combined state (new file plus the stored other half)
-        // before anything is stored, so a stored state is always loadable.
-        if (parsed.kind === "returns") {
+      const fileName = up.file.fileName.slice(0, 200);
+      if (kind === "returns") {
+        let parsed: ImportedReturns;
+        try {
+          parsed = importReturns(client, text);
           const orders = await db.latestDocument(this.o.pool, client, "import", "orders");
           if (!orders) throw new ImportError(["upload the orders export first: returns are applied to it"]);
           applyReturns((orders.content as ImportedOrders).orders, parsed.returns);
-        } else if (!discard) {
-          const returns = await db.latestDocument(this.o.pool, client, "import", "returns");
-          if (returns) {
-            const r = combineImports(parsed.orders, (returns.content as ImportedReturns).returns);
-            if (!r.ok) throw new ImportError([...r.problems, `these orders do not fit the stored returns export (version ${returns.version}). To replace both, tick "Discard the stored returns" and upload this orders export again, then upload a matching returns export.`]);
-          }
+        } catch (err) {
+          if (!(err instanceof ImportError)) throw err;
+          return this.importRefused(c, client, kind, err);
         }
+        return this.storeImport(c, client, parsed, fileName, false);
+      }
+      // Orders (forgiving import): the operator maps the columns. A saved mapping
+      // is applied only to a file with exactly the same columns, unless the
+      // operator asks to review it; suggestions are never applied by themselves.
+      let rows: string[][];
+      try {
+        rows = parseCsv(text);
+        if (rows.length < 2) throw new ImportError(["the file has no data rows"]);
       } catch (err) {
         if (!(err instanceof ImportError)) throw err;
-        await db.audit(this.o.pool, this.op(c), "import_refused", client, { kind, problems: err.problems.length, missingColumns: err.missingColumns });
-        return this.page(c, "Import refused", html`${err.missingColumns.length ? html`<p class="warn">Missing columns: ${err.missingColumns.join(", ")}</p>` : ""}<p class="warn">Nothing was stored. Problems:</p><ul>${err.problems.slice(0, 50).map((p) => html`<li>${untrusted(p)}</li>`)}</ul>`, 422);
+        return this.importRefused(c, client, kind, err);
       }
-      const now = this.o.now().toISOString();
-      const version = await db.operatorPut(this.o.pool, client, "import", kind, { ...parsed, fileName: up.file.fileName.slice(0, 200), uploadedAt: now, operator: this.op(c) }, this.op(c), `${kind} export uploaded`);
-      await db.audit(this.o.pool, this.op(c), "import_stored", client, { kind, version, rows: parsed.rowCount, sha256: parsed.sha256 });
-      let discarded: number | null = null;
-      if (discard && (await db.latestDocument(this.o.pool, client, "import", "returns"))) {
-        const empty: ImportedReturns = { source: SOURCE_LABEL, kind: "returns", range: parsed.range, returns: [], rowCount: 0, sha256: "" };
-        discarded = await db.operatorPut(this.o.pool, client, "import", "returns", { ...empty, fileName: "(stored returns discarded)", uploadedAt: now, operator: this.op(c) }, this.op(c), "stored returns discarded with a new orders export");
-        await db.audit(this.o.pool, this.op(c), "import_returns_discarded", client, { version: discarded });
+      const headers = rows[0]!.map((h) => h.trim());
+      const token = this.addPending({ client, text, fileName, discard: up.fields.get("discard_returns") === "yes", operator: this.op(c), headers, sample: rows.slice(1, 4) });
+      const saved = await this.savedMapping(client);
+      if (saved && sameHeaders(saved.headers, headers) && up.fields.get("review_mapping") !== "yes") return this.tryOrders(c, token, saved, true);
+      return this.mappingPage(c, token, saved && sameHeaders(saved.headers, headers) ? saved : null, [], null, 200, saved !== null && !sameHeaders(saved.headers, headers));
+    });
+    this.route("POST", /^\/import\/pending\/([0-9a-f]{32})$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const token = c.params[0]!;
+      const p = this.pendingFor(token, this.op(c));
+      if (!p) return this.page(c, "Import", html`<p class="warn">This upload has expired or is not yours. Upload the file again.</p><p><a href="/import">Import</a></p>`, 410);
+      const fields: Array<OrderField | "ignore"> = [];
+      for (let i = 0; i < p.headers.length; i++) {
+        const v = first(f, `col_${i}`) ?? "ignore";
+        if (v !== "ignore" && !(ORDER_FIELDS as readonly string[]).includes(v)) return this.page(c, "Import", html`<p class="warn">Unknown field.</p>`, 400);
+        fields.push(v as OrderField | "ignore");
       }
-      // Stored. Loading it is a separate step: a failure here is reported, never as "nothing stored".
-      let loadProblem: string | null = null;
-      try {
-        await refreshClient(this.o.host, this.o.pool, this.o.clients, client);
-        loadProblem = this.o.host.forIdentity({ projectId: client }).dataLabel?.problem ?? null;
-      } catch (err) {
-        loadProblem = (err as Error).message;
+      const order = first(f, "date_order");
+      if (order !== undefined && order !== "" && order !== "dmy" && order !== "mdy") return this.page(c, "Import", html`<p class="warn">Unknown date order.</p>`, 400);
+      const payment: Record<string, "cod" | "prepaid"> = {};
+      for (let i = 0; first(f, `payv_${i}`) !== undefined; i++) {
+        const value = (first(f, `payv_${i}`) ?? "").toLowerCase();
+        const choice = first(f, `pay_${i}`);
+        if (choice === "cod" || choice === "prepaid") payment[value] = choice;
+        else if (choice) return this.page(c, "Import", html`<p class="warn">Unknown payment choice.</p>`, 400);
       }
-      const source = this.o.clients.get(client)!.dataSource.kind;
-      const preview = parsed.kind === "orders"
-        ? table(["Order", "Created", "Total", "Refunded", "Payment", "Pincode", "Note"], parsed.orders.slice(0, 20).map((o) => [o.id, o.createdAt, formatInr(o.total), formatInr(o.refundedAmount), o.paymentMethod, o.pincode, untrusted(o.note)]))
-        : table(["Order", "Date", "Refund", "Reason"], parsed.returns.slice(0, 20).map((r) => [r.orderId, r.date, formatInr(r.refund), untrusted(r.reason)]));
-      this.page(c, "Import stored", html`<p class="ok">Stored ${kind} export version ${version} for ${client}: ${parsed.rowCount} rows, ${parsed.range.from} to ${parsed.range.to}, labelled "${parsed.source}".</p>
-        ${discarded !== null ? html`<p class="warn">The stored returns were discarded (returns version ${discarded} is empty). Upload a matching returns export.</p>` : ""}
-        ${source !== "export" ? html`<p class="warn">This client's data source is "${source}", so this export is stored but not used until the source is set to "export".</p>` : ""}
-        ${loadProblem ? html`<p class="warn">Stored, but the data could not be loaded: ${untrusted(loadProblem)}</p>` : ""}
-        <p>File: ${untrusted(up.file.fileName)}</p><h2>Preview (first 20)</h2>${preview}`);
+      const mapping: OrderMapping & { headers: string[] } = { headers: p.headers, fields, ...(order === "dmy" || order === "mdy" ? { dateOrder: order } : {}), ...(Object.keys(payment).length ? { payment } : {}) };
+      return this.tryOrders(c, token, mapping, false);
     });
 
     // ---- 9. clients ----
@@ -716,6 +730,131 @@ export class ConsoleServer {
         <label>Offers (one per line: id|text|code) <textarea name="offers" rows="3">${Object.entries(v?.report.offers ?? {}).map(([id, o]) => `${id}|${o.text}|${o.code}`).join("\n")}</textarea></label>
         <label>Monthly fee (USD) <input type="number" name="fee" step="0.01" min="0" value="${v?.billing?.monthlyFeeUsd ?? ""}"></label>
         <button>Save</button></form>`, status);
+  }
+
+  // ---- forgiving import -----------------------------------------------------------
+  private readonly pending = new Map<string, PendingUpload>();
+  private addPending(p: Omit<PendingUpload, "at">): string {
+    const now = this.o.now().getTime();
+    for (const [k, v] of this.pending) if (now - v.at > PENDING_MS) this.pending.delete(k);
+    while (this.pending.size >= 20) this.pending.delete(this.pending.keys().next().value!);
+    const token = randomBytes(16).toString("hex");
+    this.pending.set(token, { ...p, at: now });
+    return token;
+  }
+  private pendingFor(token: string, operator: string): PendingUpload | null {
+    const p = this.pending.get(token);
+    if (!p || p.operator !== operator || this.o.now().getTime() - p.at > PENDING_MS) return null;
+    return p;
+  }
+  /** The client's saved column mapping (a document of that client only). */
+  private async savedMapping(client: string): Promise<(OrderMapping & { headers: string[] }) | null> {
+    const d = await db.latestDocument(this.o.pool, client, "import", "mapping-orders");
+    return d ? (d.content as OrderMapping & { headers: string[] }) : null;
+  }
+  private async importRefused(c: Ctx, client: string, kind: string, err: ImportError): Promise<void> {
+    await db.audit(this.o.pool, this.op(c), "import_refused", client, { kind, problems: err.problems.length, missingColumns: err.missingColumns });
+    this.page(c, "Import refused", html`${err.missingColumns.length ? html`<p class="warn">Missing columns: ${err.missingColumns.join(", ")}</p>` : ""}<p class="warn">Nothing was stored. Problems:</p><ul>${err.problems.slice(0, 50).map((p) => html`<li>${untrusted(p)}</li>`)}</ul>`, 422);
+  }
+  private async tryOrders(c: Ctx, token: string, mapping: OrderMapping & { headers: string[] }, fromSaved: boolean): Promise<void> {
+    const p = this.pending.get(token)!;
+    const cl = this.o.clients.get(p.client)!;
+    let parsed: ImportedOrders;
+    try {
+      parsed = importOrders(p.client, p.text, cl.timezone, mapping);
+      if (!p.discard) {
+        const returns = await db.latestDocument(this.o.pool, p.client, "import", "returns");
+        if (returns) {
+          const r = combineImports(parsed.orders, (returns.content as ImportedReturns).returns);
+          if (!r.ok) throw new ImportError([...r.problems, `these orders do not fit the stored returns export (version ${returns.version}). To replace both, tick "Discard the stored returns" and upload this orders export again, then upload a matching returns export.`]);
+        }
+      }
+    } catch (err) {
+      if (err instanceof NeedsConfirmation) return this.mappingPage(c, token, mapping, [], err, 200, false);
+      if (!(err instanceof ImportError)) throw err;
+      await db.audit(this.o.pool, this.op(c), "import_refused", p.client, { kind: "orders", problems: err.problems.length, missingColumns: err.missingColumns });
+      return this.mappingPage(c, token, mapping, err.problems, null, 422, false, err.missingColumns);
+    }
+    this.pending.delete(token);
+    const saved = await this.savedMapping(p.client);
+    if (!saved || JSON.stringify(saved) !== JSON.stringify(parsed.mapping)) {
+      const v = await db.operatorPut(this.o.pool, p.client, "import", "mapping-orders", parsed.mapping, this.op(c), "column mapping saved with an orders export");
+      await db.audit(this.o.pool, this.op(c), "import_mapping_saved", p.client, { version: v, columns: parsed.columns });
+    }
+    return this.storeImport(c, p.client, parsed, p.fileName, p.discard, fromSaved);
+  }
+  /** The mapping form: suggestions pre-selected, nothing stored until the operator submits it. */
+  private mappingPage(c: Ctx, token: string, preset: (OrderMapping & { headers: string[] }) | null, problems: string[], questions: NeedsConfirmation | null, status: number, savedDiffers: boolean, missing: string[] = []): void {
+    const p = this.pending.get(token)!;
+    const taken = new Set<OrderField>();
+    const chosen = p.headers.map((h, i) => {
+      if (preset && sameHeaders(preset.headers, p.headers)) return { field: preset.fields[i] ?? "ignore", why: "your mapping" };
+      const sug = suggestField(h);
+      if (!sug || taken.has(sug.field)) return { field: "ignore" as const, why: "" };
+      taken.add(sug.field);
+      return { field: sug.field, why: sug.why === "shopify" ? "suggested: Shopify export name" : "suggested from a common name: check it" };
+    });
+    const unknown = chosen.filter((x) => x.field === "ignore").length;
+    const option = (value: string, labelText: string, sel: boolean) => html`<option value="${value}" ${sel ? html`selected` : ""}>${labelText}</option>`;
+    this.page(c, "Map the columns", html`
+      ${missing.length ? html`<p class="warn">Missing columns: ${missing.join(", ")}</p>` : ""}
+      ${problems.length ? html`<div class="warn"><p>Nothing was stored. Problems:</p><ul>${problems.slice(0, 50).map((x) => html`<li>${untrusted(x)}</li>`)}</ul></div>` : ""}
+      <p>File ${untrusted(p.fileName)} for ${p.client}: ${String(p.headers.length)} columns. Choose what each column is. Suggestions are pre-selected, but nothing is stored until you submit this form. Required: ${REQUIRED_FIELDS.map((x) => FIELD_LABEL[x]).join(", ")}. Every other column is optional; a report section that needs a column the file does not have says "data unavailable: needs &lt;column&gt;".</p>
+      ${savedDiffers ? html`<p class="warn">This file's columns differ from the mapping saved for ${p.client}, so it is not applied.</p>` : ""}
+      ${unknown ? html`<p class="warn">${String(unknown)} column(s) are not mapped and would not be used. They are listed below; map them or leave them unused.</p>` : ""}
+      <form method="post" action="/import/pending/${token}">${csrfField(c.session!.csrf)}
+        ${table(["Column in the file", "Sample values", "Use as", "Note"], p.headers.map((h, i) => [
+          untrusted(h || "(no name)"),
+          untrusted(p.sample.map((r) => (r[i] ?? "").slice(0, 40)).join(" | ")),
+          html`<select name="col_${String(i)}">${option("ignore", "not used", chosen[i]!.field === "ignore")}${ORDER_FIELDS.map((fld) => option(fld, `${FIELD_LABEL[fld]}${REQUIRED_FIELDS.includes(fld) ? " (required)" : ""}`, chosen[i]!.field === fld))}</select>`,
+          chosen[i]!.field === "ignore" ? "not recognised: not used unless you map it" : chosen[i]!.why,
+        ]))}
+        ${questions?.ambiguousDates.length ? html`<fieldset><legend>How are the dates written? These read two ways: ${questions.ambiguousDates.slice(0, 8).map((d) => untrusted(d))}</legend>
+          <label><input type="radio" name="date_order" value="dmy" ${preset?.dateOrder === "dmy" ? html`checked` : ""} required> day/month/year (16/11/2026)</label>
+          <label><input type="radio" name="date_order" value="mdy" ${preset?.dateOrder === "mdy" ? html`checked` : ""}> month/day/year (11/16/2026)</label></fieldset>` : preset?.dateOrder ? html`<input type="hidden" name="date_order" value="${preset.dateOrder}">` : ""}
+        ${questions?.unknownPayments.length ? html`<fieldset><legend>What do these payment values mean?</legend>${questions.unknownPayments.map((v, i) => html`<label>${untrusted(v)} <input type="hidden" name="payv_${String(i)}" value="${v}"><select name="pay_${String(i)}" required><option value="">choose</option><option value="cod">COD</option><option value="prepaid">Prepaid</option></select></label>`)}</fieldset>` : ""}
+        ${Object.entries(preset?.payment ?? {}).filter(([v]) => !questions?.unknownPayments.some((u) => u.toLowerCase() === v)).map(([v, ch], i) => html`<input type="hidden" name="payv_${String((questions?.unknownPayments.length ?? 0) + i)}" value="${v}"><input type="hidden" name="pay_${String((questions?.unknownPayments.length ?? 0) + i)}" value="${ch}">`)}
+        <button>Import with this mapping</button></form>`, status);
+  }
+  /** Store an import, then load it (separately), and show what the report can use. */
+  private async storeImport(c: Ctx, client: string, parsed: ImportedOrders | ImportedReturns, fileName: string, discard: boolean, fromSaved = false): Promise<void> {
+    const now = this.o.now().toISOString();
+    const kind = parsed.kind;
+    const version = await db.operatorPut(this.o.pool, client, "import", kind, { ...parsed, fileName, uploadedAt: now, operator: this.op(c) }, this.op(c), `${kind} export uploaded`);
+    await db.audit(this.o.pool, this.op(c), "import_stored", client, { kind, version, rows: parsed.rowCount, sha256: parsed.sha256 });
+    let discarded: number | null = null;
+    if (discard && (await db.latestDocument(this.o.pool, client, "import", "returns"))) {
+      const empty: ImportedReturns = { source: SOURCE_LABEL, kind: "returns", range: parsed.range, returns: [], rowCount: 0, sha256: "" };
+      discarded = await db.operatorPut(this.o.pool, client, "import", "returns", { ...empty, fileName: "(stored returns discarded)", uploadedAt: now, operator: this.op(c) }, this.op(c), "stored returns discarded with a new orders export");
+      await db.audit(this.o.pool, this.op(c), "import_returns_discarded", client, { version: discarded });
+    }
+    // Stored. Loading it is a separate step: a failure here is reported, never as "nothing stored".
+    let loadProblem: string | null = null;
+    try {
+      await refreshClient(this.o.host, this.o.pool, this.o.clients, client);
+      loadProblem = this.o.host.forIdentity({ projectId: client }).dataLabel?.problem ?? null;
+    } catch (err) {
+      loadProblem = (err as Error).message;
+    }
+    const source = this.o.clients.get(client)!.dataSource.kind;
+    const preview = parsed.kind === "orders"
+      ? table(["Order", "Created", "Total", "Payment", "Note"], parsed.orders.slice(0, 20).map((o) => [o.id, o.createdAt, formatInr(o.total), o.paymentMethod, untrusted(o.note)]))
+      : table(["Order", "Date", "Refund", "Reason"], parsed.returns.slice(0, 20).map((r) => [r.orderId, r.date, formatInr(r.refund), untrusted(r.reason)]));
+    this.page(c, "Import stored", html`<p class="ok">Stored ${kind} export version ${version} for ${client}: ${parsed.rowCount} rows, ${parsed.range.from} to ${parsed.range.to}, labelled "${parsed.source}".</p>
+      ${fromSaved ? html`<p>Applied the column mapping saved for ${client} (the file has exactly the same columns). To change it, upload again with "Review the column mapping" ticked.</p>` : ""}
+      ${parsed.kind === "orders" && parsed.ignoredColumns?.length ? html`<p class="warn">Columns not used: ${parsed.ignoredColumns.map((x) => untrusted(x))}</p>` : ""}
+      ${discarded !== null ? html`<p class="warn">The stored returns were discarded (returns version ${discarded} is empty). Upload a matching returns export.</p>` : ""}
+      ${source !== "export" ? html`<p class="warn">This client's data source is "${source}", so this export is stored but not used until the source is set to "export".</p>` : ""}
+      ${loadProblem ? html`<p class="warn">Stored, but the data could not be loaded: ${untrusted(loadProblem)}</p>` : ""}
+      ${this.sectionsTable(client)}
+      <p>File: ${untrusted(fileName)}</p><h2>Preview (first 20)</h2>${preview}`);
+  }
+  /** Which weekly report sections this client's data supports (forgiving import). */
+  private sectionsTable(client: string): Safe {
+    const rt = this.o.host.ids().includes(client) ? this.o.host.forIdentity({ projectId: client }) : null;
+    if (!rt || this.o.clients.get(client)?.dataSource.kind !== "export") return html``;
+    const st = sectionAvailability(rt.sources.shopify?.absentOrderFields?.() ?? [], { courier: !!rt.sources.courier });
+    return html`<h2>Report sections for ${client}'s uploaded data</h2>${table(["Section", "Available", "Note"], st.map((x) => [x.section, x.available ? "yes" : "no", x.note]))}`;
   }
 
   /** For a draft send: has the proposal been edited since this approval was requested? */

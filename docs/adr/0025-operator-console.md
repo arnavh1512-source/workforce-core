@@ -65,6 +65,31 @@ The orchestrator may ask to move a gate from observe to enforce, with evidence (
 - **Never stops the console:** if a stored state cannot be loaded anyway, that client's tools say "data unavailable: …" with the reason, and the Clients page shows it. Startup and other clients are unaffected. Storing and loading are reported separately.
 - **Local days (review C7):** a client's day and week are its own local ones. Sources are wrapped so each fetch is widened by a day each side, timestamps are rewritten in the client's offset, and records are kept by local day. This applies to every tool, the verifier and the scheduler. Import ranges are in local days too.
 
+### Forgiving CSV import (orders exports)
+- **Required columns:** only order id, date, total and payment method (COD or prepaid). Every other column is optional.
+- **Missing data is never filled in.** A field whose column is not in the file is recorded as not in the data (`columns` on the stored import). The source then reports it (`absentOrderFields`):
+  - Each computation declares the order data it needs (`COMPUTATION_NEEDS`); weekly metrics decide per metric (`WEEKLY_NEEDS`). A computation that lacks data answers "data unavailable: needs <column>".
+  - Gross sales without a Subtotal column is the sum of order totals, and average order value without refund data is order totals divided by orders. Both state this in their method, and the report labels them "(from order totals)".
+  - The orders read tool leaves absent fields out of each record and lists them in `notInData`, so a placeholder is never read as a value.
+  - A returns export makes refunds known: an order that is not in it had no return.
+- **Column mapping:** an orders upload first shows the file's columns with sample values. The operator chooses what each column is. Shopify names and common variants (Order No, Order ID, Date, Amount, Payment, Pincode, Zip, and others) are only pre-selected as suggestions, and nothing is stored until the operator submits the form.
+  - The mapping is saved for that client, as a versioned document of that client only (`import` / `mapping-orders`).
+  - It is applied again only to a file with exactly the same columns, unless the operator ticks "Review the column mapping".
+  - Columns not mapped are listed on the form and on the stored page; they are never dropped silently.
+- **Values:**
+  - Dates: Shopify's format, ISO, YYYY-MM-DD, and Indian formats (16/11/2026, 16-11-2026, 16.11.2026, 16 Nov 2026), with an optional time. A time without a zone is the client's local time.
+  - Amounts: rupee signs, "Rs" or "INR", and Indian or Western digit grouping.
+  - Payment: COD, Cash on Delivery, Prepaid, UPI, Paid, the common gateways and card names.
+- **Ambiguous values are asked about, never assumed:**
+  - A numeric date whose day and month fit both orders (05/06/2026) makes the form ask how the file's dates are written, with no default.
+  - A payment value outside the known names (for example "Cash" or "Partial COD") must be set to COD or prepaid.
+  - A file that mixes the two date orders is refused.
+  - The answers are saved with the mapping.
+- **Unchanged safety rules:** CSV only, the size limit, inert hostile text (headers, samples and values included), per-client storage and mappings, the "uploaded export, not live" label, and no guessing of missing values.
+- **Report sections:** the weekly report's sections and their needs come from the same declarations (`report/sections.ts`). The import page and the stored page show, per client, which sections the uploaded data supports and what each missing one needs.
+- **Pending uploads:** an upload waiting for its mapping is held in memory for at most 30 minutes, only for the operator who uploaded it, and at most 20 at a time. A restart drops it; the operator uploads again.
+- **Returns exports** keep their fixed format (Order, Return date, Refund amount, optional Reason).
+
 ### Test runs cannot send
 - **No outside tools:** the test-run registry holds only compute tools and the artifact tools, and is checked at construction to contain nothing outside-acting or approval-gated.
 - **No publish step:** the plan has a single draft task.

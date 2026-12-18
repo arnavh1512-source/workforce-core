@@ -62,6 +62,32 @@ export class ConsoleClient {
     return { status: res.status, text: await res.text() };
   }
 
+  /**
+   * Upload an orders export the way an operator does: if the console shows the
+   * column-mapping form, submit it as pre-selected (plus any answers given).
+   * Returns the mapping form's own response when stopAtMapping is set.
+   */
+  async importOrders(fields: Record<string, string>, file: { name: string; type?: string; data: Buffer | string }, opts: { answers?: Record<string, string>; stopAtMapping?: boolean; override?: Record<string, string> } = {}) {
+    await this.get("/import");
+    const first = await this.upload("/import", { kind: "orders", ...fields }, { type: "text/csv", ...file });
+    const m = /action="\/import\/pending\/([0-9a-f]{32})"/.exec(first.text);
+    if (!m || opts.stopAtMapping) return { ...first, token: m?.[1] ?? null };
+    return { ...(await this.submitMapping(first.text, opts.answers, opts.override)), token: m[1]! };
+  }
+
+  /** Submit a mapping form as shown (selected options, checked radios, hidden fields), with answers and overrides. */
+  async submitMapping(page: string, answers: Record<string, string> = {}, override: Record<string, string> = {}) {
+    const token = /action="\/import\/pending\/([0-9a-f]{32})"/.exec(page)![1]!;
+    const form: Record<string, string> = {};
+    for (const sel of page.matchAll(/<select name="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
+      const chosen = /<option value="([^"]*)" selected>/.exec(sel[2]!);
+      form[sel[1]!] = chosen?.[1] ?? "";
+    }
+    for (const h of page.matchAll(/<input type="hidden" name="((?:payv|pay|date_order)[^"]*)" value="([^"]*)">/g)) form[h[1]!] = h[2]!.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#61;/g, "=").replace(/&amp;/g, "&");
+    for (const r of page.matchAll(/<input type="radio" name="([^"]+)" value="([^"]+)" checked/g)) form[r[1]!] = r[2]!;
+    return this.post(`/import/pending/${token}`, { ...form, ...answers, ...override });
+  }
+
   async login(username: string, password: string): Promise<number> {
     const page = await this.get("/login");
     const token = /name="login_token" value="([^"]+)"/.exec(page.text)![1]!;

@@ -41,6 +41,7 @@ const login = async () => {
   return c;
 };
 const upload = async (c: ConsoleClient, client: string, kind: "orders" | "returns", data: string, extra: Record<string, string> = {}) => {
+  if (kind === "orders") return c.importOrders({ client, ...extra }, { name: "orders.csv", data });
   await c.get("/import");
   return c.upload("/import", { client, kind, ...extra }, { name: `${kind}.csv`, type: "text/csv", data });
 };

@@ -17,7 +17,8 @@ export const Order = z.strictObject({
   id: Id,
   createdAt: z.string(),
   customerId: Id.nullable(),
-  lineItems: z.array(z.strictObject({ productId: Id, quantity: z.number().int().positive(), unitPrice: Minor })).min(1),
+  // Empty only for an uploaded export without line-item columns (then "not in the data", never read).
+  lineItems: z.array(z.strictObject({ productId: Id, quantity: z.number().int().positive(), unitPrice: Minor })),
   subtotal: Minor,
   discount: Minor,
   shipping: Minor,
@@ -27,11 +28,25 @@ export const Order = z.strictObject({
   financialStatus: z.enum(["paid", "pending", "refunded", "partially_refunded", "voided"]),
   refundedAmount: Minor,
   cancelled: z.boolean(),
-  pincode: Pincode,
+  pincode: Pincode.nullable(), // null only when an uploaded export has no pincode column
   note: z.string().max(4000), // UNTRUSTED
   tags: z.array(z.string().max(100)), // UNTRUSTED
 });
 export type Order = z.infer<typeof Order>;
+
+/**
+ * Order data an uploaded export may lack (the forgiving importer). A source
+ * that lacks one says so (ShopifyRead.absentOrderFields); computations that
+ * need it answer "data unavailable: needs <column>" and never read the
+ * placeholder the record carries.
+ */
+export const ORDER_DATA_FIELDS = ["subtotal", "discount", "shipping", "refundedAmount", "financialStatus", "pincode", "lineItems", "customerId"] as const;
+export type OrderDataField = (typeof ORDER_DATA_FIELDS)[number];
+export const ORDER_DATA_LABEL: Record<OrderDataField, string> = {
+  subtotal: "Subtotal", discount: "Discount Amount", shipping: "Shipping", refundedAmount: "Refunded Amount (or a returns export)", financialStatus: "Financial Status",
+  pincode: "Pincode", lineItems: "Line item SKU, quantity and price", customerId: "Customer ID",
+};
+export const needsText = (fields: readonly OrderDataField[]) => `data unavailable: needs ${fields.map((f) => ORDER_DATA_LABEL[f]).join(", ")}`;
 
 export const Product = z.strictObject({
   id: Id,

@@ -92,12 +92,16 @@ export const fixtureReportAgent: FakeBehavior = (t) => {
     const add = (r: Parsed | undefined, path: string, label: string) => {
       const m = r?.data ? metricAt(r.data.result, path) : undefined;
       if (!m || m.value === null) {
-        unavailable.push(`${label.replace(/:$/, "")}: data unavailable.`);
+        // Forgiving import: say which column the section needs; never fill it in.
+        const why = (m as { unavailable?: string } | undefined)?.unavailable;
+        unavailable.push(why?.startsWith("data unavailable: needs ") ? `${label.replace(/:$/, "")}: ${why}.` : `${label.replace(/:$/, "")}: data unavailable.`);
         return;
       }
       const id = `n${claims.length + 1}`;
       claims.push({ id, computation: r!.data!.computation, params: r!.data!.params, path, display: m.display, value: m.value, unit: m.unit });
-      sentences.push(`${label} ${m.display} [${id}].`);
+      // A figure computed from order totals because a column is missing says so.
+      const shown = String((m as { method?: string }).method ?? "").includes("the data has no") ? label.replace(/:$/, " (from order totals):") : label;
+      sentences.push(`${shown} ${m.display} [${id}].`);
     };
     add(weekly, "orders", "Orders:");
     add(weekly, "grossSales", "Gross sales:");
