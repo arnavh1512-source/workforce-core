@@ -259,6 +259,16 @@ export function actionTools(host: BiHost): ToolAdapter[] {
     inputSchema: draftSendInput,
     requiredPermissions: ["messages:send_whatsapp"],
     idempotency: "native",
+    // Review C1: only the latest version of a proposal can be sent. A person's
+    // edit (for example removing a recipient) writes a new version, so a pinned
+    // older version must never reach an approval request or a send.
+    async checkPreconditions(input, ctx) {
+      const latest = (await docs(ctx).get("proposal", input.proposalKey))?.version;
+      if (latest !== undefined && latest !== input.version) {
+        return { code: "stale_version", message: `Proposal ${input.proposalKey} version ${input.version} is not the latest; a person edited it (now version ${latest}). Send version ${latest} instead; nothing was sent and no approval was requested.` };
+      }
+      return null;
+    },
     async actionContent(input, ctx) {
       const c = host.forIdentity(ctx.identity);
       const p = await loadProposal(ctx, input);
@@ -274,7 +284,7 @@ export function actionTools(host: BiHost): ToolAdapter[] {
       const sample = renderTemplate(p.template, { first_name: "<first name>", link: "<checkout link>", ...p.params });
       return {
         content: { ...meta, channel: "whatsapp", recipients },
-        view: { ...meta, channel: "whatsapp", body: sample, recipientCount: recipients.length, recipients: recipients.slice(0, 50).map((r) => ({ customerId: r.customerId, recipient: r.phone ? mask(r.phone) : "no phone", body: r.body })) },
+        view: { ...meta, channel: "whatsapp", body: sample, recipientCount: recipients.length, recipients: recipients.map((r) => ({ customerId: r.customerId, recipient: r.phone ? mask(r.phone) : "no phone", body: r.body })) },
         summary: `WhatsApp template ${p.template} to ${recipients.length} opted-in customers (proposal ${input.proposalKey} v${input.version}${latest !== input.version ? `; latest is v${latest}` : ""}): "${sample}"`,
       };
     },
@@ -282,6 +292,8 @@ export function actionTools(host: BiHost): ToolAdapter[] {
       const approval = approvalOf(ctx);
       const c = host.forIdentity(ctx.identity);
       const p = await loadProposal(ctx, input);
+      const latest = (await docs(ctx).get("proposal", input.proposalKey))?.version ?? input.version;
+      if (latest !== input.version) throw new Error(`proposal ${input.proposalKey} version ${input.version} is not the latest (version ${latest}); nothing was sent`);
       approvedTemplate(c, p.template);
       if (!c.sources.shopify) throw new Error("data unavailable: shopify is not connected");
       const customers = await c.sources.shopify.customers();

@@ -260,7 +260,7 @@ export class ConsoleServer {
           <tr><th>Content hash</th><td><code>${a.contentHash ?? "-"}</code></td></tr>
         </tbody></table>
         <h2>Exact message</h2><pre>${untrusted(String(v.body ?? a.summary))}</pre>
-        ${recipients ? html`<h2>Recipients (first 50)</h2>${table(["Customer", "Recipient", "Message"], recipients.map((r) => [r.customerId, maskPhones(r.recipient), untrusted(r.body)]))}` : ""}
+        ${recipients ? html`<h2>Recipients (all ${String(recipients.length)})</h2>${table(["Customer", "Recipient", "Message"], recipients.map((r) => [r.customerId, maskPhones(r.recipient), untrusted(r.body)]))}` : ""}
         <h2>Verifier result for this report</h2>${verifier}
         ${stale ? html`<p class="warn">${stale}</p>` : ""}
         ${pending && !stale ? html`
@@ -312,7 +312,8 @@ export class ConsoleServer {
       const v = (a?.view ?? {}) as { proposalKey?: string };
       if (!a || a.tool !== "send_approved_draft" || !v.proposalKey) return this.page(c, "Edit", html`<p>Only drafted proposals can be edited.</p>`, 400);
       const doc = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
-      const p = structuredClone(doc!.content) as { recipients: Array<{ customerId: string }>; params: Record<string, string>; contentHash?: string };
+      if (!doc) return this.page(c, "Edit", html`<p>The proposal was not found.</p>`, 404);
+      const p = structuredClone(doc.content) as { recipients: Array<{ customerId: string }>; params: Record<string, string>; contentHash?: string };
       const keep = new Set(f.get("keep") ?? []);
       p.recipients = p.recipients.filter((r) => keep.has(r.customerId)); // only removal; nothing new can be added
       const offerId = first(f, "offer");
@@ -322,8 +323,11 @@ export class ConsoleServer {
         p.params = { ...p.params, offer: offer.text, code: offer.code };
       }
       delete p.contentHash;
-      const version = await db.operatorPut(this.o.pool, a.client, "proposal", v.proposalKey, { ...p, editedBy: this.op(c) }, this.op(c), `edited from approval ${a.id}`);
-      await db.audit(this.o.pool, this.op(c), "draft_edited", `${a.client}:${v.proposalKey}`, { version, recipients: p.recipients.length });
+      // Review C1: the edit writes a new version, voids every unused approval of
+      // this proposal (pending or approved), and lets the waiting task ask again
+      // for the new version. The send tool refuses any older version.
+      const { version, voided } = await db.editProposal(this.o.pool, a.client, v.proposalKey, { ...p, editedBy: this.op(c) }, this.op(c), `edited from approval ${a.id}`);
+      await db.audit(this.o.pool, this.op(c), "draft_edited", `${a.client}:${v.proposalKey}`, { version, recipients: p.recipients.length, voided });
       this.redirect(c.res, `/approvals/${a.id}`);
     });
 
@@ -623,10 +627,11 @@ export class ConsoleServer {
 
   /** For a draft send: has the proposal been edited since this approval was requested? */
   private async proposalStale(a: db.ApprovalDetail): Promise<string | null> {
-    const v = (a.view ?? {}) as { proposalKey?: string; latestProposalVersion?: number };
+    const v = (a.view ?? {}) as { proposalKey?: string; proposalVersion?: number };
     if (!v.proposalKey) return null;
     const latest = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
-    if (latest && v.latestProposalVersion !== undefined && latest.version > v.latestProposalVersion) {
+    // Review C1: compare the version this request would send, not the latest at request time.
+    if (latest && (v.proposalVersion === undefined || latest.version !== v.proposalVersion)) {
       return `The draft was edited (now version ${latest.version}) after this approval was requested. Approving this request would not send: its content no longer matches. The task will request approval of the new version.`;
     }
     return null;

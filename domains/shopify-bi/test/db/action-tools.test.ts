@@ -174,8 +174,10 @@ describe("send tools: approval of the exact action, then at most once", () => {
     await objectiveFor(q, "acme", chainPlan([{ key: "only" }]));
     const a = await claimSession(q, "acme", registry, ALL_NAMES, PERMS);
     await a.session.invoke("draft_whatsapp_winback", { asOf: "2027-02-15", lapsedDays: 30, offerId: "ten_off" });
-    const prop = (await db.pool.query(`SELECT content FROM wf.project_documents WHERE project_id = 'acme' AND key = 'winback/2027-02-15' ORDER BY version DESC LIMIT 1`)).rows[0].content;
-    const args = { proposalKey: "winback/2027-02-15", version: 1 };
+    const head = (await db.pool.query(`SELECT content, version FROM wf.project_documents WHERE project_id = 'acme' AND key = 'winback/2027-02-15' ORDER BY version DESC LIMIT 1`)).rows[0];
+    const prop = head.content;
+    // Only the latest version can be sent (review C1); earlier tests in this file drafted the same key.
+    const args = { proposalKey: "winback/2027-02-15", version: head.version as number };
     const req = (await a.session.invoke("send_approved_draft", args)) as { approvalId: string };
     expect((await db.pool.query(`SELECT summary FROM wf.approvals WHERE id = $1`, [req.approvalId])).rows[0].summary).toContain(`to ${prop.recipients.length} opted-in customers`);
     await approve(req.approvalId);

@@ -188,32 +188,76 @@ describe("approvals in the console", () => {
     expect(host.forIdentity({ projectId: "cona" }).outbound.whatsapp.delivered).toHaveLength(1);
   });
 
-  it("editing a draft after approval voids the approval: the send is blocked and nothing goes out", async () => {
+  it("editing a draft after approval voids the approval: the old version can never be sent, and a removed recipient is never messaged (T1, review C1)", async () => {
+    const registry = registryOf([...actionTools(host), ...computeTools(host)]);
+    const tools = ["draft_whatsapp_winback", "send_approved_draft"];
+    const perms = ["drafts:write", "messages:send_whatsapp"];
+    const { objectiveId } = await objectiveFor(q, "cona", chainPlan([{ key: "only" }]));
+    const t1 = await claimSession(q, "cona", registry, tools, perms);
+    const drafted = (await t1.session.invoke("draft_whatsapp_winback", { asOf: "2027-02-15", lapsedDays: 30, offerId: "ten_off" })) as { data: { key: string; recipients: number } };
+    expect(drafted.data.recipients).toBeGreaterThan(1);
+    const v1 = { proposalKey: drafted.data.key, version: 1 };
+    const req = (await t1.session.invoke("send_approved_draft", v1)) as { approvalId: string };
+    const c = await loggedIn();
+    const page = await c.get(`/approvals/${req.approvalId}`);
+    expect(page.text).toMatch(/xxxx\d{4}/); // recipients masked
+    expect(page.text).toContain(`Recipients (all ${drafted.data.recipients})`);
+    const hash = /name="content_hash" value="([0-9a-f]{64})"/.exec(page.text)![1]!;
+    expect((await c.post(`/approvals/${req.approvalId}/approve`, { content_hash: hash })).status).toBe(303);
+    // Edit after approval: drop a recipient.
+    const edit = await c.get(`/approvals/${req.approvalId}/edit`);
+    const all = [...edit.text.matchAll(/name="keep" value="([^"]+)"/g)].map((m) => m[1]!);
+    const removed = all[0]!;
+    expect((await c.post(`/approvals/${req.approvalId}/edit`, { keep: all.slice(1), offer: "ten_off" })).status).toBe(303);
+    // The edit itself voids the approval (it was approved but unused).
+    const v = (await db.pool.query(`SELECT reason, voided_by FROM wf.approval_voids WHERE approval_id = $1`, [req.approvalId])).rows;
+    expect(v).toEqual([{ reason: "draft edited to version 2", voided_by: expect.stringMatching(/\/operator_void_approval\/owner$/) }]);
+    expect((await c.get(`/approvals/${req.approvalId}`)).text).toContain("VOID: draft edited to version 2");
+    expect((await db.pool.query(`SELECT actor, detail->>'operator' AS op FROM wf.audit_log WHERE action = 'approval_voided' AND subject = $1`, [req.approvalId])).rows).toEqual([{ actor: expect.stringMatching(/\/operator_void_approval\/owner$/), op: "owner" }]);
+    const out = host.forIdentity({ projectId: "cona" }).outbound.whatsapp;
+    const before = out.delivered.length;
+    // The pinned old version is refused before any approval request, however often it is tried.
+    const t2 = await claimSession(q, "cona", registry, tools, perms);
+    for (let i = 0; i < 2; i++) expect(await t2.session.invoke("send_approved_draft", v1)).toMatchObject({ status: "refused", refusal: { code: "stale_version" } });
+    const n = async () => (await db.pool.query(`SELECT count(*)::int AS n FROM wf.approvals WHERE objective_id = $1`, [objectiveId])).rows[0].n as number;
+    expect(await n()).toBe(1);
+    // The latest version asks again; the console shows only the kept recipients, not stale.
+    const r2 = (await t2.session.invoke("send_approved_draft", { ...v1, version: 2 })) as { status: string; approvalId: string };
+    expect(r2.status).toBe("awaiting_approval");
+    const p2 = await c.get(`/approvals/${r2.approvalId}`);
+    expect(p2.text).not.toContain("after this approval was requested");
+    expect(p2.text).toContain(`Recipients (all ${all.length - 1})`);
+    expect(p2.text).not.toContain(`<td>${removed}</td>`);
+    await c.post(`/approvals/${r2.approvalId}/approve`, { content_hash: /name="content_hash" value="([0-9a-f]{64})"/.exec(p2.text)![1]! });
+    const t3 = await claimSession(q, "cona", registry, tools, perms);
+    expect(await t3.session.invoke("send_approved_draft", { ...v1, version: 2 })).toMatchObject({ status: "ok" });
+    const customers = (await host.forIdentity({ projectId: "cona" }).sources.shopify!.customers()) as Array<{ id: string; phone: string }>;
+    const removedPhone = customers.find((x) => x.id === removed)!.phone;
+    const sent = out.delivered.slice(before);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.some((m) => m.to === removedPhone)).toBe(false);
+  });
+
+  it("an edit while the send waits for approval voids the pending request and lets the task ask again (review C1)", async () => {
     const registry = registryOf([...actionTools(host), ...computeTools(host)]);
     const tools = ["draft_whatsapp_winback", "send_approved_draft"];
     const perms = ["drafts:write", "messages:send_whatsapp"];
     await objectiveFor(q, "cona", chainPlan([{ key: "only" }]));
     const t1 = await claimSession(q, "cona", registry, tools, perms);
-    const drafted = (await t1.session.invoke("draft_whatsapp_winback", { asOf: "2027-02-15", lapsedDays: 30, offerId: "ten_off" })) as { data: { key: string; recipients: number } };
-    expect(drafted.data.recipients).toBeGreaterThan(1);
-    const sendArgs = { proposalKey: drafted.data.key, version: 1 };
-    const req = (await t1.session.invoke("send_approved_draft", sendArgs)) as { approvalId: string };
+    const drafted = (await t1.session.invoke("draft_whatsapp_winback", { asOf: "2027-02-16", lapsedDays: 30, offerId: "ten_off" })) as { data: { key: string } };
+    const req = (await t1.session.invoke("send_approved_draft", { proposalKey: drafted.data.key, version: 1 })) as { approvalId: string };
+    const task = t1.claim.taskId;
+    const status = async () => (await db.pool.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [task])).rows[0];
+    expect(await status()).toEqual({ status: "BLOCKED", blocked_reason: "awaiting_approval" });
     const c = await loggedIn();
-    const page = await c.get(`/approvals/${req.approvalId}`);
-    expect(page.text).toMatch(/xxxx\d{4}/); // recipients masked
-    const hash = /name="content_hash" value="([0-9a-f]{64})"/.exec(page.text)![1]!;
-    expect((await c.post(`/approvals/${req.approvalId}/approve`, { content_hash: hash })).status).toBe(303);
-    // Edit after approval: drop a recipient.
     const edit = await c.get(`/approvals/${req.approvalId}/edit`);
-    const keep = [...edit.text.matchAll(/name="keep" value="([^"]+)"/g)].map((m) => m[1]!).slice(1);
-    expect((await c.post(`/approvals/${req.approvalId}/edit`, { keep, offer: "ten_off" })).status).toBe(303);
-    const before = host.forIdentity({ projectId: "cona" }).outbound.whatsapp.delivered.length;
-    const t2 = await claimSession(q, "cona", registry, tools, perms);
-    expect(await t2.session.invoke("send_approved_draft", sendArgs)).toMatchObject({ status: "refused", refusal: { code: "approval_void" } });
-    expect(host.forIdentity({ projectId: "cona" }).outbound.whatsapp.delivered.length).toBe(before);
-    const v = (await db.pool.query(`SELECT reason FROM wf.approval_voids WHERE approval_id = $1`, [req.approvalId])).rows;
-    expect(v).toEqual([{ reason: "content changed after approval" }]);
-    expect((await c.get(`/approvals/${req.approvalId}`)).text).toContain("VOID: content changed after approval");
+    const all = [...edit.text.matchAll(/name="keep" value="([^"]+)"/g)].map((m) => m[1]!);
+    expect((await c.post(`/approvals/${req.approvalId}/edit`, { keep: all.slice(1) })).status).toBe(303);
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.approval_voids WHERE approval_id = $1`, [req.approvalId])).rows[0].n).toBe(1);
+    expect((await status()).status).toBe("READY"); // the task asks again, for the new version
+    const page = await c.get(`/approvals/${req.approvalId}`);
+    expect(page.text).not.toContain("Approve this exact message");
+    expect((await c.post(`/approvals/${req.approvalId}/approve`, { content_hash: "a".repeat(64) })).status).toBe(409);
   });
 
   it("rejecting needs a reason; a rejected send cannot happen", async () => {
@@ -234,6 +278,7 @@ describe("test runs", () => {
   it("the Run button drafts and verifies a report but can never send: no send tools, no publish step, no approvals, nothing delivered", async () => {
     for (const t of ["send_whatsapp_report", "send_email_report", "send_approved_draft", "report_store", "draft_whatsapp_winback"]) expect(runner.registry.has(t)).toBe(false);
     const c = await loggedIn();
+    const sentBefore = host.forIdentity({ projectId: "cona" }).outbound.whatsapp.delivered.length;
     await c.get("/test-runs");
     const r = await c.post("/test-runs", { client: "cona", weekStart: "2026-11-18" });
     expect(r.status).toBe(303);
@@ -250,7 +295,7 @@ describe("test runs", () => {
     expect(page.text).toContain("+xxxxxxxx0001");
     expect(page.text).toContain("Net sales:");
     expect(out.email.delivered).toEqual([]);
-    expect(out.whatsapp.delivered.length).toBeLessThanOrEqual(1); // only the earlier approved send in this file, never from a test run
+    expect(out.whatsapp.delivered.length).toBe(sentBefore); // nothing from a test run
     expect((await audits("test_run_started")).length).toBeGreaterThan(0);
   });
 });

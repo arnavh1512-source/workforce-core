@@ -146,6 +146,35 @@ export async function operatorPut(pool: Pool, client: string, kind: "import" | "
   });
 }
 
+/**
+ * Review C1: an edited proposal. One wf_human transaction writes the new version
+ * (audited definer function), voids every approval of this proposal that was not
+ * used yet, pending or approved (wf.operator_void_approval, audited), and lets a
+ * task waiting on one of them continue so it asks again for the new version.
+ */
+export async function editProposal(pool: Pool, client: string, key: string, content: unknown, operator: string, note: string): Promise<{ version: number; voided: number }> {
+  return asRole(pool, "wf_human", false, async (c) => {
+    const head = (await c.query(`SELECT COALESCE(max(version), 0) AS v FROM wf.project_documents WHERE project_id = $1 AND kind = 'proposal' AND key = $2`, [client, key])).rows[0].v as number;
+    const version = (await c.query(`SELECT wf.operator_document_put($1, 'proposal', $2, $3, $4, $5, $6) AS v`, [client, key, head, JSON.stringify(content), operator, note])).rows[0].v as number;
+    const open = (
+      await c.query(
+        `SELECT a.id, a.task_id FROM wf.approvals a JOIN wf.objectives o ON o.id = a.objective_id
+          WHERE o.project_id = $1 AND a.action_view->>'proposalKey' = $2 AND a.status IN ('PENDING', 'APPROVED')
+            AND NOT EXISTS (SELECT 1 FROM wf.approval_voids v WHERE v.approval_id = a.id)
+            AND NOT EXISTS (SELECT 1 FROM wf.approval_uses u WHERE u.approval_id = a.id)`,
+        [client, key],
+      )
+    ).rows as Array<{ id: string; task_id: string | null }>;
+    for (const a of open) {
+      await c.query(`SELECT wf.operator_void_approval($1, $2, $3)`, [a.id, `draft edited to version ${version}`, operator]);
+      if (!a.task_id) continue;
+      const t = (await c.query(`SELECT status, blocked_reason FROM wf.tasks WHERE id = $1`, [a.task_id])).rows[0];
+      if (t?.status === "BLOCKED" && t.blocked_reason === "awaiting_approval") await c.query(`SELECT wf.resolve_blocked($1, 'retry', $2)`, [a.task_id, `draft edited to version ${version} by ${operator}`]);
+    }
+    return { version, voided: open.length };
+  });
+}
+
 export async function latestDocument(pool: Pool, client: string, kind: string, key: string): Promise<{ version: number; content: unknown; createdAt: Date } | null> {
   return read(pool, async (c) => {
     const r = (await c.query(`SELECT version, content, created_at FROM wf.project_documents WHERE project_id = $1 AND kind = $2 AND key = $3 ORDER BY version DESC LIMIT 1`, [client, kind, key])).rows[0];
