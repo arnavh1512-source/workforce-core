@@ -1,0 +1,10 @@
+{
+  "note": "The owner's own offer, used to check what a draft says about it. EXAMPLE VALUES: the owner must replace them with their real services and prices before any real use. Drafts may state only what is written here about the owner's work.",
+  "sender": { "name": "Your Name", "business": "Your Studio", "city": "Ahmedabad" },
+  "services": [
+    { "id": "booking-page", "text": "a simple online booking page that works on phones", "priceInr": 15000, "fixes": ["online_booking", "mobile_viewport"] },
+    { "id": "whatsapp-button", "text": "a WhatsApp chat button on your website", "priceInr": 3000, "fixes": ["whatsapp_link"] },
+    { "id": "site-refresh", "text": "a refresh of your website with hours, prices and a secure (https) address", "priceInr": 25000, "fixes": ["https", "hours_listed", "prices_listed", "copyright_current", "meta_description", "page_title", "structured_data", "contact_visible"] },
+    { "id": "own-ordering", "text": "orders and table bookings on your own site, without marketplace commission", "priceInr": 20000, "fixes": ["own_ordering"] }
+  ]
+}
