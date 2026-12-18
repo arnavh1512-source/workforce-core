@@ -65,5 +65,7 @@ export function requestFingerprint(req: GenerateRequest): string {
     toolChoice: req.toolChoice ?? null,
     maxOutputTokens: req.maxOutputTokens,
     stopSequences: req.stopSequences ?? [],
+    // Add-on F: undefined is dropped by canonical JSON, so cassettes without effort keep their fingerprints.
+    effort: req.effort,
   });
 }

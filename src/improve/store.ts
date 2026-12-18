@@ -105,7 +105,7 @@ export class ImprovementStore {
   }
 
   async cases(projectId: string, set: "golden" | "must_pass"): Promise<Array<{ id: number; category: string | null; data: unknown }>> {
-    return this.tx(async (c) => (await c.query(`SELECT id::int, category, case_data AS data FROM wf.eval_cases WHERE project_id = $1 AND set_name = $2 ORDER BY id`, [projectId, set])).rows);
+    return this.tx(async (c) => (await c.query(`SELECT id::int, category, case_data AS data FROM wf.eval_cases WHERE project_id = $1 AND set_name = $2 AND retired_at IS NULL ORDER BY id`, [projectId, set])).rows);
   }
 
   async hasCaseFor(failureId: number): Promise<boolean> {

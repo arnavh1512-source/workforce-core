@@ -40,6 +40,8 @@ export type GenerateRequest = {
   toolChoice?: ToolChoice;
   maxOutputTokens: number;
   stopSequences?: string[];
+  /** Add-on F: reasoning effort. Part of a cassette's fingerprint only when set. */
+  effort?: "low" | "medium" | "high";
 };
 
 export type StopReason = "end" | "tool_use" | "max_tokens" | "stop_sequence" | "refusal" | "context_exceeded" | "other";

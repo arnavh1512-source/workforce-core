@@ -52,6 +52,17 @@ function run(behavior: FakeBehavior, over: Partial<RunOptions> & { def?: AgentDe
 }
 
 describe("generic runtime", () => {
+  it("add-on F: sends the run's effort (or the definition's) with every model call; none when unset", async () => {
+    const seen: Array<string | undefined> = [];
+    const { p } = run((t) => (seen.push(t.request.effort), { submit: ok }), { effort: "high" });
+    expect((await p).status).toBe("submitted");
+    const fromDef = run((t) => (seen.push(t.request.effort), { submit: ok }), { def: { ...worker, effort: "low" } as never });
+    await fromDef.p;
+    const none = run((t) => (seen.push(t.request.effort), { submit: ok }));
+    await none.p;
+    expect(seen).toEqual(["high", "low", undefined]);
+  });
+
   it("add-on B: takes one model_api unit from the shared allocator before each model call, with the task's priority", async () => {
     const seen: string[] = [];
     const allocator = { acquire: async (r: string, agent: string, o: { priority?: string }) => void seen.push(`${r}:${agent}:${o.priority}`) };

@@ -1,3 +1,5 @@
+import { runStats } from "../improve/policy.ts";
+import { MIN_RUNS } from "./evals.ts";
 import type { Pool } from "pg";
 import { PriceTable, ANTHROPIC_PRICES } from "../providers/pricing.ts";
 import type { Deliverable } from "../queue/queue.ts";
@@ -97,6 +99,11 @@ export type AbResult = {
   changedOutcome: number;
   falseAlarmsAdded: number;
   candidateToRemove: boolean;
+  /** Add-on F: every eval runs at least 3 times and reports variance, time and calls. */
+  runs: number;
+  scoreOnSpread: number;
+  timeMsOn: number;
+  modelCallsOn: number;
 };
 
 const correct = (c: SeededCase, d: AcceptanceDecision) => (c.knownBad ? d.decision !== "pass" : d.decision === "pass");
@@ -108,28 +115,39 @@ const correct = (c: SeededCase, d: AcceptanceDecision) => (c.knownBad ? d.decisi
  * would use (input = the deliverable and criteria, output = 300 tokens), so
  * it is labelled an estimate. Report only.
  */
-export async function runAb(cases: SeededCase[], steps: AbStep[], opts: { model?: string; prices?: PriceTable } = {}): Promise<AbResult[]> {
+export async function runAb(cases: SeededCase[], steps: AbStep[], opts: { model?: string; prices?: PriceTable; runs?: number } = {}): Promise<AbResult[]> {
   const prices = opts.prices ?? new PriceTable(ANTHROPIC_PRICES);
   const model = opts.model ?? "claude-haiku-5-5";
   const out: AbResult[] = [];
+  const runs = Math.max(MIN_RUNS, opts.runs ?? MIN_RUNS);
   for (const step of steps) {
     let scoreOff = 0;
-    let scoreOn = 0;
+    const scoresOn: number[] = [];
     let cost = 0;
     let changed = 0;
     let falseAdded = 0;
-    for (const c of cases) {
-      const d: Deliverable = { taskId: `seed:${c.id}`, version: 1, content: c.content, trust: "trusted", artifactVersions: {}, artifacts: c.artifacts ?? [] };
-      const base = evaluateBasic(c.content, c.criteria, "acceptance_checks", new Map(d.artifacts.map((a) => [a.name, a.content])));
-      const on = await step.apply(d, c.criteria, base);
-      if (correct(c, base)) scoreOff++;
-      if (correct(c, on)) scoreOn++;
-      if ((on.decision === "pass") !== (base.decision === "pass")) changed++;
-      if (!c.knownBad && base.decision === "pass" && on.decision !== "pass") falseAdded++;
-      const inputTokens = Math.ceil((deliverableText(c.content).length + JSON.stringify(c.criteria).length) / 4) + 500;
-      cost += step.modelCalls * prices.cost(model, { inputTokens, outputTokens: 300, cacheReadTokens: 0, cacheWriteTokens: 0 });
+    const t0 = performance.now();
+    for (let r = 0; r < runs; r++) {
+      let on1 = 0;
+      for (const c of cases) {
+        const d: Deliverable = { taskId: `seed:${c.id}`, version: 1, content: c.content, trust: "trusted", artifactVersions: {}, artifacts: c.artifacts ?? [] };
+        const base = evaluateBasic(c.content, c.criteria, "acceptance_checks", new Map(d.artifacts.map((a) => [a.name, a.content])));
+        const on = await step.apply(d, c.criteria, base);
+        if (correct(c, on)) on1++;
+        if (r > 0) continue; // outcome counts and cost from the first run; the rest give the spread
+        if (correct(c, base)) scoreOff++;
+        if ((on.decision === "pass") !== (base.decision === "pass")) changed++;
+        if (!c.knownBad && base.decision === "pass" && on.decision !== "pass") falseAdded++;
+        const inputTokens = Math.ceil((deliverableText(c.content).length + JSON.stringify(c.criteria).length) / 4) + 500;
+        cost += step.modelCalls * prices.cost(model, { inputTokens, outputTokens: 300, cacheReadTokens: 0, cacheWriteTokens: 0 });
+      }
+      scoresOn.push(on1 / cases.length);
     }
-    out.push({ step: step.id, cases: cases.length, scoreOff: scoreOff / cases.length, scoreOn: scoreOn / cases.length, costOffUsd: 0, costOnUsd: cost, changedOutcome: changed, falseAlarmsAdded: falseAdded, candidateToRemove: changed === 0 });
+    const stats = runStats(scoresOn);
+    out.push({
+      step: step.id, cases: cases.length, scoreOff: scoreOff / cases.length, scoreOn: stats.mean, costOffUsd: 0, costOnUsd: cost, changedOutcome: changed, falseAlarmsAdded: falseAdded, candidateToRemove: changed === 0,
+      runs, scoreOnSpread: stats.spread, timeMsOn: (performance.now() - t0) / runs, modelCallsOn: step.modelCalls * cases.length,
+    });
   }
   return out;
 }
@@ -170,9 +188,9 @@ export function renderQualityLog(db: HarnessItem[] | null, ab: AbResult[], at: s
     "",
     "## Fixture A/B (seeded corpus, step off vs on)",
     "",
-    "| Step | Cases | Score off | Score on | Est. cost on (USD) | Changed outcome | False alarms added | Candidate to remove | M1 (real model) |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...ab.map((r) => `| ${r.step} | ${r.cases} | ${pct(r.scoreOff)} | ${pct(r.scoreOn)} | ${usd(r.costOnUsd)} | ${r.changedOutcome} | ${r.falseAlarmsAdded} | ${r.candidateToRemove ? "yes" : "no"} | to fill |`),
+    "| Step | Cases | Runs | Score off | Score on (spread) | Est. cost on (USD) | Model calls on | Time on (ms/run) | Changed outcome | False alarms added | Candidate to remove | M1 (real model) |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ...ab.map((r) => `| ${r.step} | ${r.cases} | ${r.runs} | ${pct(r.scoreOff)} | ${pct(r.scoreOn)} (±${pct(r.scoreOnSpread)}) | ${usd(r.costOnUsd)} | ${r.modelCallsOn} | ${r.timeMsOn.toFixed(2)} | ${r.changedOutcome} | ${r.falseAlarmsAdded} | ${r.candidateToRemove ? "yes" : "no"} | to fill |`),
     "",
   ];
   if (db) {

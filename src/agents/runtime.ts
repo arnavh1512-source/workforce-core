@@ -90,6 +90,8 @@ export type RunOptions = {
   allocator?: { acquire(resource: string, agent: string, opts: { priority?: "urgent" | "normal"; signal?: AbortSignal }): Promise<void> };
   /** Add-on B: urgent work goes first at shared limits. */
   priority?: "urgent" | "normal";
+  /** Add-on F: reasoning effort for this run (overrides the definition's). */
+  effort?: "low" | "medium" | "high";
   /** Add-on E: every prompt is scanned before the model call; a planted token stops the run. */
   honeytokens?: HoneytokenGuard;
 };
@@ -190,6 +192,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       tools: tools as ToolSpec[],
       toolChoice: { type: "auto" },
       maxOutputTokens: Math.min(def.model.maxOutputTokensPerCall, outputLeft),
+      ...((opts.effort ?? def.effort) ? { effort: opts.effort ?? def.effort } : {}),
     };
     if (state.usage.inputTokens >= limits.maxInputTokens) {
       return finish({ status: "failed", reason: "token_limit", detail: "input token budget used up", retryable: true });

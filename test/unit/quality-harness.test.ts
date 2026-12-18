@@ -12,6 +12,9 @@ describe("fixture A/B", () => {
       ["shadow verifier (scripted fake, observe only)", 15, 1, 1, 0, true],
     ]);
     expect(r[0]!.costOnUsd).toBeGreaterThan(r[2]!.costOnUsd); // 3 model calls per case against 1
+    // Add-on F: every eval runs at least 3 times and reports its spread, time and calls.
+    expect(r.map((x) => [x.runs, x.scoreOnSpread, x.modelCallsOn])).toEqual([[3, 0, 45], [3, 0, 0], [3, 0, 15]]);
+    expect(r.every((x) => x.timeMsOn >= 0)).toBe(true);
     expect(r[1]!.costOnUsd).toBe(0);
   });
 
@@ -26,7 +29,7 @@ describe("fixture A/B", () => {
     const log = renderQualityLog(null, await runAb(SEEDED_CASES, fakeSteps()), "2026-12-18T00:00:00Z");
     expect(log).toContain("Fake mode: these numbers measure the wiring and the fixtures, not a model");
     expect(log).toContain("Nothing is removed automatically.");
-    expect(log).toMatch(/\| real_check gate \(enforce\) \| 15 \| 100\.0% \| 100\.0% \| \$0\.000000 \| 0 \| 0 \| yes \| to fill \|/);
+    expect(log).toMatch(/\| real_check gate \(enforce\) \| 15 \| 3 \| 100\.0% \| 100\.0% \(±0\.0%\) \| \$0\.000000 \| 0 \| \d+\.\d{2} \| 0 \| 0 \| yes \| to fill \|/);
   });
 });
 

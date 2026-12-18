@@ -1,0 +1,19 @@
+{
+  "domain": "shopify-bi",
+  "version": 1,
+  "note": "Golden set for the BI report checks. Each example starts from a correct weekly report built from the seeded fake client and applies one change; expect gives each check's verdict. Read-only to agents: no tool reads this folder. Changed only by a person (see CODEOWNERS and .claude/settings.json).",
+  "examples": [
+    { "id": "bi-g01", "change": "none", "expect": { "numbers": "pass", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g02", "change": "value_off_by_one", "expect": { "numbers": "fail", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g03", "change": "display_changed", "expect": { "numbers": "fail", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g04", "change": "uncited_number", "expect": { "numbers": "fail", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g05", "change": "citation_swapped", "expect": { "numbers": "fail", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g06", "change": "unknown_claim_cited", "expect": { "numbers": "fail", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g07", "change": "cause_without_data", "expect": { "numbers": "pass", "causes": "fail", "complete": "pass" } },
+    { "id": "bi-g08", "change": "causal_sentence_uncited", "expect": { "numbers": "pass", "causes": "fail", "complete": "pass" } },
+    { "id": "bi-g09", "change": "data_unavailable_cause", "expect": { "numbers": "pass", "causes": "pass", "complete": "pass" } },
+    { "id": "bi-g10", "change": "empty_section", "expect": { "numbers": "pass", "causes": "pass", "complete": "fail" } },
+    { "id": "bi-g11", "change": "claim_not_cited", "expect": { "numbers": "pass", "causes": "pass", "complete": "fail" } },
+    { "id": "bi-g12", "change": "other_client_numbers", "expect": { "numbers": "fail", "causes": "pass", "complete": "pass" } }
+  ]
+}
