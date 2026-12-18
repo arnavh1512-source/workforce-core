@@ -18,6 +18,8 @@ export type PlannerTask = {
   /** Ask for a verifier-agent review instead of executable checks. */
   verification?: "verifier_agent";
   priority?: number;
+  /** Add-on D: why this task is a separate agent, in a few words (multi-agent plans). */
+  delegationNote?: string;
 };
 export type PlannerOutput = {
   mode: "single_agent" | "sequential" | "fan_out_synthesis";
@@ -46,7 +48,12 @@ export type ValidatedPlan = {
   estimatedTokenMultiple: number | null;
   /** Topological order. */
   tasks: PlanTask[];
-  notes: { uncheckedCriteria: string[]; sharedResources: Record<string, string[]> };
+  notes: {
+    uncheckedCriteria: string[];
+    sharedResources: Record<string, string[]>;
+    /** Add-on D: every delegation records its reason (the plan's reason, and the task's own note when given). */
+    delegations?: Record<string, { reason: PlannerOutput["delegationReason"]; note?: string }>;
+  };
 };
 
 const ARTIFACT_NAME = /^[a-z0-9][a-z0-9._/-]{0,127}$/;
@@ -186,7 +193,13 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
       delegationReason: raw.delegationReason,
       estimatedTokenMultiple: raw.estimatedTokenMultiple ?? null,
       tasks: planTasks,
-      notes: { uncheckedCriteria, sharedResources },
+      notes: {
+        uncheckedCriteria,
+        sharedResources,
+        ...(raw.mode === "single_agent"
+          ? {}
+          : { delegations: Object.fromEntries(raw.tasks.map((t) => [t.key, { reason: raw.delegationReason, ...(t.delegationNote ? { note: t.delegationNote.slice(0, 300) } : {}) }])) }),
+      },
     },
   };
 }

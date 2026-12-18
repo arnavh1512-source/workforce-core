@@ -100,6 +100,8 @@ export class BiScheduler {
   }
 
   private async create(c: ClientConfig, base: Omit<TriggerResult, "outcome">, period: { key: string; from: string; to: string; tripped?: string[] }, statement: string): Promise<TriggerResult> {
+    // Add-on D: the client's concurrency (default 2, hard cap 10) holds across all its objectives.
+    if ((await this.o.queue.projectConcurrency(c.id)) !== c.concurrency) await this.o.queue.setProjectConcurrency(c.id, c.concurrency, "client registry");
     const plan = this.o.planFor(base.kind, c, period);
     const r = await this.o.queue.createScheduledObjective(
       { projectId: c.id, scheduleId: base.kind, periodKey: period.key },

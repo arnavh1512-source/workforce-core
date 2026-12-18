@@ -303,6 +303,11 @@
               "enum": [
                 "verifier_agent"
               ]
+            },
+            "delegationNote": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "Multi-agent plans: why this task needs a separate agent, in a few words."
             }
           }
         }

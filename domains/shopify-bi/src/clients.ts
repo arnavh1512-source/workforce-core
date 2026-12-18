@@ -48,6 +48,8 @@ export const ClientConfig = z.strictObject({
     storeUrl: z.string().regex(/^https:\/\/[a-z0-9.-]+(\/.*)?$/),
   }),
   limits: z.strictObject({ maxCostUsdPerObjective: z.number().positive().max(100) }),
+  /** Add-on D: agents running at once for this client, across its objectives. Default low (2); hard cap 10, also in the database. */
+  concurrency: z.number().int().min(1).max(10).default(2),
   /**
    * Where the client's data comes from. "fake": seeded synthetic data;
    * "fixtures": recorded fixture files under the domain's fixtures folder;

@@ -472,6 +472,10 @@ export class Queue {
       for (const t of plan.tasks) {
         for (const d of t.dependsOn) await x.query(`INSERT INTO wf.task_dependencies (task_id, depends_on) VALUES ($1, $2)`, [ids.get(t.key), ids.get(d)]);
       }
+      // Add-on D: every delegation records its reason, one audit entry per delegated task.
+      for (const [key, d] of Object.entries(plan.notes.delegations ?? {})) {
+        await x.query(`SELECT wf.audit_event('task_delegated', $1, $2)`, [ids.get(key), JSON.stringify({ objective: objectiveId, key, reason: d.reason, ...(d.note ? { note: d.note } : {}) })]);
+      }
       await x.query(`SELECT wf.promote_roots($1)`, [objectiveId]);
       return ids;
     }
@@ -605,6 +609,16 @@ export class Queue {
   /** Complete once; refused (QueueRefusal WF105) for a stale owner and (WF106) a second time. */
   async ownComplete(scope: string, project: string, key: string, owner: string, fence: string, result: unknown): Promise<void> {
     await this.w1(`SELECT wf.own_complete($1, $2, $3, $4, $5, $6)`, [scope, project, key, owner, fence, JSON.stringify(result ?? null)]);
+  }
+
+  /** Add-on D: a client's concurrency setting (null: none set, the hard cap of 10 applies). */
+  async projectConcurrency(project: string): Promise<number | null> {
+    const r = await this.o((x) => x.query(`SELECT max_concurrent FROM wf.project_limits WHERE project_id = $1`, [project]));
+    return r.rows[0]?.max_concurrent ?? null;
+  }
+  /** Add-on D: set a client's agents at once, 1 to 10 (WF112 outside that). */
+  async setProjectConcurrency(project: string, max: number, note: string): Promise<void> {
+    await this.o((x) => x.query(`SELECT wf.set_project_concurrency($1, $2, $3)`, [project, max, note]));
   }
 
   /** Add-on C: post raw evidence (a verbatim quote from an artifact version) to the objective's board. */

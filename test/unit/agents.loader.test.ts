@@ -107,13 +107,13 @@ describe("agent definition loader", () => {
     expect(ok.resolvedTools.map((t) => t.name)).toEqual(["read_doc"]);
   });
 
-  it("enforces the per-agent tool limit (about 30)", async () => {
+  it("add-on D: fails above 30 tools per agent (submit_result not counted)", async () => {
     const dir = await tmpDefs();
     const reg = new ToolRegistry();
-    const names = Array.from({ length: 30 }, (_, i) => `tool_${i}`);
+    const names = Array.from({ length: 31 }, (_, i) => `tool_${i}`);
     for (const n of names) reg.register(tool({ name: n, requiredPermissions: [] }));
-    await expect(buildDefinition({ ...base(), tools: names }, "f", dir, { registry: reg })).rejects.toThrow(/exceed the limit of 30/);
-    await expect(buildDefinition({ ...base(), tools: names.slice(0, 29) }, "f", dir, { registry: reg })).resolves.toBeTruthy();
+    await expect(buildDefinition({ ...base(), tools: names }, "f", dir, { registry: reg })).rejects.toThrow(/31 tools exceed the limit of 30/);
+    await expect(buildDefinition({ ...base(), tools: names.slice(0, 30) }, "f", dir, { registry: reg, onWarning: () => {} })).resolves.toBeTruthy();
   });
 
   it("refuses instruction files outside the definitions directory, including via symlink", async () => {

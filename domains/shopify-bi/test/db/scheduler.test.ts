@@ -47,6 +47,20 @@ describe("calendar helpers", () => {
   });
 });
 
+describe("client concurrency (add-on D)", () => {
+  it("defaults low (2), is set per client up to 10, and the scheduler applies it to the database", async () => {
+    expect(() => new ClientRegistry().add({ ...DEMO, id: "cc-x", concurrency: 11 })).toThrow();
+    expect(() => new ClientRegistry().add({ ...DEMO, id: "cc-y", concurrency: 0 })).toThrow();
+    const { clients, scheduler } = setup(["cc-a"]);
+    expect(clients.get("cc-a")!.concurrency).toBe(2);
+    clients.upsert({ ...DEMO, id: "cc-b", name: "Client cc-b", concurrency: 4 });
+    await scheduler().weeklyTrigger(clients.get("cc-a")!, MONDAY);
+    await scheduler().weeklyTrigger(clients.get("cc-b")!, MONDAY);
+    expect(await q.projectConcurrency("cc-a")).toBe(2);
+    expect(await q.projectConcurrency("cc-b")).toBe(4);
+  });
+});
+
 describe("weekly_trigger", () => {
   it("creates one report objective per client per week, once only across restarts and concurrent schedulers", async () => {
     const { scheduler } = setup(["wk-a", "wk-b"]);

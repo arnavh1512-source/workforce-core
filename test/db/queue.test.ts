@@ -41,8 +41,18 @@ describe("claiming", () => {
     const spec: Record<string, string[]> = {};
     for (let i = 0; i < 30; i++) spec[`t${i}`] = [];
     await q.persistPlan(o, plan(spec, { mode: "fan_out_synthesis" }));
-    const claims = (await Promise.all(Array.from({ length: 40 }, (_, i) => q.claim(`c${i}`, 30, { project: projectOf.get(o) })))).filter(Boolean) as Claim[];
-    const mine = claims.filter((c) => c.objectiveId === o);
+    // Add-on D: a client runs at most 10 agents at once, so 40 claimers race in rounds; each round finishes before the next.
+    const mine: Claim[] = [];
+    for (let round = 0; mine.length < 30 && round < 10; round++) {
+      const got = await Promise.all(Array.from({ length: 40 }, async (_, i) => ({ w: `c${round}-${i}`, c: await q.claim(`c${round}-${i}`, 30, { project: projectOf.get(o) }) })));
+      const won = got.filter((x) => x.c) as Array<{ w: string; c: Claim }>;
+      expect(won.length).toBeLessThanOrEqual(10);
+      for (const { w, c } of won) {
+        await q.start(c, w);
+        await q.submitOutput(c, w, { status: "completed", result: "done" }, "trusted");
+      }
+      mine.push(...won.map((x) => x.c).filter((c) => c.objectiveId === o));
+    }
     expect(mine).toHaveLength(30);
     expect(new Set(mine.map((c) => c.taskId)).size).toBe(30);
     expect(new Set(mine.map((c) => c.fenceToken)).size).toBe(30);

@@ -48,8 +48,8 @@ export class ToolRegistry {
       else if (!this.tools.has(n)) problems.push(`unknown tool "${n}"`);
       seen.add(n);
     }
-    // +1 for submit_result, which every agent gets.
-    if (names.length + 1 > maxTools) problems.push(`${names.length + 1} tools exceed the limit of ${maxTools}`);
+    // Add-on D: more than 30 tools fails (15 is a warning, in the loader); submit_result is not counted.
+    if (names.length > maxTools) problems.push(`${names.length} tools exceed the limit of ${maxTools}`);
     if (problems.length) throw new ConfigError(problems.join("; "));
     return names.map((n) => this.tools.get(n)!);
   }
