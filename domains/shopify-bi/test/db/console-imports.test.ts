@@ -70,7 +70,7 @@ describe("imports: orders and returns together", () => {
     expect(await versions("ia", "orders")).toBe(2);
     expect(await versions("ia", "returns")).toBe(2);
     const orders = await host.forIdentity({ projectId: "ia" }).sources.shopify!.orders({ from: "2026-11-16", to: "2026-11-23" });
-    expect(Array.isArray(orders) && orders.length).toBe(3);
+    expect(Array.isArray(orders) && orders.map((o) => o.id)).toEqual(["ord_ia-1005", "ord_ia-1001", "ord_ia-1002", "ord_ia-1003", "ord_ia-1006"]); // local days 16 to 23 Nov
   });
 
   it("an inconsistent stored state never stops startup: that client reports data unavailable, others still work", async () => {

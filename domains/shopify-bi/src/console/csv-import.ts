@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { formatInr } from "../compute/metric.ts";
 import { Order } from "../model.ts";
+import { localDayOf } from "../timezone.ts";
 
 /**
  * Uploaded CSV exports (orders, returns). Parsed as data only: never
@@ -119,7 +120,7 @@ export type ImportedOrders = {
 };
 
 /** Parse an orders export. One row per line item; an order's own fields must agree on every row. */
-export function importOrders(clientId: string, text: string): ImportedOrders {
+export function importOrders(clientId: string, text: string, timeZone = "UTC"): ImportedOrders {
   const rows = parseCsv(text);
   const col = header(rows, ORDER_COLUMNS, ORDER_OPTIONAL);
   const get = (r: string[], c: string) => (col.has(c) ? (r[col.get(c)!] ?? "").trim() : "");
@@ -193,7 +194,8 @@ export function importOrders(clientId: string, text: string): ImportedOrders {
   }
   if (problems.length) throw new ImportError(problems);
   const list = [...orders.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  const days = list.map((o) => o.createdAt.slice(0, 10));
+  // Review C7: the range is in the client's local days.
+  const days = list.map((o) => localDayOf(o.createdAt, timeZone));
   return { source: SOURCE_LABEL, kind: "orders", range: { from: days[0]!, to: days.at(-1)! }, orders: list, rowCount: rows.length - 1, sha256: createHash("sha256").update(text).digest("hex") };
 }
 

@@ -7,6 +7,7 @@ import { FakeEmail, FakeWhatsApp } from "../fakes/messaging.ts";
 import { seedStore } from "../fakes/seed.ts";
 import { BiHost } from "../host.ts";
 import type { ClientSources, SourceCall } from "../sources.ts";
+import { localizeSources } from "../timezone.ts";
 import { exportSources } from "./imports.ts";
 
 /**
@@ -51,7 +52,8 @@ export async function refreshClient(host: BiHost, pool: Pool, clients: ClientReg
   // Keep the existing outbound fakes: their delivery records are what a retry
   // reconciles against, so replacing them on a refresh could allow a resend.
   const outbound = host.ids().includes(id) ? host.forIdentity({ projectId: id }).outbound : { whatsapp: new FakeWhatsApp(), email: new FakeEmail() };
-  host.replace(id, { sources: s.sources, calls: s.calls, settings: clients.settingsFor(id), outbound, ...(s.label ? { dataLabel: s.label } : {}) });
+  // Review C7: every tool, the verifier and the scheduler see this client's local days.
+  host.replace(id, { sources: localizeSources(s.sources, c.timezone), calls: s.calls, settings: clients.settingsFor(id), outbound, timezone: c.timezone, ...(s.label ? { dataLabel: s.label } : {}) });
 }
 
 export async function buildHost(pool: Pool, clients: ClientRegistry): Promise<BiHost> {

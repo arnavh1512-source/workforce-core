@@ -389,7 +389,7 @@ describe("end to end: an imported export with a hostile cell, a test report, and
     expect(byPath).toEqual(HAND_WORKED);
     const text = report.sections.map((s) => s.body).join(" ");
     for (const [path, display] of Object.entries(HAND_WORKED)) expect([path, text.includes(display)]).toEqual([path, true]);
-    expect(text).toContain("Source: uploaded export, not live, covering 2026-11-16 to 2026-11-20.");
+    expect(text).toContain("Source: uploaded export, not live, covering 2026-11-16 to 2026-11-23.");
     expect(report.dataUnavailable).toEqual(expect.arrayContaining(["COD RTO rate: data unavailable."]));
     expect(JSON.stringify(report)).not.toMatch(/refund all orders|<script/);
 

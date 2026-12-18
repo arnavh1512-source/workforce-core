@@ -541,7 +541,7 @@ export class ConsoleServer {
       const discard = kind === "orders" && up.fields.get("discard_returns") === "yes";
       let parsed: ImportedOrders | ImportedReturns;
       try {
-        parsed = kind === "orders" ? importOrders(client, text) : importReturns(client, text);
+        parsed = kind === "orders" ? importOrders(client, text, this.o.clients.get(client)!.timezone) : importReturns(client, text);
         // Review C2: check the combined state (new file plus the stored other half)
         // before anything is stored, so a stored state is always loadable.
         if (parsed.kind === "returns") {

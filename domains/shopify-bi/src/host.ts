@@ -38,6 +38,8 @@ export type ClientRuntime = {
   settings: ClientSettings;
   /** Outbound providers (fakes until M1). */
   outbound: { whatsapp: FakeWhatsApp; email: FakeEmail };
+  /** The client's IANA time zone (review C7); its sources answer by its local days. Absent means UTC. */
+  timezone?: string;
   /** Set when the data is an uploaded export, which reports must disclose. */
   dataLabel?: { kind: "export"; label: string; from: string; to: string; problem?: string };
 };
