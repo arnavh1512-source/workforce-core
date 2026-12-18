@@ -173,6 +173,7 @@ describe("the sales pipeline", () => {
     const draft = await svc["sp-c"]!.domain!.call<{ id: string }>("d_sales_draft_add", [id, "email", "Hello. Reply STOP and I won't message you again.", [], []]);
     const h = (await db.pool.query(`SELECT content_hash FROM wf.sales_drafts WHERE id = $1`, [draft.id])).rows[0].content_hash;
     await asRoleCommit(db.pool, "wf_human", async (c) => {
+      await c.query(`SELECT wf.sales_send_settings_set('sp-c', true, 10, '00:00', '00:00', 'Asia/Kolkata', 'owner', 'pipeline test')`);
       await c.query(`SELECT wf.sales_draft_decide('sp-c', $1, 'owner', $2, 'approve', '')`, [draft.id, h]);
       await c.query(`SELECT wf.sales_mark_sent_manually('sp-c', $1, 'owner')`, [draft.id]);
     });

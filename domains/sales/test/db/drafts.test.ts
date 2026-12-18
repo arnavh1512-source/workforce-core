@@ -41,7 +41,7 @@ afterAll(async () => db?.drop());
 describe("drafts and their gates", () => {
   it("all four gates exist and start in observe mode", async () => {
     const g = (await db.pool.query(`SELECT id, mode FROM wf.gates WHERE id LIKE 'sales_%' ORDER BY id`)).rows;
-    expect(g).toEqual(["sales_claims_supported", "sales_has_opt_out_line", "sales_no_fake_personalisation", "sales_no_fake_urgency"].map((id) => ({ id, mode: "observe" })));
+    expect(g).toEqual(["sales_claims_supported", "sales_has_opt_out_line", "sales_no_fake_personalisation", "sales_no_fake_urgency", "sales_send_limits"].map((id) => ({ id, mode: "observe" })));
   });
 
   it("a draft is stored with its check results, untrusted; a bad shape is refused", async () => {

@@ -7,7 +7,7 @@ export default defineConfig({
       {
         test: {
           name: "db",
-          include: ["test/db/**/*.test.ts", "domains/*/test/db/**/*.test.ts"],
+          include: ["test/db/**/*.test.ts", "domains/*/test/db/**/*.test.ts", "apps/test/db/**/*.test.ts"],
           globalSetup: ["test/db/global-setup.ts"],
           testTimeout: 30_000,
           hookTimeout: 60_000,

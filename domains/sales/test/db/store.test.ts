@@ -109,6 +109,8 @@ describe("sales store", () => {
     expect(await pgCode(db.pool.query(`UPDATE wf.sales_drafts SET status = 'sent_manually' WHERE id = $1`, [d.id]))).toBe("WF116");
     expect(await pgCode(db.pool.query(`DELETE FROM wf.sales_drafts WHERE id = $1`, [d.id]))).toBe("WF115");
     const hash = (await db.pool.query(`SELECT content_hash FROM wf.sales_drafts WHERE id = $1`, [d.id])).rows[0].content_hash;
+    expect(await pgCode(human((c) => c.query(`SELECT wf.sales_mark_sent_manually('sales-a', $1, 'owner')`, [d.id])))).toBe("WF121"); // sending is off by default
+    await human((c) => c.query(`SELECT wf.sales_send_settings_set('sales-a', true, 10, '00:00', '00:00', 'Asia/Kolkata', 'owner', 'store test')`));
     expect(await pgCode(human((c) => c.query(`SELECT wf.sales_mark_sent_manually('sales-a', $1, 'owner')`, [d.id])))).toBe("WF116"); // not approved yet
     expect(await pgCode(human((c) => c.query(`SELECT wf.sales_draft_decide('sales-a', $1, 'owner', 'wrong', 'approve', '')`, [d.id])))).toBe("WF118");
     expect(await pgCode(human((c) => c.query(`SELECT wf.sales_draft_decide('sales-b', $1, 'owner', $2, 'approve', '')`, [d.id, hash])))).toBe("WF120"); // another client's console view

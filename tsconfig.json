@@ -14,5 +14,5 @@
     "types": ["node"],
     "resolveJsonModule": true
   },
-  "include": ["src", "test", "domains", "vitest.config.ts"]
+  "include": ["src", "test", "domains", "apps", "vitest.config.ts"]
 }
