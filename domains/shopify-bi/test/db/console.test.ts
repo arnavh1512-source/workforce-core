@@ -157,7 +157,7 @@ describe("login, sessions, CSRF", () => {
 
   it("binds to localhost unless told otherwise", () => {
     const s = new ConsoleServer({ pool: db.pool, clients, clientsDir, operator, host, testRunner: runner });
-    expect(() => s.listen(0, "0.0.0.0")).toThrow(/binds to localhost/);
+    expect(() => s.listen(0, "0.0.0.0")).toThrow(/refusing to listen on 0.0.0.0: the console binds to a loopback address/);
   });
 });
 
@@ -406,11 +406,11 @@ describe("clients page", () => {
     expect(list.text).toContain("export (uploaded, not live)");
     expect(list.text).toMatch(/weekly MON; daily alerts on; monthly day 1/);
     await c.get("/clients/new");
-    const bad = await c.post("/clients/save", { id: "conc", name: "Client C", timezone: "Mars/Olympus", permissions: ["bi:compute"], weekday: "MON", day_of_month: "1", sales_drop: "30", rto_spike: "10", refund_spike: "50", owner_whatsapp: "not a number", report_emails: "x@example.invalid", store_url: "https://c.example.invalid", max_cost: "1", source: "fake" });
+    const bad = await c.post("/clients/save", { mode: "create", id: "conc", name: "Client C", timezone: "Mars/Olympus", permissions: ["bi:compute"], weekday: "MON", day_of_month: "1", sales_drop: "30", rto_spike: "10", refund_spike: "50", owner_whatsapp: "not a number", report_emails: "x@example.invalid", store_url: "https://c.example.invalid", max_cost: "1", source: "fake" });
     expect(bad.status).toBe(422);
     expect(bad.text).toMatch(/timezone: unknown time zone/);
     await expect(readFile(join(clientsDir, "conc.json"), "utf8")).rejects.toThrow();
-    const ok = await c.post("/clients/save", { id: "conc", name: "Client C", timezone: "Asia/Kolkata", permissions: ["bi:compute", "reports:write"], weekly_enabled: "on", weekday: "TUE", day_of_month: "1", sales_drop: "25", rto_spike: "10", refund_spike: "50", owner_whatsapp: "+910000000099", report_emails: "c@example.invalid", templates: "report_ready_v1", store_url: "https://c.example.invalid", max_cost: "2", source: "fake", fee: "199" });
+    const ok = await c.post("/clients/save", { mode: "create", id: "conc", name: "Client C", timezone: "Asia/Kolkata", permissions: ["bi:compute", "reports:write"], weekly_enabled: "on", weekday: "TUE", day_of_month: "1", sales_drop: "25", rto_spike: "10", refund_spike: "50", owner_whatsapp: "+910000000099", report_emails: "c@example.invalid", templates: "report_ready_v1", store_url: "https://c.example.invalid", max_cost: "2", source: "fake", fee: "199" });
     expect(ok.status).toBe(303);
     const saved = JSON.parse(await readFile(join(clientsDir, "conc.json"), "utf8"));
     expect(saved).toMatchObject({ id: "conc", alerts: { salesDropPct: 25 }, billing: { monthlyFeeUsd: 199 }, schedule: { weeklyReport: { enabled: true, weekday: "TUE" }, dailyAlerts: { enabled: false } } });

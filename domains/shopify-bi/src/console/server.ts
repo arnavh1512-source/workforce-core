@@ -34,6 +34,8 @@ export type ConsoleOptions = {
   host: BiHost;
   testRunner: TestRunner;
   secureCookies?: boolean;
+  /** Extra host names the console may be reached under (review C3); the bound address and localhost are always allowed. */
+  allowedHosts?: string[];
   limiter?: LoginLimiter;
   sessions?: Sessions;
   now?: () => Date;
@@ -58,18 +60,47 @@ function cookies(req: IncomingMessage): Map<string, string> {
   const out = new Map<string, string>();
   for (const part of String(req.headers.cookie ?? "").split(";")) {
     const i = part.indexOf("=");
-    if (i > 0) out.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+    if (i <= 0) continue;
+    // Review C4: cookies are not port-scoped, so any program on this machine can
+    // set one for 127.0.0.1. A malformed one is ignored, never an error.
+    try {
+      out.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+    } catch {
+      continue;
+    }
   }
   return out;
+}
+
+/**
+ * The Runs page state (review C15): a run whose report was verified but whose
+ * send a person rejected is "verified; send rejected", not "failed".
+ */
+export function runState(status: string, tasks: Array<{ status: string; cancel: string | null }>): string {
+  if (status === "COMPLETED") return "done";
+  const rejected = tasks.some((t) => t.status === "CANCELLED" && (t.cancel ?? "").startsWith("send rejected"));
+  if (rejected && tasks.some((t) => t.status === "COMPLETED")) return "verified; send rejected";
+  if (status === "FAILED" || status === "CANCELLED") return "failed";
+  if (tasks.some((t) => ["CLAIMED", "IN_PROGRESS", "REVIEW"].includes(t.status))) return "running";
+  if (tasks.some((t) => t.status === "BLOCKED")) return "waiting for a person";
+  return "scheduled";
+}
+
+/** Any 127.x.y.z address, ::1 or localhost (review C4). */
+export function isLoopback(host: string): boolean {
+  if (host === "localhost" || host === "::1") return true;
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  return !!m && m.slice(1).every((x) => Number(x) <= 255);
 }
 
 export class ConsoleServer {
   readonly o: Required<Omit<ConsoleOptions, "now">> & { now: () => Date };
   readonly server: Server;
+  private hosts = new Set<string>();
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
-    this.o = { secureCookies: false, limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), ...o };
+    this.o = { secureCookies: false, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), ...o };
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
@@ -78,8 +109,18 @@ export class ConsoleServer {
 
   /** Listen on loopback unless told otherwise; a non-loopback bind must be explicit. */
   listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
-    if (!["127.0.0.1", "::1", "localhost"].includes(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the console binds to localhost unless allowNonLoopback is set`);
-    return new Promise((resolve) => this.server.listen(port, host, () => resolve((this.server.address() as { port: number }).port)));
+    if (!isLoopback(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the console binds to a loopback address unless allowNonLoopback is set`);
+    return new Promise((resolve) =>
+      this.server.listen(port, host, () => {
+        const bound = (this.server.address() as { port: number }).port;
+        // Review C3: the Host header must name this console, so a DNS-rebinding
+        // page cannot reach it as its own origin.
+        const names = [host.includes(":") ? `[${host}]` : host, "localhost", ...this.o.allowedHosts];
+        this.hosts = new Set(names.map((n) => `${n.toLowerCase()}:${bound}`));
+        for (const n of this.o.allowedHosts) this.hosts.add(n.toLowerCase());
+        resolve(bound);
+      }),
+    );
   }
 
   close(): Promise<void> {
@@ -105,8 +146,10 @@ export class ConsoleServer {
     }
     if (err instanceof TooLarge) return this.send(res, 413, layout("Too large", html`<p class="warn">${err.message}.</p>`));
     if (err instanceof BadRequest) return this.send(res, 400, layout("Bad request", html`<p class="warn">${err.message}.</p>`));
-    // Never echo internals; the message is shown escaped and phone-masked.
-    this.send(res, 500, layout("Error", html`<p class="warn">${maskPhones(String((err as Error).message ?? err)).slice(0, 300)}</p>`));
+    // Review C15: never show internals. The error goes to stderr, phone-masked; the page is generic.
+    const ref = randomBytes(4).toString("hex");
+    console.error(`console error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
+    this.send(res, 500, layout("Error", html`<p class="warn">Something went wrong (reference ${ref}). Nothing was changed by this request unless a page said so. The details are in the console's log.</p>`));
   }
   private sessionCookie(value: string, maxAge: number): string {
     return `wfc_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
@@ -121,6 +164,7 @@ export class ConsoleServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.send(res, 421, layout("Wrong host", html`<p class="warn">This console is not served under that host name.</p>`));
     const url = new URL(req.url ?? "/", "http://console.local");
     const sid = cookies(req).get("wfc_session");
     const session = this.o.sessions.get(sid);
@@ -185,10 +229,14 @@ export class ConsoleServer {
         return this.send(c.res, 429, layout("Too many attempts", html`<p class="warn">Too many failed logins. Wait 15 minutes.</p>`), { "Retry-After": "900" });
       }
       const user = first(f, "username") ?? "";
-      const ok = user === this.o.operator.username && (await verifyPassword(first(f, "password") ?? "", this.o.operator.passwordHash));
+      // Review C11: the password check always runs, so timing does not reveal the
+      // username; the audit records only whether the username matched.
+      const usernameMatched = sameToken(user, this.o.operator.username);
+      const passwordOk = await verifyPassword(first(f, "password") ?? "", this.o.operator.passwordHash);
+      const ok = usernameMatched && passwordOk;
       if (!ok) {
         this.o.limiter.fail(key);
-        await db.audit(this.o.pool, "-", "login_failed", key, { username: user.slice(0, 40) });
+        await db.audit(this.o.pool, "-", "login_failed", key, { usernameMatched });
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
       }
       this.o.limiter.succeed(key);
@@ -334,14 +382,7 @@ export class ConsoleServer {
     // ---- 3. runs ----
     this.route("GET", /^\/runs$/, async (c) => {
       const rows = await db.runs(this.o.pool);
-      const state = (r: { status: string; tasks: Array<{ status: string }> | null }) => {
-        const ts = r.tasks ?? [];
-        if (r.status === "COMPLETED") return "done";
-        if (r.status === "FAILED" || r.status === "CANCELLED") return "failed";
-        if (ts.some((t) => ["CLAIMED", "IN_PROGRESS", "REVIEW"].includes(t.status))) return "running";
-        if (ts.some((t) => t.status === "BLOCKED")) return "waiting for a person";
-        return "scheduled";
-      };
+      const state = (r: { status: string; tasks: Array<{ status: string; cancel: string | null }> | null }) => runState(r.status, r.tasks ?? []);
       const why = (ts: Array<{ status: string; blocked: string | null; failure: { reason?: string; detail?: string } | null; cancel: string | null }>) =>
         ts.map((t) => (t.status === "FAILED" ? `failed: ${t.failure?.reason ?? ""} ${t.failure?.detail ?? ""}` : t.status === "CANCELLED" ? `cancelled: ${t.cancel ?? ""}` : t.status === "BLOCKED" ? `blocked: ${t.blocked ?? ""}` : "")).filter(Boolean).join("; ");
       const byClient = new Map<string, typeof rows>();
@@ -584,8 +625,25 @@ export class ConsoleServer {
     this.route("POST", /^\/clients\/save$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
+      const mode = first(f, "mode");
+      if (mode !== "create" && mode !== "edit") return this.page(c, "Client", html`<p class="warn">Unknown form.</p>`, 400);
       const existing = this.o.clients.get(first(f, "id") ?? "");
+      // Review C9: creating never replaces a client; editing needs one.
+      if (mode === "create" && existing) return this.clientForm(c, null, [`A client with the id ${existing.id} already exists. Edit it from the Clients page instead.`], 422);
+      if (mode === "edit" && !existing) return this.page(c, "Client", html`<p>No such client.</p>`, 404);
       const num = (k: string) => Number(first(f, k) ?? "NaN");
+      // Offers: one per line, "id|text|code" (review C15: editable).
+      const offerLines = (first(f, "offers") ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const offers: Record<string, { text: string; code: string }> = {};
+      const offerProblems: string[] = [];
+      for (const l of offerLines) {
+        const parts = l.split("|").map((x) => x.trim());
+        if (parts.length !== 3 || !parts.every(Boolean)) offerProblems.push(`offer line "${l.slice(0, 80)}" is not "id|text|code"`);
+        else offers[parts[0]!] = { text: parts[1]!, code: parts[2]! };
+      }
+      if (offerProblems.length) return this.clientForm(c, existing ?? null, offerProblems, 422);
+      const source = first(f, "source") ?? "";
+      const seed = first(f, "seed");
       const raw = {
         id: first(f, "id") ?? "",
         name: first(f, "name") ?? "",
@@ -602,11 +660,12 @@ export class ConsoleServer {
           ownerWhatsapp: first(f, "owner_whatsapp") ?? "",
           reportEmails: (first(f, "report_emails") ?? "").split(",").map((x) => x.trim()).filter(Boolean),
           whatsappTemplates: f.get("templates") ?? [],
-          offers: existing?.report.offers ?? {},
+          offers: first(f, "offers") === undefined ? (existing?.report.offers ?? {}) : offers,
           storeUrl: first(f, "store_url") ?? "",
         },
         limits: { maxCostUsdPerObjective: num("max_cost") },
-        dataSource: first(f, "source") === "fixtures" ? { kind: "fixtures", dir: first(f, "fixtures_dir") ?? "" } : { kind: first(f, "source") ?? "" },
+        // Review C15: the fake data seed is kept (and shown), so saving never changes a client's fake data.
+        dataSource: source === "fixtures" ? { kind: "fixtures", dir: first(f, "fixtures_dir") ?? "" } : source === "fake" && seed ? { kind: "fake", seed: Number(seed) } : { kind: source },
         ...(first(f, "fee") ? { billing: { monthlyFeeUsd: num("fee") } } : {}),
       };
       const parsed = ClientConfig.safeParse(raw);
@@ -630,7 +689,7 @@ export class ConsoleServer {
     const v = cl;
     const checked = (b: boolean | undefined) => (b ? html`checked` : "");
     this.page(c, cl ? `Edit ${cl.id}` : "Add a client", html`${problems.length ? html`<div class="warn"><p>Not saved:</p><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : ""}
-      <form method="post" action="/clients/save">${csrfField(c.session!.csrf)}
+      <form method="post" action="/clients/save">${csrfField(c.session!.csrf)}<input type="hidden" name="mode" value="${cl ? "edit" : "create"}">
         <label>Id ${cl ? html`<input type="text" name="id" value="${cl.id}" readonly>` : html`<input type="text" name="id" pattern="[a-z][a-z0-9-]{1,40}" required>`}</label>
         <label>Name <input type="text" name="name" value="${v?.name ?? ""}" required></label>
         <label>Time zone <input type="text" name="timezone" value="${v?.timezone ?? "Asia/Kolkata"}" required></label>
@@ -650,7 +709,9 @@ export class ConsoleServer {
           <label>Store URL <input type="text" name="store_url" value="${v?.report.storeUrl ?? "https://"}" required></label>
           <label>Spend cap per report (USD) <input type="number" name="max_cost" step="0.01" value="${v?.limits.maxCostUsdPerObjective ?? 1}"></label></fieldset>
         <fieldset><legend>Data source</legend><select name="source">${["fake", "fixtures", "export", "live"].map((k) => html`<option value="${k}" ${v?.dataSource.kind === k ? html`selected` : ""}>${k}${k === "live" ? " (not built)" : ""}</option>`)}</select>
-          <label>Fixtures folder (for fixtures) <input type="text" name="fixtures_dir" value="${v?.dataSource.kind === "fixtures" ? v.dataSource.dir : ""}"></label></fieldset>
+          <label>Fixtures folder (for fixtures) <input type="text" name="fixtures_dir" value="${v?.dataSource.kind === "fixtures" ? v.dataSource.dir : ""}"></label>
+          <label>Fake data seed (for fake; blank picks one from the id) <input type="number" name="seed" min="0" value="${v?.dataSource.kind === "fake" && v.dataSource.seed !== undefined ? String(v.dataSource.seed) : ""}"></label></fieldset>
+        <label>Offers (one per line: id|text|code) <textarea name="offers" rows="3">${Object.entries(v?.report.offers ?? {}).map(([id, o]) => `${id}|${o.text}|${o.code}`).join("\n")}</textarea></label>
         <label>Monthly fee (USD) <input type="number" name="fee" step="0.01" min="0" value="${v?.billing?.monthlyFeeUsd ?? ""}"></label>
         <button>Save</button></form>`, status);
   }

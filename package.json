@@ -16,7 +16,8 @@
     "test:db": "vitest run --project db",
     "test:chaos": "vitest run --project chaos",
     "console": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console.ts",
-    "console:passwd": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-passwd.ts"
+    "console:passwd": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-passwd.ts",
+    "console:login": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-login.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.22.0",

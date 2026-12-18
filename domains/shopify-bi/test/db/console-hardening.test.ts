@@ -1,0 +1,214 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
+import pg from "pg";
+import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../../../../src/db/logins.ts";
+import { freshDb, tcpTarget, type TestDb } from "../../../../test/db/helpers.ts";
+import { consoleLoginProblems } from "../../src/console/db.ts";
+import { queueFor } from "../../../../test/db/queue-helpers.ts";
+import { chainPlan, objectiveFor } from "./bi-helpers.ts";
+import { WorkerEngine } from "../../../../src/workers/engine.ts";
+import { ClientRegistry } from "../../src/clients.ts";
+import { hashPassword, LoginLimiter } from "../../src/console/auth.ts";
+import { buildHost } from "../../src/console/host-builder.ts";
+import { ConsoleServer } from "../../src/console/server.ts";
+import { TestRunner } from "../../src/console/test-runs.ts";
+import type { BiHost } from "../../src/host.ts";
+import { ConsoleClient } from "./console-helpers.ts";
+
+/** T3 and the smaller console review findings (C3, C4, C9, C10, C11, C15). */
+const PW = "correct horse battery staple";
+const DEMO = JSON.parse(await readFile(join(import.meta.dirname, "../../clients/demo.json"), "utf8"));
+let db: TestDb, dir: string, clients: ClientRegistry, host: BiHost, runner: TestRunner, server: ConsoleServer, base: string, port: string;
+beforeAll(async () => {
+  db = await freshDb();
+  dir = await mkdtemp(join(tmpdir(), "wf-hard-"));
+  clients = new ClientRegistry();
+  clients.add({ ...DEMO, id: "ha", name: "A", dataSource: { kind: "fake", seed: 7 } });
+  for (const c of clients.all()) await writeFile(join(dir, `${c.id}.json`), JSON.stringify(c));
+  host = await buildHost(db.pool, clients);
+  runner = new TestRunner({ pool: db.pool, host, clients });
+  server = new ConsoleServer({
+    pool: db.pool, clients, clientsDir: dir, host, testRunner: runner, allowedHosts: ["console.test"],
+    operator: { username: "owner", passwordHash: await hashPassword(PW) }, limiter: new LoginLimiter({ perKey: 100, global: 100 }),
+  });
+  port = String(await server.listen(0));
+  base = `http://127.0.0.1:${port}`;
+});
+afterAll(async () => {
+  await runner?.stop();
+  await server?.close();
+  await db?.drop();
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
+/** fetch() does not let a caller set Host, so raw node:http is used for Host tests. */
+const withHost = (path: string, host: string | null) =>
+  new Promise<{ status: number; setCookie: string[] | undefined }>((resolve, reject) => {
+    const r = request(host === null ? { host: "127.0.0.1", port: Number(port), path, setHost: false } : { host: "127.0.0.1", port: Number(port), path, headers: { host } }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode ?? 0, setCookie: res.headers["set-cookie"] });
+    });
+    r.on("error", reject);
+    r.end();
+  });
+const login = async () => {
+  const c = new ConsoleClient(base);
+  expect(await c.login("owner", PW)).toBe(303);
+  return c;
+};
+
+describe("Host header and cookies (T3; review C3, C4)", () => {
+  it("a request under a foreign Host name is refused with 421 before anything else, so DNS rebinding cannot reach the console", async () => {
+    for (const h of [`attacker.example:${port}`, `127.0.0.1:${Number(port) + 1}`, "127.0.0.1", `localhost.attacker.example:${port}`, null]) {
+      const res = await withHost("/login", h);
+      // With no Host at all, Node's HTTP parser refuses the HTTP/1.1 request itself (400).
+      expect([h, res.status]).toEqual([h, h === null ? 400 : 421]);
+      expect(res.setCookie).toBeUndefined();
+    }
+    for (const h of [`127.0.0.1:${port}`, `localhost:${port}`, `console.test:${port}`, "console.test"]) {
+      const res = await withHost("/login", h);
+      expect([h, res.status]).toEqual([h, 200]);
+    }
+  });
+
+  it("a malformed cookie (any program on 127.0.0.1 can set one) does not break any page", async () => {
+    const res = await fetch(`${base}/login`, { headers: { cookie: "other=%E0%A4%A; x" } });
+    expect(res.status).toBe(200);
+    const c = await login();
+    const page = await fetch(`${base}/`, { headers: { cookie: `junk=%; ${c.cookieString()}; more=%E0%A4%A` } });
+    expect(page.status).toBe(200);
+  });
+
+  it("listens on any 127.x loopback address without allowNonLoopback, and refuses other addresses", async () => {
+    const s = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, host, testRunner: runner, operator: { username: "o", passwordHash: "x" } });
+    const p = await s.listen(0, "127.77.0.1");
+    expect((await fetch(`http://127.77.0.1:${p}/login`)).status).toBe(200);
+    await s.close();
+    for (const h of ["0.0.0.0", "10.0.0.1", "::", "128.0.0.1", "127.0.0.1.example"]) {
+      expect(() => new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, host, testRunner: runner, operator: { username: "o", passwordHash: "x" } }).listen(0, h)).toThrow(/refusing to listen/);
+    }
+  });
+});
+
+describe("login (review C11)", () => {
+  it("a wrong username still runs the password check, and the audit records only whether the username matched", async () => {
+    const time = async (user: string, pw: string) => {
+      const c = new ConsoleClient(base);
+      const t0 = performance.now();
+      expect(await c.login(user, pw)).toBe(401);
+      return performance.now() - t0;
+    };
+    const wrongPw = await time("owner", "wrong password");
+    const wrongUser = await time("not-the-owner +919876543210", "wrong password");
+    expect(wrongUser).toBeGreaterThan(wrongPw * 0.3); // scrypt ran for both
+    const rows = (await db.pool.query(`SELECT detail FROM wf.audit_log WHERE action = 'console:login_failed' ORDER BY id`)).rows.map((r) => r.detail);
+    expect(rows.slice(-2)).toEqual([{ operator: "-", usernameMatched: true }, { operator: "-", usernameMatched: false }]);
+    expect(JSON.stringify(rows)).not.toContain("not-the-owner");
+  });
+});
+
+describe("clients (review C9, C15)", () => {
+  const form = (over: Record<string, string | string[]>) => ({
+    id: "ha", name: "Overwritten", timezone: "Asia/Kolkata", permissions: ["bi:compute"], weekday: "MON", day_of_month: "1", sales_drop: "30", rto_spike: "10", refund_spike: "50",
+    owner_whatsapp: "+910000000077", report_emails: "x@example.invalid", store_url: "https://x.example.invalid", max_cost: "1", source: "fake", ...over,
+  });
+
+  it("'Add a client' with an existing id is refused (422) and the client is unchanged", async () => {
+    const c = await login();
+    const page = await c.get("/clients/new");
+    expect(page.text).toContain('name="mode" value="create"');
+    const r = await c.post("/clients/save", form({ mode: "create" }));
+    expect(r.status).toBe(422);
+    expect(r.text).toContain("A client with the id ha already exists");
+    expect(clients.get("ha")!.name).toBe("A");
+    expect((await c.post("/clients/save", form({ mode: "bogus" }))).status).toBe(400);
+  });
+
+  it("editing keeps the fake data seed and the offers, which can be edited", async () => {
+    const c = await login();
+    const page = await c.get("/clients/ha/edit");
+    expect(page.text).toContain('name="mode" value="edit"');
+    expect(page.text).toMatch(/name="seed" min="0" value="7"/);
+    const r = await c.post("/clients/save", form({ mode: "edit", name: "A2", seed: "7", offers: "ten_off|10% off your next order|BACK10" }));
+    expect(r.status).toBe(303);
+    expect(clients.get("ha")!.name).toBe("A2");
+    expect(clients.get("ha")!.dataSource).toEqual({ kind: "fake", seed: 7 });
+    expect(clients.get("ha")!.report.offers).toEqual({ ten_off: { text: "10% off your next order", code: "BACK10" } });
+    const saved = JSON.parse(await readFile(join(dir, "ha.json"), "utf8"));
+    expect(saved.dataSource).toEqual({ kind: "fake", seed: 7 });
+    expect((await c.post("/clients/save", form({ mode: "edit", offers: "bad line without bars" }))).status).toBe(422);
+  });
+
+  it("editing a client that does not exist is refused", async () => {
+    const c = await login();
+    expect((await c.post("/clients/save", form({ mode: "edit", id: "nosuch" }))).status).toBe(404);
+  });
+});
+
+describe("test runs (review C10, C15)", () => {
+  it("two test runs started at once start one engine", async () => {
+    const fresh = new TestRunner({ pool: db.pool, host, clients });
+    let starts = 0;
+    const orig = WorkerEngine.prototype.start;
+    WorkerEngine.prototype.start = function (this: WorkerEngine) {
+      starts++;
+      return orig.call(this);
+    };
+    try {
+      const [a, b] = await Promise.all([fresh.run("ha", "2026-11-16"), fresh.run("ha", "2026-11-16")]);
+      await fresh.settle(a);
+      await fresh.settle(b);
+      expect(starts).toBe(1);
+    } finally {
+      WorkerEngine.prototype.start = orig;
+      await fresh.stop();
+    }
+  });
+
+  it("resume() picks up a test run left unfinished by a restart, and only test runs", async () => {
+    const other = (await objectiveFor(queueFor(db), "ha", chainPlan([{ key: "only" }]))).objectiveId; // not a test run
+    const first = new TestRunner({ pool: db.pool, host, clients });
+    const id = await first.run("ha", "2026-11-23");
+    await first.stop({ abandon: true }); // as if the process died
+    const again = new TestRunner({ pool: db.pool, host, clients });
+    const resumed = await again.resume();
+    expect(resumed).toContain(id);
+    expect(resumed).not.toContain(other);
+    expect(again.isRunning(id)).toBe(true);
+    await again.settle(id);
+    // Settled by the resumed runner (completed, or partial if the abandoned engine had interrupted its task).
+    const st = (await db.pool.query(`SELECT status FROM wf.objectives WHERE id = $1`, [id])).rows[0].status;
+    expect(["COMPLETED", "PARTIAL"]).toContain(st);
+    await again.stop();
+  });
+});
+
+describe("database login (review C5)", () => {
+  it("the console refuses a superuser or the schema owner, and accepts a dedicated console login", async () => {
+    expect((await consoleLoginProblems(db.pool)).join("; ")).toMatch(/is a superuser/);
+    const tcp = await tcpTarget();
+    const suffix = randomBytes(3).toString("hex");
+    const made: string[] = [];
+    const connect = async (name: string, memberOf: (typeof CONSOLE_ROLES)[number] | Array<(typeof CONSOLE_ROLES)[number]>) => {
+      const password = randomBytes(24).toString("base64url");
+      await provisionLogin(db.pool, { name, memberOf, password });
+      made.push(name);
+      const pool = new pg.Pool({ ...tcp, database: db.name, user: name, password, max: 2 });
+      pool.on("error", () => {});
+      return pool;
+    };
+    const good = await connect(`login_console_${suffix}`, [...CONSOLE_ROLES]);
+    const thin = await connect(`login_cthin_${suffix}`, "wf_human");
+    try {
+      expect(await consoleLoginProblems(good)).toEqual([]);
+      expect(await consoleLoginProblems(thin)).toEqual([`login_cthin_${suffix} is not a member of wf_orchestrator, wf_worker`]);
+    } finally {
+      await good.end();
+      await thin.end();
+      for (const n of made) await dropLogin(db.pool, n);
+    }
+  });
+});

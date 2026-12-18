@@ -31,6 +31,29 @@ export async function audit(pool: Pool, operator: string, action: string, subjec
   await asRole(pool, "wf_orchestrator", false, (c) => c.query(`SELECT wf.audit_event($1, $2, $3)`, [`console:${action}`, subject.slice(0, 500), JSON.stringify({ operator, ...detail })]));
 }
 
+/**
+ * Review C5: the console must not run with more power than its roles give it.
+ * A superuser or the owner of the wf schema would bypass every grant, so the
+ * CLI refuses to start; the login must be a member of the roles it switches to.
+ */
+export async function consoleLoginProblems(pool: Pool): Promise<string[]> {
+  const r = (
+    await pool.query(
+      `SELECT current_user AS u, r.rolsuper AS su, r.rolbypassrls AS bypass,
+              (SELECT n.nspowner = r.oid FROM pg_namespace n WHERE n.nspname = 'wf') AS owner,
+              ARRAY(SELECT g FROM unnest($1::text[]) g WHERE NOT pg_has_role(current_user, g, 'MEMBER')) AS missing
+         FROM pg_roles r WHERE r.rolname = current_user`,
+      [["wf_human", "wf_orchestrator", "wf_worker"]],
+    )
+  ).rows[0] as { u: string; su: boolean; bypass: boolean; owner: boolean; missing: string[] };
+  const out: string[] = [];
+  if (r.su) out.push(`${r.u} is a superuser; create a console login with: pnpm console:login`);
+  else if (r.bypass) out.push(`${r.u} can bypass row security; use a console login from: pnpm console:login`);
+  if (r.owner) out.push(`${r.u} owns the wf schema (it would bypass every grant); use a console login from: pnpm console:login`);
+  if (!r.su && r.missing.length) out.push(`${r.u} is not a member of ${r.missing.join(", ")}`);
+  return out;
+}
+
 // ---- needs me ---------------------------------------------------------------
 export type PendingApproval = { id: string; tool: string | null; kind: string; summary: string; view: Record<string, unknown> | null; requestedAt: Date; client: string; objectiveId: string; taskId: string | null };
 

@@ -20,6 +20,10 @@ export class ConsoleClient {
   private cookieHeader(): Record<string, string> {
     return this.jar.size ? { cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {};
   }
+  /** The cookie header value this client sends (for tests that add cookies of their own). */
+  cookieString(): string {
+    return this.cookieHeader().cookie ?? "";
+  }
   cookie(name: string): string | undefined {
     return this.jar.get(name);
   }

@@ -137,9 +137,19 @@ export class TestRunner {
     for (const t of testRunTools(o.host)) this.registry.register(t);
   }
 
-  private async start(): Promise<{ engine: WorkerEngine; orch: Orchestrator; queue: Queue }> {
+  private starting: Promise<{ engine: WorkerEngine; orch: Orchestrator; queue: Queue }> | null = null;
+
+  /** Review C10: one engine, however many runs start at once (the start promise is shared). */
+  private start(): Promise<{ engine: WorkerEngine; orch: Orchestrator; queue: Queue }> {
+    this.starting ??= this.startOnce().catch((err) => {
+      this.starting = null;
+      throw err;
+    });
+    return this.starting;
+  }
+
+  private async startOnce(): Promise<{ engine: WorkerEngine; orch: Orchestrator; queue: Queue }> {
     const queue = new Queue(this.o.pool, { worker: "wf_worker", orchestrator: "wf_orchestrator", human: "wf_human" });
-    if (this.engine && this.orch) return { engine: this.engine, orch: this.orch, queue };
     const raw = JSON.parse(await readFile(join(AGENTS_DIR, `${TEST_AGENT}.json`), "utf8"));
     const def = await buildDefinition(raw, `${TEST_AGENT}.json`, AGENTS_DIR, { registry: this.registry });
     assertCannotSend(def.tools.map((n) => this.registry.get(n)!));
@@ -163,8 +173,28 @@ export class TestRunner {
     const label = this.o.host.forIdentity({ projectId: client }).dataLabel;
     const o = await queue.createObjective({ projectId: client, statement: `TEST RUN (nothing is sent): weekly report for ${client}, week from ${weekStart}`, hardConstraints: ["This is a test run: nothing is sent."], maxCostUsd: 1, maxTasks: 2, maxConcurrentAgents: 2, maxAgentSpawns: 10, maxApprovalRequests: 1 });
     await queue.persistPlan(o, testRunPlan(client, weekStart, label ? `${label.label}, covering ${label.from} to ${label.to}` : null));
-    this.running.set(o, orch.runUntilSettled(o, { timeoutMs: 60_000 }).catch(() => {}).finally(() => this.running.delete(o)));
+    this.track(orch, o);
     return o;
+  }
+
+  private track(orch: Orchestrator, o: string): void {
+    this.running.set(o, orch.runUntilSettled(o, { timeoutMs: 60_000 }).catch(() => {}).finally(() => this.running.delete(o)));
+  }
+
+  /**
+   * Review C15: at startup, continue test runs a restart left unfinished. Only
+   * objectives created as test runs ("TEST RUN" statement) are picked up.
+   */
+  async resume(): Promise<string[]> {
+    const ids = (
+      await this.o.pool.query(
+        `SELECT id FROM wf.objectives WHERE statement LIKE 'TEST RUN%' AND status = 'ACTIVE' ORDER BY created_at`,
+      )
+    ).rows.map((r) => r.id as string);
+    if (!ids.length) return [];
+    const { orch } = await this.start();
+    for (const id of ids) if (!this.running.has(id)) this.track(orch, id);
+    return ids;
   }
 
   isRunning(objectiveId: string): boolean {
@@ -175,10 +205,14 @@ export class TestRunner {
     await this.running.get(objectiveId);
   }
 
-  async stop(): Promise<void> {
-    await Promise.allSettled([...this.running.values()]);
+  /** Stop. With abandon (tests: "as if the process died"), runs in flight are not waited for. */
+  async stop(opts: { abandon?: boolean } = {}): Promise<void> {
+    if (!opts.abandon) await Promise.allSettled([...this.running.values()]);
+    await this.starting?.catch(() => {});
     await this.engine?.stop();
     this.engine = null;
     this.orch = null;
+    this.starting = null;
+    this.running.clear();
   }
 }

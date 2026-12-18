@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hashPassword, LoginLimiter, sameToken, verifyPassword } from "../../src/console/auth.ts";
 import { applyReturns, checkCsvFile, combineImports, ImportError, importOrders, parseCsv, toPaise } from "../../src/console/csv-import.ts";
 import { html, maskPhones, untrusted } from "../../src/console/html.ts";
+import { isLoopback, runState } from "../../src/console/server.ts";
 
 const HEAD = "Name,Created at,Financial Status,Payment Method,Subtotal,Discount Amount,Shipping,Total,Refunded Amount,Shipping Zip,Lineitem sku,Lineitem quantity,Lineitem price";
 
@@ -105,5 +106,21 @@ describe("operator authentication", () => {
     expect(l.blocked("3.3.3.3")).toBe(true); // global limit
     now += 16 * 60_000;
     expect(l.blocked("1.1.1.1")).toBe(false);
+  });
+});
+
+describe("console helpers (review C4, C15)", () => {
+  it("a verified report whose send was rejected is labelled so, not 'failed'", () => {
+    const t = (status: string, cancel: string | null = null) => ({ status, cancel });
+    expect(runState("CANCELLED", [t("COMPLETED"), t("CANCELLED", "send rejected by owner: wrong week")])).toBe("verified; send rejected");
+    expect(runState("FAILED", [t("FAILED")])).toBe("failed");
+    expect(runState("CANCELLED", [t("CANCELLED", "objective cancelled")])).toBe("failed");
+    expect(runState("COMPLETED", [t("COMPLETED")])).toBe("done");
+    expect(runState("ACTIVE", [t("COMPLETED"), t("BLOCKED")])).toBe("waiting for a person");
+  });
+
+  it("loopback means any 127.x.y.z, ::1 or localhost", () => {
+    for (const h of ["127.0.0.1", "127.77.0.1", "127.255.255.254", "::1", "localhost"]) expect([h, isLoopback(h)]).toEqual([h, true]);
+    for (const h of ["0.0.0.0", "128.0.0.1", "127.0.0.256", "127.0.0.1.example", "::", "10.0.0.1", "localhost.example"]) expect([h, isLoopback(h)]).toEqual([h, false]);
   });
 });
