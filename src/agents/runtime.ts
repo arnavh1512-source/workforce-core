@@ -1,6 +1,6 @@
 import type { HoneytokenGuard } from "../core/honeytokens.ts";
 import { WorkforceError } from "../core/errors.ts";
-import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
+import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type StopReason, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ToolSession } from "../tools/gateway.ts";
 import { SUBMIT_RESULT, toToolSpec } from "../tools/registry.ts";
@@ -12,6 +12,7 @@ import { validateAgainst } from "./schema.ts";
 /** Everything needed to resume a run; written at every checkpoint. */
 export type RuntimeState = {
   messages: ChatMessage[];
+  lastStopReason?: StopReason;
   turns: number;
   toolCalls: number;
   schemaReasks: number;
@@ -82,6 +83,10 @@ export type RunOptions = {
   remainingBudgetUsd?: () => Promise<number> | number;
   resume?: RuntimeState | null;
   onCheckpoint?: (state: RuntimeState, taint: { tainted: boolean; by?: string }) => Promise<void>;
+  /** Preserve billable usage without inventing a dollar amount for an unknown model. */
+  onUnpricedUsage?: (u: {
+    model: string; requestedModel: string; providerRequestId: string | null; usage: RuntimeState["usage"]; turn: number;
+  }) => Promise<void>;
   onUsage?: (u: { model: string; usage: RuntimeState["usage"]; costUsd: number; turn: number }) => Promise<void>;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
@@ -98,6 +103,11 @@ export type RunOptions = {
 
 /** Tokens and fixed overhead the guard adds to the byte count of a request. */
 const REQUEST_OVERHEAD_TOKENS = 1000;
+
+// Keep provider-supplied identifiers safe for the size-limited JSONB audit log.
+function auditIdentifier(value: string): string {
+  return value.slice(0, 256).replace(/[\u0000\uD800-\uDFFF]/gu, "?");
+}
 
 /**
  * The generic agent runtime. Any definition runs through this one loop; the
@@ -126,6 +136,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     ? structuredClone(opts.resume)
     : { messages: [], turns: 0, toolCalls: 0, schemaReasks: 0, providerAttempts: 0, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsd: 0 };
 
+  const inputUsed = () => state.usage.inputTokens + state.usage.cacheReadTokens + state.usage.cacheWriteTokens;
   const finish = (outcome: RunOutcome): RunResult => {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onOuter);
@@ -194,11 +205,14 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       maxOutputTokens: Math.min(def.model.maxOutputTokensPerCall, outputLeft),
       ...((opts.effort ?? def.effort) ? { effort: opts.effort ?? def.effort } : {}),
     };
-    if (state.usage.inputTokens >= limits.maxInputTokens) {
-      return finish({ status: "failed", reason: "token_limit", detail: "input token budget used up", retryable: true });
-    }
     // Bytes of the serialised request bound its token count from above (ADR-0019, A5).
     const inputUpper = Buffer.byteLength(JSON.stringify(request), "utf8") + REQUEST_OVERHEAD_TOKENS;
+    // Deterministic providers can know their exact token count locally. Keep the
+    // conservative spend bound independent of that optional capability.
+    const nextInput = opts.provider.live ? inputUpper : opts.provider.countInputTokens?.(request) ?? inputUpper;
+    if (!Number.isSafeInteger(nextInput) || nextInput < 0 || nextInput > limits.maxInputTokens - inputUsed()) {
+      return finish({ status: "failed", reason: "token_limit", detail: "next request could exceed the input token budget", retryable: true });
+    }
     // Spend guard: refuse a call whose worst case could exceed what is left.
     let worst: number;
     try {
@@ -241,6 +255,10 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       }
       const cap = Math.min(policy.backoff.maxMs, policy.backoff.baseMs * 2 ** (state.providerAttempts - 1));
       const delay = Math.max(policy.backoff.jitter === "full" ? random() * cap : cap, pe.retryAfterMs ?? 0);
+      // Never shorten Retry-After and retry early, or let a huge delay overflow a timer.
+      if (!Number.isFinite(delay) || delay >= def.timeoutMs - (now() - started) || delay > 2_147_483_647) {
+        return finish({ status: "provider_exhausted", detail: "retry delay exceeds the available wait time" });
+      }
       try {
         await sleep(delay, signal);
       } catch {
@@ -249,24 +267,33 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       continue;
     }
 
-    // Batch 4: a reply from another model is refused (dated snapshot names of the same model are accepted).
-    if (response.model !== model.model && !response.model.startsWith(`${model.model}-`)) {
-      return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${response.model}, not ${model.model}; models are never switched mid-task`, retryable: false });
-    }
+    // Account for the response before enforcing the pinned model identity.
     state.turns++;
-    let callCost: number;
-    try {
-      callCost = opts.prices.cost(response.model, response.usage);
-    } catch (err) {
-      return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
-    }
     state.usage.inputTokens += response.usage.inputTokens;
     state.usage.outputTokens += response.usage.outputTokens;
     state.usage.cacheReadTokens += response.usage.cacheReadTokens;
     state.usage.cacheWriteTokens += response.usage.cacheWriteTokens;
-    state.costUsd += callCost;
-    await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
+    const usageEvent = { model: response.model, usage: { ...response.usage }, turn: state.turns };
+    if (!opts.prices.has(response.model)) {
+      const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
+      await opts.onUnpricedUsage?.({
+        model: auditIdentifier(response.model), requestedModel: auditIdentifier(model.model), turn: state.turns,
+        providerRequestId: response.providerRequestId == null ? null : auditIdentifier(response.providerRequestId),
+        usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
+      });
+    } else {
+      const callCost = opts.prices.cost(response.model, response.usage);
+      state.costUsd += callCost;
+      await opts.onUsage?.({ ...usageEvent, costUsd: callCost });
+    }
+    if (response.model !== model.model) {
+      return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${auditIdentifier(response.model)}, not ${auditIdentifier(model.model)}; models are never switched mid-task`, retryable: false });
+    }
+    if (inputUsed() > limits.maxInputTokens) {
+      return finish({ status: "failed", reason: "token_limit", detail: "provider exceeded the input token budget", retryable: false });
+    }
 
+    state.lastStopReason = response.stopReason;
     state.messages.push({ role: "assistant", content: response.content });
     try {
       await opts.onCheckpoint?.(structuredClone(state), session.taint);
@@ -274,9 +301,6 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       if (err instanceof LeaseLostError) return finish({ status: "lost" });
       throw err;
     }
-    if (response.stopReason === "refusal") return finish({ status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false });
-    if (response.stopReason === "context_exceeded") return finish({ status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false });
-
     const r = await handleAssistant(response.content);
     if (r) return finish(r);
   }
@@ -284,6 +308,16 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   /** Process one assistant message; returns an outcome to stop, or null to continue. */
   async function handleAssistant(content: AssistantPart[]): Promise<RunOutcome | null> {
     const calls = content.filter((p): p is ToolCallPart => p.type === "tool_call");
+    // Checkpoint replay must apply the same rules before executing any tool.
+    const stop = state.lastStopReason;
+    if (stop === "refusal") return { status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false };
+    if (stop === "context_exceeded") return { status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false };
+    if (stop !== "tool_use" && !(stop === "end" && calls.length === 0)) {
+      return { status: "failed", reason: "provider_error", detail: `cannot process assistant turn with stop reason ${stop ?? "missing"}`, retryable: false };
+    }
+    if (calls.filter((call) => call.name === SUBMIT_RESULT).length > 1) {
+      return { status: "failed", reason: "provider_error", detail: "multiple submit_result calls in one turn", retryable: false };
+    }
     const results: ContentPart[] = [];
     if (calls.length === 0) {
       const invalid = await invalidOutput(["you ended your turn without calling submit_result"]);

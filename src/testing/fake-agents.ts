@@ -44,6 +44,10 @@ export class FakeAgentProvider implements ModelProvider {
     this.behavior = behavior;
   }
 
+  countInputTokens(request: GenerateRequest): number {
+    return Math.ceil(Buffer.byteLength(JSON.stringify(request.messages)) / 4);
+  }
+
   async generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse> {
     this.calls++;
     // The task input part (client notes, when given, come before it: batch 4 layout).
@@ -82,7 +86,7 @@ export class FakeAgentProvider implements ModelProvider {
       stopReason: "text" in action ? "end" : "tool_use",
       rawStopReason: null,
       usage: {
-        inputTokens: Math.ceil(Buffer.byteLength(JSON.stringify(request.messages)) / 4),
+        inputTokens: this.countInputTokens(request),
         outputTokens: Math.ceil(Buffer.byteLength(JSON.stringify(content)) / 4),
         cacheReadTokens: 0,
         cacheWriteTokens: 0,

@@ -6,7 +6,7 @@ M1 (real-provider work) is blocked until an API key is supplied. Everything sinc
 - [x] **Thinking blocks: handled (pre-M1, with no real calls).** The adapter maps `thinking` and `redacted_thinking` to opaque parts (`src/providers/types.ts`) and sends them back unchanged. Checkpoints and cassettes keep them. Altered or foreign parts are refused before sending, and every other unknown block type still fails closed. Tested through the runtime, the real SDK and a fake Messages API that rejects a request dropping a block issued with a returned `tool_use`: a 3-turn tool run, a crash and resume, and a negative control (`test/unit/providers.thinking.test.ts`).
 - [ ] **Confirm against the real API:** that blocks come back as this SDK version types them, that the real check matches what the fake enforces (blocks tied to the response, and to the model and conversation), and that summarized thinking (`display: "summarized"`) passes through too if it is ever enabled.
 - [ ] **`max_tokens` includes thinking.** `maxOutputTokensPerCall` (planner 2048, worker 4096, verifier 2048) must leave room for thinking. Measure stop reasons on real runs.
-- [ ] **Effort.** Decide `output_config.effort` per definition (the model default is `medium`). The runtime sends none today.
+- [ ] **Effort.** Decide `output_config.effort` per definition (the model default is `medium`). Unset effort leaves the provider default intact.
 - [ ] **Forced tool choice skips thinking.** The runtime uses `tool_choice: auto`. Keep it so.
 - [ ] **Record real cassettes** (`RecordingProvider`, provenance `recorded`) for planner, worker and verifier, and pass the replay tests against them (ADR-0002 exit criterion).
 
@@ -90,7 +90,7 @@ Measurements that need a real model:
 - [ ] **Review timeout:** the 120 s default against real verifier latency.
 
 ## Add-on: what needs a real model, provider or deployment (ADR-0028 to ADR-0032)
-- [ ] **Effort:** the Anthropic adapter does not send `effort` yet; it is only fingerprinted on replay. Add it, then run `compareEffort` per role on real runs.
+- [ ] **Effort:** validate the configured effort on recorded runs and run `compareEffort` per role.
 - [ ] **Shared limits:** replace `DEFAULT_SHARED_LIMITS` with the provider's real limits, and check the limit-hit rate in `pnpm allocator:sim` against real 429s.
 - [ ] **Honeytoken plants:** plant the tokens in real places (a real secrets store entry, a DNS name that resolves to nothing, an internal service name, an unshared directory on the deployment) and connect an alert channel beyond the console.
 - [ ] **Inbound quality:** run the inbound golden set (`pnpm inbound:evals`) with a real model instead of the scripted careful agent. Measure invented facts caught, false handoffs, and clarify rate.

@@ -89,6 +89,7 @@ export function toAnthropicParams(req: GenerateRequest): MessageCreateParamsNonS
     messages: req.messages.map(toMessageParam),
   };
   if (req.system !== undefined) params.system = req.system;
+  if (req.effort !== undefined) params.output_config = { effort: req.effort };
   if (req.stopSequences?.length) params.stop_sequences = req.stopSequences;
   if (req.tools?.length) {
     params.tools = req.tools.map(
