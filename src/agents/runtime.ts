@@ -273,8 +273,10 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     state.usage.outputTokens += response.usage.outputTokens;
     state.usage.cacheReadTokens += response.usage.cacheReadTokens;
     state.usage.cacheWriteTokens += response.usage.cacheWriteTokens;
+    const sameModelSnapshot = response.model.startsWith(`${model.model}-`) && /^\d{8}$/.test(response.model.slice(model.model.length + 1));
+    const pricedModel = opts.prices.has(response.model) ? response.model : sameModelSnapshot && opts.prices.has(model.model) ? model.model : null;
     const usageEvent = { model: response.model, usage: { ...response.usage }, turn: state.turns };
-    if (!opts.prices.has(response.model)) {
+    if (!pricedModel) {
       const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
       await opts.onUnpricedUsage?.({
         model: auditIdentifier(response.model), requestedModel: auditIdentifier(model.model), turn: state.turns,
@@ -282,11 +284,16 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
         usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
       });
     } else {
-      const callCost = opts.prices.cost(response.model, response.usage);
+      let callCost: number;
+      try {
+        callCost = opts.prices.cost(pricedModel, response.usage);
+      } catch (err) {
+        return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
+      }
       state.costUsd += callCost;
       await opts.onUsage?.({ ...usageEvent, costUsd: callCost });
     }
-    if (response.model !== model.model) {
+    if (response.model !== model.model && !sameModelSnapshot) {
       return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${auditIdentifier(response.model)}, not ${auditIdentifier(model.model)}; models are never switched mid-task`, retryable: false });
     }
     if (inputUsed() > limits.maxInputTokens) {
@@ -309,7 +316,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   async function handleAssistant(content: AssistantPart[]): Promise<RunOutcome | null> {
     const calls = content.filter((p): p is ToolCallPart => p.type === "tool_call");
     // Checkpoint replay must apply the same rules before executing any tool.
-    const stop = state.lastStopReason;
+    const stop = state.lastStopReason ?? (calls.length > 0 ? "tool_use" : "end");
     if (stop === "refusal") return { status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false };
     if (stop === "context_exceeded") return { status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false };
     if (stop !== "tool_use" && !(stop === "end" && calls.length === 0)) {

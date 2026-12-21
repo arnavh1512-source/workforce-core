@@ -98,6 +98,26 @@ describe("generic runtime", () => {
     expect(audit).toEqual([{ model, requestedModel: FAKE_MODEL, providerRequestId: "fake-1", turn: 1, usage: result.state.usage }]);
   });
 
+  it("accepts and prices an official dated snapshot of the requested model", async () => {
+    const provider = new FakeAgentProvider(() => ({ submit: ok }));
+    const generate = provider.generate.bind(provider);
+    const snapshot = FAKE_MODEL + "-20261217";
+    provider.generate = async (req, opts) => ({ ...await generate(req, opts), model: snapshot });
+    const records: unknown[] = [];
+    const { p } = run(() => ({ submit: ok }), { provider, onUsage: async u => { records.push(u); } });
+    const result = await p;
+    expect(result.status).toBe("submitted");
+    expect(result.state.costUsd).toBe(FAKE_PRICES.cost(FAKE_MODEL, result.state.usage));
+    expect(records).toMatchObject([{ model: snapshot, costUsd: result.state.costUsd }]);
+  });
+
+  it("converts a pricing implementation error into an internal failure", async () => {
+    const prices = { ...FAKE_PRICES, cost: () => { throw new Error("price lookup failed"); } } as unknown as PriceTable;
+    const { p, provider } = run(() => ({ submit: ok }), { prices });
+    await expect(p).resolves.toMatchObject({ status: "failed", reason: "internal_error", retryable: false });
+    expect(provider.calls).toBe(0); // preflight pricing fails before dispatch
+  });
+
   it("charges the returned model's price before rejecting a model switch", async () => {
     const provider = new FakeAgentProvider(() => ({ submit: ok }));
     const generate = provider.generate.bind(provider);
@@ -207,7 +227,7 @@ describe("generic runtime", () => {
     const { state } = await run(() => ({ submit: ok })).p;
     delete state.lastStopReason;
     const resumed = run(() => ({ submit: ok }), { resume: state });
-    expect(await resumed.p).toMatchObject({ status: "failed", reason: "provider_error" });
+    expect(await resumed.p).toMatchObject({ status: "submitted" });
     expect(resumed.provider.calls).toBe(0);
   });
 
