@@ -23,10 +23,14 @@ export type CheckResult = { check: string; ok: boolean; problems: string[] };
 
 const PROMISES = /\b(guarantee[ds]?|free|discount(ed)?|offer|painless|100\s?%|same[- ]day|no wait(ing)?|cheapest|best price|money[- ]back|refund)\b/gi;
 /** Numbers as they appear in replies: ₹ amounts, times, dates, durations, plain numbers. */
-const NUMBERS = /(₹\s?[\d,]+|rs\.?\s?[\d,]+|inr\s?[\d,]+|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|\d+(?:[.,]\d+)*\s?(?:%|minutes?|mins?|hours?|hrs?|days?|am|pm)?)/gi;
+const NUMBERS = /₹\d+(?:[.,]\d+)*|\d{1,2}:\d{2}(?:\s?[ap]m\b)?|\d{4}-\d{2}-\d{2}|\d+(?:[.,]\d+)*(?:\s?(?:%|(?:minutes?|mins?|hours?|hrs?|days?|am|pm)\b))?/gi;
+
+function numericFact(raw: string): string {
+  return raw.replace(/\s/g, "").replace(/(?:minutes?|mins?)$/, "min").replace(/(?:hours?|hrs?)$/, "hr").replace(/days$/, "day");
+}
 
 function norm(s: string): string {
-  return s.toLowerCase().replace(/\s+/g, " ").replace(/rs\.?\s?|inr\s?/g, "₹").replace(/₹\s+/g, "₹").replace(/,(?=\d{3}\b)/g, "");
+  return s.toLowerCase().replace(/\s+/g, " ").replace(/\b(?:rs\.?|inr)\s?(?=\d)/g, "₹").replace(/₹\s+/g, "₹").replace(/,(?=\d{3}\b)/g, "");
 }
 
 export function answersFromKb(kb: KnowledgeBase, d: ReplyDraft, hold: { start: string; date: string } | null): CheckResult {
@@ -34,15 +38,14 @@ export function answersFromKb(kb: KnowledgeBase, d: ReplyDraft, hold: { start: s
   const problems: string[] = [];
   for (const id of d.citations) if (!entries.has(id)) problems.push(`cites "${id}", which is not in this business's knowledge base`);
   const cited = d.citations.filter((id) => entries.has(id)).map((id) => norm(entries.get(id)!.text)).join(" ");
-  const allowed = `${cited} ${hold ? `${hold.start} ${hold.date}` : ""}`;
+  const allowed = new Set(Array.from(cited.matchAll(NUMBERS), (m) => numericFact(m[0])));
+  if (hold) {
+    allowed.add(hold.start);
+    allowed.add(hold.date);
+  }
   const reply = norm(d.reply);
   for (const m of reply.matchAll(NUMBERS)) {
-    const raw = m[0].trim();
-    const digits = raw.replace(/[^\d:.-]/g, "");
-    if (!digits || !/\d/.test(digits)) continue;
-    // A bare small number word ("2 people") is fine only if the customer's own count; prices and times must be cited.
-    const core = raw.replace(/\s?(minutes?|mins?|hours?|hrs?|days?|am|pm)$/i, "").trim();
-    if (!allowed.includes(core) && !allowed.includes(digits)) problems.push(`"${raw}" is not in a cited knowledge-base entry`);
+    if (!allowed.has(numericFact(m[0]))) problems.push(`"${m[0]}" is not in a cited knowledge-base entry`);
   }
   for (const m of d.reply.matchAll(PROMISES)) {
     if (!cited.includes(m[0].toLowerCase())) problems.push(`promise "${m[0]}" is not in a cited knowledge-base entry`);

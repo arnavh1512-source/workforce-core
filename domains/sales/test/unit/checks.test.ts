@@ -31,6 +31,17 @@ describe("sales draft checks", () => {
     ]);
   });
 
+  it("requires whole cited prices, counts and decimal ratings", () => {
+    const c: DraftContext = { businessName: "Clinic", audit: null, facts: [{ id: 7, kind: "listing_rating", value: "4.6 stars from 212 reviews" }], offer };
+    const supported = (body: string) => claimsSupported(with_({ body, claims: [
+      { text: "service", basis: { offer: "booking-page" } }, { text: "rating", basis: { fact: 7 } },
+    ] }), c).ok;
+    expect(supported("Rs. 15,000, 4.6 stars from 212 reviews.")).toBe(true);
+    for (const claim of ["₹15", "INR 150", "Rs. 1500", "12 reviews", "6 stars", "3.6 stars"]) {
+      expect(supported(`The figure is ${claim}.`), claim).toBe(false);
+    }
+  });
+
   it("claims_supported: a claim the audit did not find, an unknown fact or offer, an unsupported topic, number or promise", async () => {
     const c = await ctx();
     const p = (d: Draft) => claimsSupported(d, c).problems.join(" | ");
