@@ -141,12 +141,14 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
     reach.set(k, s);
     return s;
   };
-  const sharedResources: Record<string, string[]> = {};
-  for (const t of tasks) for (const r of t.sharedResources ?? []) (sharedResources[r] ??= []).push(t.key);
-  // Two writers of one artifact are a shared resource too: conflicts would be
-  // detected at write time (never a silent overwrite), but a plan that makes
-  // them race is rejected up front.
-  for (const t of tasks) for (const a of t.artifacts ?? []) if (a.access === "write") (sharedResources[`artifact:${a.name}`] ??= []).push(t.key);
+  // Resource names are supplied by the planner and can include Object prototype names.
+  const sharedResources: Record<string, string[]> = Object.create(null);
+  for (const t of tasks) {
+    const resources = new Set(t.sharedResources);
+    // A writer can also explicitly declare the artifact as a shared resource.
+    for (const a of t.artifacts ?? []) if (a.access === "write") resources.add(`artifact:${a.name}`);
+    for (const r of resources) (sharedResources[r] ??= []).push(t.key);
+  }
   for (const [resource, users] of Object.entries(sharedResources)) {
     for (let i = 0; i < users.length; i++) {
       for (let j = i + 1; j < users.length; j++) {
@@ -181,7 +183,7 @@ export function validatePlan(raw: PlannerOutput, limits: PlanLimits): { ok: true
       criteria,
       verificationMethod: t.verification === "verifier_agent" ? "verifier_agent" : criteria.length > 0 && criteria.every((c) => c.check) ? "acceptance_checks" : "none",
       priority: t.priority ?? 0,
-      sharedResources: t.sharedResources ?? [],
+      sharedResources: [...new Set(t.sharedResources)],
       artifacts: t.artifacts ?? [],
     });
   }

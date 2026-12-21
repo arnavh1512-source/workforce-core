@@ -44,6 +44,21 @@ describe("plan validation", () => {
     expect(validatePlan({ mode: "sequential", delegationReason: "context_bloat", estimatedTokenMultiple: 2, tasks: [t("x", [], shared), t("y", ["x"], shared)] }, limits).ok).toBe(true);
   });
 
+  it.each(["constructor", "__proto__", "toString"])("checks parallel use of %s like any other resource", (resource) => {
+    const shared = { sharedResources: [resource] };
+    const r = validatePlan(fan([t("x", [], shared), t("y", [], shared), t("s", ["x", "y"])]), limits);
+    expect(problems(r)).toContain(`both use shared resource "${resource}"`);
+  });
+
+  it("counts a writer once even with repeated explicit claims, but rejects a second writer", () => {
+    const writer = { artifacts: [{ name: "report", access: "write" as const }] };
+    const x = t("x", [], { ...writer, sharedResources: ["artifact:report", "artifact:report"] });
+    const sink = t("s", ["x", "y"]);
+    const r = validatePlan(fan([x, t("y"), sink]), limits);
+    expect(r).toMatchObject({ ok: true, plan: { notes: { sharedResources: { "artifact:report": ["x"] } } } });
+    expect(problems(validatePlan(fan([x, t("y", [], writer), sink]), limits))).toContain('both use shared resource "artifact:report"');
+  });
+
   it("only all-executable criteria make a task verifiable; text-only criteria are recorded as unchecked", () => {
     const r = validatePlan(fan([t("x"), t("y", [], { acceptanceCriteria: [{ text: "reads well" }] }), t("s", ["x", "y"])]), limits);
     expect(r.ok).toBe(true);
