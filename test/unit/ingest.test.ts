@@ -15,6 +15,20 @@ describe("shared ingest", () => {
     expect(normalisePhone("098765 43210")).toBe("+919876543210");
   });
 
+  it.each([
+    "2026-02-29T10:15:00Z",
+    "2026-02-30 10:15:00 +0530",
+    "2026-04-31T23:59:59.500-04:00",
+    "2100-02-29T12:00:00+05:30",
+  ])("rejects an impossible calendar day before zone conversion: %s", (value) => {
+    expect(parseDate(value, "Asia/Kolkata")).toEqual({ error: "is not a date and time" });
+  });
+
+  it("keeps leap-day timestamps that cross a UTC date boundary", () => {
+    expect(parseDate("2024-02-29 00:15:00 +0530", "UTC")).toEqual({ iso: "2024-02-28T18:45:00.000Z" });
+    expect(parseDate("2024-02-29T23:59:59.500-04:00", "UTC")).toEqual({ iso: "2024-03-01T03:59:59.500Z" });
+  });
+
   it("header detection skips title lines; suggestions never repeat a field", () => {
     const rows = parseCsv("Company Ltd\nPeriod: Nov\n\nDate,Amount,Narration,Amount\n1/1/2026,5,x,6\n");
     const tables = { variants: { date: "date", amount: "amount", narration: "text" } as const };

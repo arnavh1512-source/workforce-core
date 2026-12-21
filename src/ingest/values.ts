@@ -49,6 +49,12 @@ const validDay = (y: number, mo: number, d: number) => mo >= 1 && mo <= 12 && d 
  */
 export function parseDate(text: string, timeZone: string, order?: DateOrder): ParsedDate {
   const t = text.trim();
+  // Date silently rolls impossible days into the next month. Check the source
+  // calendar date before applying an offset that can legitimately change it.
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})[ T]/.exec(t);
+  if (calendar && !validDay(Number(calendar[1]), Number(calendar[2]), Number(calendar[3]))) {
+    return { error: "is not a date and time" };
+  }
   const shop = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}) ?([+-]\d{2}):?(\d{2})$/.exec(t);
   if (shop) {
     const d = new Date(`${shop[1]}T${shop[2]}${shop[3]}:${shop[4]}`);
