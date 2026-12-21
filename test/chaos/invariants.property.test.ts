@@ -58,7 +58,7 @@ const scenarioArb = fc.record({
   ops: fc.array(opArb, { minLength: 15, maxLength: 50 }),
 });
 
-async function checkInvariants(o: string, terminalSnap: Map<string, unknown>, acked: Array<{ task: string; version: number }>) {
+async function checkInvariants(o: string, writeFences: Map<string, bigint>, terminalSnap: Map<string, unknown>, acked: Array<{ task: string; version: number }>) {
   const one = async (sql: string) => (await db.pool.query(sql, [o])).rows;
   // A. no task past PENDING while a dependency is incomplete
   expect(await one(`SELECT t.id FROM wf.tasks t JOIN wf.task_dependencies d ON d.task_id = t.id JOIN wf.tasks u ON u.id = d.depends_on
@@ -72,8 +72,10 @@ async function checkInvariants(o: string, terminalSnap: Map<string, unknown>, ac
   // D and E. legal, gap-free event chains; fence tokens strictly increase on claim
   const ev = await one(`SELECT e.task_id, e.from_status, e.to_status, (e.detail->>'fence_token')::bigint AS fence FROM wf.task_events e JOIN wf.tasks t ON t.id = e.task_id WHERE t.objective_id = $1 ORDER BY e.id`);
   const rules = new Set((await db.pool.query(`SELECT from_status || '>' || to_status AS k FROM wf.task_transition_rules`)).rows.map((r) => r.k));
+  const claims = new Map<string, bigint>();
   const last = new Map<string, { to: string; fence: bigint }>();
   for (const e of ev) {
+    if (e.to_status === "CLAIMED") claims.set(e.task_id, BigInt(e.fence));
     const prev = last.get(e.task_id);
     if (prev) {
       expect(e.from_status, "D: gap in history").toBe(prev.to);
@@ -82,16 +84,24 @@ async function checkInvariants(o: string, terminalSnap: Map<string, unknown>, ac
     }
     last.set(e.task_id, { to: e.to_status, fence: e.fence === null ? -1n : BigInt(e.fence) });
   }
-  // F. outputs and G. checkpoints carry the fence of the latest claim made before them (no stale write landed)
-  for (const table of ["task_outputs", "task_checkpoints"]) {
-    const bad = await one(`
-      SELECT x.task_id FROM wf.${table} x JOIN wf.tasks t ON t.id = x.task_id
-       WHERE t.objective_id = $1
-         AND x.fence_token IS DISTINCT FROM (SELECT (e.detail->>'fence_token')::bigint FROM wf.task_events e
-                                              WHERE e.task_id = x.task_id AND e.to_status = 'CLAIMED' AND e.at <= x.created_at
-                                              ORDER BY e.id DESC LIMIT 1)`);
-    expect(bad, `${table === "task_outputs" ? "F" : "G"}: write from a stale fence`).toEqual([]);
+  // F/G. Operations are serial and checked after every step. The only composite
+  // step reaps and claims, never writes an output or checkpoint. Each new row
+  // must therefore match the latest claim in event order at first observation.
+  // Keep that claim across takeovers, independent of wall-clock adjustments.
+  const writes = await one(`
+    SELECT 'F' AS kind, x.task_id, x.version AS n, x.fence_token FROM wf.task_outputs x
+      JOIN wf.tasks t ON t.id = x.task_id WHERE t.objective_id = $1
+    UNION ALL
+    SELECT 'G', x.task_id, x.seq, x.fence_token FROM wf.task_checkpoints x
+      JOIN wf.tasks t ON t.id = x.task_id WHERE t.objective_id = $1`);
+  for (const row of writes) {
+    const key = `${row.kind}:${row.task_id}:${row.n}`;
+    const expected = writeFences.get(key) ?? claims.get(row.task_id);
+    expect(expected, `${key}: write without a claim`).toBeDefined();
+    expect(BigInt(row.fence_token), `${key}: write from a stale fence`).toBe(expected);
+    writeFences.set(key, expected!);
   }
+  expect(writes.length, "F/G: a previously observed write disappeared").toBe(writeFences.size);
   // H. terminal tasks never change
   const rows = await one(`SELECT id, to_jsonb(t) - 'last_actor' AS row FROM wf.tasks t WHERE objective_id = $1`);
   for (const r of rows) {
@@ -134,6 +144,7 @@ describe("queue invariants under random interleavings of workers, reviews, reapi
         for (const k of Object.keys(spec)) spec[k] = [...new Set(spec[k])];
         await q.persistPlan(o, planOf("worker", spec));
         const claims: Array<Claim | null> = [null, null, null];
+        const writeFences = new Map<string, bigint>();
         const terminalSnap = new Map<string, unknown>();
         const acked: Array<{ task: string; version: number }> = [];
         const pickTask = async (status: string, pick: number) => {
@@ -190,7 +201,7 @@ describe("queue invariants under random interleavings of workers, reviews, reapi
             else if (err instanceof QueueRefusal) stats.otherRefused++;
             else throw err;
           }
-          await checkInvariants(o, terminalSnap, acked);
+          await checkInvariants(o, writeFences, terminalSnap, acked);
         }
       }),
       { numRuns: Number(process.env.FC_RUNS ?? 25), seed: Number(process.env.FC_SEED ?? 20261218), endOnFailure: true },

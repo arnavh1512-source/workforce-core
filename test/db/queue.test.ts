@@ -87,6 +87,7 @@ describe("lease fencing (the specification's five-step test)", () => {
       block: q.block(a!, "worker-a", "provider_unavailable", "x"),
       ledger: q.ledgerBegin(a!, "worker-a", "a".repeat(64), "tool", "h"),
       context: q.context(a!, "worker-a"),
+      usageAudit: q.auditUnpricedUsage(a!, "worker-a", { model: "unpriced" }),
     };
     // 5. Every write is rejected as stale. (A handler is attached to each attempt
     // at once; awaiting them one by one left early rejections unhandled.)
@@ -99,6 +100,23 @@ describe("lease fencing (the specification's five-step test)", () => {
     expect(out?.content).toEqual({ status: "completed", result: "fresh" });
     const outputs = await db.pool.query(`SELECT count(*)::int AS n FROM wf.task_outputs WHERE task_id = $1`, [a!.taskId]);
     expect(outputs.rows[0].n).toBe(1);
+  });
+
+  it("binds unpriced worker audits to a running lease and refuses unfenced task entries", async () => {
+    const o = await newObjective(q);
+    await q.persistPlan(o, plan({ only: [] }));
+    const c = (await claim("auditor", 30))!;
+    await expect(q.auditUnpricedUsage(c, "auditor", {})).rejects.toBeInstanceOf(StaleWriteError);
+    await q.start(c, "auditor");
+    await expect(q.auditUnpricedUsage(c, "other", {})).rejects.toBeInstanceOf(StaleWriteError);
+    await expect(q.audit("unpriced_provider_usage", c.taskId, {})).rejects.toMatchObject({ sqlState: "WF074" });
+    await q.auditUnpricedUsage(c, "auditor", {
+      model: "unknown", worker: "other", objectiveId: "incorrect", fenceToken: "0", costUsd: 99,
+    });
+    const audit = await db.pool.query("SELECT detail FROM wf.audit_log WHERE action = 'unpriced_provider_usage' AND subject = $1", [c.taskId]);
+    expect(audit.rows).toEqual([{ detail: { model: "unknown", worker: "auditor", objectiveId: o, fenceToken: c.fenceToken } }]);
+    await q.submitOutput(c, "auditor", { status: "completed", result: "done" }, "trusted");
+    await expect(q.auditUnpricedUsage(c, "auditor", {})).rejects.toBeInstanceOf(StaleWriteError);
   });
 
   it("even before reclaim, an expired lease cannot write (database clock, no reaper needed)", async () => {

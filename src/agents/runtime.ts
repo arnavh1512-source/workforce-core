@@ -292,11 +292,16 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     const usageEvent = { model: response.model, usage: { ...response.usage }, turn: state.turns };
     if (!pricedModel) {
       const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
-      await opts.onUnpricedUsage?.({
-        model: auditIdentifier(response.model), requestedModel: auditIdentifier(model.model), turn: state.turns,
-        providerRequestId: response.providerRequestId == null ? null : auditIdentifier(response.providerRequestId),
-        usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
-      });
+      try {
+        await opts.onUnpricedUsage?.({
+          model: auditIdentifier(response.model), requestedModel: auditIdentifier(model.model), turn: state.turns,
+          providerRequestId: response.providerRequestId == null ? null : auditIdentifier(response.providerRequestId),
+          usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
+        });
+      } catch (err) {
+        if (err instanceof LeaseLostError) return finish({ status: "lost" });
+        throw err;
+      }
     } else {
       let callCost: number;
       try {

@@ -98,6 +98,17 @@ describe("generic runtime", () => {
     expect(audit).toEqual([{ model, requestedModel: FAKE_MODEL, providerRequestId: "fake-1", turn: 1, usage: result.state.usage }]);
   });
 
+  it("stops as lost when a stale unpriced usage audit is refused", async () => {
+    const provider = new FakeAgentProvider(() => ({ submit: ok }));
+    const generate = provider.generate.bind(provider);
+    provider.generate = async (req, opts) => ({ ...await generate(req, opts), model: "unpriced" });
+    const { p } = run(() => ({ submit: ok }), {
+      provider, onUnpricedUsage: async () => { throw new LeaseLostError(); },
+    });
+    expect(await p).toMatchObject({ status: "lost" });
+    expect(provider.calls).toBe(1);
+  });
+
   it.each(["20261217", "20240229"])("accepts and prices the requested model snapshot %s", async (date) => {
     const provider = new FakeAgentProvider(() => ({ submit: ok }));
     const generate = provider.generate.bind(provider);

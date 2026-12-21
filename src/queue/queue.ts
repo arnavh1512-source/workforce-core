@@ -371,6 +371,10 @@ export class Queue {
     return Number(r.rows[0].remaining);
   }
 
+  async auditUnpricedUsage(c: Claim, worker: string, detail: Record<string, unknown>): Promise<void> {
+    await this.w1("SELECT wf.audit_unpriced_usage($1, $2, $3, $4)", [c.taskId, worker, c.fenceToken, JSON.stringify(detail)]);
+  }
+
   async audit(action: string, subject: string, detail: Record<string, unknown>, as: "worker" | "orchestrator" = "worker"): Promise<void> {
     const run = as === "worker" ? this.w.bind(this) : this.o.bind(this);
     await run((x) => x.query(`SELECT wf.audit_event($1, $2, $3)`, [action, subject, JSON.stringify(detail)]));
