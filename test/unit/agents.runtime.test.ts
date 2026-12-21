@@ -52,6 +52,58 @@ function run(behavior: FakeBehavior, over: Partial<RunOptions> & { def?: AgentDe
 }
 
 describe("generic runtime", () => {
+  it("checks the next request against the input allowance before dispatch", async () => {
+    const def = { ...worker, limits: { ...worker.limits, maxInputTokens: 1 } };
+    const { p, provider } = run(() => ({ submit: ok }), { def });
+    expect(await p).toMatchObject({ status: "failed", reason: "token_limit" });
+    expect(provider.calls).toBe(0);
+  });
+
+  it("counts cached input on a final response before accepting its submission", async () => {
+    const provider = new FakeAgentProvider(() => ({ submit: ok }));
+    const generate = provider.generate.bind(provider);
+    provider.generate = async (req, opts) => {
+      const reply = await generate(req, opts);
+      return { ...reply, usage: { ...reply.usage, cacheReadTokens: worker.limits.maxInputTokens } };
+    };
+    const { p } = run(() => ({ submit: ok }), { provider });
+    expect(await p).toMatchObject({ status: "failed", reason: "token_limit", retryable: false });
+  });
+
+  it("audits unpriced suffixes without charging a guessed price or accepting the output", async () => {
+    const provider = new FakeAgentProvider(() => ({ submit: ok }));
+    const generate = provider.generate.bind(provider);
+    const model = FAKE_MODEL + "-unverified";
+    provider.generate = async (req, opts) => ({ ...await generate(req, opts), model });
+    const audit: unknown[] = [];
+    const { p } = run(() => ({ submit: ok }), {
+      provider, onUnpricedUsage: async (u) => { audit.push(u); },
+      onUsage: async () => { throw new Error("unexpected priced record"); },
+    });
+    const result = await p;
+    expect(result).toMatchObject({ status: "failed", reason: "provider_error", state: { turns: 1, costUsd: 0 } });
+    expect(result.state.usage.inputTokens).toBeGreaterThan(0);
+    expect(audit).toEqual([{ model, requestedModel: FAKE_MODEL, providerRequestId: "fake-1", turn: 1, usage: result.state.usage }]);
+  });
+
+  it("charges the returned model's price before rejecting a model switch", async () => {
+    const provider = new FakeAgentProvider(() => ({ submit: ok }));
+    const generate = provider.generate.bind(provider);
+    const model = "another-model";
+    provider.generate = async (req, opts) => ({ ...await generate(req, opts), model });
+    const prices = new PriceTable([FAKE_MODEL, model].map((id, i) => ({
+      model: id, source: "fixture", retrievedAt: "n/a",
+      tiers: [{ maxPromptTokens: null, input: i + 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 }],
+    })));
+    const records: unknown[] = [];
+    const { p } = run(() => ({ submit: ok }), { provider, prices, onUsage: async (u) => { records.push(u); } });
+    const result = await p;
+    expect(result).toMatchObject({ status: "failed", reason: "provider_error" });
+    const costUsd = prices.cost(model, result.state.usage);
+    expect(result.state.costUsd).toBe(costUsd);
+    expect(records).toEqual([{ model, usage: result.state.usage, turn: 1, costUsd }]);
+  });
+
   it("add-on F: sends the run's effort (or the definition's) with every model call; none when unset", async () => {
     const seen: Array<string | undefined> = [];
     const { p } = run((t) => (seen.push(t.request.effort), { submit: ok }), { effort: "high" });
@@ -110,6 +162,40 @@ describe("generic runtime", () => {
     const r = await p;
     expect(r).toMatchObject({ status: "failed", reason: "schema_reasks_exhausted", retryable: true });
     expect(r.state.turns).toBe(3);
+  });
+
+  it.each(["refusal", "context_exceeded", "max_tokens", "other", "end", "stop_sequence"] as const)(
+    "rejects tool calls stopped by %s before and after checkpoint recovery", async (stopReason) => {
+      const provider = new FakeAgentProvider(() => ({ submit: ok }));
+      const generate = provider.generate.bind(provider);
+      provider.generate = async (...args) => ({ ...await generate(...args), stopReason });
+      const snapshots: RuntimeState[] = [];
+      const first = run(() => ({ submit: ok }), { provider, onCheckpoint: async s => { snapshots.push(s); } });
+      const reason = stopReason === "refusal" || stopReason === "context_exceeded" ? stopReason : "provider_error";
+      expect(await first.p).toMatchObject({ status: "failed", reason });
+      expect(snapshots).toHaveLength(1);
+      const resumed = run(() => ({ submit: ok }), { resume: snapshots[0]! });
+      expect(await resumed.p).toMatchObject({ status: "failed", reason });
+      expect(resumed.provider.calls).toBe(0);
+    },
+  );
+
+  it("rejects duplicate submissions before executing earlier tools", async () => {
+    const before = effects;
+    const { p } = run(() => ({ call: [
+      { name: "send_mail", input: { to: "bob" } },
+      { name: "submit_result", input: ok },
+      { name: "submit_result", input: ok },
+    ] }));
+    expect(await p).toMatchObject({ status: "failed", reason: "provider_error" });
+    expect(effects).toBe(before);
+  });
+
+  it("does not schedule a retry beyond the run deadline", async () => {
+    const { p, sleeps, provider } = run(() => ({ fail: new ProviderError("rate_limit", "slow", { retryAfterMs: 3_000_000_000 }) }));
+    expect(await p).toMatchObject({ status: "provider_exhausted" });
+    expect(sleeps).toEqual([]);
+    expect(provider.calls).toBe(1);
   });
 
   it("retries retryable provider failures with full-jitter backoff, honouring retry-after", async () => {

@@ -58,6 +58,12 @@ describe("AnthropicProvider against synthesized fixtures", () => {
     expect(provider(fetchImpl).live).toBe(false);
   });
 
+  it.each(["low", "medium", "high"] as const)("sends %s effort on the wire", async (effort) => {
+    const { fetchImpl, captured } = fixtureFetch([{ status: 200, body: fx.textMessage }]);
+    await provider(fetchImpl).generate({ ...simpleRequest, effort });
+    expect(captured[0]!.body).toHaveProperty("output_config.effort", effort);
+  });
+
   it("maps a text response, usage and request id", async () => {
     const { fetchImpl, captured } = fixtureFetch([{ status: 200, body: fx.textMessage }]);
     const res = await provider(fetchImpl).generate(simpleRequest);
@@ -71,6 +77,7 @@ describe("AnthropicProvider against synthesized fixtures", () => {
     });
     expect(captured).toHaveLength(1);
     expect(captured[0]!.method).toBe("POST");
+    expect(captured[0]!.body).not.toHaveProperty("output_config");
     expect(new URL(captured[0]!.url).pathname).toBe("/v1/messages");
   });
 

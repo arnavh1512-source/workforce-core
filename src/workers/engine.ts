@@ -307,6 +307,7 @@ export class WorkerEngine {
             throw err;
           }
         },
+        onUnpricedUsage: (u) => queue.audit("unpriced_provider_usage", ctx.taskId, { ...u, objectiveId: ctx.objectiveId }),
         onUsage: async (u) => {
           if (this.killed) return;
           await queue.recordUsage({

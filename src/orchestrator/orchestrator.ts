@@ -208,6 +208,7 @@ export class Orchestrator {
           const b = await queue.objectiveBudget(objectiveId);
           return b.capUsd - b.spentUsd;
         },
+        onUnpricedUsage: (u) => queue.audit("unpriced_provider_usage", objectiveId, { ...u, attempt }, "orchestrator"),
         onUsage: async (u) => {
           await queue.recordUsage(
             { objectiveId, taskId: null, fenceToken: null, agent: planner.id, model: u.model, inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens, costUsd: u.costUsd, correlationId: `plan:${objectiveId}:${attempt}:${u.turn}` },
@@ -378,6 +379,7 @@ export class Orchestrator {
         const b = await queue.objectiveBudget(task.objectiveId);
         return b.capUsd - b.spentUsd;
       },
+      onUnpricedUsage: (u) => queue.audit("unpriced_provider_usage", task.objectiveId, { ...u, runKey }, "orchestrator"),
       onUsage: async (u) => {
         await queue.recordUsage(
           { objectiveId: task.objectiveId, taskId: null, fenceToken: null, agent: def.id, model: u.model, inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens, costUsd: u.costUsd, correlationId: `${runKey}:${u.turn}` },
