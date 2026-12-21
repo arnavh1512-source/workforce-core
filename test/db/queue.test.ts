@@ -110,6 +110,23 @@ describe("lease fencing (the specification's five-step test)", () => {
     expect(await q.heartbeat(a, "lonely", 30)).toBe("lost");
   });
 
+  it("rejects invalid heartbeat durations without changing the live lease", async () => {
+    const o = await newObjective(q);
+    await q.persistPlan(o, plan({ only: [] }));
+    const c = await claimStart("bounded");
+    const expiry = async () =>
+      (await db.pool.query("SELECT lease_expires_at::text AS expiry FROM wf.tasks WHERE id = $1", [c.taskId])).rows[0].expiry;
+    const original = await expiry();
+    for (const duration of [3600.001, 86400, 0, -1, 0.0000001, NaN]) {
+      await expect(q.heartbeat(c, "bounded", duration)).rejects.toMatchObject({ sqlState: "WF072" });
+      expect(await expiry()).toBe(original);
+    }
+    expect(await q.heartbeat(c, "other", 86400)).toBe("lost");
+    expect(await q.heartbeat(c, "bounded", 3600)).toBe("ok");
+    expect(await expiry()).not.toBe(original);
+    await q.submitOutput(c, "bounded", { status: "completed", result: "done" }, "trusted");
+  });
+
   it("heartbeats extend a live lease", async () => {
     const o = await newObjective(q);
     await q.persistPlan(o, plan({ only: [] }));
