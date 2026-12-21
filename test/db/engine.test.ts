@@ -257,6 +257,25 @@ describe("end to end with scripted fake agents (no model calls)", () => {
     expect(audit.rows.map((x) => x.action)).toEqual(["plan_rejected", "plan_accepted"]);
   });
 
+  it("audits an unpriced model once and stops planning without another call", async () => {
+    const { q, objective } = setup();
+    const provider = new FakeAgentProvider(() => ({ submit: single() }));
+    const generate = provider.generate.bind(provider);
+    provider.generate = async (...args) => ({
+      ...await generate(...args), model: "unknown\u0000" + "x".repeat(20_000), providerRequestId: "y".repeat(20_000),
+    });
+    const orch = new Orchestrator({ queue: q, definitions: defs, registry, providerFor: () => provider, prices });
+    const id = await objective();
+    expect((await orch.plan(id)).ok).toBe(false);
+    expect(provider.calls).toBe(1);
+    expect((await q.getObjective(id)).status).toBe("CANCELLED");
+    const audit = await db.pool.query(`SELECT detail FROM wf.audit_log WHERE subject = $1 AND action = 'unpriced_provider_usage'`, [id]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].detail.providerRequestId).toHaveLength(256);
+    expect(audit.rows[0].detail.usage.inputTokens).toBeGreaterThan(0);
+    expect(audit.rows[0].detail).not.toHaveProperty("costUsd");
+  });
+
   it("planning that keeps failing ends the objective instead of looping", async () => {
     const { orch, objective, q } = setup();
     behaviors.set("planner", () => ({ submit: { mode: "single_agent", delegationReason: "none", tasks: [] } }));

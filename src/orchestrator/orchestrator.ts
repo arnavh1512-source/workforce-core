@@ -223,6 +223,7 @@ export class Orchestrator {
       }
       if (run.status !== "submitted") {
         feedback = [`planning run ended with ${run.status}${"detail" in run ? ": " + run.detail : ""}`];
+        if (run.status === "failed" && !run.retryable) break;
         continue;
       }
       const v = validatePlan(run.output as PlannerOutput, { maxTasks: objective.maxTasks, defaultAgent: this.o.defaultTaskAgent, taskAgents });

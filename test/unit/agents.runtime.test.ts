@@ -203,8 +203,16 @@ describe("generic runtime", () => {
     expect(effects).toBe(before);
   });
 
-  it("does not schedule a retry beyond the run deadline", async () => {
-    const { p, sleeps, provider } = run(() => ({ fail: new ProviderError("rate_limit", "slow", { retryAfterMs: 3_000_000_000 }) }));
+  it("does not replay legacy assistant turns without a stop reason", async () => {
+    const { state } = await run(() => ({ submit: ok })).p;
+    delete state.lastStopReason;
+    const resumed = run(() => ({ submit: ok }), { resume: state });
+    expect(await resumed.p).toMatchObject({ status: "failed", reason: "provider_error" });
+    expect(resumed.provider.calls).toBe(0);
+  });
+
+  it.each([worker.timeoutMs + 1, 3_000_000_000])("does not schedule a retry after %i ms beyond the deadline", async (retryAfterMs) => {
+    const { p, sleeps, provider } = run(() => ({ fail: new ProviderError("rate_limit", "slow", { retryAfterMs }) }));
     expect(await p).toMatchObject({ status: "provider_exhausted" });
     expect(sleeps).toEqual([]);
     expect(provider.calls).toBe(1);

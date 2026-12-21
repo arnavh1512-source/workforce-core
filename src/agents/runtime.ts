@@ -104,6 +104,11 @@ export type RunOptions = {
 /** Tokens and fixed overhead the guard adds to the byte count of a request. */
 const REQUEST_OVERHEAD_TOKENS = 1000;
 
+// Keep provider-supplied identifiers safe for the size-limited JSONB audit log.
+function auditIdentifier(value: string): string {
+  return value.slice(0, 256).replace(/[\u0000\uD800-\uDFFF]/gu, "?");
+}
+
 /**
  * The generic agent runtime. Any definition runs through this one loop; the
  * role of an agent is only in its data. The run ends when the agent submits a
@@ -270,14 +275,19 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     state.usage.cacheWriteTokens += response.usage.cacheWriteTokens;
     const usageEvent = { model: response.model, usage: { ...response.usage }, turn: state.turns };
     if (!opts.prices.has(response.model)) {
-      await opts.onUnpricedUsage?.({ ...usageEvent, requestedModel: model.model, providerRequestId: response.providerRequestId });
+      const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
+      await opts.onUnpricedUsage?.({
+        model: auditIdentifier(response.model), requestedModel: auditIdentifier(model.model), turn: state.turns,
+        providerRequestId: response.providerRequestId == null ? null : auditIdentifier(response.providerRequestId),
+        usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
+      });
     } else {
       const callCost = opts.prices.cost(response.model, response.usage);
       state.costUsd += callCost;
       await opts.onUsage?.({ ...usageEvent, costUsd: callCost });
     }
     if (response.model !== model.model) {
-      return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${response.model}, not ${model.model}; models are never switched mid-task`, retryable: false });
+      return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${auditIdentifier(response.model)}, not ${auditIdentifier(model.model)}; models are never switched mid-task`, retryable: false });
     }
     if (inputUsed() > limits.maxInputTokens) {
       return finish({ status: "failed", reason: "token_limit", detail: "provider exceeded the input token budget", retryable: false });
