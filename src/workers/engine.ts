@@ -307,7 +307,15 @@ export class WorkerEngine {
             throw err;
           }
         },
-        onUnpricedUsage: (u) => queue.audit("unpriced_provider_usage", ctx.taskId, { ...u, objectiveId: ctx.objectiveId }),
+        onUnpricedUsage: async (u) => {
+          if (this.killed) throw new LeaseLostError();
+          try {
+            await queue.auditUnpricedUsage(claim, workerId, u);
+          } catch (err) {
+            if (err instanceof StaleWriteError) throw new LeaseLostError(err.message);
+            throw err;
+          }
+        },
         onUsage: async (u) => {
           if (this.killed) return;
           await queue.recordUsage({
