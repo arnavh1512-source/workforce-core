@@ -104,6 +104,16 @@ export type RunOptions = {
 /** Tokens and fixed overhead the guard adds to the byte count of a request. */
 const REQUEST_OVERHEAD_TOKENS = 1000;
 
+// Reject invalid snapshot dates that JavaScript would roll into the next month.
+function isDatedSnapshot(requested: string, returned: string): boolean {
+  if (!returned.startsWith(`${requested}-`)) return false;
+  const suffix = returned.slice(requested.length + 1);
+  if (!/^[1-9]\d{7}$/.test(suffix)) return false;
+  const day = `${suffix.slice(0, 4)}-${suffix.slice(4, 6)}-${suffix.slice(6)}`;
+  const date = new Date(`${day}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
 // Keep provider-supplied identifiers safe for the size-limited JSONB audit log.
 function auditIdentifier(value: string): string {
   return value.slice(0, 256).replace(/[\u0000\uD800-\uDFFF]/gu, "?");
@@ -185,7 +195,11 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   // re-issues those calls first (same call ids and arguments, so the ledger
   // recognises side-effecting ones).
   const last = state.messages.at(-1);
-  if (last?.role === "assistant") {
+  if (opts.resume && last?.role === "assistant") {
+    // Only pre-stop-reason checkpoints need inference. Fresh responses must supply it.
+    if (!Object.hasOwn(state, "lastStopReason")) {
+      state.lastStopReason = last.content.some((p) => p.type === "tool_call") ? "tool_use" : "end";
+    }
     const r = await handleAssistant(last.content.filter((p): p is AssistantPart => p.type !== "tool_result"));
     if (r) return finish(r);
   }
@@ -273,7 +287,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     state.usage.outputTokens += response.usage.outputTokens;
     state.usage.cacheReadTokens += response.usage.cacheReadTokens;
     state.usage.cacheWriteTokens += response.usage.cacheWriteTokens;
-    const sameModelSnapshot = response.model.startsWith(`${model.model}-`) && /^\d{8}$/.test(response.model.slice(model.model.length + 1));
+    const sameModelSnapshot = isDatedSnapshot(model.model, response.model);
     const pricedModel = opts.prices.has(response.model) ? response.model : sameModelSnapshot && opts.prices.has(model.model) ? model.model : null;
     const usageEvent = { model: response.model, usage: { ...response.usage }, turn: state.turns };
     if (!pricedModel) {
@@ -300,6 +314,9 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       return finish({ status: "failed", reason: "token_limit", detail: "provider exceeded the input token budget", retryable: false });
     }
 
+    if (response.stopReason == null) {
+      return finish({ status: "failed", reason: "provider_error", detail: "missing provider stop reason", retryable: false });
+    }
     state.lastStopReason = response.stopReason;
     state.messages.push({ role: "assistant", content: response.content });
     try {
@@ -316,7 +333,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   async function handleAssistant(content: AssistantPart[]): Promise<RunOutcome | null> {
     const calls = content.filter((p): p is ToolCallPart => p.type === "tool_call");
     // Checkpoint replay must apply the same rules before executing any tool.
-    const stop = state.lastStopReason ?? (calls.length > 0 ? "tool_use" : "end");
+    const stop = state.lastStopReason;
     if (stop === "refusal") return { status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false };
     if (stop === "context_exceeded") return { status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false };
     if (stop !== "tool_use" && !(stop === "end" && calls.length === 0)) {
