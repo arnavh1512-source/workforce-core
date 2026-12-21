@@ -29,6 +29,7 @@ describe("one owner per lead, and the client's single-owner lane", () => {
     let bothAtOnce = false;
     const stale: string[] = [];
     let stalled: { project: string; key: string } | null = null;
+    let reassigned = false;
     const done = new Set<string>();
 
     const agent = async (i: number) => {
@@ -38,15 +39,17 @@ describe("one owner per lead, and the client's single-owner lane", () => {
         let worked = false;
         for (const l of leads) {
           const id = `${l.project}/${l.key}`;
-          // Require a different agent to reclaim the stalled lead after expiry.
-          if (done.has(id) || (i === 3 && l === stalled)) continue;
+          if (done.has(id)) continue;
           const fence = await q.ownClaim("lead", l.project, l.key, owner, 2);
           if (fence === null) continue;
           worked = true;
+          if (l === stalled && i !== 3) reassigned = true;
           if (i === 3 && !stalled) {
             // The owner goes silent past its lease, then wakes up and carries on as if nothing happened.
             stalled = l;
-            await sleep(2600);
+            // Resume only after another agent successfully acquires the same lead.
+            while (!reassigned && Date.now() < deadline) await sleep(20);
+            expect(reassigned).toBe(true);
           } else {
             await sleep(5 + ((i * 7) % 15));
           }
