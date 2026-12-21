@@ -38,6 +38,15 @@ describe("bi.report_numbers_match", () => {
     expect(checkCauses(await goodReport(host))).toEqual([]);
   });
 
+  it("rejects a sign added to a positive recomputed value", async () => {
+    const { host } = twoClients();
+    const r = await goodReport(host);
+    for (const sign of ["-", "−"]) {
+      r.sections[0]!.body = `Orders: ${sign}${r.claims[1]!.display} [n2].`;
+      expect((await checkNumbers(host, "acme", r)).join()).toMatch(/text before \[n2\]/);
+    }
+  });
+
   it("fails a wrong value, a wrong display, an uncited number, a mismatched citation and an unknown claim", async () => {
     const { host } = twoClients();
     const r = await goodReport(host);

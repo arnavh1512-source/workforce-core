@@ -93,7 +93,7 @@ export async function checkNumbers(host: BiHost, projectId: string, content: unk
       if (!claim) {
         problems.push(`${where}: cites ${m[1]}, which is not a claim`);
         rest += before;
-      } else if (!before.endsWith(claim.display)) {
+      } else if (!before.endsWith(claim.display) || /[+−-]$/.test(before.slice(0, -claim.display.length))) {
         problems.push(`${where}: the text before [${claim.id}] does not end with its value ${claim.display}`);
         rest += before;
       } else {
