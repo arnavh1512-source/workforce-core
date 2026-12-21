@@ -98,10 +98,10 @@ describe("generic runtime", () => {
     expect(audit).toEqual([{ model, requestedModel: FAKE_MODEL, providerRequestId: "fake-1", turn: 1, usage: result.state.usage }]);
   });
 
-  it("accepts and prices an official dated snapshot of the requested model", async () => {
+  it.each(["20261217", "20240229"])("accepts and prices the requested model snapshot %s", async (date) => {
     const provider = new FakeAgentProvider(() => ({ submit: ok }));
     const generate = provider.generate.bind(provider);
-    const snapshot = FAKE_MODEL + "-20261217";
+    const snapshot = FAKE_MODEL + "-" + date;
     provider.generate = async (req, opts) => ({ ...await generate(req, opts), model: snapshot });
     const records: unknown[] = [];
     const { p } = run(() => ({ submit: ok }), { provider, onUsage: async u => { records.push(u); } });
@@ -111,11 +111,29 @@ describe("generic runtime", () => {
     expect(records).toMatchObject([{ model: snapshot, costUsd: result.state.costUsd }]);
   });
 
-  it("converts a pricing implementation error into an internal failure", async () => {
-    const prices = { ...FAKE_PRICES, cost: () => { throw new Error("price lookup failed"); } } as unknown as PriceTable;
+  it.each(["20260229", "20261301", "20260431", "00000000"])("never guesses the price of an invalid snapshot %s", async (date) => {
+    const provider = new FakeAgentProvider(() => ({ submit: ok }));
+    const generate = provider.generate.bind(provider);
+    const model = FAKE_MODEL + "-" + date;
+    provider.generate = async (req, opts) => ({ ...await generate(req, opts), model });
+    const audit: unknown[] = [];
+    const { p } = run(() => ({ submit: ok }), { provider, onUnpricedUsage: async u => { audit.push(u); } });
+    expect(await p).toMatchObject({ status: "failed", reason: "provider_error", state: { costUsd: 0 } });
+    expect(audit).toMatchObject([{ model }]);
+  });
+
+  it.each(["worstCase", "cost"] as const)("reports a pricing failure in %s at the correct dispatch stage", async (stage) => {
+    const prices = new PriceTable([{
+      model: FAKE_MODEL, source: "fixture", retrievedAt: "n/a",
+      tiers: [{ maxPromptTokens: null, input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 }],
+    }]);
+    prices[stage] = () => { throw new Error(`${stage} lookup failed`); };
     const { p, provider } = run(() => ({ submit: ok }), { prices });
-    await expect(p).resolves.toMatchObject({ status: "failed", reason: "internal_error", retryable: false });
-    expect(provider.calls).toBe(0); // preflight pricing fails before dispatch
+    const calls = stage === "worstCase" ? 0 : 1;
+    await expect(p).resolves.toMatchObject({
+      status: "failed", reason: "internal_error", retryable: false, detail: `${stage} lookup failed`, state: { turns: calls },
+    });
+    expect(provider.calls).toBe(calls);
   });
 
   it("charges the returned model's price before rejecting a model switch", async () => {
@@ -223,12 +241,30 @@ describe("generic runtime", () => {
     expect(effects).toBe(before);
   });
 
-  it("does not replay legacy assistant turns without a stop reason", async () => {
+  it("recovers legacy assistant turns predating stop reasons without calling the provider", async () => {
     const { state } = await run(() => ({ submit: ok })).p;
     delete state.lastStopReason;
     const resumed = run(() => ({ submit: ok }), { resume: state });
     expect(await resumed.p).toMatchObject({ status: "submitted" });
     expect(resumed.provider.calls).toBe(0);
+  });
+
+  it.each([false, true])("rejects a fresh missing stop reason before checkpoint or tools (resumed: %s)", async (resume) => {
+    const before = effects;
+    const provider = new FakeAgentProvider(() => ({ call: [{ name: "send_mail", input: { to: "bob" } }] }));
+    const generate = provider.generate.bind(provider);
+    provider.generate = async (...args) => ({ ...await generate(...args), stopReason: undefined as never });
+    const checkpoints: RuntimeState[] = [];
+    const state = resume ? (await run(() => ({ submit: ok })).p).state : null;
+    if (state) {
+      state.messages.pop(); // resume with the user request still pending
+      delete state.lastStopReason;
+    }
+    const { p } = run(() => ({ submit: ok }), { provider, resume: state, onCheckpoint: async s => { checkpoints.push(s); } });
+    expect(await p).toMatchObject({ status: "failed", reason: "provider_error", retryable: false, detail: "missing provider stop reason" });
+    expect(provider.calls).toBe(1);
+    expect(checkpoints).toEqual([]);
+    expect(effects).toBe(before);
   });
 
   it.each([worker.timeoutMs + 1, 3_000_000_000])("does not schedule a retry after %i ms beyond the deadline", async (retryAfterMs) => {
