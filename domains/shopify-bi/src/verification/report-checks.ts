@@ -1,3 +1,4 @@
+import { numericSignBefore } from "../../../../src/verification/numeric-sign.ts";
 import type { CheckRegistry } from "../../../../src/verification/checks.ts";
 import type { Metric } from "../compute/metric.ts";
 import { runComputation, type ComputationName } from "../compute/registry.ts";
@@ -93,7 +94,7 @@ export async function checkNumbers(host: BiHost, projectId: string, content: unk
       if (!claim) {
         problems.push(`${where}: cites ${m[1]}, which is not a claim`);
         rest += before;
-      } else if (!before.endsWith(claim.display) || /[+−-]$/.test(before.slice(0, -claim.display.length))) {
+      } else if (!before.endsWith(claim.display) || numericSignBefore(before, before.length - claim.display.length)) {
         problems.push(`${where}: the text before [${claim.id}] does not end with its value ${claim.display}`);
         rest += before;
       } else {

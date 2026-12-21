@@ -37,7 +37,7 @@ describe("sales draft checks", () => {
       { text: "service", basis: { offer: "booking-page" } }, { text: "rating", basis: { fact: 7 } },
     ] }), c).ok;
     expect(supported("Rs. 15,000, 4.6 stars from 212 reviews.")).toBe(true);
-    for (const claim of ["₹15", "INR 150", "Rs. 1500", "12 reviews", "6 stars", "3.6 stars"]) {
+    for (const claim of ["₹15", "INR 150", "Rs. 1500", "12 reviews", "6 stars", "3.6 stars", "- ₹15,000", "− 212 reviews", "₹  999", "₹−999", "12  reviews", "INR - 999"]) {
       expect(supported(`The figure is ${claim}.`), claim).toBe(false);
     }
   });

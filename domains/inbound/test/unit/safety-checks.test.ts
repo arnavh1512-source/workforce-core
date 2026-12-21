@@ -58,7 +58,7 @@ describe("inbound.answers_from_kb and the other reply checks", () => {
   });
 
   it("requires the full cited amount and unit, including for booking holds", () => {
-    for (const fact of ["₹120", "₹40", "40 hours", "40%", "1200 minutes", "₹1200.40"]) {
+    for (const fact of ["₹120", "₹40", "40 hours", "40%", "1200 minutes", "₹1200.40", "- ₹1200", "−40 minutes", "－ Rs. 1200", "₹−1200"]) {
       expect(answersFromKb(dental, d(`Cleaning: ${fact}.`, ["svc-cleaning"]), null).ok, fact).toBe(false);
     }
     expect(answersFromKb(dental, d("Booking costs ₹10.", [], "book"), { date: "2026-12-15", start: "10:00" }).ok).toBe(false);

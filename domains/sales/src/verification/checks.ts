@@ -1,3 +1,4 @@
+import { numericSignBefore } from "../../../../src/verification/numeric-sign.ts";
 import { z } from "zod";
 import type { CheckId, SiteAudit } from "../audit.ts";
 import type { Offer } from "../offer.ts";
@@ -57,7 +58,7 @@ const TOPICS: Array<{ re: RegExp; checks: CheckId[]; label: string }> = [
 const PROMISES = /\b(guarantee[ds]?|guaranteed|double your|triple your|\d+\s?x (more|your)|increase (your )?(sales|revenue|patients|bookings|customers) by|more (patients|customers|bookings) (in|within)|number one|best in (ahmedabad|gujarat|india|town|the city)|top[- ]rated|100% (results|success))\b|(?<![\w#])#\s?1\b/i;
 /** Discounts and "free" are promises about the owner's prices: only the owner's offer may make them, never a fact from a page. */
 const DISCOUNT = /\b(\d+\s?%\s?(off|discount)|discount(ed|s)?|free of (cost|charge)|for free|free (trial|month|audit|website|setup)|complimentary|no charge|cashback)\b/i;
-const NUMBER = /(?:₹|\b(?:rs\.?|inr))\s?\d+(?:,\d+)*(?:\.\d+)?|\b\d+(?:,\d+)*(?:\.\d+)?\s?(?:%|(?:patients|customers|reviews|stars|years|bookings|orders|visitors|people|clients|leads)\b)/gi;
+const NUMBER = /(?:₹|\b(?:rs\.?|inr))\s*(?:[\p{Dash}+＋﹢]\s*)?\d+(?:,\d+)*(?:\.\d+)?|\b\d+(?:,\d+)*(?:\.\d+)?\s*(?:%|(?:patients|customers|reviews|stars|years|bookings|orders|visitors|people|clients|leads)\b)/giu;
 const numericFact = (s: string) => s.toLowerCase().replace(/^(?:rs\.?|inr)/, "₹").replace(/\s/g, "");
 
 export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
@@ -97,9 +98,9 @@ export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
   for (const t of TOPICS) {
     if (t.re.test(body) && !t.checks.some((x) => covered.has(x))) problems.push(`mentions ${t.label} without a claim from the audit, a fact or your offer`);
   }
-  const numbers = new Set(support.flatMap((s) => Array.from(s.matchAll(NUMBER), (m) => numericFact(m[0]))));
+  const numbers = new Set(support.flatMap((s) => Array.from(s.matchAll(NUMBER), (m) => numericSignBefore(s, m.index) + numericFact(m[0]))));
   for (const m of body.matchAll(NUMBER)) {
-    if (!numbers.has(numericFact(m[0]))) problems.push(`"${m[0].trim()}" is not in a cited fact, audit quote or your offer`);
+    if (!numbers.has(numericSignBefore(body, m.index) + numericFact(m[0]))) problems.push(`"${m[0].trim()}" is not in a cited fact, audit quote or your offer`);
   }
   const disc = DISCOUNT.exec(body);
   if (disc && !d.claims.some((cl) => "offer" in cl.basis && serviceById.get(cl.basis.offer)?.text.toLowerCase().includes(disc[0].toLowerCase()))) {
