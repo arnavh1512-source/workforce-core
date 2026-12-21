@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workforce · Operations</title><link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script></head>
+<body>
+<aside><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 7h7l5 14-4 7zM11 7h7l5 14-4 7zM22 7h8l-4 11z"/></svg>Workforce</div>
+<nav aria-label="Workspace"><button id="home" aria-current="page" data-icon="grid">Services</button><button id="logs" data-icon="clock">Run history <span id="count">0</span></button></nav>
+<div class="rail"><h3>Workspace</h3><p><i></i> Fixture mode</p><small>Only sample data is used. Messages stay in the simulator.</small></div>
+<button id="help" data-icon="help">How it works</button></aside>
+<div class="shell"><header><span data-icon="box">Workforce Core</span><b>/</b><span id="crumb">Services</span><span class="mode"><i></i> Draft only</span></header>
+<main>
+<section id="services">
+<div class="heading"><div><h1>Services</h1><p>Choose a scenario and run it with sample data.</p></div><button class="dark" id="batch" data-icon="play">Run all</button></div>
+<div id="cards"></div>
+</section>
+<div class="split">
+<section class="history">
+<div class="row"><h2>Run history</h2><button class="bare" id="export" data-icon="download">Export</button></div>
+<div class="tools"><label data-icon="search"><input type="search" placeholder="Search runs" aria-label="Search runs" id="search"></label>
+<select id="filter" aria-label="Filter status"><option value="">All statuses</option><option>Completed</option><option>Failed</option><option>Running</option></select></div>
+<div class="columns"><span>Service</span><span>Status</span><span>Duration</span></div>
+<div id="rows"></div><div class="foot"><small>Saved in this browser</small><button id="clear" class="bare">Clear history</button></div>
+</section>
+<section class="result" aria-label="Run details" tabindex="-1"><div class="row"><h2>Run details</h2><button class="bare" id="copy" data-icon="copy">Copy</button></div><div id="details"></div></section>
+</div>
+<div id="announce" role="status" aria-live="polite"></div>
+</main></div>
+<dialog id="guide"><h2>Using Workforce</h2><p>Select a scenario on each service. Run one at a time or choose Run all to work through the three services in sequence.</p>
+<p>Completed means the service finished. A site audit can still report a failed check. Open a run to inspect the evidence.</p>
+<p>All examples use synthetic records and scripted replies. Nothing is posted or sent to customers. The last 50 finished runs stay in this browser. Export saves them as JSON.</p><form method="dialog"><button class="dark">Got it</button></form></dialog>
+<dialog id="confirm"><h2>Clear run history?</h2><p>This removes all saved runs from this browser.</p><form method="dialog"><button>Cancel</button> <button value="clear" class="dark">Clear history</button></form></dialog>
+</body></html>

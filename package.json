@@ -8,6 +8,7 @@
   },
   "packageManager": "pnpm@10.28.0",
   "scripts": {
+    "dashboard": "node --experimental-strip-types --no-warnings apps/dashboard/local.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "migrate": "node --experimental-strip-types --no-warnings src/cli/migrate.ts",

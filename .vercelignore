@@ -1,0 +1,8 @@
+AGENTS.md
+**/.env*
+**/*.pem
+**/*.key
+.claude/
+.github/
+.git/
+node_modules/
