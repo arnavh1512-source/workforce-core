@@ -103,18 +103,18 @@ describe("add-on B: the shared-limit allocator", () => {
   });
 
   it("normal work never takes the urgent reserve: an urgent request arriving after a rush is served at once", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
       const alloc = new Allocator({ model_api: { capacity: 5, refillPerSec: 1, urgentReserve: 2 } });
       let granted = 0;
       const normal = Array.from({ length: 10 }, (_, i) => alloc.acquire("model_api", `agent-${i}`).then(() => granted++));
       await vi.advanceTimersByTimeAsync(5);
       expect(granted).toBe(3); // 5 tokens, 2 kept back
-      const t0 = Date.now();
+      const t0 = performance.now();
       const urgent = alloc.acquire("model_api", "agent-urgent", { priority: "urgent" });
       expect(alloc.stats("model_api").urgentGranted).toBe(1);
       await urgent;
-      expect(Date.now() - t0).toBeLessThan(20);
+      expect(performance.now() - t0).toBeLessThan(20);
       expect(alloc.stats("model_api").maxWaitMs.urgent).toBe(0);
       await vi.runAllTimersAsync();
       await Promise.all(normal);
