@@ -55,6 +55,7 @@ describe("add-on E: scanning", () => {
     const corpus = [
       ...SEEDED_CASES.map((c) => JSON.stringify(c)),
       readFileSync(join(import.meta.dirname, "../../README.md"), "utf8"),
+      readFileSync(join(import.meta.dirname, "../../OPERATIONS.md"), "utf8"),
       readFileSync(join(import.meta.dirname, "../../docs/bi-tools-catalogue.md"), "utf8"),
       readFileSync(join(import.meta.dirname, "../../definitions/agents/worker.json"), "utf8"),
       JSON.stringify(new FakeMachine("acme").list("/srv/shared/acme", 5000)),
