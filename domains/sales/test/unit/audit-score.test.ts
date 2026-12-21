@@ -40,14 +40,15 @@ describe("site audit", () => {
   });
 
   it("http only site; no site at all; same input, same audit", async () => {
-    const h = await auditOf("plainhttp-hotel.in");
+    const [h, none, first, second] = await Promise.all([
+      auditOf("plainhttp-hotel.in"), auditOf("loginonly.in"), auditOf("smiledental-ahd.in"), auditOf("smiledental-ahd.in"),
+    ]);
     expect(h.pages[0]!.url).toBe("http://plainhttp-hotel.in/");
     expect(result(h)).toMatchObject({ https: "fail", own_ordering: "fail" });
-    const none = await auditOf("loginonly.in");
     expect(none.noSite).toBe(true);
     expect(none.checks.every((c) => c.result === "unknown")).toBe(true);
     expect(none.checks).toHaveLength(Object.keys(CHECK_LABEL).length);
-    expect(await auditOf("smiledental-ahd.in")).toEqual(await auditOf("smiledental-ahd.in"));
+    expect(first).toEqual(second);
   });
 });
 

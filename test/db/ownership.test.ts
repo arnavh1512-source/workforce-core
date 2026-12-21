@@ -38,7 +38,8 @@ describe("one owner per lead, and the client's single-owner lane", () => {
         let worked = false;
         for (const l of leads) {
           const id = `${l.project}/${l.key}`;
-          if (done.has(id)) continue;
+          // Require a different agent to reclaim the stalled lead after expiry.
+          if (done.has(id) || (i === 3 && l === stalled)) continue;
           const fence = await q.ownClaim("lead", l.project, l.key, owner, 2);
           if (fence === null) continue;
           worked = true;

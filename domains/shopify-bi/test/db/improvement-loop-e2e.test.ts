@@ -100,12 +100,20 @@ async function world(ids: string[]) {
 
 /** Run the weekly report of `client` for each of the given Mondays (the scheduler makes one objective per week). */
 async function runWeeks(w: Awaited<ReturnType<typeof world>>, client: string, mondays: string[]) {
+  const config = w.clients.all().find((c) => c.id === client)!;
   for (const m of mondays) {
-    const created = (await w.scheduler.tick(new Date(`${m}T03:30:00Z`))).find((r) => r.kind === "weekly_report" && r.client === client);
-    if (!created?.objectiveId) continue;
+    // The fixture implements weekly agents only. Do not schedule unrelated daily or monthly work.
+    const created = await w.scheduler.weeklyTrigger(config, new Date(`${m}T03:30:00Z`));
+    expect(created.outcome).toBe("created");
+    if (!created.objectiveId) throw new Error(`missing weekly objective for ${client} on ${m}`);
     w.engine.start();
     try {
-      await w.orch.runUntilSettled(created.objectiveId, { timeoutMs: 30_000 });
+      const summary = await w.orch.runUntilSettled(created.objectiveId, { timeoutMs: 30_000 });
+      const reviewed = await db.pool.query(
+        `SELECT 1 FROM wf.tasks t JOIN wf.verdicts v ON v.task_id = t.id
+          WHERE t.objective_id = $1 AND t.idempotency_key = 'plan:draft' AND v.enforced LIMIT 1`, [created.objectiveId],
+      );
+      expect(reviewed.rowCount, `${client} on ${m}: ${JSON.stringify(summary)}`).toBe(1);
     } finally {
       await w.engine.stop();
     }
