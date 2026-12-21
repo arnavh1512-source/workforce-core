@@ -29,6 +29,7 @@ describe("one owner per lead, and the client's single-owner lane", () => {
     let bothAtOnce = false;
     const stale: string[] = [];
     let stalled: { project: string; key: string } | null = null;
+    let reassigned = false;
     const done = new Set<string>();
 
     const agent = async (i: number) => {
@@ -38,15 +39,17 @@ describe("one owner per lead, and the client's single-owner lane", () => {
         let worked = false;
         for (const l of leads) {
           const id = `${l.project}/${l.key}`;
-          // Require a different agent to reclaim the stalled lead after expiry.
-          if (done.has(id) || (i === 3 && l === stalled)) continue;
+          if (done.has(id)) continue;
           const fence = await q.ownClaim("lead", l.project, l.key, owner, 2);
           if (fence === null) continue;
           worked = true;
+          if (l === stalled && i !== 3) reassigned = true;
           if (i === 3 && !stalled) {
             // The owner goes silent past its lease, then wakes up and carries on as if nothing happened.
             stalled = l;
-            await sleep(2600);
+            // Resume only after another agent successfully acquires the same lead.
+            while (!reassigned && Date.now() < deadline) await sleep(20);
+            expect(reassigned).toBe(true);
           } else {
             await sleep(5 + ((i * 7) % 15));
           }
@@ -101,7 +104,11 @@ describe("one owner per lead, and the client's single-owner lane", () => {
   it("the database refuses a stale owner, a second completion, and changes to completions; only agent roles may claim", async () => {
     const f1 = (await q.ownClaim("lead", "own-c", "x", "a1", 1))!;
     expect(await q.ownClaim("lead", "own-c", "x", "a2", 1)).toBeNull(); // live owner
-    await sleep(1100);
+    const deadline = Date.now() + 5000;
+    while (await q.ownCheck("lead", "own-c", "x", "a1", f1)) {
+      if (Date.now() >= deadline) throw new Error("the original owner never expired");
+      await sleep(25);
+    }
     const f2 = (await q.ownClaim("lead", "own-c", "x", "a2", 5))!;
     expect(BigInt(f2)).toBeGreaterThan(BigInt(f1));
     await expect(q.ownComplete("lead", "own-c", "x", "a1", f1, null)).rejects.toMatchObject({ sqlState: "WF105" });
