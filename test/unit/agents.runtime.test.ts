@@ -59,6 +59,18 @@ describe("generic runtime", () => {
     expect(provider.calls).toBe(0);
   });
 
+  it("accepts an exact input fit but keeps the byte bound for live providers", async () => {
+    const first = await run(() => ({ submit: ok })).p;
+    const maxInputTokens = first.state.usage.inputTokens;
+    expect(maxInputTokens).toBeGreaterThan(0);
+    const def = { ...worker, limits: { ...worker.limits, maxInputTokens } };
+    expect(await run(() => ({ submit: ok }), { def }).p).toMatchObject({ status: "submitted" });
+    const fake = new FakeAgentProvider(() => ({ submit: ok }));
+    const provider = { id: "fixture", live: true, countInputTokens: () => 0, generate: fake.generate.bind(fake) };
+    expect(await run(() => ({ submit: ok }), { def, provider }).p).toMatchObject({ reason: "token_limit" });
+    expect(fake.calls).toBe(0);
+  });
+
   it("counts cached input on a final response before accepting its submission", async () => {
     const provider = new FakeAgentProvider(() => ({ submit: ok }));
     const generate = provider.generate.bind(provider);

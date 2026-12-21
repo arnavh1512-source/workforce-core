@@ -202,7 +202,10 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     };
     // Bytes of the serialised request bound its token count from above (ADR-0019, A5).
     const inputUpper = Buffer.byteLength(JSON.stringify(request), "utf8") + REQUEST_OVERHEAD_TOKENS;
-    if (inputUpper > limits.maxInputTokens - inputUsed()) {
+    // Deterministic providers can know their exact token count locally. Keep the
+    // conservative spend bound independent of that optional capability.
+    const nextInput = opts.provider.live ? inputUpper : opts.provider.countInputTokens?.(request) ?? inputUpper;
+    if (!Number.isSafeInteger(nextInput) || nextInput < 0 || nextInput > limits.maxInputTokens - inputUsed()) {
       return finish({ status: "failed", reason: "token_limit", detail: "next request could exceed the input token budget", retryable: true });
     }
     // Spend guard: refuse a call whose worst case could exceed what is left.

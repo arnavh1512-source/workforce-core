@@ -112,5 +112,7 @@ export interface ModelProvider {
    * providers are not live, and their output can never be labelled "recorded".
    */
   readonly live: boolean;
+  /** Optional exact, local count for deterministic providers. Never makes a request. */
+  countInputTokens?(request: GenerateRequest): number;
   generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse>;
 }
