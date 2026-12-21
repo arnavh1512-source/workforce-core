@@ -104,7 +104,11 @@ describe("one owner per lead, and the client's single-owner lane", () => {
   it("the database refuses a stale owner, a second completion, and changes to completions; only agent roles may claim", async () => {
     const f1 = (await q.ownClaim("lead", "own-c", "x", "a1", 1))!;
     expect(await q.ownClaim("lead", "own-c", "x", "a2", 1)).toBeNull(); // live owner
-    await sleep(1100);
+    const deadline = Date.now() + 5000;
+    while (await q.ownCheck("lead", "own-c", "x", "a1", f1)) {
+      if (Date.now() >= deadline) throw new Error("the original owner never expired");
+      await sleep(25);
+    }
     const f2 = (await q.ownClaim("lead", "own-c", "x", "a2", 5))!;
     expect(BigInt(f2)).toBeGreaterThan(BigInt(f1));
     await expect(q.ownComplete("lead", "own-c", "x", "a1", f1, null)).rejects.toMatchObject({ sqlState: "WF105" });
