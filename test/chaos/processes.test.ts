@@ -134,6 +134,12 @@ describe("SIGKILL during a task (a real process crash)", () => {
 });
 
 describe("SIGSTOP / SIGCONT: lease expiry and fencing with a frozen process", () => {
+  async function reapFrozenTask(objectiveId: string) {
+    const [task] = await taskIds(objectiveId);
+    // Only PostgreSQL can confirm the lease expired and the task was reclaimed.
+    await waitUntil(async () => (await q.reapExpired()).some((r) => r.taskId === task), 10_000, "frozen task reaped");
+  }
+
   it("a frozen worker that ignores lease loss is fenced off by the database when it wakes", async () => {
     const proj = project();
     const o = await newObjective(q, proj);
@@ -143,8 +149,7 @@ describe("SIGSTOP / SIGCONT: lease expiry and fencing with a frozen process", ()
     const frozenFence = claimed.fence as string;
     await sleep(200);
     frozen.signal("SIGSTOP");
-    await sleep(1500); // its lease expires while it is frozen
-    await q.reapExpired();
+    await reapFrozenTask(o);
     const rescuer = start({ workerId: "rescuer", project: proj, behavior: "echo" });
     await waitUntil(async () => (await outputs(o)).length === 1, 15_000, "rescuer output");
     await rescuer.stop();
@@ -171,8 +176,7 @@ describe("SIGSTOP / SIGCONT: lease expiry and fencing with a frozen process", ()
     await frozen.waitFor((e) => e.type === "claimed", 15_000, "claim");
     await sleep(200);
     frozen.signal("SIGSTOP");
-    await sleep(1500);
-    await q.reapExpired();
+    await reapFrozenTask(o);
     frozen.signal("SIGCONT");
     const fin = await frozen.waitFor((e) => e.type === "finished", 15_000, "frozen worker to stop");
     expect(fin.outcome).toBe("lost");
