@@ -41,7 +41,7 @@ describe("bi.report_numbers_match", () => {
   it("rejects a sign added to a positive recomputed value", async () => {
     const { host } = twoClients();
     const r = await goodReport(host);
-    for (const sign of ["-", "−"]) {
+    for (const sign of ["-", "−", "- ", "−\u00a0", "－ ", "–\u200b", "﹣", "＋ "]) {
       r.sections[0]!.body = `Orders: ${sign}${r.claims[1]!.display} [n2].`;
       expect((await checkNumbers(host, "acme", r)).join()).toMatch(/text before \[n2\]/);
     }
