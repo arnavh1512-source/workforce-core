@@ -76,6 +76,7 @@ Each rule was switched off in turn and the tests were run.
 | Team: arithmetic, queries, verdict rules | 21 | 21 | |
 | Store (migration 0030) | 28 | 27 | 2 needed new tests; 1 equivalent |
 | Pipeline and console | 20 | 20 | |
+| Consent and deletion (ADR-0038) | 55 | 54 | 5 missed at first; 4 needed stronger tests, 1 is a double layer (function rights are already revoked by default) |
 
 **Real defects found and fixed on the way:**
 - A tiny Excel file claiming row 20,000,000 used over 1 GB of memory.

@@ -168,6 +168,15 @@ describe("Diagnosis consent and deletion in the console", () => {
     expect(ghost).not.toContain("deleted under");
   });
 
+  it("a report made without covering consent says so", async () => {
+    const c = await login();
+    const make = async (consent: string[]) => (await one(`INSERT INTO wf.diag_reports (project_id, run_id, kind, version, content, trust) SELECT 'con-a', gen_random_uuid(), 'one_off', COALESCE(max(version), 0) + 1, $1, 'untrusted' FROM wf.diag_reports WHERE project_id = 'con-a' RETURNING id`, [JSON.stringify({ intake: { consent } })])).id;
+    const p = (await c.get(`/diagnosis/reports/${await make(["no consent is recorded for this client"])}`)).text;
+    expect(p).toContain("This run was not covered by the client's consent");
+    expect(p).toContain("no consent is recorded for this client");
+    expect((await c.get(`/diagnosis/reports/${await make([])}`)).text).not.toContain("was not covered");
+  });
+
   it("erasing needs the id typed again, removes the client's rows and its waiting uploads, and leaves the log and other clients", async () => {
     const c = await login(), at = "/diagnosis/deletion/con-e";
     await oldFile("con-e"); await oldFile("con-a");
@@ -182,6 +191,7 @@ describe("Diagnosis consent and deletion in the console", () => {
     const page = (await c.get(at)).text;
     expect(page).toContain("Nothing is stored for this client");
     expect(page).toContain("whole client");
+    expect((await c.get("/diagnosis/deletion/con-a")).text).not.toContain("asked"); // another client's log is never shown
     expect(await audited("diagnosis_delete_erase", "con-e")).toHaveLength(1);
     // Without a client list, an erased client's log and a client with only reports left can still be opened.
     const p = diagnosisPages(db.pool).routes.find((r) => r.method === "GET" && r.path.test("/diagnosis"))!;

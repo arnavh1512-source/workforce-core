@@ -179,6 +179,10 @@ describe("who may do it", () => {
         expect(await pgCode(asRole(db.pool, role, (c) => c.query(sql))), `${role} ${sql}`).toBe("42501");
       }
     }
+    const open = (await db.pool.query(`SELECT p.proname, r.role FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN unnest(ARRAY['wf_worker', 'wf_orchestrator', 'wf_verifier', 'wf_human']) AS r(role)
+      WHERE n.nspname = 'wf' AND p.proname LIKE '%diag\\_%' AND p.prorettype <> 'trigger'::regtype AND has_function_privilege(r.role, p.oid, 'EXECUTE') ORDER BY 1, 2`)).rows;
+    expect(open.filter((x) => x.role !== "wf_worker").map((x) => `${x.role} ${x.proname}`).sort()).toEqual(["consent_record", "consent_status", "consent_withdraw", "deletion_preview", "erase_client", "import_by_person", "retention_run"].map((f) => `wf_human diag_${f}`));
+    expect(open.filter((x) => x.role === "wf_worker" && !x.proname.startsWith("d_diag_"))).toEqual([]);
     // The engine reaches only wf.d_* functions, and the one that is new only asks a question.
     const d = (await worker(project())).services.domain!;
     await expect(d.call("diag_erase_client", ["x", "o", "r", "x"])).rejects.toThrow(/not a domain function/);
@@ -305,6 +309,8 @@ describe("erasing a client", () => {
   it("a run that starts during a deletion waits for it", async () => {
     const p = project();
     await grant(p); await oldFile(p, NOW());
+    // This client has been run before, so its ownership row is already there.
+    await q.ownRelease("diag_run", p, "run", "w0", (await q.ownClaim("diag_run", p, "run", "w0", 60))!);
     const c = await db.pool.connect();
     try {
       await c.query("BEGIN");
@@ -418,6 +424,11 @@ describe("append-only around a deletion", () => {
       await c.query("ROLLBACK TO u");
       expect((await c.query(`DELETE FROM wf.diag_records WHERE project_id = $1`, [a])).rowCount).toBe(2);
       await c.query("ROLLBACK TO u");
+      // Not even the deletion functions can remove the log of deletions.
+      await c.query(`INSERT INTO wf.diag_deletions (project_id, kind, counts, reason, deleted_by) VALUES ($1, 'erase', '{}', 'why', 'owner')`, [a]);
+      await c.query("SAVEPOINT d");
+      expect(await pgCode(c.query(`DELETE FROM wf.diag_deletions WHERE project_id = $1`, [a]))).toBe("WF131");
+      await c.query("ROLLBACK TO d");
       await c.query("COMMIT"); // a permit left behind is worth nothing afterwards
       await c.query("BEGIN");
       await refusedEverywhere(c, a);
