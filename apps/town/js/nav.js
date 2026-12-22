@@ -68,7 +68,7 @@ export function createNav(world) {
   const onRoad = (x, z) => { const k = cell(x, z); return k >= 0 && cost[k] >= 2.5; };
   function nearestFree(x, z, { road = true, max = 40 } = {}) {
     const ok = (k) => k >= 0 && cost[k] > 0 && (road || cost[k] < 2.5);
-    if (ok(cell(x, z))) return { x, z };
+    if (ok(cell(x, z))) { for (const o of world.obstacles) if (Math.hypot(o.x - x, o.z - z) < o.r + 0.4) return { x: Math.round(x), z: Math.round(z) }; return { x, z }; }
     let best = null, bd = 1e9; const cx = Math.round(x), cz = Math.round(z);
     for (let r = 1; r < max; r++) {
       for (let i = -r; i <= r; i++) for (const [a, b] of [[i, -r], [i, r], [-r, i], [r, i]]) {

@@ -369,11 +369,11 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
 
   function gather(where = 'stage') {
     const list = agents.filter((a) => a.kind === 'play' && !a.job && !a.call && !a.ringing); const s = ctxStage(); let n = 0;
-    for (const a of list) { const ring = Math.floor(n / 7), ang = (n % 7 - 3) * 0.44, r = 5 + ring * 1.9, x = s.x + Math.sin(ang) * r, z = s.z + s.dirz * Math.cos(ang) * r; n++; a.party = (w) => party(w, x, z, s); a.wantStop = true; if (!a.hard) { const p = a.party; a.party = null; run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); } }
+    for (const a of list) { const spot = n < world.play.stage.spots.length ? n : -1, ring = Math.floor(n / 7), ang = (n % 7 - 3) * 0.44, r = 5 + ring * 1.9, x = s.x + Math.sin(ang) * r, z = s.z + s.dirz * Math.cos(ang) * r; n++; a.party = (w) => party(w, x, z, s, spot); a.wantStop = true; if (!a.hard) { const p = a.party; a.party = null; run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); } }
     return n;
   }
   const ctxStage = () => play.stage();
-  function* party(a, x, z, s) { yield* wait(rnd() * 0.8); say(a, pick(['Party!', 'Coming!', 'Wait for me!']), 1.4); yield* goTo(a, x, z, { run: true, near: 0.8 }); face(a, s.x, s.z); const end = T + 16 + rnd() * 6; let k = 0; while (T < end && !a.wantStop) { pose(a, k++ % 3 === 2 ? 'cheer' : 'dance'); if (rnd() < 0.3) burst(a.pos.x, 2.8, a.pos.z, 'notes'); yield* wait(2.4); } }
+  function* party(a, x, z, s, spot) { yield* wait(rnd() * 0.8); say(a, pick(['Party!', 'Coming!', 'Wait for me!']), 1.4); yield* goTo(a, x, z, { run: true, near: 0.8 }); face(a, s.x, s.z); if (spot >= 0 && take(a, 'dance', spot)) { const o = world.play.stage.spots[spot], p = o.isObject3D ? o.getWorldPosition(new THREE.Vector3()) : o.pos || o; yield* hop(a, p.x, p.y, p.z, { ry: s.dirz > 0 ? 0 : Math.PI, dur: 0.6, h: 1 }); } const end = T + 16 + rnd() * 6; let k = 0; while (T < end && !a.wantStop) { pose(a, k++ % 3 === 2 ? 'cheer' : 'dance'); if (rnd() < 0.3) burst(a.pos.x, 2.8, a.pos.z, 'notes'); yield* wait(2.4); } }
 
   // ---- live feed -----------------------------------------------------------------------------------------
   // See README.md. The first event switches the made-up jobs off.

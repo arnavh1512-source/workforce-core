@@ -180,7 +180,7 @@ export function createPlay(ctx) {
   P.stage.spots.forEach((s, i) => { s.crowd = null; });
   { const c = ctx.vec(); P.stage.spots.forEach((s) => c.add(at(s))); c.multiplyScalar(1 / P.stage.spots.length); const dirz = nav.free(c.x, c.z + 4.5) || !nav.free(c.x, c.z - 4.5) ? 1 : -1;
     ctx.stage = { x: c.x, z: c.z, dirz };
-    add('dance', 'dancing on the stage', { max: 60, night: 1.5, weight: () => { const n = count('dance'); return n >= P.stage.spots.length ? 0 : n ? 2.2 : 1.1; }, *run(a) {
+    add('dance', 'dancing on the stage', { max: 85, night: 1.5, weight: () => { const n = count('dance'); return n >= P.stage.spots.length ? 0 : n ? 2.2 : 1.1; }, *run(a) {
       let i = 0; const n = P.stage.spots.length; while (i < n && !take(a, 'dance', i)) i++; if (i === n) return; const p = at(P.stage.spots[i]).clone();
       if (!(yield* goTo(a, p.x, p.z + dirz * 3.4, { run: rnd() < 0.5 }))) return;
       yield* hop(a, p.x, p.y, p.z, { ry: dirz < 0 ? Math.PI : 0, dur: 0.6, h: 0.9 }); pose(a, 'dance'); const end = T(16, 32); let nt = 0;
