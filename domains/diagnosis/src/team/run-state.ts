@@ -39,13 +39,17 @@ export class RunState {
   }
 
   /** The same computation again, from the records; for a calculation, its inputs too. Null if it cannot be repeated or an input changed. */
-  readonly recompute = (r: StoredResult): StoredResult | null => {
+  readonly recompute = (r: StoredResult): StoredResult | null => this.again(r, new Map());
+
+  /** Each input is recomputed once per call, however many calculations use it: nested ones would otherwise multiply. */
+  private again(r: StoredResult, done: Map<string, StoredResult | null>): StoredResult | null {
     try {
       if (r.calc) {
         for (const i of r.calc.inputs) {
           const input = this.results.get(i.resultId);
-          const again = input && this.recompute(input);
-          if (!again || JSON.stringify(again.figures.find((f) => f.key === i.key)) !== JSON.stringify(input.figures.find((f) => f.key === i.key))) return null;
+          if (input && !done.has(i.resultId)) done.set(i.resultId, this.again(input, done));
+          const again = done.get(i.resultId);
+          if (!input || !again || JSON.stringify(again.figures.find((f) => f.key === i.key)) !== JSON.stringify(input.figures.find((f) => f.key === i.key))) return null;
         }
         return this.results.calculate(r.calc);
       }
@@ -54,7 +58,7 @@ export class RunState {
     } catch {
       return null;
     }
-  };
+  }
 
   /** Store a result (and what it was calculated from) before anything cites it. */
   async save(resultId: string): Promise<void> {

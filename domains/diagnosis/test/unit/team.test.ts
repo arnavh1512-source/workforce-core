@@ -79,6 +79,19 @@ describe("recompute and overlaps", () => {
     expect(s.recompute(s.results.get(z)!)).toBeNull();
     expect(s.recompute({ ...res([]), tool: "made_up" })).toBeNull();
   });
+  it("calculations nested in calculations recompute each input once per call, and from the records every call", () => {
+    let calls = 0;
+    const s = new RunState({ project: "p", runId: "r", domain: null as never, records, computes: { compute_sum: () => (calls++, { ...res([["value", 1, [1]]]), tool: "compute_sum" }) } });
+    let id = s.compute("compute_sum", {});
+    // 4 levels of 12 inputs each: 20,736 recomputations if every use were repeated.
+    const names = "abcdefghijkl".split("");
+    for (let level = 0; level < 4; level++) id = s.results.add(s.results.calculate({ label: "sum", expression: names.join("+"), unit: "count", inputs: names.map((name) => ({ name, resultId: id, key: "value" })), assumptions: [] }));
+    calls = 0;
+    expect(s.recompute(s.results.get(id)!)!.figures[0]!.value).toBe(12 ** 4);
+    expect(calls).toBe(1);
+    s.recompute(s.results.get(id)!);
+    expect(calls).toBe(2);
+  });
   it("two findings that rest on the same records, or on the same invoice in two files, overlap; others do not", () => {
     const inv = (id: number, number: string, file: string): StoredRecord => ({ id, type: "invoice", data: { number, date: "2026-01-01", dueDate: null, party: "Shah", direction: "sale", total: 100, tax: null, paidOn: null }, source: { file, row: 2 } });
     const s = new RunState({ project: "p", runId: "r", domain: null as never, records: [...records, inv(3, "INV-1", "a"), inv(4, "inv-1", "b"), inv(5, "INV-2", "b")], computes: {} });
