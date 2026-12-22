@@ -108,10 +108,10 @@ const HOUSE = {
     // coin stacks around the big coin's plinth
     k.add(puck(1.9, 0.5, 0.16, 24), '#fffaf0', { p: [0, 6.5, -1.2] }); for (const [x, z, n] of [[-3, -2.6, 5], [-2.4, 0.2, 3], [2.9, -2.3, 4]]) for (let i = 0; i < n; i++) k.add(puck(0.55, 0.2, 0.07, 16), i % 2 ? '#ffc52e' : '#ffd95f', { p: [x + (i % 2) * 0.05, 6.55 + i * 0.2, z], gloss: 0.7 });
     h.terrace(p, c, '#ecd9b4');
-    const r = new Kit(); r.add(puck(2, 0.5, 0.16, 32), '#ffc52e', { p: [0, 0, -0.25], r: [PI / 2, 0, 0], gloss: 1, glow: 0.55 }); for (const s of [-1, 1]) { r.add(torus(1.62, 0.09, 6, 30), '#ffe27d', { p: [0, 0, s * 0.27], glow: 0.6, gloss: 0.8 }); const g = '#d98a08', m = (l) => l.map(([x, y]) => [x * s, y, 0]); // a rupee sign, readable from both sides
-      for (const y of [0.92, 0.42]) r.add(rbox(1.5, 0.2, 0.14, 0.05), g, { p: [0, y, s * 0.27] });
-      r.add(tube(m([[-0.66, 0.92], [0, 0.92], [0.4, 0.68], [0.42, 0.3], [0.05, -0.02], [-0.62, -0.06]]), 0.1), g, { p: [0, 0, s * 0.27] });
-      r.add(tube(m([[-0.5, -0.06], [0, -0.55], [0.5, -1.06]]), 0.1), g, { p: [0, 0, s * 0.27] }); }
+    const r = new Kit(); r.add(puck(2, 0.5, 0.16, 32), '#ffc52e', { p: [0, 0, -0.25], r: [PI / 2, 0, 0], gloss: 1, glow: 0.55 }); for (const s of [-1, 1]) { r.add(torus(1.62, 0.09, 6, 30), '#ffe27d', { p: [0, 0, s * 0.27], glow: 0.6, gloss: 0.8 }); const g = '#b56c00', m = (l) => l.map(([x, y]) => [x * s, y, 0]); // a rupee sign, readable from both sides
+      for (const y of [0.92, 0.42]) r.add(rbox(1.5, 0.24, 0.14, 0.05), g, { p: [0, y, s * 0.27] });
+      r.add(tube(m([[-0.66, 0.92], [0, 0.92], [0.4, 0.68], [0.42, 0.3], [0.05, -0.02], [-0.62, -0.06]]), 0.12), g, { p: [0, 0, s * 0.27] });
+      r.add(tube(m([[-0.5, -0.06], [0, -0.55], [0.5, -1.06]]), 0.12), g, { p: [0, 0, s * 0.27] }); }
     return { kit: r, at: [0, 9.2, -1.2], move: (o, t, b) => { o.rotation.y = t * (0.5 + b * 0.35); o.position.y = 9.2 + Math.sin(t * 1.7) * 0.15; } };
   },
   townhall(k, h, p) {

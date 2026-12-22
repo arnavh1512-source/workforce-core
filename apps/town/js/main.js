@@ -16,7 +16,7 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 20));
   const world = createWorld(renderer, { mobile }), sim = createSim(world), people = sim.people;
   const cam = createRig(THREE, world.camera, world.buildings);
-  sim.warm(45);
+  sim.warm(45); sim.stageOpening();
 
   const app = {
     sim, world, paused: false, hour: 9.2, sample: null, hover: null,
@@ -26,7 +26,7 @@ async function boot() {
     show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
   };
   const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile });
-  window.town = { sim, world, app, ui, cam }; app.setHour(app.hour);
+  window.town = { sim, world, app, ui, cam, renderer }; app.setHour(app.hour);
   const opening = () => { cam.home(); Object.assign(cam.now, cam.goal, { d: cam.goal.d * 1.18, pitch: cam.goal.pitch + 0.1 }); };
   opening(); document.fonts?.ready.then(() => { if (cam.atHome) cam.home(); });
   try { window.claude?.use?.('sample')?.then?.((s) => { app.sample = s || null; }, () => {}); } catch { /* not on claude.ai */ }

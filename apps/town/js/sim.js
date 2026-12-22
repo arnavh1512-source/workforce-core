@@ -216,7 +216,8 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     if (c.t < c.dur) { if (c.t > c.dur - 0.35) { if (c.from) c.from.person.talking = false; c.to.person.talking = false; } return; }
     c.i++; if (c.i >= c.lines.length) return endCall(c);
     const who = (c.i + c.first) % 2 === 0 ? c.from : c.to, text = c.lines[c.i]; c.t = 0; c.dur = 1.35 + text.length * 0.034; c.speaker = who;
-    if (who) say(who, text, c.dur - 0.05, 'phone'); else c.to.say = { text, until: T + c.dur - 0.05, kind: 'you', at: T };
+    // Each line stays up into the reply, so both ends of a call can be read together.
+    if (who) say(who, text, c.dur + 1.3, 'phone'); else c.to.say = { text, until: T + c.dur + 1.3, kind: 'you', at: T };
     if (c.from) c.from.person.talking = who === c.from; c.to.person.talking = who === c.to;
   }
   const canRing = (b, by) => b.kind === 'play' && !b.party && !b.call && !b.ringing && !b.job && (!b.reserved || b.reserved === by);
@@ -224,7 +225,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const until = T + (opts.kind === 'job' ? 150 : 9); let waited = 0; a.t = 0;
     while (!canRing(b, a) || calls.length >= MAX_CALLS) { if (T > until) return null; if (!b.reserved && opts.kind === 'job') b.reserved = a; waited += DT; pose(a, 'think'); if (waited > 2 && waited - DT <= 2 && opts.kind === 'job') say(a, `${b.def.name} is busy, one moment.`, 2, 'soft'); yield; }
     if (nav.onRoad(a.pos.x, a.pos.z)) { const p = nav.nearestFree(a.pos.x, a.pos.z, { road: false }); yield* goTo(a, p.x, p.z, { run: true }); if (!canRing(b, a)) return yield* phoneOut(a, b, lines, opts); }
-    a.t = 0; b.reserved = null; prop(a, { phone: true }); pose(a, 'phone'); const c = openCall(a, b, lines, opts); if (opts.job) log(a, `Phoned ${b.def.name} about “${opts.job.title}”.`);
+    a.t = 0; b.reserved = null; prop(a, { phone: true }); pose(a, 'phone'); const c = openCall(a, b, lines, opts); if (a.def.role === 'boss') say(a, `Calling ${b.def.name}…`, 3, 'phone'); if (opts.job) log(a, `Phoned ${b.def.name} about “${opts.job.title}”.`);
     while (!c.done) { a.look = b; face(a, b.pos.x, b.pos.z); yield; }
     prop(a, { phone: false }); a.look = null; pose(a, 'idle'); if (c.failed && !c.ready && opts.kind === 'job') return yield* phoneOut(a, b, lines, opts); return c;
   }
@@ -345,11 +346,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     if (!live && day.job <= 0 && calls.length < MAX_CALLS) {
       const act = running(), busy = agents.filter((a) => a.job).length;
       if (act.filter((j) => !j.queued).length < day.target && busy < 8) {
-        const cast = new Set(); for (const j of act) for (const s of j.steps) if (s.agent && s.state !== 'done') cast.add(s.agent); for (const a of agents) if (a.inbox.length) cast.add(a.id);
-        const recent = jobs.slice(-6).map((j) => j.tpl), okFull = okLoad() >= MAX_CARDS;
-        const list = TEMPLATES.filter((t) => !(okFull && t.needsOk) && !t.steps.some((s) => cast.has(s.agent) || byId[s.agent].job) && !act.some((j) => j.tpl === t.id));
-        const fresh = list.filter((t) => !recent.includes(t.id)), t = pick(fresh.length ? fresh : list), from = [byId.boss, byId.maya].filter((x) => idle(x) && t && !t.steps.some((s) => s.agent === x.id)).sort(() => rnd() - 0.6)[0];
-        if (t && from) { const j = makeJob(t, { from: from.id }); run(from, commission(from, j), { kind: 'boss', label: 'handing out work', max: 200 }); day.job = 2.5 + rnd() * 2.5; } else day.job = 0.6;
+        day.job = sendWork([byId.boss, byId.maya].filter((x) => idle(x) && !(day.hold && x === byId.boss)).sort(() => rnd() - 0.6)) ? 2.5 + rnd() * 2.5 : 0.6;
       } else day.job = 1;
     }
     if (day.chat <= 0) {
@@ -357,6 +354,24 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
         const l = agents.filter((a) => idle(a) && a.t > 5 && a.def.role === 'worker' && a.recent[a.recent.length - 1] !== 'nap'); if (l.length > 3) { const a = pick(l), far = l.filter((b) => b !== a && hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) > 11); if (far.length) { run(a, social(a, pick(far)), { kind: 'chat', label: 'phoning a friend', max: 80 }); day.more = rnd() < 0.4; } }
       }
     }
+  }
+  // Somebody in charge (the first of `callers` who is not in the job themselves) starts a fresh made-up job.
+  function sendWork(callers) {
+    const act = running(), cast = new Set(); for (const j of act) for (const s of j.steps) if (s.agent && s.state !== 'done') cast.add(s.agent); for (const a of agents) if (a.inbox.length) cast.add(a.id);
+    const recent = jobs.slice(-6).map((j) => j.tpl), okFull = okLoad() >= MAX_CARDS;
+    const list = TEMPLATES.filter((t) => !(okFull && t.needsOk) && !t.steps.some((s) => cast.has(s.agent) || byId[s.agent].job) && !act.some((j) => j.tpl === t.id));
+    const fresh = list.filter((t) => !recent.includes(t.id)), t = pick(fresh.length ? fresh : list), from = t && callers.find((x) => !t.steps.some((s) => s.agent === x.id));
+    if (!from) return false; const j = makeJob(t, { from: from.id }); run(from, commission(from, j), { kind: 'boss', label: 'handing out work', max: 200 }); return true;
+  }
+  // The first thing a visitor sees: someone racing over with a file, someone in the air, and the boss on the phone.
+  function stageOpening() {
+    const quiet = (s) => { warming = true; for (let t = 0; t < s; t += 0.08) update(0.08, T); warming = false; };
+    const runner = () => agents.some((a) => a.props.file && a.mode === 'ground' && a.path && a.label === 'running over' && hypot(a.path[a.path.length - 2] - a.pos.x, a.path[a.path.length - 1] - a.pos.z) > 20);
+    const flyer = () => { if (agents.some((x) => x.mode === 'air' && x.kind === 'play')) return; const a = agents.filter((x) => idle(x) && x.def.role === 'worker' && x.mode === 'ground').sort((p, q) => hypot(p.pos.x, p.pos.z - 8) - hypot(q.pos.x, q.pos.z - 8))[0]; if (a) run(a, play.acts.jet.run(a), { kind: 'play', label: play.acts.jet.label, max: play.acts.jet.max }); };
+    day.hold = true; // the boss saves a call for the opening
+    for (let k = 0; k < 160; k++) { flyer(); quiet(0.5); if (runner() && calls.length < MAX_CALLS - 1 && idle(byId.boss) && sendWork([byId.boss])) break; }
+    day.hold = false; if (byId.boss.call === null && idle(byId.boss)) sendWork([byId.boss]); quiet(1.2);
+    day.job = 5; quiet(0.25); for (const a of agents) a.person.update(0.05, T);
   }
   const play = createPlay({ world, nav, traffic, rnd, pick, wait, goTo, hop, land, face, take, drop, count, say, prop, pose, setHard, steer, route, follow, burst, yawOf, drive, flyLaps, dt: () => DT, time: () => T, vec: () => new THREE.Vector3() });
 
@@ -463,5 +478,5 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   // Everyone starts somewhere in the park.
   for (const a of agents) { let p = play.randomPark(); for (let k = 0; k < 30 && agents.some((b) => b !== a && hypot(b.pos.x - p.x, b.pos.z - p.z) < 1.6); k++) p = play.freeNear(p.x, p.z, 8); a.pos.set(p.x, 0, p.z); nextThing(a); }
 
-  return { agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
+  return { agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
 }
