@@ -16,10 +16,22 @@ function cached(key, make) {
   return g;
 }
 
+/** 44 triangles that look rounded: flat face normals melt across the cut edges. */
+function chamfer(X, Y, Z, r) {
+  const pos = [], nor = [], idx = [], H = [X, Y, Z], id = (ax, a, b, c) => ax * 8 + (a > 0 ? 1 : 0) + (b > 0 ? 2 : 0) + (c > 0 ? 4 : 0);
+  for (let ax = 0; ax < 3; ax++) for (let i = 0; i < 8; i++) { const s = [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1]; for (let k = 0; k < 3; k++) { pos.push(s[k] * (H[k] - (k === ax ? 0 : r))); nor.push(k === ax ? s[k] : 0); } }
+  const P = (i) => new THREE.Vector3().fromArray(pos, i * 3), tri = (a, b, c) => { const p = P(a), q = P(b), t = P(c); const out = q.clone().sub(p).cross(t.clone().sub(p)).dot(p.clone().add(q).add(t)) > 0; out ? idx.push(a, b, c) : idx.push(a, c, b); }, quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
+  for (const s of [-1, 1]) { quad(id(0, s, -1, -1), id(0, s, 1, -1), id(0, s, 1, 1), id(0, s, -1, 1)); quad(id(1, -1, s, -1), id(1, 1, s, -1), id(1, 1, s, 1), id(1, -1, s, 1)); quad(id(2, -1, -1, s), id(2, 1, -1, s), id(2, 1, 1, s), id(2, -1, 1, s)); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { quad(id(0, a, b, -1), id(1, a, b, -1), id(1, a, b, 1), id(0, a, b, 1)); quad(id(0, a, -1, b), id(2, a, -1, b), id(2, a, 1, b), id(0, a, 1, b)); quad(id(1, -1, a, b), id(2, -1, a, b), id(2, 1, a, b), id(1, 1, a, b)); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) tri(id(0, a, b, c), id(1, a, b, c), id(2, a, b, c));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
+
 /** Box with rounded edges, centred. seg 1 is cheap, 2 is smooth. */
 export function rbox(w, h, d, r = 0.1, seg = 1) {
   r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
   return cached(`rb${w},${h},${d},${r},${seg}`, () => {
+    if (seg === 1) return chamfer(w / 2, h / 2, d / 2, r);
     const n = seg * 2 + 1;
     const g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
     const pos = g.attributes.position, nor = g.attributes.normal;
@@ -127,7 +139,7 @@ export class Kit {
     this.pos = []; this.nor = []; this.col = []; this.fx = []; this.idx = [];
     this.skin = skin; this.si = []; this.sw = [];
     this.stack = [new THREE.Matrix4()];
-    this.bone = 0;
+    this.bone = 0; this.small = []; this.minShadow = 0;
   }
   /** Runs fn with everything it adds moved to x,y,z and turned by ry. */
   at(x, y, z, ry, fn, scale = 1) {
@@ -167,12 +179,15 @@ export class Kit {
       else this.col.push(_c1.r, _c1.g, _c1.b);
       this.fx.push(glow, typeof o.sway === 'function' ? o.sway(ly) : o.sway || 0, gloss);
     }
-    const push = (a, b, c) => flip ? this.idx.push(base + a, base + c, base + b) : this.idx.push(base + a, base + b, base + c);
+    // small things are drawn but left out of the shadow pass
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const big = geo.boundingSphere.radius * Math.max(S[0], S[1], S[2]) * _m.getMaxScaleOnAxis() / Math.max(Math.abs(S[0]), Math.abs(S[1]), Math.abs(S[2])), list = o.cast === false || big < this.minShadow ? this.small : this.idx;
+    const push = (a, b, c) => flip ? list.push(base + a, base + c, base + b) : list.push(base + a, base + b, base + c);
     if (geo.index) { const ix = geo.index; for (let i = 0; i < ix.count; i += 3) push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); }
     else for (let i = 0; i < ap.count; i += 3) push(i, i + 1, i + 2);
     return this;
   }
-  get triangles() { return this.idx.length / 3; }
+  get triangles() { return (this.idx.length + this.small.length) / 3; }
   build() {
     const g = new THREE.BufferGeometry(), F = THREE.Float32BufferAttribute;
     g.setAttribute('position', new F(this.pos, 3));
@@ -183,15 +198,25 @@ export class Kit {
       g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
       g.setAttribute('skinWeight', new F(this.sw, 4));
     }
-    g.setIndex(this.idx);
+    const ix = new Uint32Array(this.idx.length + this.small.length); ix.set(this.idx); ix.set(this.small, this.idx.length);
+    g.setIndex(new THREE.BufferAttribute(this.pos.length / 3 < 65536 ? new Uint16Array(ix) : ix, 1));
+    g.userData.casters = this.idx.length;
     g.computeBoundingSphere();
     return g;
   }
   mesh({ cast = true, receive = true, material = toy } = {}) {
     const m = new THREE.Mesh(this.build(), material);
     m.castShadow = cast; m.receiveShadow = receive;
+    if (this.small.length) shadowRange(m, 0, m.geometry.userData.casters);
     return m;
   }
+}
+
+/** The shadow pass draws only this part of the mesh's index. */
+export function shadowRange(mesh, start, count) {
+  let s0 = 0, c0 = Infinity;
+  mesh.onBeforeShadow = (r, o, c, sc, g) => { s0 = g.drawRange.start; c0 = g.drawRange.count; g.setDrawRange(start, count); };
+  mesh.onAfterShadow = (r, o, c, sc, g) => { g.setDrawRange(s0, c0); };
 }
 
 /** Shared by every toy material; the world moves them with the time of day. */
@@ -201,7 +226,7 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.5, 0.7, 1) },
   uWarm: { value: new THREE.Color('#ffc163') },
 };
-export function toyMaterial(params = {}) {
+export function toyMaterial(params = {}, fill = 0) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -236,6 +261,7 @@ export function toyMaterial(params = {}) {
         if (vFx.y < -0.5) { vec2 g2 = vWP.xz; // grass: soft patches
           float n = sin(g2.x * 0.21 + sin(g2.y * 0.17) * 2.0) * sin(g2.y * 0.24 + sin(g2.x * 0.13) * 2.2) + 0.5 * sin(g2.x * 0.7 + g2.y * 0.4) * sin(g2.y * 0.83 - g2.x * 0.3);
           diffuseColor.rgb *= 1.0 + 0.085 * smoothstep(-0.25, 0.25, n) - 0.03; }
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0), uSkyC, 0.4) * ${fill.toFixed(3)} * (1.0 - 0.35 * uNight);
         if (vFx.z > 0.0) {
           vec3 hv = normalize(uSunV + tV);
           totalEmissiveRadiance += uSunC * vFx.z * pow(saturate(dot(normal, hv)), 60.0) * 0.55
@@ -244,7 +270,7 @@ export function toyMaterial(params = {}) {
         if (vFx.x > 0.0) totalEmissiveRadiance += vColor.rgb * vFx.x * uNight * 1.5;
         else if (vFx.x < 0.0) { diffuseColor.rgb *= 1.0 - 0.7 * uNight; totalEmissiveRadiance += uWarm * -vFx.x * uNight * 1.25; }`);
   };
-  m.customProgramCacheKey = () => 'toy';
+  m.customProgramCacheKey = () => 'toy' + fill;
   return m;
 }
 export const toy = toyMaterial();

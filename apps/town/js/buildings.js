@@ -17,14 +17,14 @@ function helpers(k, rnd) {
       h.on(face, x, y, off, () => {
         const lit = rnd() < 0.78 ? -(0.65 + rnd() * 0.5) : -0.08;
         if (round) { k.add(puck(w / 2 + 0.14, 0.16, 0.06, 18), frame, { r: [PI / 2, 0, 0], p: [0, 0, -0.04] }); k.add(cyl(w / 2, w / 2, 0.06, 18), GLASS, { r: [PI / 2, 0, 0], p: [0, 0, 0.12], glow: lit, gloss: 0.9 }); k.add(box(w, 0.08, 0.05), frame, { p: [0, 0, 0.15] }); k.add(box(0.08, w, 0.05), frame, { p: [0, 0, 0.15] }); return; }
-        k.add(rbox(w + 0.28, ht + 0.28, 0.18, 0.06), frame, {}); k.add(box(w, ht, 0.05), GLASS, { p: [0, 0, 0.09], top: GLASS2, glow: lit, gloss: 0.9 });
+        k.add(rbox(w + 0.28, ht + 0.28, 0.18, 0.06), frame, { cast: false }); k.add(box(w, ht, 0.05), GLASS, { p: [0, 0, 0.09], top: GLASS2, glow: lit, gloss: 0.9 });
         k.add(box(0.07, ht, 0.05), frame, { p: [0, 0, 0.115] }); k.add(box(w, 0.07, 0.05), frame, { p: [0, ht * 0.12, 0.115] });
-        if (fb) h.flowerBox(0, -ht / 2 - 0.16, 0.3, w + 0.35); else k.add(rbox(w + 0.5, 0.13, 0.36, 0.05), frame, { p: [0, -ht / 2 - 0.15, 0.1] });
+        if (fb) h.flowerBox(0, -ht / 2 - 0.16, 0.3, w + 0.35); else k.add(box(w + 0.5, 0.13, 0.36), frame, { p: [0, -ht / 2 - 0.15, 0.1] });
       });
     },
     flowerBox(x, y, z, w) {
-      k.add(rbox(w, 0.3, 0.4, 0.08), '#c9793f', { p: [x, y, z] });
-      const n = Math.round(w / 0.36); for (let i = 0; i < n; i++) { const a = x - w / 2 + (i + 0.5) * w / n; k.add(ball(6, 4), LEAF, { p: [a, y + 0.2, z], s: 0.2, top: LEAF2 }); k.add(ball(5, 4), FLOWERS[(i + (rnd() * 5 | 0)) % 5], { p: [a + 0.05, y + 0.36, z + 0.08], s: 0.1 }); }
+      k.add(rbox(w, 0.3, 0.4, 0.08), '#c9793f', { p: [x, y, z], cast: false });
+      const n = Math.round(w / 0.36); for (let i = 0; i < n; i++) { const a = x - w / 2 + (i + 0.5) * w / n; k.add(ball(5, 3), LEAF, { p: [a, y + 0.2, z], s: 0.2, top: LEAF2 }); k.add(ball(4, 3), FLOWERS[(i + (rnd() * 5 | 0)) % 5], { p: [a + 0.05, y + 0.36, z + 0.08], s: 0.1 }); }
     },
     door(x, z, w = 1.9, ht = 2.9, c = '#b5563f', { arch = false, double = true } = {}) {
       k.add(rbox(w + 0.5, ht + 0.3, 0.3, 0.1), WHITE, { p: [x, ht / 2 + 0.1, z] });
@@ -45,11 +45,11 @@ function helpers(k, rnd) {
     pot(x, z, s = 1, kind = 0) {
       k.add(lathe([[0.01, 0], [0.3, 0], [0.42, 0.5], [0.46, 0.52], [0.46, 0.64], [0.36, 0.64], [0.01, 0.58]], 12), ['#e8815a', '#5aa6d8', '#fff4df', '#f2b84b'][kind % 4], { p: [x, 0, z], s });
       if (kind % 2) for (let i = 0; i < 3; i++) k.add(ball(9, 7), LEAF, { p: [x, (0.95 + i * 0.52) * s, z], s: (0.52 - i * 0.1) * s, top: LEAF2, sway: i * 0.02 });
-      else { for (let i = 0; i < 5; i++) { const a = i * 1.26; k.add(ball(7, 5), LEAF, { p: [x + Math.cos(a) * 0.24 * s, 0.82 * s, z + Math.sin(a) * 0.24 * s], s: 0.3 * s, top: LEAF2, sway: 0.02 }); k.add(ball(6, 4), FLOWERS[(i + kind) % 5], { p: [x + Math.cos(a + 0.5) * 0.3 * s, 1.08 * s, z + Math.sin(a + 0.5) * 0.3 * s], s: 0.12 * s, sway: 0.03 }); } }
+      else { for (let i = 0; i < 5; i++) { const a = i * 1.26; k.add(ball(6, 4), LEAF, { p: [x + Math.cos(a) * 0.24 * s, 0.82 * s, z + Math.sin(a) * 0.24 * s], s: 0.3 * s, top: LEAF2, sway: 0.02 }); k.add(ball(6, 4), FLOWERS[(i + kind) % 5], { p: [x + Math.cos(a + 0.5) * 0.3 * s, 1.08 * s, z + Math.sin(a + 0.5) * 0.3 * s], s: 0.12 * s, sway: 0.03 }); } }
     },
     terrace(p, c, tile = '#e9c493') {
-      const w = p.w - 0.6; k.add(rbox(w, 0.12, 4.5, 0.05), dk(tile, 0.18), { p: [0, -0.045, 6.75] });
-      const n = Math.round(w / 0.75); for (let i = 0; i < n; i++) k.add(box(w / n - 0.05, 0.06, 4.2), i % 3 ? tile : lt(tile, 0.18), { p: [-w / 2 + (i + 0.5) * w / n, 0.0, 6.75] });
+      const w = p.w - 0.6; k.add(rbox(w, 0.12, 5.3, 0.05), dk(tile, 0.18), { p: [0, -0.045, 6.35] });
+      const n = Math.round(w / 0.75); for (let i = 0; i < n; i++) k.add(box(w / n - 0.05, 0.06, 5), i % 3 ? tile : lt(tile, 0.18), { p: [-w / 2 + (i + 0.5) * w / n, 0.0, 6.35], cast: false });
       k.add(rbox(2.4, 0.04, 4.5, 0.015), c, { p: [0, 0.03, 6.85] }); for (const s of [-1, 1]) k.add(box(0.12, 0.04, 4.4), lt(c, 0.7), { p: [s * 1, 0.035, 6.85] });
       const xs = deskXs(p.id); xs.forEach((x, i) => h.desk(x, c, 2.1, i));
       for (const s of [-1, 1]) { h.pot(s * (w / 2 - 0.5), 8.35, 0.95, s > 0 ? 1 : 2); }
@@ -75,7 +75,7 @@ function helpers(k, rnd) {
     parapet(w, d, y, c, t = 0.34, ht = 0.5, z = 0) { for (const s of [-1, 1]) { k.add(rbox(w + 0.3, ht, t, 0.1), c, { p: [0, y + ht / 2 - 0.05, z + s * (d / 2 - t / 2 + 0.12)] }); k.add(rbox(t, ht, d, 0.1), c, { p: [s * (w / 2 - t / 2 + 0.12), y + ht / 2 - 0.05, z] }); } },
     ac(x, y, z) { k.add(rbox(1.3, 0.8, 1, 0.12), '#e8edf5', { p: [x, y + 0.4, z] }); k.add(puck(0.34, 0.06, 0.02, 14), '#8b93ad', { p: [x, y + 0.79, z] }); k.add(box(0.5, 0.03, 0.08), '#e8edf5', { p: [x, y + 0.87, z] }); k.add(box(0.08, 0.03, 0.5), '#e8edf5', { p: [x, y + 0.87, z] }); },
     skylight(x, y, z, w = 2, d = 1.4) { k.add(rbox(w + 0.3, 0.3, d + 0.3, 0.08), WHITE, { p: [x, y + 0.12, z] }); k.add(extrude('gable', (s) => { s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 0.35); }, 1, 0.01), GLASS, { p: [x, y + 0.26, z], s: [d, 1.4, w], r: [0, PI / 2, 0], glow: -1, gloss: 1, top: GLASS2 }); },
-    garden(x, y, z, w, d) { k.add(rbox(w, 0.3, d, 0.1), WOOD, { p: [x, y + 0.13, z] }); k.add(rbox(w - 0.25, 0.3, d - 0.25, 0.1), LEAF, { p: [x, y + 0.2, z], top: LEAF2 }); for (let i = 0; i < w * d * 1.3; i++) { const a = x + (rnd() - 0.5) * (w - 0.6), b = z + (rnd() - 0.5) * (d - 0.5); k.add(ball(6, 4), i % 3 ? LEAF : FLOWERS[i % 5], { p: [a, y + 0.42, b], s: i % 3 ? 0.26 : 0.15, top: i % 3 ? LEAF2 : undefined }); } },
+    garden(x, y, z, w, d) { k.add(rbox(w, 0.3, d, 0.1), WOOD, { p: [x, y + 0.13, z] }); k.add(rbox(w - 0.25, 0.3, d - 0.25, 0.1), LEAF, { p: [x, y + 0.2, z], top: LEAF2 }); for (let i = 0; i < w * d * 1.3; i++) { const a = x + (rnd() - 0.5) * (w - 0.6), b = z + (rnd() - 0.5) * (d - 0.5); k.add(ball(5, 3), i % 3 ? LEAF : FLOWERS[i % 5], { p: [a, y + 0.42, b], s: i % 3 ? 0.26 : 0.15, top: i % 3 ? LEAF2 : undefined }); } },
     gable(w, d, y, ht, c, over = 0.5) { // ridge along x
       const a = Math.atan2(ht, d / 2), l = Math.hypot(ht, d / 2) + over;
       k.add(extrude(`gab${w},${d},${ht}`, (s) => { s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(0, ht); }, w - 0.1, 0.01), CREAM, { p: [0, y, 0], r: [0, PI / 2, 0] });
@@ -286,7 +286,7 @@ function signAtlas() {
 export function createBuildings(scene, ctx) {
   const moving = [], pos = [], uv = [], idx = [], nor = [], v = new THREE.Vector3(), busy = {}; let clock = null; const smokes = [];
   PLACES.forEach((p, pi) => {
-    const k = new Kit(), rnd = rng(pi * 31 + 5), h = helpers(k, rnd), piece = HOUSE[p.id](k, h, p);
+    const k = new Kit(); k.minShadow = 0.9; const rnd = rng(pi * 31 + 5), h = helpers(k, rnd), piece = HOUSE[p.id](k, h, p);
     // name boards
     for (const [x, y, z, w, f] of SIGNS[p.id]) {
       const ht = w * 0.17, tilt = -0.22;

@@ -2,7 +2,7 @@
 // every prop are in it, props hide by scaling their bone to nothing.
 // Arms and legs are two-bone IK, so feet stay planted while the body bounces.
 import * as THREE from 'three';
-import { Kit, toyMaterial, ball, dome, rbox, torus, cyl, cone, lathe, capsule, puck, extrude, tube, clamp, smooth, rng } from './build.js';
+import { Kit, toyMaterial, shadowRange, box, ball, dome, rbox, torus, cyl, cone, lathe, capsule, puck, extrude, tube, clamp, smooth, rng } from './build.js';
 
 export const HAIR_STYLES = ['short', 'side', 'quiff', 'spiky', 'curly', 'afro', 'buzz', 'bald', 'bob', 'long', 'ponytail', 'pigtails', 'bun', 'wavy'];
 export const EXTRAS = ['glasses', 'cap', 'bun', 'beard', 'bow', 'moustache', 'headset', 'beanie', 'scarf', 'flower', 'freckles', 'roundglasses'];
@@ -10,7 +10,7 @@ export const POSES = ['idle', 'walk', 'run', 'sit', 'type', 'phone', 'talk', 'wa
 /** Seats are this high above person.root for all seated poses. */
 export const SEAT_HEIGHT = 0.55;
 
-const skinMat = toyMaterial();
+const skinMat = toyMaterial({}, 0.16);
 
 // ---- skeleton ------------------------------------------------------------
 const B = {}; let nb = 0;
@@ -255,31 +255,55 @@ const mixc = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).g
 
 function limb(k, x, yTop, l1, l2, r0, r1, colTop, colLow, split, bU, bF, taper = 1) {
   // a smooth sleeve from yTop down, bending around the joint
-  const total = l1 + l2, rows = 7, pts = [];
+  const total = l1 + l2, rows = 5, pts = [];
   pts.push([0.001, -total - r1 * 0.6]);
   for (let i = 0; i <= rows; i++) { const u = i / rows; pts.push([(r1 + (r0 - r1) * u) * taper, -total + total * u]); }
   pts.push([r0 * 0.7, r0 * 0.62]); pts.push([0.001, r0 * 0.9]);
-  const g = lathe(pts, 8), jy = yTop - l1;
+  const g = lathe(pts, 7), jy = yTop - l1;
   const weigh = (vx, vy) => [bU, bF, 1 - smooth(jy - 0.09, jy + 0.09, vy)];
   if (split === undefined) k.add(g, colTop, { p: [x, yTop, 0], weigh });
   else k.add(g, colTop, { p: [x, yTop, 0], weigh });
 }
 
+// Hair is one shell whose edge (the hairline) is drawn per style: angle from the crown for each way round.
+const LINES = {
+  plain: (a, m) => 1.06, buzz: (a, m) => 1.02,
+  short: (a, m) => 1.1 + 0.13 * abs(sin(a * 4.2 + 0.4)),
+  bangs: (a, m) => 1.27 + 0.05 * abs(sin(a * 5)) - m * 0.05,
+  side: (a, m) => a > -0.42 ? 0.93 + 0.36 * smooth(-0.42, 0.75, a) : 0.93 + 0.3 * smooth(0.42, 0.75, -a),
+  part: (a, m) => 0.9 + 0.36 * smooth(0.05, 0.85, m),
+  zig: (a, m) => 1.02 + 0.2 * abs(((a * 1.9 + 100) % 1) - 0.5) * 2,
+  up: (a, m) => 0.96 + 0.08 * m,
+  beard: (a, m) => 1.0 + 0.16 * smooth(0.1, 0.34, m) + 0.42 * smooth(0.5, 1.15, m) - 0.95 * smooth(1.35, 1.9, m),
+};
+const shells = new Map();
+function shell(line) {
+  let g = shells.get(line); if (g) return g;
+  const n = 34, rows = 6, pos = [], nor = [], idx = [], f = LINES[line];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n * 2 - 1, a = u * PI * (0.52 + 0.48 * u * u), m = abs(a); // denser in front
+    const th = line === 'beard' ? f(a, m) : f(a, m) * (1 - smooth(0.75, 1.15, m)) + 1.62 * smooth(0.75, 1.15, m) + 0.42 * smooth(1.6, 2.4, m);
+    for (let j = 0; j <= rows + 1; j++) { const t = th * min(j, rows) / rows, r = j > rows ? 0.92 : 1, x = sin(a) * sin(t), y = cos(t), z = cos(a) * sin(t); pos.push(x * r, y * r, z * r); nor.push(x, j > rows ? y - 0.5 : y, z); }
+  }
+  const w = rows + 2; for (let i = 0; i < n; i++) for (let j = 0; j < w - 1; j++) { const p = i * w + j; if (j) idx.push(p, p + 1, p + w); idx.push(p + 1, p + w + 1, p + w); }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); shells.set(line, g); return g;
+}
+
 function hairDo(k, style, c, R_) {
   const lt = mixc(c, '#ffffff', 0.13), h = B.head, hy = HEAD.cy;
-  const capR = (s = 1.07, tilt = -0.42, th = 0.5) => k.add(dome(18, 7, PI * th), dark(c, 0.92), { p: [0, hy, -0.015], r: [tilt, 0, 0], s: [HEAD.x * s, HEAD.y * s * 1.02, HEAD.z * s], top: lt, bone: h, gloss: 0.25 });
-  const blob = (x, y, z, s, o = {}) => k.add(ball(9, 7), c, { p: [x, y, z], s, top: lt, bone: h, gloss: 0.2, ...o });
+  const cap = (line, s = 1.07) => k.add(shell(line), dark(c, 0.86), { p: [0, hy, -0.012], s: [HEAD.x * s, HEAD.y * s * 1.03, HEAD.z * s * 1.01], top: mixc(c, lt, 0.7), bone: h, gloss: 0.2 });
+  const blob = (x, y, z, s, o = {}) => k.add(ball(8, 5), dark(c, 0.9), { p: [x, y, z], s, top: lt, bone: h, gloss: 0.2, ...o });
   switch (style) {
     case 'bald': k.add(ball(6, 4), '#ffffff', { p: [0.22, 2.42, 0.28], s: [0.09, 0.03, 0.06], r: [0.4, 0, -0.35], bone: h }); break;
-    case 'buzz': capR(1.03, -0.36, 0.48); break;
+    case 'buzz': cap('buzz', 1.03); break;
     case 'spiky':
-      capR(1.05);
+      cap('zig', 1.06);
       for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2, rr = i % 2 ? 0.42 : 0.3; k.add(cone(0.17, 0.42, 7), c, { p: [sin(a) * rr, 2.46 + (i % 2 ? -0.06 : 0.05), cos(a) * rr - 0.06], r: [cos(a) * 0.65, 0, -sin(a) * 0.65], top: lt, bone: i % 3 ? h : B.hair }); }
       k.add(cone(0.18, 0.5, 7), c, { p: [0, 2.6, -0.04], r: [0.1, 0, 0], top: lt, bone: B.hair });
       break;
     case 'curly': case 'afro': {
       const big = style === 'afro' ? 1.18 : 1;
-      capR(1.05, -0.4, 0.55);
+      cap('plain', 1.05);
       for (let i = 0; i < 15; i++) {
         const y = 1 - i / 15 * 1.05, rr = Math.sqrt(1 - y * y), a = i * 2.4;
         const X = sin(a) * rr, Z = cos(a) * rr; if (Z > 0.45 && y < 0.55) continue;
@@ -288,51 +312,47 @@ function hairDo(k, style, c, R_) {
       break;
     }
     case 'bob':
-      capR(1.09, -0.36, 0.52);
+      cap('bangs', 1.09);
       for (const s of [-1, 1]) k.add(capsule(0.2, 0.42, 3, 8), dark(c, 0.92), { p: [s * 0.6, 1.72, -0.06], s: [0.75, 1, 1.45], r: [0, 0, s * 0.06], top: lt, bone: h, gloss: 0.2 });
       k.add(rbox(1.18, 0.7, 0.5, 0.22, 1), dark(c, 0.92), { p: [0, 1.68, -0.4], bone: h });
-      k.add(capsule(0.12, 0.7, 3, 8), lt, { p: [0, 2.2, 0.51], r: [0.35, 0, PI / 2], s: [1, 1, 0.7], bone: h, gloss: 0.2 });
       break;
     case 'long': case 'wavy':
-      capR(1.09, -0.4, 0.52);
+      cap('part', 1.09);
       k.add(rbox(1.16, 1.15, 0.42, 0.2, 2), dark(c, 0.9), { p: [0, 1.4, -0.44], top: c, weigh: (x, y) => [h, B.hair, 0.8 * (1 - smooth(1.05, 1.75, y))] });
       for (const s of [-1, 1]) {
         k.add(capsule(0.17, 0.75, 3, 8), c, { p: [s * 0.6, 1.52, -0.06], r: [0, 0, s * 0.05], top: lt, weigh: (x, y) => [h, B.hair, 0.7 * (1 - smooth(1.05, 1.75, y))], gloss: 0.2 });
         if (style === 'wavy') for (let i = 0; i < 3; i++) blob(s * (0.62 + (i % 2) * 0.05), 1.75 - i * 0.3, -0.04, 0.19);
       }
-      k.add(capsule(0.13, 0.4, 3, 8), lt, { p: [0.24, 2.22, 0.47], r: [0.35, 0, PI / 2 - 0.35], s: [1, 1, 0.7], bone: h });
-      k.add(capsule(0.13, 0.3, 3, 8), lt, { p: [-0.32, 2.2, 0.44], r: [0.35, 0, PI / 2 + 0.45], s: [1, 1, 0.7], bone: h });
       break;
     case 'ponytail':
-      capR(1.07, -0.38); blob(0.2, 2.24, 0.44, [0.34, 0.13, 0.16], { r: [0.3, 0, -0.35] });
+      cap('side');
       k.add(torus(0.12, 0.06, 5, 10), '#ff6b5e', { p: [0, 2.22, -0.62], r: [0.6, 0, 0], bone: B.hair });
       k.add(capsule(0.19, 0.5, 4, 9), c, { p: [0, 1.86, -0.86], r: [0.32, 0, 0], s: [1, 1, 0.9], top: lt, bone: B.hair, gloss: 0.2 });
       break;
     case 'pigtails':
-      capR(1.07, -0.38); k.add(capsule(0.11, 0.55, 3, 8), lt, { p: [0, 2.23, 0.48], r: [0.35, 0, PI / 2], s: [1, 1, 0.7], bone: h });
+      cap('bangs');
       for (const s of [-1, 1]) {
         k.add(torus(0.1, 0.05, 5, 9), '#ffd34d', { p: [s * 0.68, 2.12, -0.2], r: [0, PI / 2, 0], bone: h });
         k.add(ball(10, 8), c, { p: [s * 0.88, 1.98, -0.22], s: [0.22, 0.31, 0.22], r: [0, 0, s * 0.35], top: lt, bone: B.hair, gloss: 0.2 });
       }
       break;
     case 'bun':
-      capR(1.07, -0.36); blob(0.18, 2.24, 0.44, [0.36, 0.13, 0.16], { r: [0.3, 0, -0.3] });
+      cap('part');
       blob(0, 2.62, -0.2, 0.25, { bone: B.hair }); k.add(torus(0.16, 0.05, 5, 12), '#ffffff', { p: [0, 2.47, -0.16], r: [PI / 2 - 0.2, 0, 0], bone: h });
       break;
     case 'quiff':
-      capR(1.05, -0.45); blob(0, 2.4, 0.36, [0.4, 0.23, 0.26], { r: [-0.4, 0, 0] }); blob(0.14, 2.52, 0.3, [0.25, 0.18, 0.2], { bone: B.hair });
+      cap('up', 1.05); blob(0, 2.4, 0.36, [0.4, 0.23, 0.26], { r: [-0.4, 0, 0] }); blob(0.14, 2.52, 0.3, [0.25, 0.18, 0.2], { bone: B.hair });
       break;
     case 'boss':
-      k.add(dome(18, 7, PI * 0.5), dark(c, 0.9), { p: [0, hy, -0.015], r: [-0.5, 0, 0], s: [HEAD.x * 1.06, HEAD.y * 1.05, HEAD.z * 1.06], top: lt, bone: h, gloss: 0.35 });
-      blob(0.12, 2.38, 0.3, [0.5, 0.17, 0.3], { r: [-0.25, 0, -0.16], gloss: 0.35 });
+      cap('part', 1.07);
+      blob(0.1, 2.38, 0.36, [0.4, 0.17, 0.22], { r: [-0.35, 0, -0.18], gloss: 0.35 }); blob(-0.18, 2.42, 0.26, [0.26, 0.13, 0.22], { r: [-0.2, 0, 0.25], gloss: 0.35 });
       for (const s of [-1, 1]) k.add(ball(8, 6), '#ffffff', { p: [s * 0.65, 1.92, 0.02], s: [0.09, 0.22, 0.2], bone: h });
       break;
     case 'side':
-      capR(1.07, -0.42); blob(0.16, 2.3, 0.36, [0.46, 0.16, 0.26], { r: [0.15, 0, -0.28] }); blob(-0.42, 2.2, 0.26, [0.2, 0.15, 0.22]);
+      cap('side', 1.08);
       break;
     default: // short
-      capR(1.07, -0.42);
-      for (let i = -2; i <= 2; i++) blob(i * 0.2, 2.26 - abs(i) * 0.045, 0.47 - abs(i) * 0.05, [0.15, 0.13, 0.12], { r: [0.3, 0, i * -0.2] });
+      cap('short');
   }
 }
 
@@ -353,9 +373,9 @@ function makeGeometry(o) {
   const top = boss ? '#2c3350' : o.shirt, pants = o.pants, sleeve = boss ? '#2c3350' : o.shirt;
   const bodyW = (x, y) => [B.hips, B.torso, smooth(0.58, 0.86, y)];
   // body: soft pear
-  k.add(lathe([[0.001, 0.4], [0.2, 0.41], [0.33, 0.47], [0.385, 0.56], [0.395, 0.63]], 16), pants, { s: [1, 1, 0.86], weigh: bodyW });
-  k.add(lathe([[0.404, 0.6], [0.412, 0.64], [0.404, 0.68]], 16), dark(pants, 0.6), { s: [1, 1, 0.86], weigh: bodyW });
-  k.add(lathe([[0.398, 0.66], [0.4, 0.76], [0.385, 0.9], [0.345, 1.03], [0.27, 1.14], [0.17, 1.22], [0.12, 1.28]], 16), dark(top, 0.93), { s: [1, 1, 0.86], top: mixc(top, '#ffffff', 0.08), weigh: bodyW });
+  k.add(lathe([[0.001, 0.4], [0.2, 0.41], [0.33, 0.47], [0.385, 0.56], [0.395, 0.63]], 13), pants, { s: [1, 1, 0.86], weigh: bodyW });
+  k.add(lathe([[0.404, 0.6], [0.412, 0.64], [0.404, 0.68]], 13), dark(pants, 0.6), { s: [1, 1, 0.86], weigh: bodyW });
+  k.add(lathe([[0.398, 0.66], [0.4, 0.76], [0.385, 0.9], [0.345, 1.03], [0.27, 1.14], [0.17, 1.22], [0.12, 1.28]], 13), dark(top, 0.93), { s: [1, 1, 0.86], top: mixc(top, '#ffffff', 0.08), weigh: bodyW });
   const onBody = (y) => 0.86 * (y > 1.03 ? 0.345 - (y - 1.03) * 0.68 : y > 0.9 ? 0.385 - (y - 0.9) * 0.3 : 0.4 - Math.max(0, y - 0.76) * 0.1);
   k.add(cyl(0.05, 0.05, 0.015, 8), '#ffd76a', { p: [0, 0.64, 0.35], r: [PI / 2, 0, 0], bone: B.hips, gloss: 0.6 });
   if (boss) {
@@ -371,7 +391,7 @@ function makeGeometry(o) {
     if (mgr) { // waistcoat over a shirt
       const v = o.vest;
       k.add(lathe([[0.412, 0.64], [0.418, 0.76], [0.404, 0.9], [0.366, 1.03], [0.31, 1.11]], 16), v, { s: [1, 1, 0.87], weigh: bodyW });
-      k.add(extrude('wedge', (s) => { s.moveTo(-0.17, 0.27); s.lineTo(0.17, 0.27); s.lineTo(0, -0.24); }, 0.05, 0.012), '#ffffff', { p: [0, 1.02, 0.325], r: [-0.4, 0, 0], bone: B.torso });
+      k.add(extrude('wedge', (s) => { s.moveTo(-0.17, 0.27); s.lineTo(0.17, 0.27); s.lineTo(0, -0.24); }, 0.05, 0.012), '#ffffff', { p: [0, 1.0, 0.31], r: [-0.42, 0, 0], bone: B.torso });
       for (let i = 0; i < 2; i++) k.add(ball(6, 4), '#fff3d0', { p: [0, 0.71 + i * 0.08, 0.362], s: 0.022, bone: B.torso });
     }
     k.add(rbox(0.11, 0.1, 0.02, 0.008), mixc(mgr ? o.vest : top, '#ffffff', 0.25), { p: [0.2, 0.93, onBody(0.93) * 0.885], r: [-0.2, 0.5, 0], bone: B.torso });
@@ -379,32 +399,32 @@ function makeGeometry(o) {
   // collar wings and tie
   for (const s of [-1, 1]) k.add(rbox(0.17, 0.09, 0.05, 0.02), '#ffffff', { p: [s * 0.1, 1.17, 0.2], r: [-0.5, s * 0.5, s * 0.5], bone: B.torso });
   if (!has('scarf')) {
-    k.add(rbox(0.11, 0.09, 0.08, 0.03), dark(o.tie, 0.9), { p: [0, 1.135, 0.265], r: [-0.5, 0, 0], bone: B.tie });
-    k.add(extrude('tie', (s) => { s.moveTo(-0.035, 0); s.lineTo(0.035, 0); s.lineTo(0.085, -0.34); s.lineTo(0, -0.44); s.lineTo(-0.085, -0.34); }, 0.045, 0.012), o.tie, { p: [0, 1.11, 0.298], r: [-0.2, 0, 0], bone: B.tie, top: mixc(o.tie, '#ffffff', 0.12), gloss: 0.15 });
+    k.add(rbox(0.11, 0.09, 0.08, 0.03), dark(o.tie, 0.9), { p: [0, 1.135, boss || mgr ? 0.3 : 0.27], r: [-0.5, 0, 0], bone: B.tie });
+    k.add(extrude('tie', (s) => { s.moveTo(-0.035, 0); s.lineTo(0.035, 0); s.lineTo(0.085, -0.34); s.lineTo(0, -0.44); s.lineTo(-0.085, -0.34); }, 0.045, 0.012), o.tie, { p: [0, 1.11, boss || mgr ? 0.33 : 0.3], r: [-0.2, 0, 0], bone: B.tie, top: mixc(o.tie, '#ffffff', 0.12), gloss: 0.15 });
     if (boss || mgr) for (let i = 0; i < 2; i++) k.add(rbox(0.11, 0.025, 0.02, 0.008), mixc(o.tie, '#ffffff', 0.55), { p: [0, 0.98 - i * 0.1, 0.348 + i * 0.016], r: [-0.2, 0, 0.5], bone: B.tie });
   }
   // arms: sleeve, cuff, hand
   for (const [s, u, f] of [[1, B.aLU, B.aLF], [-1, B.aRU, B.aRF]]) {
     limb(k, s * SHX, SHY, A1, A2 - 0.05, 0.13, 0.105, sleeve, sleeve, undefined, u, f);
     k.add(cyl(0.108, 0.113, 0.05, 9), '#ffffff', { p: [s * SHX, SHY - A1 - A2 + 0.07, 0], bone: f });
-    k.add(ball(10, 7), skin, { p: [s * SHX, SHY - A1 - A2 - 0.02, 0], s: [0.115, 0.125, 0.125], bone: f });
+    k.add(ball(8, 5), skin, { p: [s * SHX, SHY - A1 - A2 - 0.02, 0], s: [0.115, 0.125, 0.125], bone: f });
   }
   // legs and shoes
   for (const [s, u, f, ft] of [[1, B.lLU, B.lLF, B.fL], [-1, B.lRU, B.lRF, B.fR]]) {
     limb(k, s * LX, LY, L1, L2 - 0.03, 0.165, 0.135, pants, pants, undefined, u, f);
-    k.add(rbox(0.25, 0.17, 0.4, 0.08, 1), o.shoes, { p: [s * LX, ANK - 0.005, 0.06], bone: ft, gloss: boss ? 0.6 : 0.15 });
-    k.add(rbox(0.27, 0.05, 0.42, 0.025), boss ? '#1c1f30' : '#ffffff', { p: [s * LX, 0.025, 0.06], bone: ft });
+    k.add(ball(10, 6), o.shoes, { p: [s * LX, ANK + 0.005, 0.07], s: [0.145, 0.115, 0.235], bone: ft, gloss: boss ? 0.6 : 0.2 });
+    k.add(cyl(1, 0.96, 0.05, 11), boss ? '#1c1f30' : '#ffffff', { p: [s * LX, 0.027, 0.07], s: [0.155, 1, 0.245], bone: ft });
   }
   // head
-  k.add(ball(22, 14), mixc(skin, '#e2684f', 0.1), { p: [0, HEAD.cy, 0], s: [HEAD.x, HEAD.y, HEAD.z], top: mixc(skin, '#ffffff', 0.06), bone: B.head });
+  k.add(ball(20, 12), mixc(skin, '#e2684f', 0.1), { p: [0, HEAD.cy, 0], s: [HEAD.x, HEAD.y, HEAD.z], top: mixc(skin, '#ffffff', 0.06), bone: B.head });
   for (const s of [-1, 1]) {
-    k.add(ball(9, 6), skin, { p: [s * 0.69, 1.8, -0.02], s: [0.1, 0.15, 0.11], bone: B.head });
+    k.add(ball(7, 5), skin, { p: [s * 0.69, 1.8, -0.02], s: [0.1, 0.15, 0.11], bone: B.head });
     k.add(ball(6, 4), sk2, { p: [s * 0.75, 1.8, 0.03], s: [0.05, 0.085, 0.06], bone: B.head });
     const ez = onHead(0.25, 1.8);
     const lookOut = s * 0.36;
-    k.add(ball(12, 9), '#241a2b', { p: [s * 0.25, 1.8, ez - 0.004], r: [0, lookOut, 0], s: [0.098, 0.14, 0.045], bone: B.eyes, gloss: 0.4 });
-    k.add(ball(7, 5), '#ffffff', { p: [s * 0.25 + 0.032, 1.852, ez + 0.036], s: [0.038, 0.045, 0.014], bone: B.eyes, glow: 0.2 });
-    k.add(ball(6, 4), '#ffffff', { p: [s * 0.25 - 0.034, 1.745, ez + 0.036], s: [0.019, 0.022, 0.01], bone: B.eyes, glow: 0.2 });
+    k.add(ball(10, 7), '#241a2b', { p: [s * 0.25, 1.8, ez - 0.004], r: [0, lookOut, 0], s: [0.098, 0.14, 0.045], bone: B.eyes, gloss: 0.4 });
+    k.add(cyl(1, 1, 1, 10), '#ffffff', { p: [s * 0.25 + 0.03, 1.855, ez + 0.036], r: [PI / 2 - 0.2, 0, -lookOut * 0.8], s: [0.036, 0.02, 0.042], bone: B.eyes, glow: 0.2 });
+    k.add(cyl(1, 1, 1, 7), '#ffffff', { p: [s * 0.25 - 0.034, 1.745, ez + 0.033], r: [PI / 2 + 0.2, 0, -lookOut * 0.8], s: [0.018, 0.02, 0.02], bone: B.eyes, glow: 0.2 });
     k.add(torus(0.09, 0.024, 5, 9, PI), '#241a2b', { p: [s * 0.25, 1.765, ez + 0.02], r: [0, lookOut, 0], bone: B.arc });
     k.add(ball(8, 5), mixc(skin, '#ff5a6b', 0.5), { p: [s * 0.42, 1.635, onHead(0.42, 1.635, -0.008)], r: [0.2, s * 0.72, 0], s: [0.105, 0.065, 0.022], bone: B.head });
     k.add(capsule(0.024, 0.11, 2, 6), dark(o.browC, 0.8), { p: [s * 0.255, 2.0, onHead(0.255, 2.0, 0.012)], r: [0.2, lookOut, PI / 2 - s * 0.12], bone: B.brow });
@@ -434,13 +454,13 @@ function makeGeometry(o) {
     const gc = boss ? '#22263a' : has('roundglasses') ? '#e0a83c' : '#3a2b3f';
     for (const s of [-1, 1]) {
       k.add(torus(0.165, 0.021, 5, 14), gc, { p: [s * 0.25, 1.8, 0.665], r: [0, s * 0.26, 0], bone: B.head, gloss: 0.5 });
-      k.add(capsule(0.017, 0.42, 2, 5), gc, { p: [s * 0.565, 1.83, 0.42], r: [PI / 2, 0, 0], bone: B.head });
+      k.add(tube([[s * 0.41, 1.82, 0.625], [s * 0.6, 1.83, 0.38], [s * 0.72, 1.84, 0.02]], 0.017, 5, 4), gc, { bone: B.head });
     }
     k.add(capsule(0.017, 0.12, 2, 5), gc, { p: [0, 1.82, 0.7], r: [0, 0, PI / 2], bone: B.head });
   }
   if (has('beard')) {
-    k.add(dome(16, 6, PI * 0.36), dark(o.hairColor, 0.92), { p: [0, HEAD.cy, 0.0], r: [PI * 0.78, 0, 0], s: [HEAD.x * 1.05, HEAD.y * 1.09, HEAD.z * 1.06], bone: B.head });
-    k.add(ball(9, 5), o.hairColor, { p: [0, 1.665, 0.63], s: [0.17, 0.045, 0.05], bone: B.head });
+    k.add(shell('beard'), mixc(o.hairColor, skin, 0.2), { p: [0, HEAD.cy, 0.0], r: [PI, 0, 0], s: [HEAD.x * 1.05, HEAD.y * 1.07, HEAD.z * 1.06], top: mixc(o.hairColor, skin, 0.1), bone: B.head });
+    for (const s of [-1, 1]) k.add(ball(7, 5), mixc(o.hairColor, skin, 0.15), { p: [s * 0.085, 1.668, 0.645], s: [0.11, 0.042, 0.04], r: [0, s * 0.25, s * -0.2], bone: B.head });
   }
   if (has('moustache') || boss) for (const s of [-1, 1]) k.add(ball(9, 6), boss ? mixc(o.hairColor, '#ffffff', 0.35) : dark(o.hairColor, 0.9), { p: [s * 0.1, 1.665, 0.66], s: [0.135, 0.062, 0.05], r: [0, s * 0.25, s * -0.22], bone: B.head });
   if (has('headset') || mgr) {
@@ -462,17 +482,21 @@ function makeGeometry(o) {
     k.add(torus(0.26, 0.1, 7, 16), acc, { p: [0, 1.17, 0.02], r: [PI / 2, 0, 0], s: [1.05, 0.95, 1], bone: B.torso });
     k.add(rbox(0.16, 0.42, 0.07, 0.03), dark(acc, 0.88), { p: [0.13, 0.95, 0.35], r: [-0.15, 0, 0.1], bone: B.tie });
   }
+  const marks = { body: k.idx.length };
   // --- props, built around their bone (0,1,0) ---
   k.add(rbox(0.44, 0.56, 0.07, 0.025), '#ffc94d', { p: [0, 1.06, 0.12], bone: B.file });
   k.add(rbox(0.2, 0.1, 0.07, 0.025), '#ffc94d', { p: [-0.1, 1.36, 0.12], bone: B.file });
   k.add(rbox(0.38, 0.5, 0.04, 0.01), '#ffffff', { p: [0.025, 1.1, 0.165], bone: B.file, glow: 0.15 });
   k.add(rbox(0.44, 0.5, 0.035, 0.012), '#ffb02e', { p: [0, 1.03, 0.2], bone: B.file });
   k.add(rbox(0.2, 0.1, 0.012, 0.005), '#ffffff', { p: [0, 1.1, 0.222], bone: B.file });
+  marks.file = k.idx.length;
   k.add(rbox(0.13, 0.32, 0.055, 0.025), '#2f3550', { p: [0, 1.04, 0], bone: B.phone, gloss: 0.4 });
   k.add(rbox(0.105, 0.23, 0.01, 0.004), '#8fe3ff', { p: [0, 1.06, -0.03], bone: B.phone, glow: 1 });
+  marks.phone = k.idx.length;
   k.add(cone(0.105, 0.3, 9), '#e8a95a', { p: [0, 1.02, 0], r: [PI, 0, 0], bone: B.ice });
   k.add(ball(10, 7), o.scoop, { p: [0, 1.23, 0], s: 0.145, bone: B.ice }); k.add(ball(9, 6), '#fff3dc', { p: [0.01, 1.38, 0], s: 0.115, bone: B.ice });
   k.add(ball(6, 4), '#ff4d4d', { p: [0.02, 1.5, 0], s: 0.045, bone: B.ice });
+  marks.icecream = k.idx.length;
   // jetpack
   for (const s of [-1, 1]) {
     k.add(lathe([[0.001, 0], [0.09, 0], [0.13, 0.05], [0.155, 0.14], [0.155, 0.46], [0.11, 0.6], [0.001, 0.68]], 12), '#ff5f52', { p: [s * 0.18, 0.68, -0.5], top: '#ff8d6e', bone: B.jet, gloss: 0.6 });
@@ -483,11 +507,19 @@ function makeGeometry(o) {
     k.add(cone(0.065, 0.36, 7), '#fff2b0', { p: [s * 0.18, 0.45, -0.5], r: [PI, 0, 0], s: [1.3, 1, 1.3], bone: B.flame, glow: 1.4 });
   }
   k.add(rbox(0.3, 0.34, 0.12, 0.04), '#59607e', { p: [0, 0.95, -0.4], bone: B.jet });
+  marks.jetpack = k.idx.length;
   // hang glider in root space, bone at (0,2.1,0)
   const gc = o.glider; const xs = [-2.5, -1.6, -0.8, 0, 0.8, 1.6, 2.5];
   for (let i = 0; i < 6; i++) k.add(delta(xs[i], xs[i + 1]), gc[min(i, 5 - i)], { p: [0, 2.75, 0], bone: B.gliderB });
   for (const s of [-1, 1]) { k.add(tube([[0, 3.18, 0.15], [s * 0.52, 2.03, 0.72]], 0.03, 1, 5), '#59607e', { bone: B.gliderB }); k.add(tube([[0, 3.12, 1.2], [s * 2.4, 2.8, -0.25]], 0.035, 1, 5), '#59607e', { bone: B.gliderB }); }
   k.add(tube([[-0.6, 2.03, 0.72], [0.6, 2.03, 0.72]], 0.04, 1, 6), '#59607e', { bone: B.gliderB });
+  marks.glider = k.idx.length;
+  // --- a plain stand-in that only casts the shadow ---
+  k.add(ball(9, 6), skin, { p: [0, HEAD.cy + 0.03, -0.02], s: [HEAD.x * 1.06, HEAD.y * 1.1, HEAD.z * 1.06], bone: B.head });
+  k.add(lathe([[0.001, 0.4], [0.38, 0.5], [0.39, 0.8], [0.25, 1.15], [0.001, 1.28]], 8), top, { s: [1, 1, 0.86], weigh: bodyW });
+  for (const [x, y, l1, l2, r, u, f] of [[SHX, SHY, A1, A2 + 0.1, 0.12, B.aLU, B.aLF], [-SHX, SHY, A1, A2 + 0.1, 0.12, B.aRU, B.aRF], [LX, LY, L1, L2, 0.15, B.lLU, B.lLF], [-LX, LY, L1, L2, 0.15, B.lRU, B.lRF]]) for (const [b, y0, l] of [[u, y, l1], [f, y - l1, l2]]) k.add(cyl(r, r, l + 0.06, 5), top, { p: [x, y0 - l / 2, 0], bone: b });
+  for (const [s, b] of [[1, B.fL], [-1, B.fR]]) k.add(box(0.25, 0.17, 0.4), pants, { p: [s * LX, 0.09, 0.06], bone: b });
+  marks.end = k.idx.length; k.marks = marks;
   return k;
 }
 
@@ -513,6 +545,7 @@ function ik(up, lo, sx, sy, sz, tx, ty, tz, l1, l2, px, py, pz, maxS) {
 const spring = (s, to, k, c, dt) => { s.v += ((to - s.x) * k - s.v * c) * dt; s.x += s.v * dt; return s.x; };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
+const PROPS = ['file', 'phone', 'icecream', 'jetpack', 'glider'];
 let made = 0;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
@@ -545,6 +578,8 @@ export function createPerson(opt = {}) {
   const mesh = new THREE.SkinnedMesh(geo, skinMat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   body.add(mesh); body.updateMatrixWorld(true);
+  const mk = kit.marks; let shadowFrom = mk.glider; // draw only the props in use; the shadow uses the stand-in
+  mesh.onBeforeShadow = () => geo.setDrawRange(shadowFrom, mk.end - shadowFrom); let drawn = mk.body; mesh.onAfterShadow = () => geo.setDrawRange(0, drawn);
   const skel = new THREE.Skeleton(bones); mesh.bind(skel, mesh.matrixWorld);
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.7, 0), 3.2);
   const S = opt.scale || (role === 'boss' ? 1.16 : role === 'manager' ? 1.07 : 0.95 + rnd() * 0.1);
@@ -652,6 +687,7 @@ export function createPerson(opt = {}) {
       sc(jet, props.jetpack.x); const burn = props.jetpack.x > 0.01 && (name === 'fly' || pos.y > person.groundY + 0.4) ? 1 : 0; fl.scale.set(burn * (0.9 + 0.15 * sin(t * 47)), max(0.001, burn * (0.85 + 0.3 * sin(t * 39) * sin(t * 23) + clamp(person.vy * 0.08, -0.2, 0.5))), burn * (0.9 + 0.15 * sin(t * 53))); if (!burn) fl.scale.setScalar(0.0001);
       sc(gl, props.glider.x); gl.rotation.set(-0.06 + sin(t * 1.8) * 0.03, 0, lean * 1.4 + sin(t * 1.3) * 0.03); gl.position.set(0, 2.1 + sin(t * 1.8) * 0.04, 0);
 
+      drawn = mk.body; for (const k of PROPS) if (props[k].x > 0) drawn = mk[k]; geo.setDrawRange(0, drawn); shadowFrom = props.glider.x > 0.3 ? mk.jetpack : mk.glider;
       // face
       blink -= dt; let lid = 1; if (blink < 0.15) { lid = abs(blink - 0.075) / 0.075; if (blink <= 0) { blink = rnd() < 0.2 ? 0.28 : 1.6 + rnd() * 3.6; lid = 1; } }
       const wantArc = tgt[ARC]; arcS = damp(arcS, wantArc, 26, dt); eyeS = damp(eyeS, tgt[EYE], 26, dt);
@@ -667,7 +703,7 @@ export function createPerson(opt = {}) {
   const sc = (b, x) => b.scale.setScalar(max(x, 0.0001));
   function foot(f, shin, pitch, turn) { _v.set(0, -L2, 0).multiply(shin.scale).applyQuaternion(shin.quaternion).add(shin.position); f.position.copy(_v); f.rotation.set(pitch, turn, 0, 'YXZ'); }
   root.userData.person = person;
-  person.triangles = kit.triangles;
+  person.triangles = mk.body / 3; person.shadowTriangles = (mk.end - mk.glider) / 3;
   person.update(0.016, 0);
   return person;
 }

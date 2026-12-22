@@ -73,7 +73,7 @@ export function createSky(scene, camera, { mobile = false } = {}) {
       vec3 foam = mix(vec3(1.0), vec3(0.55,0.68,0.95), night); c = mix(c, foam, clamp(f1*0.85 + f2*0.4*smoothstep(-0.2,0.6,sin(a*22.0+uTime*0.2)), 0.0, 1.0)*0.8);
       vec3 V = normalize(cameraPosition - w); vec3 n = normalize(vec3(0.10*cos(w.x*0.8+uTime*1.3)+0.06*sin(w.z*1.7+uTime), 1.0, 0.10*cos(w.z*0.9-uTime*1.1)+0.05*sin(w.x*1.9)));
       vec3 r = reflect(-V, n); float fres = pow(1.0 - max(V.y,0.0), 3.0); c = mix(c, hor, fres * 0.55);
-      c += key * sunV * pow(max(dot(r, sunD),0.0), 90.0) * 0.8 + vec3(0.7,0.8,1.0) * night * pow(max(dot(r, moonD),0.0), 70.0) * 0.8;
+      c += key * sunV * pow(max(dot(r, sunD),0.0), 160.0) * 0.3 + vec3(0.7,0.8,1.0) * night * pow(max(dot(r, moonD),0.0), 70.0) * 0.8;
       c = mix(c, hor, smoothstep(fogR.x, fogR.y, distance(cameraPosition, w)));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
@@ -84,7 +84,7 @@ export function createSky(scene, camera, { mobile = false } = {}) {
   const cloudMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.96 });
   const clouds = [];
   const ck = new Kit(); const puffs = [[0, 0, 0, 5, 3.4, 4], [4.6, -0.5, 0.6, 3.8, 2.6, 3.2], [-4.8, -0.6, 0.3, 4, 2.6, 3.4], [8, -1.1, 0, 2.5, 1.7, 2.3], [-8.2, -1.2, -0.3, 2.6, 1.7, 2.3], [1.8, 1.4, -0.8, 3.2, 2.5, 2.8]];
-  for (const p of puffs) ck.add(ball(14, 10), '#dfe6f7', { p: [p[0], p[1], p[2]], s: [p[3], p[4], p[5]], top: '#ffffff' });
+  for (const p of puffs) ck.add(ball(12, 7), '#dfe6f7', { p: [p[0], p[1], p[2]], s: [p[3], p[4], p[5]], top: '#ffffff' });
   const cg = ck.build();
   for (const [x, y, z, s, v] of [[-110, 42, -120, 1.5, 0.9], [-30, 52, -150, 1.9, 0.7], [60, 40, -130, 1.6, 0.8], [130, 48, -110, 1.3, 1], [-150, 36, -60, 1.2, 0.8], [150, 34, -40, 1.1, 0.7], [20, 30, -112, 0.9, 1.1]]) {
     const m = new THREE.Mesh(cg, cloudMat); m.position.set(x, y, z); m.scale.setScalar(s); m.userData.v = v; m.castShadow = false; scene.add(m); clouds.push(m);
