@@ -99,10 +99,10 @@ export async function judgeDraft(host: BiHost, projectId: string, draft: unknown
 }
 
 const prices = new PriceTable(ANTHROPIC_PRICES);
-/** Estimated cost of one report: a fixed prompt plus the guidance, priced at the verified rate (an estimate). */
+/** Estimated cost of one report: a fixed prompt plus the guidance, priced at the report agent's model (an estimate). */
 export function estimateCostPerReport(guidance: string): number {
   const inputTokens = 4000 + Math.ceil(guidance.length / 4);
-  return prices.cost("claude-haiku-5-5", { inputTokens, outputTokens: 1500, cacheReadTokens: 0, cacheWriteTokens: 0 });
+  return prices.cost("claude-sonnet-5-6", { inputTokens, outputTokens: 1500, cacheReadTokens: 0, cacheWriteTokens: 0 });
 }
 
 /** Evaluate a set: each case run LOOP_RULES.noiseRuns times; stored bad and clean drafts judged once. */

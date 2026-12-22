@@ -1,20 +1,22 @@
 {
   "id": "worker",
-  "version": 3,
+  "version": 4,
   "role": "worker",
   "description": "Does one self-contained piece of work and returns a compact result.",
   "instructionsFile": "instructions/worker.md",
   "model": {
     "provider": "anthropic",
     "tiers": {
-      "small": "claude-haiku-5-5"
+      "medium": "claude-sonnet-5-6"
     },
-    "defaultTier": "small",
-    "maxOutputTokensPerCall": 4096
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 8000
   },
   "tools": [],
   "permissions": [],
   "stepType": "judgment",
+  "effort": "medium",
+  "normalRunUsd": 0.15,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -249,8 +251,8 @@
     "maxTurns": 8,
     "maxToolCalls": 20,
     "maxInputTokens": 60000,
-    "maxOutputTokens": 12000,
-    "maxCostUsd": 0.5
+    "maxOutputTokens": 32000,
+    "maxCostUsd": 0.75
   },
   "timeoutMs": 300000,
   "evaluationCriteria": [

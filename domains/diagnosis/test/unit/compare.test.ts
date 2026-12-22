@@ -48,10 +48,11 @@ describe("the mixes are data", () => {
     });
     expect([haiku, mix, opus, sonnet].map(isSingleModel)).toEqual([true, false, true, true]);
   });
-  it("leave every agent definition on Haiku with its own cost cap", () => {
+  it("leave the definitions on the owner's models: a mix applies to one run only", () => {
+    const sonnetRoles: Role[] = ["analyst", "consolidator"];
     for (const r of ROLES) {
       const d = JSON.parse(readFileSync(join(import.meta.dirname, `../../agents/${r}.json`), "utf8"));
-      expect([d.model.tiers, d.model.defaultTier, d.limits.maxCostUsd]).toEqual([{ small: "claude-haiku-5-5" }, "small", 0.25]);
+      expect([d.model.tiers, d.model.defaultTier]).toEqual(sonnetRoles.includes(r) ? [{ medium: "claude-sonnet-5-6" }, "medium"] : [{ large: "claude-opus-5-6" }, "large"]);
     }
   });
 });
@@ -76,12 +77,18 @@ describe("one business on a mix", () => {
     expect(r.ok).toBe(true);
     expect(new Set(seen.map(([role]) => role)).size).toBeGreaterThan(2);
     for (const [role, q] of seen) expect([q.model, q.effort]).toEqual([mix.roles[role].model, mix.roles[role].effort]);
+    // The verifier's own model is what the mix names, so nothing needs justifying; the analyst's is not.
     const v = r.agentRuns.find((a) => a.role === "verifier")!;
-    expect(v).toMatchObject({ effort: "medium", status: "submitted", model: { model: "claude-opus-5-6", tier: "large", justification: mix.roles.verifier.justification } });
+    expect(v).toMatchObject({ effort: "medium", status: "submitted", model: { model: "claude-opus-5-6", tier: "large", justification: null } });
+    const a = r.agentRuns.find((x) => x.role === "analyst")!;
+    expect(a).toMatchObject({ effort: "high", model: { model: "claude-haiku-5-5", tier: "small", justification: mix.roles.analyst.justification } });
   });
   it("without a mix, nothing changes", async () => {
     const r = await runExample(two[0]!);
-    expect(new Set(r.agentRuns.map((a) => `${a.model.model} ${a.effort} ${a.model.justification}`))).toEqual(new Set(["claude-haiku-5-5 null null"]));
+    expect(new Set(r.agentRuns.map((a) => `${a.role} ${a.model.model} ${a.effort} ${a.model.justification}`))).toEqual(new Set([
+      "analyst claude-sonnet-5-6 medium null", "consolidator claude-sonnet-5-6 medium null", "challenger claude-opus-5-6 medium null",
+      "verifier claude-opus-5-6 medium null", "synthesiser claude-opus-5-6 medium null",
+    ].filter((line) => r.agentRuns.some((a) => line.startsWith(`${a.role} `)))));
   });
   it("a cost cap in the mix replaces the definition's, for that run", async () => {
     const run = (maxCostUsd: number) => runExample(two[0]!, carefulTeam, { models: { analyst: { ...haiku.roles.analyst, maxCostUsd } } });
@@ -136,7 +143,7 @@ describe("a live provider is refused", () => {
     ["with words for fewer runs", { approval: { ...ok, ownerConfirmation: confirmationFor(5, 5) } }, /owner's own confirmation/],
     ["with a cap per agent the words do not name", { approval: ok, agentCapUsd: 0.5 }, /owner's own confirmation/],
     ["when the expected cost is above the cap", { approval: approved(0.01) }, /expected cost/],
-    ["when the cap per agent would stop the model", { mixes: [opus], approval: approved(50) }, /--agent-cap-usd of at least 0\.\d\d/],
+    ["when the cap per agent would stop the model", { mixes: [opus], agentCapUsd: 0.25, approval: { live: true, capUsd: 50, ownerConfirmation: confirmationFor(50, 6, 0.25) } }, /--agent-cap-usd of at least 0\.\d\d/],
   ])("%s, before any call", async (_, o, why) => {
     const r = await attempt(o);
     expect(r.error).toBeInstanceOf(LiveRefusedError);
@@ -314,19 +321,22 @@ describe("the estimate, before any run", () => {
     const e = estimateMix(haiku, { cases, runs: 3, traces, limits: roleLimits(), prices });
     expect(e.expectedUsd).toBeCloseTo(agentCost(traces[0]!, "claude-haiku-5-5", "medium", prices).usd * ASSUMPTIONS.margin * 3, 12);
     expect(e.perBusinessUsd).toBeCloseTo(e.expectedUsd / 6, 12);
+    const one = estimateMix(haiku, { cases, runs: 3, traces, limits: roleLimits(0.25), prices });
     const doubled = estimateMix(haiku, { cases, runs: 3, traces, limits: roleLimits(0.5), prices });
-    expect(doubled.worstUsd).toBeCloseTo(e.worstUsd * 2, 9);
+    expect(doubled.worstUsd).toBeCloseTo(one.worstUsd * 2, 9);
     expect(e.worstUsd).toBeGreaterThan(e.expectedUsd);
   });
-  it("covers all 12 businesses, warns where a definition's cost cap is too small, and is cured by a higher one", async () => {
+  it("covers all 12 businesses, warns where a cost cap is too small, and is cured by a higher one", async () => {
     const es = await estimates();
     expect(es.map((e) => [e.mix, e.businessRuns])).toEqual(Object.keys(MIXES).map((id) => [id, 36]));
     const usd = Object.fromEntries(es.map((e) => [e.mix, e.expectedUsd]));
     expect(usd["all-haiku"]!).toBeLessThan(usd["plan-mix"]!);
     expect(usd["plan-mix"]!).toBeLessThan(usd["all-sonnet"]!);
     expect(usd["all-sonnet"]!).toBeLessThan(usd["all-opus"]!);
-    expect(es.filter((e) => e.tightCaps.length).map((e) => e.mix)).toEqual(["plan-mix", "all-opus"]);
-    expect((await estimates({ agentCapUsd: 0.45 })).flatMap((e) => e.tightCaps)).toEqual([]);
+    // Each definition's own cap has room for every mix; a small one shared by all does not.
+    expect(es.flatMap((e) => e.tightCaps)).toEqual([]);
+    expect((await estimates({ agentCapUsd: 0.25 })).filter((e) => e.tightCaps.length).map((e) => e.mix)).toEqual(["plan-mix", "all-opus"]);
+    expect((await estimates({ agentCapUsd: 0.6 })).flatMap((e) => e.tightCaps)).toEqual([]);
   });
 });
 
@@ -349,7 +359,7 @@ describe("the command", () => {
   });
   it("--estimate prints the estimates only", async () => {
     const o = io();
-    expect(await main(["--estimate"], o)).toBe(0);
+    expect(await main(["--estimate", "--agent-cap-usd", "0.25"], o)).toBe(0);
     expect(o.out.join("\n")).toMatch(/What a real run would cost[\s\S]*\*\*All\*\* \| 144[\s\S]*A real run would be refused/);
     expect(o.out.join("\n")).not.toContain("## Results");
   });

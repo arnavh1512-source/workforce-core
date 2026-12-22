@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PriceTable } from "../../../../src/providers/pricing.ts";
+import { ESTIMATE_MARGIN, runCost, THINKING_TOKENS_PER_TURN } from "../../../../src/quality/cost-estimate.ts";
 import type { Effort, GenerateRequest, ModelProvider } from "../../../../src/providers/types.ts";
 import { FakeAgentProvider } from "../../../../src/testing/fake-agents.ts";
 import { carefulTeam } from "../fakes/agents.ts";
@@ -24,9 +25,9 @@ export const ASSUMPTIONS = {
   extraTurns: 2,
   extraTurnTokens: 1500,
   /** Thinking is billed as output, and is sent back on later turns. */
-  thinkingTokensPerTurn: { low: 300, medium: 1000, high: 2000, xhigh: 4000, max: 8000 } as Record<Effort, number>,
+  thinkingTokensPerTurn: THINKING_TOKENS_PER_TURN,
   /** For replies asked for again, and for findings the fake team does not make. */
-  margin: 1.25,
+  margin: ESTIMATE_MARGIN,
 } as const;
 
 /** The most agent runs of each role in one business; it follows the steps in pipeline.ts. */
@@ -85,13 +86,7 @@ export function agentCost(t: AgentTrace, model: string, effort: Effort, prices: 
   const thinking = A.thinkingTokensPerTurn[effort];
   const steps = t.turns.map((x, i) => ({ grown: tok(x.promptBytes - (t.turns[i - 1]?.promptBytes ?? 0)) + (i ? thinking : A.toolOverheadTokens), out: tok(x.outputBytes) + thinking }));
   for (let i = 0; i < A.extraTurns; i++) steps.splice(-1, 0, { grown: A.extraTurnTokens + thinking, out: 150 + thinking });
-  let prompt = 0, usd = 0, beforeLast = 0;
-  for (const s of steps) {
-    beforeLast = usd;
-    usd += prices.cost(model, { inputTokens: 0, outputTokens: s.out, cacheReadTokens: prompt, cacheWriteTokens: s.grown });
-    prompt += s.grown;
-  }
-  return { usd, beforeLast, lastPrompt: prompt };
+  return runCost(model, steps, prices);
 }
 
 export function estimateMix(mix: Mix, o: { cases: readonly Example[]; runs: number; traces: readonly AgentTrace[]; limits: RoleLimits; prices: PriceTable }): Estimate {

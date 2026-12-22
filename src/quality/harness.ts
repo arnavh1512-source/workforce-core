@@ -117,7 +117,8 @@ const correct = (c: SeededCase, d: AcceptanceDecision) => (c.knownBad ? d.decisi
  */
 export async function runAb(cases: SeededCase[], steps: AbStep[], opts: { model?: string; prices?: PriceTable; runs?: number } = {}): Promise<AbResult[]> {
   const prices = opts.prices ?? new PriceTable(ANTHROPIC_PRICES);
-  const model = opts.model ?? "claude-haiku-5-5";
+  // The review steps are judged by the verifier, which the owner put on the large model (docs/costs.md).
+  const model = opts.model ?? "claude-opus-5-6";
   const out: AbResult[] = [];
   const runs = Math.max(MIN_RUNS, opts.runs ?? MIN_RUNS);
   for (const step of steps) {

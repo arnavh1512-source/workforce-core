@@ -1,16 +1,16 @@
 {
   "id": "sales-reviewer",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Reads a draft, its check results and the lead, and says whether it is ready for the owner or needs a revision. It cannot approve or send anything.",
   "instructionsFile": "instructions/sales-reviewer.md",
   "model": {
     "provider": "anthropic",
     "tiers": {
-      "small": "claude-haiku-5-5"
+      "medium": "claude-sonnet-5-6"
     },
-    "defaultTier": "small",
-    "maxOutputTokensPerCall": 1500
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 4000
   },
   "tools": [
     "read_lead"
@@ -19,6 +19,8 @@
     "leads:read"
   ],
   "stepType": "judgment",
+  "effort": "medium",
+  "normalRunUsd": 0.05,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -152,8 +154,8 @@
     "maxTurns": 3,
     "maxToolCalls": 2,
     "maxInputTokens": 40000,
-    "maxOutputTokens": 4000,
-    "maxCostUsd": 0.03
+    "maxOutputTokens": 16000,
+    "maxCostUsd": 0.25
   },
   "timeoutMs": 120000,
   "evaluationCriteria": [

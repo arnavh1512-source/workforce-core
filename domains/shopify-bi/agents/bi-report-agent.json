@@ -1,16 +1,16 @@
 {
   "id": "bi-report-agent",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Drafts a weekly or monthly business report for one client from compute-tool results only, as the shared artifact \"report\". Reads no raw outside text.",
   "instructionsFile": "instructions/report-agent.md",
   "model": {
     "provider": "anthropic",
     "tiers": {
-      "small": "claude-haiku-5-5"
+      "medium": "claude-sonnet-5-6"
     },
-    "defaultTier": "small",
-    "maxOutputTokensPerCall": 4096
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 8000
   },
   "tools": [
     "compute_weekly_metrics",
@@ -31,6 +31,8 @@
     "artifacts:write"
   ],
   "stepType": "client_text",
+  "effort": "medium",
+  "normalRunUsd": 0.25,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -265,8 +267,8 @@
     "maxTurns": 16,
     "maxToolCalls": 30,
     "maxInputTokens": 60000,
-    "maxOutputTokens": 12000,
-    "maxCostUsd": 0.5
+    "maxOutputTokens": 40000,
+    "maxCostUsd": 1.0
   },
   "timeoutMs": 300000,
   "evaluationCriteria": [

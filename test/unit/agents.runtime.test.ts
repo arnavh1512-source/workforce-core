@@ -178,7 +178,7 @@ describe("generic runtime", () => {
     expect((await p).status).toBe("submitted");
     const fromDef = run((t) => (seen.push(t.request.effort), { submit: ok }), { def: { ...worker, effort: "low" } as never });
     await fromDef.p;
-    const none = run((t) => (seen.push(t.request.effort), { submit: ok }));
+    const none = run((t) => (seen.push(t.request.effort), { submit: ok }), { def: { ...worker, effort: undefined } as never });
     await none.p;
     expect(seen).toEqual(["high", "low", undefined]);
   });
@@ -208,7 +208,7 @@ describe("generic runtime", () => {
     });
     await p;
     expect(seen.system).toMatch(/Up to 8 model turns and 20 tool calls/);
-    expect(seen.system).toMatch(/Up to \$0\.5 in model cost/);
+    expect(seen.system).toMatch(/Up to \$0\.75 in model cost/);
     expect(seen.lastText).toMatch(/^Budget remaining: 7 turns, 19 tool calls, \d+ input tokens, \d+ output tokens, \$0\.\d{4}\.$/);
   });
 
