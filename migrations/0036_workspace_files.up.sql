@@ -48,13 +48,13 @@ CREATE TABLE wf.ws_blobs (
 -- 1 to 200 characters; no control characters, line breaks, path separators or
 -- characters that reverse the reading order (which can disguise an ending).
 CREATE FUNCTION wf._ws_file_name_ok(n text) RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE(length(n) BETWEEN 1 AND 200 AND n = btrim(n)
      AND n !~ '[\u0001-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069/\\]', false)
 $$;
 
 CREATE FUNCTION wf._ws_file_ending_ok(n text, kind text) RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT lower(n) ~ CASE kind WHEN 'jpg' THEN '\.(jpg|jpeg)$' ELSE '\.' || kind || '$' END
 $$;
 
@@ -92,7 +92,7 @@ CREATE TABLE wf.ws_file_changes (
 CREATE INDEX ws_file_changes_file ON wf.ws_file_changes (company, file_id, id);
 CREATE TRIGGER ws_file_changes_append_only BEFORE UPDATE OR DELETE ON wf.ws_file_changes FOR EACH ROW EXECUTE FUNCTION wf.ws_changes_append_only();
 
-CREATE FUNCTION wf.workspace_blobs_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+CREATE FUNCTION wf.workspace_blobs_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE v_used bigint; v_max bigint;
 BEGIN
   IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'stored content is never changed' USING ERRCODE = 'WF159'; END IF;
@@ -109,7 +109,7 @@ CREATE TRIGGER workspace_blobs_guard BEFORE INSERT OR UPDATE OR DELETE ON wf.ws_
 
 -- ---- reusable inside the database (File Sorter, Courier) ----
 CREATE FUNCTION wf._ws_file_name(p_name text) RETURNS text
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE n text := btrim(COALESCE(p_name, ''));
 BEGIN
   IF NOT wf._ws_file_name_ok(n) THEN
@@ -120,7 +120,7 @@ END $$;
 
 -- A file of my company, in a department I may see; anything else is "not found".
 CREATE FUNCTION wf._ws_file(me wf.ws_users, p_file uuid) RETURNS wf.ws_files
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE f wf.ws_files;
 BEGIN
   SELECT * INTO f FROM wf.ws_files x WHERE x.id = p_file AND x.company = me.company;
@@ -129,7 +129,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_file_active(me wf.ws_users, p_file uuid) RETURNS wf.ws_files
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE f wf.ws_files := wf._ws_file(me, p_file);
 BEGIN
   IF f.state <> 'active' THEN RAISE EXCEPTION 'the file is in the bin' USING ERRCODE = 'WF158'; END IF;
@@ -138,19 +138,19 @@ END $$;
 
 -- An admin looking into a department they are not a member of (the owner's decision: allowed, and logged).
 CREATE FUNCTION wf._ws_outsider(me wf.ws_users, p_department text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE((me).is_admin, false) AND NOT EXISTS (SELECT 1 FROM wf.ws_memberships m WHERE m.user_id = (me).id AND m.department = p_department)
 $$;
 
 CREATE FUNCTION wf._ws_file_json(f wf.ws_files) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT jsonb_build_object('id', (f).id, 'department', (f).department, 'name', (f).name, 'kind', (f).kind, 'size', (f).size,
     'addedBy', (SELECT u.display_name FROM wf.ws_users u WHERE u.id = (f).added_by AND u.company = (f).company),
     'addedAt', (f).added_at, 'state', (f).state)
 $$;
 
 CREATE FUNCTION wf._ws_file_log(me wf.ws_users, p_file uuid, p_action text, p_before jsonb, p_after jsonb, p_undoes bigint) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE v_id bigint;
 BEGIN
   INSERT INTO wf.ws_file_changes (company, file_id, who, action, before, after, undoes)
@@ -162,7 +162,7 @@ END $$;
 -- The only writer of a file that exists. p_state holds the parts to set: name, department, state.
 -- The caller holds the company lock and has checked who may do this.
 CREATE FUNCTION wf._ws_file_apply(me wf.ws_users, f wf.ws_files, p_action text, p_state jsonb, p_undoes bigint) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE v_before jsonb;
 BEGIN
   SELECT jsonb_object_agg(k.key, to_jsonb(f) -> k.key) INTO v_before FROM jsonb_object_keys(p_state) k(key);
@@ -175,7 +175,7 @@ END $$;
 
 -- The only maker of a file. Undoing it puts the file in the bin.
 CREATE FUNCTION wf._ws_file_new(me wf.ws_users, p_department text, p_name text, p_kind text, p_blob uuid, p_action text) RETURNS uuid
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE v_id uuid; v_state jsonb;
 BEGIN
   INSERT INTO wf.ws_files (company, department, name, kind, size, blob_id, added_by)
@@ -188,14 +188,14 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_copy_name(p_name text) RETURNS text
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT btrim(left('Copy of ' || left(p_name, length(p_name) - length(e.ending)), 200 - length(e.ending))) || e.ending
     FROM (SELECT COALESCE(substring(p_name from '\.[^.]*$'), '') AS ending) e
 $$;
 
 -- One page of a department's files or bin, newest first, after the file p_before.
 CREATE FUNCTION wf._ws_file_page(p_company text, p_department text, p_state text, p_query text, p_before uuid) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   WITH page AS (
     SELECT f AS f FROM wf.ws_files f
      WHERE f.company = p_company AND f.department = p_department AND f.state = p_state
@@ -213,7 +213,7 @@ $$;
 
 -- ---- member functions ----
 CREATE FUNCTION wf.ws_file_list(p_token_hash text, p_department text, p_query text, p_before uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); d wf.ws_departments;
 BEGIN
   d := wf._ws_require_department(me, p_department);
@@ -222,7 +222,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_bin(p_token_hash text, p_department text, p_before uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); d wf.ws_departments;
 BEGIN
   d := wf._ws_require_department(me, p_department);
@@ -231,7 +231,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_info(p_token_hash text, p_file uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); f wf.ws_files;
 BEGIN
   f := wf._ws_file(me, p_file);
@@ -243,7 +243,7 @@ END $$;
 -- Every opening by an admin from outside the department is recorded.
 CREATE FUNCTION wf.ws_file_content(p_token_hash text, p_file uuid)
 RETURNS TABLE (company text, blob_id uuid, key_version integer, wrapped bytea, master_version integer, nonce bytea, content bytea, name text, kind text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 #variable_conflict use_column
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); f wf.ws_files;
 BEGIN
@@ -260,7 +260,7 @@ END $$;
 
 -- My own company's wrapped data key, the newest; no row if it has none yet.
 CREATE FUNCTION wf.ws_file_key(p_token_hash text) RETURNS TABLE (company text, version integer, wrapped bytea, master_version integer)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 #variable_conflict use_column
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
 BEGIN
@@ -270,7 +270,7 @@ END $$;
 -- Stores the first data key of my company. If there is one already, that one is returned and this one dropped.
 CREATE FUNCTION wf.ws_file_key_set(p_token_hash text, p_wrapped bytea, p_master_version integer)
 RETURNS TABLE (company text, version integer, wrapped bytea, master_version integer)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 #variable_conflict use_column
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash);
 BEGIN
@@ -281,7 +281,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_add(p_token_hash text, p_department text, p_name text, p_kind text, p_blob uuid, p_key_version integer, p_nonce bytea, p_content bytea) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); d wf.ws_departments; v_name text;
 BEGIN
   d := wf._ws_require_department(me, p_department);
@@ -305,7 +305,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_rename(p_token_hash text, p_file uuid, p_name text) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); f wf.ws_files; v_name text;
 BEGIN
   f := wf._ws_file_active(me, p_file);
@@ -315,7 +315,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_move(p_token_hash text, p_file uuid, p_department text) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); f wf.ws_files;
 BEGIN
   f := wf._ws_file_active(me, p_file);
@@ -327,7 +327,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_duplicate(p_token_hash text, p_file uuid) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); f wf.ws_files;
 BEGIN
   f := wf._ws_file_active(me, p_file);
@@ -335,7 +335,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_file_remove(p_token_hash text, p_file uuid) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); f wf.ws_files;
 BEGIN
   f := wf._ws_file_active(me, p_file);
@@ -344,7 +344,7 @@ END $$;
 
 -- The newest 100 changes of one file, older than p_before if given. Works for a file in the bin too.
 CREATE FUNCTION wf.ws_file_history(p_token_hash text, p_file uuid, p_before bigint) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); f wf.ws_files;
 BEGIN
   f := wf._ws_file(me, p_file);
@@ -359,7 +359,7 @@ END $$;
 
 -- Puts back what one change altered, only if the file is still as that change left it.
 CREATE FUNCTION wf.ws_file_undo(p_token_hash text, p_change bigint) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); c wf.ws_file_changes; f wf.ws_files; v_id bigint;
 BEGIN
   SELECT * INTO c FROM wf.ws_file_changes x WHERE x.id = p_change AND x.company = me.company;
@@ -380,7 +380,7 @@ END $$;
 
 -- ---- the operator: how much, never what ----
 CREATE FUNCTION wf.ws_owner_file_totals() RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object('company', c.project_id,
     'files', (SELECT count(*) FROM wf.ws_files f WHERE f.company = c.project_id),
     'bytes', (SELECT COALESCE(sum(b.size), 0) FROM wf.ws_blobs b WHERE b.company = c.project_id)) ORDER BY c.project_id), '[]')
