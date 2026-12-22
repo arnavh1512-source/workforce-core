@@ -1,0 +1,191 @@
+import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { platform, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { Server } from "node:http";
+import pg from "pg";
+import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
+import { migrateUp } from "../src/db/migrate.ts";
+import { RESILIENT_POOL } from "../src/db/pool.ts";
+import { humanAct } from "../src/console/db.ts";
+import { WorkspaceServer } from "../src/workspace/server.ts";
+import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
+import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
+import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
+import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
+import { ConsoleServer } from "../domains/shopify-bi/src/console/server.ts";
+import { TestRunner } from "../domains/shopify-bi/src/console/test-runs.ts";
+import { domainPages } from "./pages.ts";
+
+/**
+ * A throwaway demo of the workspace (ADR-0042), for the owner to try.
+ *   pnpm workspace:demo                 creates a NEW database wf_demo_ws_xxxxxx, fills it, starts both sites
+ *   pnpm workspace:demo remove <name>   removes a demo database and its two logins
+ * It never touches a database that is already there, and removes only ones it
+ * marked itself. Needs an admin PG* connection that may create databases and
+ * roles. The demo logins connect over TCP with passwords kept only in memory.
+ * WF_DEMO_PORT (4810), WF_DEMO_CONSOLE_PORT (4800), WF_DEMO_PG_HOST (PostgreSQL's TCP host).
+ */
+const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
+const MARK = "throwaway database made by pnpm workspace:demo";
+const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c` });
+
+class Refused extends Error {}
+
+function adminConfig(database: string): pg.ClientConfig {
+  if (!process.env.DATABASE_URL) return { database };
+  const u = new URL(process.env.DATABASE_URL);
+  u.pathname = `/${database}`;
+  return { connectionString: u.toString() };
+}
+async function withAdmin<T>(database: string, fn: (c: pg.Client) => Promise<T>): Promise<T> {
+  const c = new pg.Client(adminConfig(database));
+  await c.connect();
+  try {
+    return await fn(c);
+  } finally {
+    await c.end();
+  }
+}
+
+async function remove(name: string): Promise<void> {
+  if (!NAME.test(name)) throw new Refused(`${name} is not a demo database name (wf_demo_ws_...); nothing was removed`);
+  await withAdmin("postgres", async (c) => {
+    const r = await c.query(`SELECT shobj_description(oid, 'pg_database') AS mark FROM pg_database WHERE datname = $1`, [name]);
+    if (!r.rowCount) throw new Refused(`there is no database ${name}`);
+    if (r.rows[0].mark !== MARK) throw new Refused(`${name} was not made by the demo; nothing was removed`);
+    await c.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    for (const login of Object.values(logins(name))) await dropLogin(c, login);
+  });
+  console.log(`removed the demo database ${name} and its logins`);
+}
+
+/** A port that is taken must be an error here, not a crash that leaves the database behind unmentioned. */
+const listening = (s: { server: Server }, start: () => Promise<number>) =>
+  new Promise<number>((done, failed) => {
+    s.server.once("error", failed);
+    start().then(done, failed);
+  });
+
+async function demo(name: string): Promise<void> {
+  if (!NAME.test(name)) throw new Refused(`a demo database is named wf_demo_ws_..., not ${name}; nothing was done`);
+  await withAdmin("postgres", async (c) => {
+    if ((await c.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [name])).rowCount) throw new Refused(`the database ${name} already exists; the demo only ever creates a new one`);
+    await c.query(`CREATE DATABASE ${name} TEMPLATE template0`); // fails rather than reuse
+    await c.query(`COMMENT ON DATABASE ${name} IS '${MARK}'`);
+  });
+  console.log(`created the demo database ${name}`);
+  const howToRemove = `pnpm workspace:demo remove ${name}`;
+  const cleanups: Array<() => Promise<unknown>> = [];
+  const closeAll = async () => {
+    for (const f of cleanups.reverse().splice(0)) await f().catch(() => {});
+  };
+  try {
+    const admin = new pg.Pool(adminConfig(name));
+    admin.on("error", () => {});
+    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url") };
+    let port: number;
+    try {
+      await migrateUp(admin, resolve(import.meta.dirname, "../migrations"));
+      await provisionLogin(admin, { name: logins(name).member, memberOf: "wf_member", password: passwords.member });
+      await provisionLogin(admin, { name: logins(name).console, memberOf: CONSOLE_ROLES, password: passwords.console });
+      port = Number((await admin.query(`SHOW port`)).rows[0].port);
+    } finally {
+      await admin.end();
+    }
+    const env = process.env.PGHOST;
+    const host = process.env.WF_DEMO_PG_HOST ?? (env && !env.startsWith("/") ? env : "127.0.0.1");
+    const poolFor = (user: string, password: string) => {
+      const p = new pg.Pool({ ...RESILIENT_POOL, host, port, database: name, user, password, max: 5 });
+      p.on("error", () => {});
+      cleanups.push(() => p.end());
+      return p;
+    };
+    const memberPool = poolFor(logins(name).member, passwords.member);
+    const consolePool = poolFor(logins(name).console, passwords.console);
+
+    const bind = platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
+    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword } });
+    const workspaceUrl = `http://${bind.workspace}:${await listening(workspace, () => workspace.listen(Number(process.env.WF_DEMO_PORT ?? 4810), bind.workspace))}`;
+    cleanups.push(() => workspace.close());
+
+    const clientsDir = await mkdtemp(join(tmpdir(), "wf-demo-clients-"));
+    cleanups.push(() => rm(clientsDir, { recursive: true, force: true }));
+    const clients = new ClientRegistry();
+    const biHost = await buildHost(consolePool, clients);
+    const testRunner = new TestRunner({ pool: consolePool, host: biHost, clients });
+    cleanups.push(() => testRunner.stop());
+    const operatorPassword = randomBytes(12).toString("base64url");
+    const console_ = new ConsoleServer({
+      pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "operator", passwordHash: await hashPassword(operatorPassword) },
+      pages: domainPages(consolePool, { clients: () => [], workspaceUrl }),
+    });
+    const consoleUrl = `http://${bind.console}:${await listening(console_, () => console_.listen(Number(process.env.WF_DEMO_CONSOLE_PORT ?? 4800), bind.console))}`;
+    cleanups.push(() => console_.close());
+
+    // One company, set up exactly as it is done by hand: the operator invites the admin, the admin invites people.
+    const store = new WorkspaceStore(memberPool);
+    const company = "demo-co";
+    const admin_ = { email: "admin@demo.example", name: "Asha Admin" };
+    const invite = newToken();
+    await humanAct(consolePool, async (q) => {
+      await q.query(`SELECT wf.ws_owner_create_company($1, $2, $3)`, ["demo", company, "Demo Company"]);
+      await q.query(`SELECT wf.ws_owner_invite_admin($1, $2, $3, $4, $5)`, ["demo", company, admin_.email, admin_.name, tokenHash(invite)]);
+    });
+    await store.inviteAccept(invite, await hashPassword(newToken()));
+    const found = await store.loginLookup(company, admin_.email);
+    const session = newToken();
+    await store.sessionCreate(found.userId!, found.passwordHash!, session, newToken());
+    const people: Array<{ email: string; name: string; departments: string[]; link: string }> = [];
+    for (const [email, person, departments] of [["sara@demo.example", "Sara Sales", ["sales"]], ["farid@demo.example", "Farid Finance", ["finance", "invoices"]], ["hema@demo.example", "Hema HR", ["hr"]]] as const) {
+      const token = newToken();
+      await store.inviteUser(session, email, person, [...departments], false, token);
+      people.push({ email, name: person, departments: [...departments], link: `${workspaceUrl}/invite/${token}` });
+    }
+    const reset = newToken();
+    await store.newLink(session, found.userId!, reset);
+    await store.sessionEnd(session);
+
+    console.log(`
+Workspace (company users):  ${workspaceUrl}
+Company id:                 ${company}
+
+Each link works once. Open it, choose a password (12 characters or more), then sign in.
+  Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)
+${people.map((p) => `  User    ${p.email} (${p.departments.join(", ")})   ${p.link}`).join("\n")}
+
+Operator console:           ${consoleUrl}
+  username operator   password ${operatorPassword}
+  The company is under Companies.
+
+This is a throwaway database: ${name}
+Stop both sites with Ctrl-C, then remove it with:
+  ${howToRemove}
+Ready.`);
+
+    let stopping = false;
+    const stop = async () => {
+      if (stopping) return;
+      stopping = true;
+      await closeAll();
+      console.log(`stopped. The demo database is still there; remove it with: ${howToRemove}`);
+      process.exit(0);
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+  } catch (err) {
+    await closeAll();
+    console.error(`the demo could not start: ${(err as Error).message}\nRemove the half-made demo database with: ${howToRemove}`);
+    process.exit(1);
+  }
+}
+
+const [first, second] = process.argv.slice(2);
+try {
+  if (first === "remove") await remove(second ?? "");
+  else await demo(first ?? `wf_demo_ws_${randomBytes(3).toString("hex")}`);
+} catch (err) {
+  if (!(err instanceof Refused)) throw err;
+  console.error(err.message);
+  process.exit(2);
+}

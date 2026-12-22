@@ -19,6 +19,7 @@
     "console:bi-only": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console.ts",
     "workspace": "node --experimental-strip-types --no-warnings apps/workspace.ts",
     "workspace:login": "node --experimental-strip-types --no-warnings src/cli/workspace-login.ts",
+    "workspace:demo": "node --experimental-strip-types --no-warnings apps/workspace-demo.ts",
     "console:passwd": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-passwd.ts",
     "harness:audit": "node --experimental-strip-types --no-warnings src/cli/harness-audit.ts",
     "console:login": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-login.ts",
