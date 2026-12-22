@@ -10,12 +10,12 @@ Serve the folder and open it (modules do not load from `file://`):
 
     npx http-server apps/town
 
-Three.js comes from jsDelivr, the fonts from Google Fonts.
+Three.js comes from jsDelivr, the fonts from Google Fonts. Sound is off until the speaker button is pressed.
 
 ## Files
 
 - `js/data.js`: the 28 agents (`def` is the id in `definitions/agents` or `domains/*/agents`), the buildings, the job templates and what people say.
-- `js/sim.js`: the simulation: calls, jobs, travel, approvals. `js/play.js`: the games. `js/nav.js`: finding a way on foot. `js/traffic.js`: cars.
+- `js/sim.js`: the simulation: calls, jobs, travel, approvals. `js/play.js`: the games. `js/nav.js`: finding a way on foot. `js/traffic.js`: cars. `js/sound.js`: the three soft sounds, made with WebAudio.
 - `js/ui.js`, `js/chat.js`, `js/main.js`: the panels, the town's own answers, the camera and the frame loop.
 - `js/world.js` and the files it imports: the 3D town. `js/people.js`: the characters.
 

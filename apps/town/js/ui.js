@@ -7,6 +7,7 @@ const $ = (tag, props = {}, ...kids) => { const e = document.createElement(tag);
 const svg = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
   pause: svg('<path d="M8 5v14M16 5v14"/>', 3.4), play: svg('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>', 2.8), send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 2.8), tick: svg('<path d="M5 13l4.5 4.5L19 7"/>', 4), sun: svg('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>'),
+  sound: svg('<path d="M4 9.500v5h3.500L13 19V5L7.500 9.500z"/><path d="M16.500 9a4 4 0 0 1 0 6M19 6.500a7.500 7.500 0 0 1 0 11"/>', 2.4), mute: svg('<path d="M4 9.500v5h3.500L13 19V5L7.500 9.500z"/><path d="M16.500 9.500l5 5M21.500 9.500l-5 5"/>', 2.4),
   chat: svg('<path d="M4 6.5A2.5 2.5 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v7a2.500 2.500 0 0 1-2.500 2.500H11l-5 4v-4A2.500 2.500 0 0 1 4 13.500z"/>'), eye: svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="7"/>'), phone: svg('<path d="M6 3.500h3l1.500 4-2 1.500a12 12 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A15.500 15.500 0 0 1 4 5.500a2 2 0 0 1 2-2z"/>', 2.8),
 };
 const LOOKS = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
@@ -38,8 +39,11 @@ export function createUI({ sim, world, root, over, app, mobile }) {
   const head = $('header', { class: 'head card' }, $('h1', {}, 'Agent Town'), num.demo = $('p', { class: 'demo' }, 'Demo town: activity is made up until it is connected to your workforce'),
     $('ul', { class: 'counts', 'aria-label': 'Right now' }, stat('playing', 'playing'), stat('calls', 'on calls'), stat('working', 'working'), stat('waiting', 'need your OK', () => showOks(true))));
   const pauseBtn = $('button', { class: 'round', type: 'button', onclick: () => app.setPaused(!app.paused) });
+  const soundBtn = $('button', { class: 'round', type: 'button', onclick: () => { app.sound.set(!app.sound.on); drawSound(); if (app.sound.on) app.sound.play('chime'); } });
+  function drawSound() { const on = app.sound.on; soundBtn.innerHTML = on ? I.sound : I.mute; soundBtn.setAttribute('aria-pressed', String(on)); soundBtn.setAttribute('aria-label', 'Sound'); soundBtn.title = on ? 'Sound is on' : 'Sound is off'; }
+  drawSound();
   const slider = $('input', { type: 'range', min: 0, max: 24, step: 0.1, oninput: () => app.setHour(+slider.value % 24) }), clockOut = $('output', {}, '');
-  const clock = $('div', { class: 'clock card' }, $('button', { class: 'round timebtn', type: 'button', html: I.sun, 'aria-label': 'Time of day', onclick: (e) => { const o = clock.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); } }), pauseBtn, $('label', {}, $('span', { class: 'sr' }, 'Time of day'), slider, clockOut));
+  const clock = $('div', { class: 'clock card' }, $('button', { class: 'round timebtn', type: 'button', html: I.sun, 'aria-label': 'Time of day', onclick: (e) => { const o = clock.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); } }), pauseBtn, soundBtn, $('label', {}, $('span', { class: 'sr' }, 'Time of day'), slider, clockOut));
   const oks = $('section', { class: 'oks', 'aria-label': 'Waiting for your OK', hidden: true });
   const chips = $('ul', { class: 'chips' }), chipOf = {};
   for (const id of DOMAIN_ORDER) { const d = DOMAINS[id], em = $('em', {}); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: () => (state.kind === 'building' && state.id === id ? close() : open('building', id)) }, house(id, d.color, 'mark'), d.name, em); chipOf[id] = { b, em }; chips.append($('li', {}, b)); }

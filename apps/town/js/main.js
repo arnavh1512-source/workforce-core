@@ -7,19 +7,19 @@ function sorry(text) { helloText.textContent = text; document.getElementById('he
 
 async function boot() {
   let THREE, mods;
-  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js')]); }
+  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js'), import('./sound.js')]); }
   catch (e) { console.error(e); return sorry('The town could not be loaded. Please check your connection and reload the page.'); }
-  const [{ createWorld }, { createSim }, { createUI }] = mods; let renderer;
+  const [{ createWorld }, { createSim }, { createUI }, { createSound }] = mods; let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return sorry('This browser cannot draw 3D pictures (WebGL is off), so the town cannot be shown here. Another browser or device should work.'); }
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
   await new Promise((r) => setTimeout(r, 20));
-  const world = createWorld(renderer, { mobile }), sim = createSim(world), people = sim.people;
+  const world = createWorld(renderer, { mobile }), sound = createSound(), sim = createSim(world, { onEvent: (e) => sound.event(e) }), people = sim.people;
   const cam = createRig(THREE, world.camera, world.buildings);
   sim.warm(45); sim.stageOpening();
 
   const app = {
-    sim, world, paused: false, hour: 9.2, sample: null, hover: null,
+    sim, world, sound, paused: false, hour: 9.2, sample: null, hover: null,
     setPaused(p) { app.paused = p; ui.setPaused(p); },
     setHour(h) { app.hour = ((h % 24) + 24) % 24; world.setHour(app.hour); ui.setHour(app.hour); },
     focus(kind, id) { cam.follow = null; cam.turnTo = null; cam.byHand = false; if (kind === 'agent') { cam.follow = sim.byId[id]; cam.flyDist(clamp(cam.goal.d, 24, 40)); } else if (kind === 'building') { const b = world.buildings[id]; if (b) { cam.flyTo(b.x + Math.sin(b.ry) * 5, b.z + Math.cos(b.ry) * 5, innerWidth < 720 ? 62 : 50); cam.turnTo = b.ry * 0.62; } } },
@@ -38,7 +38,7 @@ async function boot() {
     // A phone is too narrow for that with characters anyone can see, so it gets the middle of the town and can pinch out.
     r.home = () => {
       const port = innerWidth / innerHeight < 0.62, best = port ? null : fit();
-      Object.assign(r.goal, best || { x: 0, z: 2, d: port ? 150 : 150, pitch: port ? 0.94 : 0.8 }, { yaw: 0 }); r.atHome = true; r.follow = null; r.turnTo = null;
+      Object.assign(r.goal, best || (port ? { x: 0, z: -6, d: 170, pitch: 0.94 } : { x: 0, z: 2, d: 150, pitch: 0.8 }), { yaw: 0 }); r.atHome = true; r.follow = null; r.turnTo = null;
     };
     function fit() {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new T3.Vector3(); probe.clearViewOffset();
