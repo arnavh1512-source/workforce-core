@@ -220,7 +220,7 @@ export function createPlay(ctx) {
       while (ctx.time() < end && !a.wantStop) { face(a, c.x, c.z); pose(a, 'wave'); yield* wait(0.7); const l = Math.hypot(c.x - a.pos.x, c.z - a.pos.z) || 1; ctx.burst(a.pos.x + (c.x - a.pos.x) / l * 3, 0.2, a.pos.z + (c.z - a.pos.z) / l * 3, 'splash'); pose(a, 'idle'); yield* wait(1.4 + rnd() * 1.6); }
     } }); }
 
-  chatSpots.forEach((s, i) => add('chat' + i, 'having a chat', { key2: 'chat', max: 50, weight: () => (s.who.length === 1 ? 5 : count('chat' + i) >= 2 ? 0 : count('chat' + i) ? 5 : 0.5), *run(a) {
+  chatSpots.forEach((s, i) => add('chat' + i, 'having a chat', { key2: 'chat', max: 75, weight: () => (s.who.length === 1 ? 5 : count('chat' + i) >= 2 ? 0 : count('chat' + i) ? 5 : 0.5), *run(a) {
     const k = take(a, 'chat' + i, 0) ? 0 : take(a, 'chat' + i, 1) ? 1 : -1; if (k < 0) return; const sx = s.x + (k ? 0.95 : -0.95);
     if (!(yield* goTo(a, sx, s.z, { near: 0.35 }))) return; s.who.push(a); if (s.who.length === 1) { s.script = pick(CHATS); s.line = 0; s.t = 0.8; }
     try {
@@ -276,7 +276,7 @@ export function createPlay(ctx) {
     while (ctx.time() < end && !a.wantStop) { if (rnd() < 0.003) say(a, pick(['Who packed cake?', 'Ants. Friendly ones.', 'Mmm, jam.']), 1.6); yield; }
   } });
 
-  add('stroll', 'out for a walk', { max: 60, weight: () => 0.9, *run(a) {
+  add('stroll', 'out for a walk', { max: 100, weight: () => 0.9, *run(a) {
     for (let i = 0; i < 2 && !a.wantStop; i++) {
       let p = randomPark(); if (rnd() < 0.6) { const b = pick(Object.values(world.buildings)), c = Math.cos(b.ry), s = Math.sin(b.ry), lx = (rnd() - 0.5) * 16, lz = 13 + rnd() * 1.6; p = nav.nearestFree(b.x + lx * c + lz * s, b.z - lx * s + lz * c, { road: false }); }
       yield* goTo(a, p.x, p.z, { near: 1 }); pose(a, pick(['idle', 'think', 'wave'])); yield* wait(1.2 + rnd() * 1.6);

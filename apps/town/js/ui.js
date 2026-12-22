@@ -85,7 +85,9 @@ export function createUI({ sim, world, root, over, app, mobile }) {
 
   // ---- waiting for your OK ------------------------------------------------------------------------------------
   let okSig = null, okOpen = null;
-  function showOks(on) { const w = sim.waiting(); if (!w.length) return; if (phone()) { close(); closeChat(true); } else close(); oks.classList.toggle('open', on); measure(); later(() => oks.querySelector('button')?.focus({ preventScroll: true })); }
+  function showOks(on) { const w = sim.waiting(); if (!w.length) return; if (phone()) { close(); closeChat(true); } else close(); oks.classList.toggle('open', on); measure(); later(focusOk); }
+  // the first button that can actually be seen: "OK, go ahead" when the card is open, "Look" when it is folded
+  const focusOk = () => [...oks.querySelectorAll('.go, button')].find((b) => b.offsetParent)?.focus({ preventScroll: true });
   function renderOks() {
     const w = sim.waiting(); if (okOpen && !w.some((j) => j.id === okOpen)) okOpen = null; if (!okOpen && w.length) okOpen = w[0].id; const sig = w.map((j) => j.id).join() + okOpen; if (sig === okSig) return; okSig = sig; oks.hidden = !w.length; if (!w.length) oks.classList.remove('open');
     const had = oks.contains(document.activeElement);
@@ -93,7 +95,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
       return $('article', { class: 'ok card' + (j.id === okOpen ? '' : ' min') }, $('div', { class: 'mini' }, $('span', {}, j.needsOk), $('button', { class: 'btn', type: 'button', onclick: more, 'aria-label': `Look at: ${j.needsOk}` }, 'Look')),
         $('div', { class: 'big' }, $('h2', {}, `${j.needsOk}?`), $('p', { class: 'by' }, `Waiting for your OK${by ? `. Prepared by ${by.def.name}` : ''}.${j.demo ? ' Demo: nothing is really sent.' : ''}`), j.preview && $('blockquote', {}, j.preview),
           $('div', { class: 'acts' }, $('button', { class: 'btn go', type: 'button', onclick: () => { sim.approve(j.id); renderOks(); const id = j.steps[j.steps.length - 1].agent; if (id && !phone()) open('agent', id); } }, 'OK, go ahead'), $('button', { class: 'btn', type: 'button', onclick: () => { sim.decline(j.id); renderOks(); } }, 'Not now'), by && $('button', { class: 'btn icon', type: 'button', 'aria-label': `Show ${by.def.name}`, html: I.eye, onclick: () => open('agent', by.id) })))); }));
-    if (had) oks.querySelector('button')?.focus({ preventScroll: true }); measure();
+    if (had) focusOk(); measure();
   }
 
   // ---- chat -------------------------------------------------------------------------------------------------------
