@@ -18,7 +18,7 @@ const HOURS = [[/\bmidnight\b/, 0], [/\bnight( ?time)?\b|\bdark\b/, 22], [/\b(su
 export function answer(raw, app) {
   const { sim } = app, q = raw.trim(), t = q.toLowerCase().replace(/[’']/g, "'"), s = sim.stats(); const name = (id) => sim.byId[id].def.name;
   const target = findTarget(q); const isAgent = target && sim.byId[target.id];
-  const doing = (a) => { const b = sim.brief(a.id); return b.status === 'work' && b.job ? `${b.name} is ${low(a.label)} for “${b.job.title}”` : b.status === 'call' ? `${b.name}: ${low(b.now)}` : `${b.name} is ${low(a.label)}`; };
+  const doing = (a) => { const b = sim.brief(a.id); return b.status === 'work' && b.job ? `${b.name} is ${low(a.label)} for “${b.job.title}”` : b.status === 'call' ? `${b.name} is ${low(b.now).replace(/\.$/, '')}` : `${b.name} is ${low(a.label)}`; };
   if (!t) return { text: 'Ask me anything about the town.' };
 
   // The clock and the pause button
@@ -45,7 +45,7 @@ export function answer(raw, app) {
   }
 
   if (/\b(show|find|where|follow|see|go to|take me|zoom)\b/.test(t) && target && target.id !== 'everyone') { if (isAgent) { app.show('agent', target.id); return { text: `There. ${doing(isAgent)}.` }; } app.show('building', target.id); return { text: `This is ${DOMAINS[target.id].name}. ${DOMAINS[target.id].blurb}` }; }
-  if (isAgent) { const b = sim.brief(target.id); if (/\b(did|done|finish|earlier|today|log)\b/.test(t)) return { text: b.log.length ? `${b.name}, latest first:\n${b.log.slice(0, 4).map((l) => l.text).join('\n')}` : `${b.name} has only played so far.` }; if (/\b(who is|who's|what does|role|job of)\b/.test(t)) return { text: `${b.name}: ${low(b.title)}. ${b.does}`, chips: [{ label: `Show ${b.name}`, show: ['agent', b.id] }] }; return { text: `${b.now}\n${b.why}\nNext: ${b.next}`, chips: [{ label: `Show ${b.name}`, show: ['agent', b.id] }] }; }
+  if (isAgent) { const b = sim.brief(target.id); if (/\b(did|done|finish|earlier|today|log)\b/.test(t)) return { text: b.log.length ? `${b.name}, latest first:\n${b.log.slice(0, 4).map((l) => l.text).join('\n')}` : `${b.name} has only played so far.` }; if (/\b(who is|who's|who are|what does|role|job of)\b/.test(t)) return { text: `${b.name}: ${low(b.title)}. ${b.does}`, chips: [{ label: `Show ${b.name}`, show: ['agent', b.id] }] }; return { text: `${b.now}\n${b.why}\nNext: ${b.next}`, chips: [{ label: `Show ${b.name}`, show: ['agent', b.id] }] }; }
   if (target && DOMAINS[target.id]) {
     const d = DOMAINS[target.id], team = sim.agents.filter((a) => a.def.home === d.id), busy = team.filter((a) => a.job || a.call), jobs = sim.jobs.filter((j) => j.domain === d.id && j.status === 'running'), done = sim.jobs.filter((j) => j.domain === d.id && j.status === 'done' && !j.dropped).length;
     return { text: `${busy.length ? busy.map((a) => cap(doing(a))).join('.\n') + '.' : `Nobody in ${d.name} is working this minute.`}${jobs.length && !busy.length ? `\n“${jobs[0].title}” is being handed over.` : ''}${team.length > busy.length ? `\n${list(team.filter((a) => !busy.includes(a)).map((a) => a.def.name))} ${team.length - busy.length === 1 ? 'is' : 'are'} playing.` : ''}${done ? `\nFinished so far: ${done}.` : ''}${d.planned ? '\nThis building is planned: no real agent works here yet.' : ''}`, chips: [{ label: `Show ${d.name}`, show: ['building', d.id] }] };

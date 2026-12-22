@@ -178,7 +178,7 @@ export function createPlay(ctx) {
   } });
 
   P.stage.spots.forEach((s, i) => { s.crowd = null; });
-  { const c = ctx.vec(); P.stage.spots.forEach((s) => c.add(at(s))); c.multiplyScalar(1 / P.stage.spots.length); const f = nav.nearestFree(c.x, c.z - 4.5), dirz = f.z < c.z ? -1 : 1;
+  { const c = ctx.vec(); P.stage.spots.forEach((s) => c.add(at(s))); c.multiplyScalar(1 / P.stage.spots.length); const dirz = nav.free(c.x, c.z + 4.5) || !nav.free(c.x, c.z - 4.5) ? 1 : -1;
     ctx.stage = { x: c.x, z: c.z, dirz };
     add('dance', 'dancing on the stage', { max: 60, night: 1.5, weight: () => { const n = count('dance'); return n >= P.stage.spots.length ? 0 : n ? 2.2 : 1.1; }, *run(a) {
       let i = 0; const n = P.stage.spots.length; while (i < n && !take(a, 'dance', i)) i++; if (i === n) return; const p = at(P.stage.spots[i]).clone();

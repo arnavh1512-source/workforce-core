@@ -94,7 +94,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 
 /* chat */
 .ask { position: fixed; z-index: 5; left: var(--gap); bottom: calc(max(var(--gap), env(safe-area-inset-bottom)) + 6px); background: var(--coral); color: #fff; border-radius: 24px; min-height: 48px; padding: 0 20px 0 16px; box-shadow: var(--shadow); } .ask:hover { background: var(--coral-dark); }
-.chat { position: fixed; z-index: 7; left: var(--gap); bottom: max(var(--gap), env(safe-area-inset-bottom)); width: 372px; height: min(470px, calc(100dvh - 200px)); display: flex; flex-direction: column; overflow: hidden; animation: rise .28s cubic-bezier(.2, .9, .3, 1.15); }
+.chat { position: fixed; z-index: 7; left: var(--gap); bottom: max(var(--gap), env(safe-area-inset-bottom)); width: 372px; height: min(470px, calc(100dvh - var(--chat-top, 200px) - 14px)); min-height: 230px; display: flex; flex-direction: column; overflow: hidden; animation: rise .28s cubic-bezier(.2, .9, .3, 1.15); }
 .msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; scrollbar-width: thin; }
 .msg { max-width: 88%; padding: 9px 13px; border-radius: 18px; font-size: 15px; line-height: 1.4; background: var(--well); border-bottom-left-radius: 6px; white-space: pre-line; overflow-wrap: anywhere; } .msg.me { align-self: flex-end; background: var(--ink); color: #fff; border-radius: 18px 18px 6px 18px; }
 .sug { display: flex; gap: 6px; flex-wrap: wrap; } .sug .btn { font-size: 14px; border: 2px solid var(--line); background: #fff; padding: 0 13px; font-weight: 700; text-align: left; }
@@ -116,9 +116,11 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 
 @media (max-width: 1180px) and (min-width: 721px) { .dock { left: 176px; justify-content: flex-start; } .chips { padding-right: 14px; } }
 @media (max-width: 900px) and (min-width: 721px) { .side { width: 336px; } .head, .oks { width: 330px; } .chat { width: 330px; } input[type=range] { width: 110px; } }
+@media (min-width: 721px) { body.chatting .dock { left: 392px; justify-content: flex-start; } }
+@media (max-width: 900px) and (min-width: 721px) { body.chatting .dock { left: 350px; } }
 @media (max-width: 720px) {
   :root { --gap: 8px; }
-  .head { left: 8px; right: 8px; width: auto; padding: 9px 12px 10px; border-radius: 20px; } .head h1 { font-size: 20px; line-height: 44px; } .head .demo { margin: 7px 2px 0; line-height: 1.3; } .counts { margin-top: 0; }
+  .head { left: 8px; right: 8px; width: auto; padding: 9px 12px 10px; border-radius: 20px; } .head h1 { font-size: 20px; line-height: 44px; } .head .demo { margin: 3px 2px 8px; line-height: 1.3; } .counts { margin-top: 0; }
   .counts .n { min-height: 46px; padding: 4px 2px; } .counts b { font-size: 18px; }
   .clock { top: calc(max(8px, env(safe-area-inset-top)) + 9px); right: 20px; padding: 0; background: none; box-shadow: none; } .clock label { display: none; }
   .clock.open label { display: flex; position: fixed; left: 8px; right: 8px; top: calc(var(--head-h, 150px) + 16px); padding: 4px 16px; background: var(--paper); border-radius: 20px; box-shadow: var(--shadow); } .clock.open input { flex: 1; width: auto; }
@@ -126,7 +128,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
   .chips { padding: 4px 8px; gap: 6px; } .dock { bottom: max(6px, env(safe-area-inset-bottom)); }
   .ask { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); left: auto; right: 10px; }
   .side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56dvh; z-index: 8; } .panel { border-radius: 24px 24px 0 0; max-height: 56dvh; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; } @keyframes sheet { from { transform: translateY(60%); } }
-  .chat { left: 0; right: 0; bottom: 0; width: auto; height: min(62dvh, 520px); border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; z-index: 9; }
+  .chat { left: 0; right: 0; bottom: 0; width: auto; height: min(62dvh, 520px); min-height: 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; z-index: 9; }
   .oks { left: 8px; right: 8px; width: auto; top: calc(var(--head-h, 150px) + 16px); } .oks:not(.open) .ok:not(:first-child) { display: none; } .oks:not(.open) .ok .big { display: none; } .oks:not(.open) .ok { padding: 6px 8px 6px 16px; } .oks:not(.open) .ok .mini { display: flex; align-items: center; gap: 8px; } .ok .mini span { flex: 1; font-weight: 700; font-size: 14px; line-height: 1.25; }
   .bub { max-width: 172px; font-size: 13px; padding: 5px 10px 6px; }
   .p-body { padding-top: 11px; } .now p { font-size: 16px; }

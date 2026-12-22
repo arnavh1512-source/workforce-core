@@ -224,7 +224,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const until = T + (opts.kind === 'job' ? 150 : 9); let waited = 0; a.t = 0;
     while (!canRing(b, a) || calls.length >= MAX_CALLS) { if (T > until) return null; if (!b.reserved && opts.kind === 'job') b.reserved = a; waited += DT; pose(a, 'think'); if (waited > 2 && waited - DT <= 2 && opts.kind === 'job') say(a, `${b.def.name} is busy, one moment.`, 2, 'soft'); yield; }
     if (nav.onRoad(a.pos.x, a.pos.z)) { const p = nav.nearestFree(a.pos.x, a.pos.z, { road: false }); yield* goTo(a, p.x, p.z, { run: true }); if (!canRing(b, a)) return yield* phoneOut(a, b, lines, opts); }
-    a.t = 0; b.reserved = null; prop(a, { phone: true }); pose(a, 'phone'); const c = openCall(a, b, lines, opts);
+    a.t = 0; b.reserved = null; prop(a, { phone: true }); pose(a, 'phone'); const c = openCall(a, b, lines, opts); if (opts.job) log(a, `Phoned ${b.def.name} about “${opts.job.title}”.`);
     while (!c.done) { a.look = b; face(a, b.pos.x, b.pos.z); yield; }
     prop(a, { phone: false }); a.look = null; pose(a, 'idle'); if (c.failed && !c.ready && opts.kind === 'job') return yield* phoneOut(a, b, lines, opts); return c;
   }
@@ -270,7 +270,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const s = j.steps[i]; a.kind = 'work'; a.max = 170; a.t = 0; a.job = j; a.step = s; s.state = 'now'; s.started = T; a.recent.length = 0; prop(a, { file: true }); burst(a.pos.x, 1.8, a.pos.z, 'sparkle'); pose(a, 'cheer'); a.label = 'picking up the file'; log(a, `Took on “${s.label}” for “${j.title}”.`); emit('start', { job: j, agent: a, step: s }); yield* wait(0.45);
     const q = yield* sitAtDesk(a); a.label = s.doing; pose(a, 'type'); let nextThought = 2.5 + rnd() * 3, mood = 3 + rnd() * 3;
     while (s.progress < 1) {
-      if (s.external) { if (s.externalDone) s.progress = 1; } else s.progress = Math.min(1, s.progress + DT / (s.secs * 1.5));
+      if (s.external) { if (s.externalDone) s.progress = 1; } else s.progress = Math.min(1, s.progress + DT / (s.secs * 1.8));
       nextThought -= DT; mood -= DT; if (mood < 0) { pose(a, a.stand === 'type' ? 'think' : 'type'); mood = a.stand === 'type' ? 4 + rnd() * 4 : 1.4; }
       if (nextThought < 0 && s.progress < 0.9) { nextThought = 7 + rnd() * 6; if (s.thoughts?.length) say(a, fill(pick(s.thoughts), j.vars), 2.2, 'thought'); }
       if (s.external) a.t = 0; yield;
@@ -339,9 +339,9 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const c = yield* phoneOut(a, b, pick(PHONE_CHATS), { kind: 'social' }); if (c && !c.failed) { if (rnd() < 0.5) b.prefer = a.recent[a.recent.length - 1]; pose(a, 'cheer'); yield* wait(0.5); }
   }
   const idle = (a) => a.kind === 'play' && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
-  const day = { job: 0.5, chat: 3, target: 6, retarget: 0 };
+  const day = { job: 0.5, chat: 3, target: 8, retarget: 0 };
   function direct(dt) {
-    day.job -= dt; day.chat -= dt; day.retarget -= dt; if (day.retarget < 0) { day.retarget = 25 + rnd() * 20; day.target = 7 + Math.floor(rnd() * 2); }
+    day.job -= dt; day.chat -= dt; day.retarget -= dt; if (day.retarget < 0) { day.retarget = 25 + rnd() * 20; day.target = 8 + Math.floor(rnd() * 2); }
     if (!live && day.job <= 0 && calls.length < MAX_CALLS) {
       const act = running(), busy = agents.filter((a) => a.job).length;
       if (act.filter((j) => !j.queued).length < day.target && busy < 8) {
@@ -369,17 +369,17 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
 
   function gather(where = 'stage') {
     const list = agents.filter((a) => a.kind === 'play' && !a.job && !a.call && !a.ringing); const s = ctxStage(); let n = 0;
-    for (const a of list) { const ring = Math.floor(n / 7), ang = (n % 7 - 3) * 0.32, r = 5 + ring * 2.3, x = s.x + Math.sin(ang) * r, z = s.z + s.dirz * Math.cos(ang) * r; n++; a.party = (w) => party(w, x, z, s); a.wantStop = true; if (!a.hard) { const p = a.party; a.party = null; run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); } }
+    for (const a of list) { const ring = Math.floor(n / 7), ang = (n % 7 - 3) * 0.44, r = 5 + ring * 1.9, x = s.x + Math.sin(ang) * r, z = s.z + s.dirz * Math.cos(ang) * r; n++; a.party = (w) => party(w, x, z, s); a.wantStop = true; if (!a.hard) { const p = a.party; a.party = null; run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); } }
     return n;
   }
   const ctxStage = () => play.stage();
-  function* party(a, x, z, s) { yield* wait(rnd() * 0.8); say(a, pick(['Party!', 'Coming!', 'Wait for me!']), 1.4); yield* goTo(a, x, z, { run: true, near: 1.2 }); face(a, s.x, s.z); const end = T + 16 + rnd() * 6; let k = 0; while (T < end && !a.wantStop) { pose(a, k++ % 3 === 2 ? 'cheer' : 'dance'); if (rnd() < 0.3) burst(a.pos.x, 2.8, a.pos.z, 'notes'); yield* wait(2.4); } }
+  function* party(a, x, z, s) { yield* wait(rnd() * 0.8); say(a, pick(['Party!', 'Coming!', 'Wait for me!']), 1.4); yield* goTo(a, x, z, { run: true, near: 0.8 }); face(a, s.x, s.z); const end = T + 16 + rnd() * 6; let k = 0; while (T < end && !a.wantStop) { pose(a, k++ % 3 === 2 ? 'cheer' : 'dance'); if (rnd() < 0.3) burst(a.pos.x, 2.8, a.pos.z, 'notes'); yield* wait(2.4); } }
 
   // ---- live feed -----------------------------------------------------------------------------------------
   // See README.md. The first event switches the made-up jobs off.
   function applyEvent(e) {
     if (!e || typeof e !== 'object') return false; const a = other(findAgent(e.agent || e.to)); if (!a && e.type !== 'waiting') return false;
-    if (!live) { live = true; for (const j of jobs) if (j.status === 'waiting' || j.status === 'held') { j.status = 'declined'; } }
+    if (!live) goLive();
     const str = (v, n = 90) => String(v ?? '').slice(0, n);
     let j = e.job ? jobs.find((x) => x.liveId === String(e.job)) : null; const need = () => j || (j = makeJob({ id: 'live', title: str(e.title) || 'Work', domain: a ? a.def.home : 'townhall', why: str(e.why, 160) || 'It came from your workforce.', result: '', steps: [] }, { liveId: String(e.job || 'live-' + (jobNo + 1)), demo: false, from: findAgent(e.from) || null }));
     const stepFor = () => { need(); let s = [...j.steps].reverse().find((x) => x.agent === a.id && x.state !== 'done'); if (!s) { s = { kind: 'work', agent: a.id, label: str(e.label) || 'Work', doing: str(e.label) || 'working', secs: 1, state: 'next', progress: 0, external: true, thoughts: [] }; j.steps.push(s); } return s; };
@@ -390,6 +390,11 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     if (e.type === 'waiting') { need(); if (a) for (const s of j.steps) if (s.agent === a.id) s.externalDone = true; j.needsOk = str(e.title, 120) || j.title; j.preview = str(e.summary, 400); if (!j.steps.some((s) => s.kind === 'ok')) j.steps.push({ kind: 'ok', agent: null, label: 'Your OK', state: 'now', progress: 0 }); j.heldBy = a?.id; j.status = 'held'; promote(); return true; }
     if (e.type === 'idle') { a.inbox = a.inbox.filter((q) => !q.job.liveId); if (a.step?.external) a.step.externalDone = true; return true; }
     return false;
+  }
+  function goLive() { // the made-up day ends here: everyone drops the pretend work and plays until real news comes in
+    live = true; for (const c of [...calls]) if (c.job) { c.then = null; endCall(c); }
+    for (const j of jobs) if (j.status !== 'done' && j.status !== 'declined') { j.status = 'done'; j.dropped = true; }
+    for (const a of agents) { a.inbox.length = 0; a.reserved = null; if (a.job || a.kind === 'boss') { a.job = a.step = a.desk = null; if (a.hard) { a.wantStop = true; a.kind = 'play'; } else run(a, cheer(a, 0.5), { kind: 'play', label: 'putting the pretend files away', max: 20 }); } }
   }
   function findAgent(id) { if (!id) return null; if (byId[id]) return id; const a = AGENTS.find((x) => x.def === id || x.name.toLowerCase() === String(id).toLowerCase()); return a ? a.id : null; }
 
@@ -435,10 +440,10 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const a = byId[id]; if (!a) return null; const j = a.job || a.call?.job || null, st = status(a), name = a.def.name; let now, why, next; const rel = []; const link = (x, how) => { if (x && x !== a && !rel.some((r) => r.id === x.id)) rel.push({ id: x.id, name: x.def.name, how }); };
     if (st === 'call') {
       const c = a.call || a.ringing, o = c.from === a ? c.to : c.from; const about = c.job ? ` about “${c.job.title}”` : ''; now = !o ? 'On the phone with you.' : `${c.phase === 'ring' ? (c.from === a ? `Ringing ${o.def.name}` : `Being called by ${o.def.name}`) : `On the phone with ${o.def.name}`}${about}.`; if (o) link(o, 'on the phone');
-      why = c.kind === 'social' ? 'Just friends catching up between jobs.' : c.kind === 'report' ? 'The work is done, and the boss likes to hear it first.' : c.kind === 'you' ? 'You asked for something.' : c.to === a ? `${name} is the right one for the next step.` : 'The next step belongs to someone else.';
+      why = c.kind === 'social' ? 'Just friends catching up between jobs.' : c.kind === 'report' ? 'The work is done, and the boss likes to hear it first.' : c.kind === 'you' ? 'You asked for something.' : `${c.to.def.name} is the right one for ${c.job.steps.find((s) => s.agent === c.to.id && s.state !== 'done' && s.kind === 'work') ? `“${c.job.steps.find((s) => s.agent === c.to.id && s.state !== 'done' && s.kind === 'work').label}”` : 'this'}.`;
       next = c.kind === 'job' || c.kind === 'you' ? (c.to === a ? `Pick up the file, go to ${DOMAINS[a.def.home].name} and start.` : 'Hand over the file, then back to play.') : 'Back to the park.';
     } else if (st === 'work') {
-      const s = a.step; now = a.desk ? `At a desk in ${DOMAINS[a.desk].name}, ${a.label}.` : `${cap(a.label)}${/over$/.test(a.label) ? ` to ${DOMAINS[a.def.home].name} with the file` : ''}.`; why = j.why; const n = j.steps[j.steps.indexOf(s) + 1];
+      const s = a.step; now = a.desk ? `At a desk in ${DOMAINS[a.desk].name}${s.external ? ':' : ','} ${a.label}.` : `${cap(a.label)}${/over$/.test(a.label) ? ` to ${DOMAINS[a.def.home].name} with the file` : ''}.`; why = j.why; const n = j.steps[j.steps.indexOf(s) + 1];
       next = !n ? (j.from === 'you' ? 'Tell you it is done, then go and play.' : 'Report to the boss, then go and play.') : n.kind === 'ok' ? 'Stop and wait for your OK. Nothing goes out without it.' : `Phone ${byId[n.agent].def.name}, who will ${lower(n.label)}.`;
     } else {
       now = `${cap(a.label)}.`; const b = bookedIn(a), w = jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id));
