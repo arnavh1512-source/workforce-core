@@ -65,6 +65,10 @@ describe("what the tools return and store", () => {
     const b = auditSite([{ url: "https://x.in/", fetchedAt: "", title: "", text: "", truncated: false, links, meta: { viewport: true, description: null, structuredData: [] } }], NOW);
     expect(b.checks.filter((c) => ["online_booking", "whatsapp_link"].includes(c.id)).map((c) => c.result)).toEqual(["pass", "pass"]);
     expect(JSON.stringify(b)).not.toMatch(/9876543210|owner/);
+    // A percent-encoded digit hides the number from the text mask: only the link mask sees it.
+    const coded = auditSite([{ url: "https://x.in/", fetchedAt: "", title: "", text: "", truncated: false, links: ["https://wa.me/%39%3876543210"], meta: { viewport: true, description: null, structuredData: [] } }], NOW);
+    expect(coded.checks.find((c) => c.id === "whatsapp_link")!.result).toBe("pass");
+    expect(JSON.stringify(coded)).not.toMatch(/76543210/);
     for (let pad = 0; pad < 80; pad++) {
       const text = `${"a ".repeat(30)}98765 43210${" b".repeat(pad % 40)}${pad % 2 ? "" : " "}Open 9am to 6pm${"c".repeat(pad)} 98765 43210 owner@x.com`;
       const cut = auditSite([{ url: "https://x.in/", fetchedAt: "", title: "", text, truncated: false, links: [], meta: { viewport: true, description: null, structuredData: [] } }], NOW);
