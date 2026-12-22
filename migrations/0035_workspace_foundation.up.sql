@@ -163,14 +163,34 @@ BEGIN
   RETURN d;
 END $$;
 
+-- A company admin may see every department; opening one they are not a member of is written
+-- into the history, at most once per admin, department and hour. Every step that shows a
+-- department's content calls this after its department check. Takes only its own lock, so it
+-- is safe to call from any function.
+CREATE FUNCTION wf._ws_note_admin_view(me wf.ws_users, p_slug text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+BEGIN
+  IF me.is_admin IS NOT TRUE
+     OR NOT EXISTS (SELECT 1 FROM wf.ws_departments d WHERE d.company = me.company AND d.slug = p_slug)
+     OR EXISTS (SELECT 1 FROM wf.ws_memberships m WHERE m.user_id = me.id AND m.department = p_slug) THEN
+    RETURN;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('wf.ws_admin_view'), hashtext(me.id::text || ' ' || p_slug));
+  IF NOT EXISTS (SELECT 1 FROM wf.ws_changes c WHERE c.company = me.company AND c.who = me.id AND c.action = 'viewed_department'
+                   AND c.after->>'department' = p_slug AND c.at > clock_timestamp() - interval '1 hour') THEN
+    INSERT INTO wf.ws_changes (company, who, action, after) VALUES (me.company, me.id, 'viewed_department', jsonb_build_object('department', p_slug));
+  END IF;
+END $$;
+
 -- Every function that writes takes the company's row lock first (one lock order, so no
 -- deadlocks and no races), then asks who is calling, so it sees what the lock waited for.
+-- NO KEY UPDATE: these serialise with each other without blocking inserts that only refer to the company.
 CREATE FUNCTION wf._ws_lock(p_token_hash text) RETURNS wf.ws_users
 LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
 BEGIN
   PERFORM 1 FROM wf.ws_companies c
     WHERE c.project_id = (SELECT u.company FROM wf.ws_sessions s JOIN wf.ws_users u ON u.id = s.user_id WHERE s.token_hash = p_token_hash)
-    FOR UPDATE;
+    FOR NO KEY UPDATE;
   RETURN wf._ws_me(p_token_hash);
 END $$;
 
@@ -349,7 +369,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
 DECLARE u wf.ws_users;
 BEGIN
   PERFORM wf._ws_token(p_token_hash);
-  PERFORM 1 FROM wf.ws_companies c WHERE c.project_id = (SELECT x.company FROM wf.ws_users x WHERE x.id = p_user) FOR UPDATE;
+  PERFORM 1 FROM wf.ws_companies c WHERE c.project_id = (SELECT x.company FROM wf.ws_users x WHERE x.id = p_user) FOR NO KEY UPDATE;
   SELECT x.* INTO u FROM wf.ws_users x JOIN wf.ws_companies c ON c.project_id = x.company
    WHERE x.id = p_user AND x.status = 'active' AND x.password_hash = p_password_hash AND c.disabled_at IS NULL;
   IF u.id IS NULL THEN RAISE EXCEPTION 'not signed in' USING ERRCODE = 'WF150'; END IF;
@@ -372,7 +392,7 @@ DECLARE i wf.ws_invites; u wf.ws_users;
 BEGIN
   PERFORM wf._ws_password(p_password_hash);
   PERFORM 1 FROM wf.ws_companies c WHERE c.project_id =
-    (SELECT x.company FROM wf.ws_invites y JOIN wf.ws_users x ON x.id = y.user_id WHERE y.token_hash = p_invite_hash) FOR UPDATE;
+    (SELECT x.company FROM wf.ws_invites y JOIN wf.ws_users x ON x.id = y.user_id WHERE y.token_hash = p_invite_hash) FOR NO KEY UPDATE;
   i := wf._ws_live_invite(p_invite_hash); -- after the lock: a second use waits, then is refused
   UPDATE wf.ws_invites SET used_at = clock_timestamp() WHERE token_hash = i.token_hash;
   UPDATE wf.ws_users SET password_hash = p_password_hash, status = 'active' WHERE id = i.user_id RETURNING * INTO u;
@@ -398,6 +418,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); d wf.ws_departments;
 BEGIN
   d := wf._ws_require_department(me, p_slug);
+  PERFORM wf._ws_note_admin_view(me, d.slug);
   RETURN jsonb_build_object('slug', d.slug, 'name', d.name);
 END $$;
 
@@ -589,7 +610,7 @@ CREATE FUNCTION wf._ws_company(p_company text) RETURNS wf.ws_companies
 LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
 DECLARE c wf.ws_companies;
 BEGIN
-  SELECT * INTO c FROM wf.ws_companies x WHERE x.project_id = p_company FOR UPDATE;
+  SELECT * INTO c FROM wf.ws_companies x WHERE x.project_id = p_company FOR NO KEY UPDATE;
   IF c.project_id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
   RETURN c;
 END $$;
@@ -605,7 +626,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'that company already exists' USING ERRCODE = 'WF154'; END IF;
   INSERT INTO wf.ws_departments (company, slug, name, position)
   SELECT p_company, d.slug, d.name, d.position FROM (VALUES
-    ('hr', 'HR', 1), ('finance', 'Finance', 2), ('sales', 'Sales', 3), ('customer_support', 'Customer support', 4), ('legal', 'Legal', 5),
+    ('hr', 'HR', 1), ('finance', 'Finance', 2), ('sales', 'Sales', 3), ('customer_support', 'Customer support', 4), ('legal', 'Legal/Compliance', 5),
     ('it', 'IT', 6), ('procurement', 'Procurement', 7), ('marketing', 'Marketing', 8), ('invoices', 'Invoices', 9), ('reports', 'Reports', 10),
     ('front_desk', 'Front desk', 11)) AS d(slug, name, position);
   PERFORM wf._ws_event(p_company, NULL, p_operator, 'company_created', NULL);

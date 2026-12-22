@@ -500,6 +500,13 @@ describe("the history page", () => {
     expect([again.status, again.text.includes("already undone")]).toEqual([409, true]);
   });
 
+  it("shows an admin's look into a department they are not in", async () => {
+    expect((await a.browser.get("/d/procurement")).status).toBe(200);
+    const page = (await a.browser.get("/changes")).text;
+    expect(page).toContain("Opened a department they are not in");
+    expect(page).toContain("department: Procurement");
+  });
+
   it("keeping the last admin is said plainly", async () => {
     const c = await company("lonely");
     const id = (await db.pool.query(`SELECT id FROM wf.ws_users WHERE company = 'lonely'`)).rows[0].id;

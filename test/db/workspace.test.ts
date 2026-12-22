@@ -179,6 +179,82 @@ describe("departments", () => {
     expect([await q(aSales.email, "sales"), await q(aSales.email, "hr"), await q(a.email, "hr"), await q(a.email, "secret_lab"), await q(b.email, "secret_lab")]).toEqual([true, false, true, false, true]);
   });
 
+  it("is called Legal/Compliance, with the slug legal", async () => {
+    expect(await api.member("ws_department", a.token, "legal")).toEqual({ slug: "legal", name: "Legal/Compliance" });
+  });
+
+  describe("an admin opening a department they are not in", () => {
+    let boss: Who;
+    const views = async (dept: string) =>
+      (await rows(`SELECT who, target, before, after, undoable FROM wf.ws_changes WHERE company = 'views' AND action = 'viewed_department' AND after->>'department' = $1`, [dept]));
+    beforeAll(async () => {
+      boss = await api.company("views");
+    });
+
+    it("is recorded once an hour per department, without undo, and listed", async () => {
+      for (let i = 0; i < 3; i++) await api.member("ws_department", boss.token, "hr");
+      expect(await views("hr")).toEqual([{ who: boss.id, target: null, before: null, after: { department: "hr" }, undoable: false }]);
+      await api.member("ws_department", boss.token, "legal");
+      expect(await views("legal")).toHaveLength(1);
+      const top = (await api.member("ws_list_changes", boss.token, null))[0];
+      expect(top).toMatchObject({ action: "viewed_department", undoable: false, after: { department: "legal" } });
+      expect(await code(api.member("ws_undo", boss.token, top.id))).toBe("WF157");
+      // An hour later it is recorded again. (The history refuses edits, so the clock is moved by taking the guard off.)
+      await db.pool.query(`ALTER TABLE wf.ws_changes DISABLE TRIGGER ws_changes_append_only`);
+      await db.pool.query(`UPDATE wf.ws_changes SET at = at - interval '61 minutes' WHERE company = 'views'`);
+      await db.pool.query(`ALTER TABLE wf.ws_changes ENABLE TRIGGER ws_changes_append_only`);
+      await api.member("ws_department", boss.token, "hr");
+      expect(await views("hr")).toHaveLength(2);
+    });
+
+    it("counts each admin separately, and nobody who is a member", async () => {
+      const second = await api.person(boss, "second", ["sales"], true);
+      const staff = await api.person(boss, "staff", ["finance"]);
+      await api.member("ws_department", second.token, "it");
+      await api.member("ws_department", boss.token, "it");
+      expect((await views("it")).map((r) => r.who).sort()).toEqual([boss.id, second.id].sort());
+      await api.member("ws_department", second.token, "sales");
+      await api.member("ws_department", staff.token, "finance");
+      expect(await code(api.member("ws_department", staff.token, "it"))).toBe("WF151");
+      expect(await code(api.member("ws_department", boss.token, "nope"))).toBe("WF151");
+      expect([await views("sales"), await views("finance"), await views("nope")]).toEqual([[], [], []]);
+      expect(await views("it")).toHaveLength(2);
+    });
+
+    it("requests at the same moment record it once", async () => {
+      const c = await db.pool.connect();
+      try {
+        const other = await api.signIn("views", boss.email);
+        await c.query("BEGIN");
+        await c.query("SET LOCAL ROLE wf_member");
+        await c.query("SELECT wf.ws_department($1, 'marketing')", [boss.token]);
+        const second = api.member("ws_department", other, "marketing");
+        await sleep(300);
+        await c.query("COMMIT");
+        await second;
+        expect(await views("marketing")).toHaveLength(1);
+      } finally {
+        c.release();
+      }
+    });
+
+    it("does not wait for, or deadlock with, an admin's change that holds the company", async () => {
+      const second = await api.person(boss, "blocker", [], true);
+      const c = await db.pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SET LOCAL ROLE wf_member");
+        await c.query("SELECT wf.ws_rename_user($1, $2, 'Renamed')", [second.token, second.id]);
+        await Promise.race([api.member("ws_department", boss.token, "reports"), sleep(3000).then(() => Promise.reject(new Error("blocked")))]);
+        await c.query("COMMIT");
+        expect(await views("reports")).toHaveLength(1);
+      } finally {
+        await c.query("ROLLBACK").catch(() => {});
+        c.release();
+      }
+    });
+  });
+
   it("removing a department takes effect on the next call", async () => {
     const w = await api.person(a, "temp1", ["legal", "it"]);
     await api.member("ws_set_departments", a.token, w.id, ["it"]);

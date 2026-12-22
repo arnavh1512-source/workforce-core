@@ -77,6 +77,7 @@ const WHAT: Record<string, string> = {
   invited: "Invited", departments: "Changed departments", admin: "Changed admin rights", renamed: "Renamed", disabled: "Disabled", enabled: "Enabled", undo: "Undid a change",
   signed_in: "Signed in", signed_out: "Signed out", signed_out_everywhere: "Signed out everywhere", password_changed: "Changed their password", password_reset: "Reset their password",
   invite_accepted: "Accepted the invite", invite_link_made: "Made a new invite link", reset_link_made: "Made a password reset link", company_created: "Created the company",
+  viewed_department: "Opened a department they are not in",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
 
@@ -87,6 +88,7 @@ function words(s: State | null, names: Map<string, string>): string {
   if (s.isAdmin !== undefined) out.push(s.isAdmin ? "admin" : "not admin");
   if (s.name !== undefined) out.push(`named ${s.name}`);
   if (s.departments !== undefined) out.push(`departments: ${s.departments.map((d) => names.get(d) ?? d).join(", ") || "none"}`);
+  if (s.department !== undefined) out.push(`department: ${names.get(s.department) ?? s.department}`);
   return out.join("; ");
 }
 
@@ -105,7 +107,7 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
       : c.undoneBy ? `Undone by change ${c.undoneBy}` : "No undo",
   ]);
   const last = changes.at(-1);
-  return html`${notice ?? ""}<p>Sign-ins, passwords and links are records of what happened: they have no undo.</p>
+  return html`${notice ?? ""}<p>Sign-ins, passwords, links and an admin opening a department they are not in are records of what happened: they have no undo.</p>
     ${table(["No.", "When", "Who", "What", "To whom", "Before", "After", "Undo"], rows)}
     ${changes.length === 100 && last ? html`<p><a href="/changes?before=${last.id}">Older changes</a></p>` : ""}`;
 }

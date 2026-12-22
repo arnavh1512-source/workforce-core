@@ -47,6 +47,7 @@ DROP FUNCTION wf._ws_admin(wf.ws_users);
 DROP FUNCTION wf._ws_lock(text);
 DROP FUNCTION wf._ws_require_department(wf.ws_users, text);
 DROP FUNCTION wf._ws_in_department(wf.ws_users, text);
+DROP FUNCTION wf._ws_note_admin_view(wf.ws_users, text);
 DROP FUNCTION wf._ws_me(text);
 DROP TABLE wf.ws_changes, wf.ws_sessions, wf.ws_invites, wf.ws_memberships, wf.ws_users, wf.ws_departments, wf.ws_companies;
 DROP FUNCTION wf.ws_changes_append_only();
