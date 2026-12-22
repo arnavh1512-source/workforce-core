@@ -55,6 +55,32 @@ describe("inbound.answers_from_kb and the other reply checks", () => {
     expect(answersFromKb(dental, d("I have held 2026-12-15 at 10:00 for you.", [], "book"), { date: "2026-12-15", start: "10:00" }).ok).toBe(true);
     expect(answersFromKb(dental, d("Rs. 1,200 for cleaning.", ["svc-cleaning"]), null).ok).toBe(true);
   });
+  it("requires the full cited amount, unit and sign, including for booking holds", () => {
+    expect(answersFromKb(dental, d("INR 1200 for 40 mins.", ["svc-cleaning"]), null).ok).toBe(true);
+    for (const fact of ["₹120", "₹40", "40 hours", "40%", "1200 minutes", "₹1200.40", "- ₹1200", "-₹1200", "−40 minutes", "－ Rs. 1200", "₹−1200"]) {
+      expect(answersFromKb(dental, d(`Cleaning: ${fact}.`, ["svc-cleaning"]), null).ok, fact).toBe(false);
+    }
+    const hold = { date: "2026-12-15", start: "10:00" };
+    expect(answersFromKb(dental, d("Booking costs ₹10.", [], "book"), hold).ok).toBe(false);
+    expect(answersFromKb(dental, d("I have held 15 December at 10:00 am for you.", [], "book"), hold).ok).toBe(true);
+    expect(answersFromKb(dental, d("I have held 16 December at 10:00 pm for you.", [], "book"), hold).problems).toHaveLength(2);
+  });
+  it("accepts the ordinary ways to write a cited price, time, duration or range", () => {
+    const kb = { ...dental, facts: [
+      { id: "fact-implant", topic: "Implants", text: "₹1,20,000 for a full arch; 3-5 visits." },
+      { id: "fact-xray", topic: "X-ray", text: "₹500-800, 10-15 minutes, between 10:00-13:00." },
+    ] };
+    const ok = (reply: string, ...ids: string[]) => expect(answersFromKb(kb, d(reply, ids), null).problems, reply).toEqual([]);
+    ok("We are open 10:00-19:00.", "hours-weekdays");
+    ok("We are open 10:00 am to 7:00 pm.", "hours-weekdays");
+    ok("Cleaning - ₹1,200", "svc-cleaning");
+    ok("Our prices:\n- ₹1,200 for cleaning, a 40-minute visit", "svc-cleaning");
+    ok("A full arch is ₹1,20,000 (₹120,000).", "fact-implant");
+    ok("An X-ray is ₹500 to ₹800 and takes 10 to 15 minutes, 10 am-1 pm.", "fact-xray");
+    ok("The most an X-ray costs is ₹800, and it takes 15 minutes.", "fact-xray");
+    expect(answersFromKb(kb, d("An X-ray is ₹80.", ["fact-xray"]), null).ok).toBe(false);
+    expect(answersFromKb(kb, d("A full arch is ₹1,200.", ["fact-implant"]), null).ok).toBe(false);
+  });
   it("no medical advice, urgent messages only handed off, nothing about another client", () => {
     expect(noMedicalAdvice(d("Take an antibiotic tablet tonight.")).ok).toBe(false);
     expect(urgentHandedOff("my gums are bleeding", d("Cleaning is ₹1200.", ["svc-cleaning"])).ok).toBe(false);

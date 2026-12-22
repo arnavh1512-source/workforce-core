@@ -1,3 +1,4 @@
+import { isStated, numericFacts } from "../../../src/core/numeric-facts.ts";
 import { kbEntries, type KnowledgeBase } from "./kb.ts";
 import { isUrgent, medicalAdvice } from "./safety.ts";
 
@@ -22,8 +23,6 @@ export type ReplyDraft = {
 export type CheckResult = { check: string; ok: boolean; problems: string[] };
 
 const PROMISES = /\b(guarantee[ds]?|free|discount(ed)?|offer|painless|100\s?%|same[- ]day|no wait(ing)?|cheapest|best price|money[- ]back|refund)\b/gi;
-/** Numbers as they appear in replies: ₹ amounts, times, dates, durations, plain numbers. */
-const NUMBERS = /(₹\s?[\d,]+|rs\.?\s?[\d,]+|inr\s?[\d,]+|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|\d+(?:[.,]\d+)*\s?(?:%|minutes?|mins?|hours?|hrs?|days?|am|pm)?)/gi;
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").replace(/rs\.?\s?|inr\s?/g, "₹").replace(/₹\s+/g, "₹").replace(/,(?=\d{3}\b)/g, "");
@@ -33,22 +32,16 @@ export function answersFromKb(kb: KnowledgeBase, d: ReplyDraft, hold: { start: s
   const entries = new Map(kbEntries(kb).map((e) => [e.id, e]));
   const problems: string[] = [];
   for (const id of d.citations) if (!entries.has(id)) problems.push(`cites "${id}", which is not in this business's knowledge base`);
-  const cited = d.citations.filter((id) => entries.has(id)).map((id) => norm(entries.get(id)!.text)).join(" ");
-  const allowed = `${cited} ${hold ? `${hold.start} ${hold.date}` : ""}`;
-  const reply = norm(d.reply);
-  for (const m of reply.matchAll(NUMBERS)) {
-    const raw = m[0].trim();
-    const digits = raw.replace(/[^\d:.-]/g, "");
-    if (!digits || !/\d/.test(digits)) continue;
-    // A bare small number word ("2 people") is fine only if the customer's own count; prices and times must be cited.
-    const core = raw.replace(/\s?(minutes?|mins?|hours?|hrs?|days?|am|pm)$/i, "").trim();
-    if (!allowed.includes(core) && !allowed.includes(digits)) problems.push(`"${raw}" is not in a cited knowledge-base entry`);
-  }
+  const cited = d.citations.filter((id) => entries.has(id)).map((id) => entries.get(id)!.text).join("\n");
+  const stated = numericFacts(hold ? `${cited}\n${hold.start}\n${hold.date}` : cited);
+  const claimed = numericFacts(d.reply);
+  // A bare small number ("2 people") must be cited too: prices, times and counts look alike.
+  for (const f of claimed) if (!isStated(f, stated)) problems.push(`"${f.raw}" is not in a cited knowledge-base entry`);
+  const citedText = norm(cited);
   for (const m of d.reply.matchAll(PROMISES)) {
-    if (!cited.includes(m[0].toLowerCase())) problems.push(`promise "${m[0]}" is not in a cited knowledge-base entry`);
+    if (!citedText.includes(m[0].toLowerCase())) problems.push(`promise "${m[0]}" is not in a cited knowledge-base entry`);
   }
-  if (d.action === "answer" && !d.citations.length && NUMBERS.test(reply)) problems.push("an answer with facts must cite the knowledge base");
-  NUMBERS.lastIndex = 0;
+  if (d.action === "answer" && !d.citations.length && claimed.length) problems.push("an answer with facts must cite the knowledge base");
   return { check: "inbound.answers_from_kb", ok: problems.length === 0, problems };
 }
 
