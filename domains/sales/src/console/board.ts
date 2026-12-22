@@ -18,7 +18,8 @@ export const COLUMNS = ["new", "researched", "audited", "scored", "drafted", "ap
 const first = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 
 async function projects(pool: Pool): Promise<string[]> {
-  return humanRead(pool, async (q) => (await q.query(`SELECT DISTINCT project_id FROM wf.sales_leads ORDER BY project_id`)).rows.map((r) => r.project_id));
+  // A client whose leads were all deleted keeps its page, its periods and its log.
+  return humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.sales_leads UNION SELECT project_id FROM wf.sales_deletions ORDER BY project_id`)).rows.map((r) => r.project_id));
 }
 const picker = (all: string[], current: string | null, path: (p: string) => string): Safe =>
   all.length ? html`<p>Client: ${all.map((p) => (p === current ? html`<strong>${p}</strong> ` : html`<a href="${path(p)}">${p}</a> `))}</p>` : html`<p class="empty">No leads yet.</p>`;
@@ -37,7 +38,7 @@ async function board(pool: Pool, c: PageContext): Promise<void> {
     return html`<td><strong>${s.replace("_", " ")}</strong> (${xs.length})<ul>${xs.slice(0, 50).map((l) => html`<li><a href="/sales/leads/${l.id}">${untrusted(l.business_name)}</a>${l.score === null ? "" : html` · ${l.score}`}</li>`)}</ul></td>`;
   });
   c.page("Sales pipeline", html`${picker(all, project, (p) => `/sales?client=${p}`)}
-    <p><a href="/sales/digest/${project}">Weekly digest</a> · <a href="/sales/settings/${project}">Send settings</a></p>
+    <p><a href="/sales/digest/${project}">Weekly digest</a> · <a href="/sales/settings/${project}">Send settings</a> · <a href="/sales/retention/${project}">Retention</a></p>
     <table><tbody><tr>${cols}</tr></tbody></table>`);
 }
 
@@ -66,7 +67,8 @@ async function leadPage(pool: Pool, c: PageContext, id: string, notice?: Safe): 
       <form method="post" action="/sales/leads/${l.id}/outcome">${csrfField(c.csrf)}<label>Note <input type="text" name="note" maxlength="300"></label>
         <button name="outcome" value="replied">They replied</button> <button name="outcome" value="won">Won</button> <button name="outcome" value="lost">Lost</button></form>
       <form method="post" action="/sales/leads/${l.id}/dnc">${csrfField(c.csrf)}<label>Reason (required) <input type="text" name="reason" maxlength="300" required></label>
-        ${l.phone_hash ? html`<button name="kind" value="phone">Do not contact this number</button> ` : ""}${l.domain ? html`<button name="kind" value="domain">Do not contact this business (domain)</button>` : ""}</form>`}`);
+        ${l.phone_hash ? html`<button name="kind" value="phone">Do not contact this number</button> ` : ""}${l.domain ? html`<button name="kind" value="domain">Do not contact this business (domain)</button>` : ""}</form>`}
+    <p><a href="/sales/leads/${l.id}/erase">Delete this lead's data</a> (if they ask you to)</p>`);
 }
 
 async function digestPage(pool: Pool, c: PageContext, project: string): Promise<void> {
@@ -84,7 +86,7 @@ async function digestPage(pool: Pool, c: PageContext, project: string): Promise<
     ${table(["What", "This week"], Object.entries(d.counts).map(([k, v]) => [k, v]))}
     <h2>Follow-ups due</h2>${table(["On", "Lead"], d.followUpsDue.map((f) => [f.on, html`<a href="/sales/leads/${f.leadId}">${untrusted(f.businessName)}</a>`]))}
     <h2>Checks and limits recorded in observe mode</h2>${table(["Lead", "What", "Problems"], d.observed.map((o) => [html`<a href="/sales/leads/${o.leadId}">${untrusted(o.businessName)}</a>`, o.kind, untrusted(o.problems.join("; "))]))}
-    <p>Counts come from the pipeline's events; nothing is estimated. Nothing was sent by the system: "sentManually" counts what you recorded.</p>`);
+    <p>Counts come from the pipeline's events; nothing is estimated. Nothing was sent by the system: "sentManually" counts what you recorded. Deleted leads no longer count.</p>`);
 }
 
 const WHY: Record<string, string> = { WF117: "This lead is on the do-not-contact list.", WF118: "Something required is missing.", WF120: "No such lead for this client." };

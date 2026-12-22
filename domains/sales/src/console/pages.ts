@@ -3,6 +3,7 @@ import { humanAct, humanRead } from "../../../../src/console/db.ts";
 import { csrfField, html, table, untrusted, type Safe } from "../../../../src/console/html.ts";
 import type { DomainPages, PageContext } from "../../../../src/console/pages.ts";
 import { boardRoutes } from "./board.ts";
+import { retentionRoutes } from "./retention.ts";
 
 /**
  * Sales pages in the operator console (Sales batches 6 and 7; ADR-0033).
@@ -150,6 +151,7 @@ export function salesPages(pool: Pool, extra: DomainPages["routes"] = []): Domai
         },
       },
       ...boardRoutes(pool),
+      ...retentionRoutes(pool),
       ...extra,
     ],
   };
