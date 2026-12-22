@@ -33,7 +33,7 @@ beforeAll(async () => {
   db = await freshDb();
   defs = await loadDefinitions(DIR, { registry });
   const raw = JSON.parse(await readFile(join(DIR, "worker.json"), "utf8"));
-  defs.set("looker", await buildDefinition({ ...raw, id: "looker", tools: ["look_up"], stepType: "lookup", normalRunUsd: 0.000001, model: { ...raw.model, tiers: { small: "claude-haiku-5-5", large: "claude-haiku-5-5" } } }, "inline:looker", DIR, { registry }));
+  defs.set("looker", await buildDefinition({ ...raw, id: "looker", tools: ["look_up"], stepType: "lookup", normalRunUsd: 0.000001, model: { ...raw.model, tiers: { small: "claude-haiku-5-5", large: "claude-haiku-5-5" }, defaultTier: "small" } }, "inline:looker", DIR, { registry }));
 });
 afterAll(async () => db?.drop());
 

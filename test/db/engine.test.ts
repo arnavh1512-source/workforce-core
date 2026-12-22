@@ -90,7 +90,7 @@ const fanOut = (n: number) => ({
 });
 
 describe("end to end with scripted fake agents (no model calls)", () => {
-  it("single-agent objective: plan, execute, verify, complete; usage and cost recorded at verified Haiku rates", async () => {
+  it("single-agent objective: plan, execute, verify, complete; usage and cost recorded at each model's verified rate", async () => {
     const { orch, engine, objective, q } = setup();
     behaviors.set("planner", scriptedPlanner(single()));
     behaviors.set("worker", echoWorker());
@@ -104,11 +104,13 @@ describe("end to end with scripted fake agents (no model calls)", () => {
     expect(s.status).toBe("COMPLETED");
     expect(s.tasks).toEqual([{ key: "only", status: "COMPLETED", completionKind: "verified", blockedReason: null }]);
     expect(s.spentUsd).toBeGreaterThan(0);
-    expect(s.spentUsd).toBeLessThan(0.001);
     const plan = await db.pool.query(`SELECT mode, delegation_reason FROM wf.plans WHERE objective_id = $1`, [o]);
     expect(plan.rows[0]).toEqual({ mode: "single_agent", delegation_reason: "none" });
     const usage = await db.pool.query(`SELECT agent, model, count(*)::int AS n FROM wf.usage_records WHERE objective_id = $1 GROUP BY 1, 2 ORDER BY 1`, [o]);
-    expect(usage.rows).toEqual([{ agent: "planner", model: "claude-haiku-5-5", n: 1 }, { agent: "worker", model: "claude-haiku-5-5", n: 1 }]);
+    expect(usage.rows).toEqual([{ agent: "planner", model: "claude-opus-5-6", n: 1 }, { agent: "worker", model: "claude-sonnet-5-6", n: 1 }]);
+    const recorded = (await db.pool.query(`SELECT model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM wf.usage_records WHERE objective_id = $1`, [o])).rows;
+    const priced = recorded.reduce((n, r) => n + prices.cost(r.model, { inputTokens: Number(r.input_tokens), outputTokens: Number(r.output_tokens), cacheReadTokens: Number(r.cache_read_tokens), cacheWriteTokens: Number(r.cache_write_tokens) }), 0);
+    expect(s.spentUsd).toBeCloseTo(priced, 8);
     expect((await q.latestOutput((await q.taskStatuses(o))[0]!.taskId))?.content).toEqual({ status: "completed", result: "done: Write it." });
   });
 
@@ -242,13 +244,20 @@ describe("end to end with scripted fake agents (no model calls)", () => {
     const { orch, engine, objective } = setup();
     behaviors.set("planner", scriptedPlanner(single()));
     behaviors.set("worker", echoWorker());
-    // The planner's worst-case call fits under this cap; the worker's (4096 output tokens) does not.
-    const o = await objective({ maxCostUsd: 0.002 });
-    expect((await orch.plan(o)).ok).toBe(true);
+    // The planner's worst-case call (8000 Opus output tokens) fits under this cap; this worker's (30,000 Sonnet tokens) does not.
+    const worker = defs.get("worker")!;
+    defs.set("worker", { ...worker, model: { ...worker.model, maxOutputTokensPerCall: 30_000 } });
+    const o = await objective({ maxCostUsd: 0.25 });
     const e = engine();
-    e.start();
-    const s = await orch.runUntilSettled(o);
-    await e.stop();
+    let s;
+    try {
+      expect((await orch.plan(o)).ok).toBe(true);
+      e.start();
+      s = await orch.runUntilSettled(o);
+      await e.stop();
+    } finally {
+      defs.set("worker", worker);
+    }
     expect(s.spentUsd).toBeLessThanOrEqual(s.capUsd);
     expect(s).toMatchObject({ status: "FAILED", tasks: [{ status: "FAILED" }] }); // a consistent snapshot: never an ACTIVE objective over a FAILED-only plan
     expect(e.finished.map((f) => f.outcome)).toContain("budget_exhausted");
@@ -309,7 +318,7 @@ describe("end to end with scripted fake agents (no model calls)", () => {
     expect(worker.finished[0]!.outcome).toBe("lost");
     const audit = await db.pool.query(`SELECT detail FROM wf.audit_log WHERE action = 'unpriced_provider_usage' AND detail->>'objectiveId' = $1`, [id]);
     expect(audit.rows).toHaveLength(1);
-    expect(audit.rows[0].detail).toMatchObject({ model: "another-model", requestedModel: "claude-haiku-5-5", worker: "late", leaseHeld: false, turn: 1 });
+    expect(audit.rows[0].detail).toMatchObject({ model: "another-model", requestedModel: "claude-sonnet-5-6", worker: "late", leaseHeld: false, turn: 1 });
     expect(audit.rows[0].detail.usage.inputTokens).toBeGreaterThan(0);
   });
 

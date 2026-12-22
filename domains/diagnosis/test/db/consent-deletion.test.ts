@@ -13,6 +13,7 @@ import { carefulTeam } from "../../src/fakes/agents.ts";
 import { AS_OF, syntheticClient } from "../../src/fakes/clients.ts";
 import { DiagnosisPipeline } from "../../src/pipeline.ts";
 import { aiConsentProblems, importFile } from "../../src/store.ts";
+import { ROLES, type Role } from "../../src/team/outputs.ts";
 
 /** ADR-0041: consent, retention and deletion, against Postgres. Synthetic data only. */
 let db: TestDb, q: Queue, n = 0;
@@ -170,15 +171,18 @@ describe("consent", () => {
   it("the consent is checked against the models a run really uses, not the definitions' own", async () => {
     const p = project(), { services } = await worker(p);
     await grant(p, { days: 0 });
-    const run = (model?: string) => new DiagnosisPipeline({
+    const sonnet = { model: "claude-sonnet-5-6", tier: "medium" as const, justification: "comparison" };
+    const run = (models?: Partial<Record<Role, typeof sonnet>>) => new DiagnosisPipeline({
       project: p, services, ownership: q, owner: "w1",
-      ...(model ? { models: { verifier: { model, tier: "large" as const, justification: "comparison" } } } : {}),
+      ...(models ? { models } : {}),
       providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live: true, generate: (x, o) => f.generate(x, o) }; },
     }).run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: "cafe", plants: [] }) });
-    expect(await run()).toMatchObject({ status: "done", intake: { consent: [] } });
-    const opus = await run("claude-opus-5-6");
-    expect(opus).toMatchObject({ status: "done" });
-    expect(opus.status === "done" && opus.intake.consent).toEqual([expect.stringMatching(/claude-opus-5-6: its provider keeps what it is sent for 30 days/)]);
+    // Every judge moved to Sonnet for this run: nothing is kept, so a 0-day consent covers it.
+    expect(await run(Object.fromEntries(ROLES.map((r) => [r, sonnet])))).toMatchObject({ status: "done", intake: { consent: [] } });
+    // The definitions' own judges are on Opus, which a 0-day consent does not cover.
+    const usual = await run();
+    expect(usual).toMatchObject({ status: "done" });
+    expect(usual.status === "done" && usual.intake.consent).toEqual([expect.stringMatching(/claude-opus-5-6: its provider keeps what it is sent for 30 days/)]);
   });
 });
 
