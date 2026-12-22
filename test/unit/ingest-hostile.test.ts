@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { maskPhones } from "../../src/console/html.ts";
 import { CSV_MAX_CELLS, CSV_MAX_COLUMNS, parseCsv } from "../../src/ingest/csv.ts";
@@ -64,6 +65,18 @@ describe("hostile pdf", () => {
     const r = quick("overlap", () => extractPdfText(Buffer.from(`%PDF-1.4\n${s.repeat(1_000)}${" ".repeat(PDF_LIMITS.maxStreamBytes)}`)));
     expect(r.truncated).toBe(true);
     expect(r.streams).toBeLessThan(10);
+  });
+  it("streams that fail to unpack count towards the total too", () => {
+    // Cut short: each one is unpacked nearly in full before the error.
+    const z = deflateSync(Buffer.alloc(PDF_LIMITS.maxStreamBytes - 10)).subarray(0, -8);
+    const one = Buffer.concat([Buffer.from(`<</Length ${z.length}/Filter/FlateDecode>>stream\n`), z, Buffer.from("\nendstream\n")]);
+    const r = extractPdfText(Buffer.concat([Buffer.from("%PDF-1.4\n"), ...Array.from({ length: 20 }, () => one)]));
+    expect(r.truncated).toBe(true);
+    expect(r.streams).toBeLessThan(10);
+  });
+  it("streams with no length and no end are not each searched to the end of the file", () => {
+    const file = `%PDF-1.4\n${"<<>>stream\n".repeat(PDF_LIMITS.maxStreams)}${"endstrea".repeat(1_200_000)}`;
+    quick("no endstream", () => expect(extractPdfText(Buffer.from(file)).text).toBe(""));
   });
   it("reads what real files use: nested and escaped parentheses, words that look like operators, kerning, hex, images", () => {
     expect(text("BT (Total \\(INR\\) (net) 5) Tj ET")).toBe("Total (INR) (net) 5");
