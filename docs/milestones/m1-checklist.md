@@ -103,7 +103,7 @@ Measurements that need a real model:
 
 ## Sales: what needs a real model, source or person (ADR-0034)
 - [ ] **Offer file:** replace the EXAMPLE values in `domains/sales/config/offer.json` with the owner's real services and prices.
-- [ ] **Real adapters** behind `PageSource` and `BusinessDirectory` (see the reference tools in `docs/milestones/sales-report.md`); keep the PoliteFetcher rules in front of them.
+- [ ] **Real adapters** behind `PageSource` and `BusinessDirectory` (see the reference tools in `docs/milestones/sales-report.md`); keep the PoliteFetcher rules in front of them. A page adapter must call `FetchGuard.addresses` with every resolved address and connect only to one of those, follow no redirect without `FetchGuard.redirect`, and stop reading after `MAX_PAGE_BYTES`; review it for this.
 - [ ] **Drafts with a real model:** how often each `sales.*` check fires and how often the owner edits a draft; then decide whether to promote any gate.
 - [ ] **Compliance review** of `docs/compliance-assumptions.md` (TRAI DND checks, DPDP retention and requests, WhatsApp opt-in) with a lawyer before the first real outreach.
 - [x] **Retention job** for leads and facts, keeping do-not-contact hashes (ADR-0040; a person runs it).

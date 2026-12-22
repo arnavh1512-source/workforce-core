@@ -47,7 +47,7 @@ const BOOKING_TEXT = /\b(book (an |your )?(appointment|table|now|online)|online 
 const BOOKING_LINK = /(book|booking|appointment|reserv|enquir|contact-form|calendly|practo\.com|setmore|simplybook)/i;
 const HOURS = /\b(open|timings?|hours)\b[^.\n]{0,60}?\b\d{1,2}(:\d{2})?\s*(am|pm)?\s*(-|to|–)\s*\d{1,2}(:\d{2})?\s*(am|pm)?/i;
 const PRICE = /(₹|\brs\.?\s?|\binr\s?)\s?\d[\d,]*/i;
-const CONTACT = /(\+?\d[\d ()-]{7,}\d|[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+)/i;
+const CONTACT = /(\+?\d[\d ()-]{7,}\d|(?<![a-z0-9._%+-])[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+)/i;
 const MARKETPLACE = /\b(zomato|swiggy|makemytrip|goibibo|booking\.com|oyo|practo|justdial)\b/i;
 const YEAR = /(©|&copy;|copyright)\s*(\d{4})(\s*[-–]\s*(\d{4}))?/i;
 

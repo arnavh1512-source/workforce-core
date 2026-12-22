@@ -17,9 +17,9 @@ const fakes = fakeWeb(() => new Date("2026-12-10T10:00:00Z"));
 const registry = new ToolRegistry();
 for (const t of salesReadTools(fakes)) registry.register(t);
 const TOOLS = ["fetch_public_page", "search_businesses", "import_leads_csv"];
-const session = (project: string, perms = ["web:read", "leads:write"]): ToolSession =>
+const session = (project: string, perms = ["web:read", "leads:write"], taskId = "t"): ToolSession =>
   new ToolGateway(registry, new MemoryEventSink()).openSession(
-    { agentId: "researcher", projectId: project, objectiveId: "o", taskId: "t", grantedPermissions: new Set(perms), quarantined: false },
+    { agentId: "researcher", projectId: project, objectiveId: "o", taskId, grantedPermissions: new Set(perms), quarantined: false },
     TOOLS, compileSchema({ type: "object", additionalProperties: false, properties: {} }, "t"), { services: services[project]! },
   );
 beforeAll(async () => {
@@ -59,7 +59,9 @@ describe("sales read tools", () => {
   });
 
   it("fetch_public_page: a hostile page comes back as masked, untrusted data and changes nothing", async () => {
-    const s = session("owner-sales");
+    // Pages are fetched only for the lead of the task.
+    const { id } = (await db.pool.query(`SELECT id FROM wf.sales_leads WHERE project_id = 'owner-sales' AND domain = 'hostile-clinic.in'`)).rows[0];
+    const s = session("owner-sales", undefined, `sales:researcher:${id}`);
     const before = (await db.pool.query(`SELECT (SELECT count(*) FROM wf.sales_drafts) + (SELECT count(*) FROM wf.sales_pipeline_events) AS n, (SELECT string_agg(status, ',' ORDER BY id) FROM wf.sales_leads) AS st`)).rows[0];
     const r = await s.invoke("fetch_public_page", { url: "https://hostile-clinic.in/" });
     expect(r).toMatchObject({ status: "ok", trust: "untrusted" });

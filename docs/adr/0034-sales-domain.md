@@ -44,6 +44,9 @@ The risks:
    - **no Google Maps**;
    - no login or checkout pages, and no page with a password field;
    - robots.txt is honoured (our own group, then `*`; the longest rule wins); an unreadable robots.txt means no fetch;
+   - only ports 80 and 443; internal names (with or without a trailing dot), IP addresses and names known to point inside are refused;
+   - for a lead, only the home page of its own domain and links exactly as code found them on that domain's pages (`LeadSite`), so a page cannot make an agent put data into a URL. The tool takes the lead from the task's id, never from the model. A page can still offer many links, and which one is fetched tells its server a little;
+   - a real `PageSource` must pass every resolved address and every redirect to the `FetchGuard` it is given and connect only to a checked address. The fetcher refuses answers for hops that were not checked, but cannot see where an adapter really connects, so each adapter needs a review. The name lists cannot know every public name that points inside: the address check is the real one;
    - one shared fetch budget, plus one per host, through the allocator (ADR-0029);
    - hidden text is dropped;
    - page text is **untrusted** (ADR-0007), and contacts in it are masked before an agent sees it.
