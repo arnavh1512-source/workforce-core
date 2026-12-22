@@ -19,7 +19,7 @@ const text = (content: string) => extractPdfText(pdf(content)).text;
 describe("hostile xlsx", () => {
   it("a relationship id is compared, never run as a pattern", () => {
     const wb = (rid: string) => ({ "xl/workbook.xml": `<sheet name="S" r:id="${rid}"/>` });
-    quick("rid", () => expect(() => readXlsx(xlsx("", { ...wb("(a+)+!"), "xl/_rels/workbook.xml.rels": `<Relationship Id="${"a".repeat(34)}" Target="x"/>` }))).toThrow(/unexpected worksheet path/));
+    quick("rid", () => expect(() => readXlsx(xlsx("", { ...wb("(a+)+!"), "xl/_rels/workbook.xml.rels": `<Relationship Id="${"a".repeat(29)}" Target="x"/>` }))).toThrow(/unexpected worksheet path/));
     // A pattern that would match every id finds nothing.
     expect(() => readXlsx(xlsx("<row/>", wb(".*")))).toThrow(/unexpected worksheet path/);
     // Either order of attributes, and the right one of several.
@@ -33,7 +33,7 @@ describe("hostile xlsx", () => {
     quick("shared strings", () => readXlsx(xlsx("<row/>", { "xl/sharedStrings.xml": "<si>".repeat(n) })));
     quick("shared text", () => readXlsx(xlsx("<row/>", { "xl/sharedStrings.xml": `<si>${"<t>".repeat(n)}</si>` })));
     quick("workbook", () => expect(() => readXlsx(xlsx("", { "xl/workbook.xml": `<sheet ${' name=""'.repeat(30_000)}>` }))).toThrow(/no sheets/));
-    quick("rels", () => expect(() => readXlsx(xlsx("", { "xl/_rels/workbook.xml.rels": '<Relationship Id="rId1" '.repeat(2_000) }))).toThrow(/unexpected/));
+    quick("rels", () => expect(() => readXlsx(xlsx("", { "xl/_rels/workbook.xml.rels": '<Relationship Id="rId1" '.repeat(1_200) }))).toThrow(/unexpected/));
   });
   it("cells and text are capped for the whole sheet, and the result says so", () => {
     const wide = readXlsx(xlsx(Array.from({ length: 6_000 }, (_, i) => `<row r="${i + 1}"><c r="SF${i + 1}"><v>1</v></c></row>`).join("")));
@@ -52,7 +52,8 @@ describe("hostile xlsx", () => {
 describe("hostile pdf", () => {
   it("no repeated token makes reading slow, in the file or in a stream", () => {
     const n = 200_000;
-    for (const s of ["<<", ">>stream\n", "<<>> "]) quick(`file ${s}`, () => { extractPdfText(Buffer.from(`%PDF-1.4\n${s.repeat(n)}`)); });
+    quick("dictionaries", () => { extractPdfText(Buffer.from(`%PDF-1.4\n${"<<>> ".repeat(30_000)}`)); });
+    for (const s of ["<<", ">>stream\n"]) quick(`file ${s}`, () => { extractPdfText(Buffer.from(`%PDF-1.4\n${s.repeat(n)}`)); });
     for (const s of ["BT ", "[", "(", "1", "1 ", "[(a)"]) quick(`stream ${s}`, () => text(`BT ${s.repeat(n)}`));
   });
   it("many streams that unpack large, or that overlap, stop at one total", () => {

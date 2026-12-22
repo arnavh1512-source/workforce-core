@@ -55,6 +55,8 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | The model is fixed for a task; a reply from or resume on another model fails; the tool list is frozen | `src/agents/runtime.ts` | `test/unit/quality-money.test.ts` |
 | One client's task never reads another client's data, and the client is never a parameter | project-scoped documents (ADR-0024) | `domains/shopify-bi/test/db/report-tools.test.ts`; `domains/shopify-bi/test/unit/report-checks.test.ts` |
 | Real client data needs an attested sandbox (once `sandbox_required` is enforced) | `src/core/sandbox.ts`, console test runner | `test/db/review-separation.test.ts` (add-on C) |
+| At most 5 failed console logins per address (20 overall) in 15 minutes, also when sent together | `checkLogin` in `domains/shopify-bi/src/console/server.ts`; `LoginLimiter` in `auth.ts` | `domains/shopify-bi/test/db/console.test.ts` |
+| Account, card, ID and phone numbers in the free text of BI imports are masked, and customer ids become references, before anything is stored | `maskText`, `customerRef` in `domains/shopify-bi/src/console/csv-import.ts` | `domains/shopify-bi/test/unit/csv-privacy.test.ts` |
 | New gates start in observe; only a person promotes one, with a note | `wf.gate_guard`, `wf.set_gate_mode` | `test/db/m4-verdicts.test.ts`: "new gates are registered in observe mode" |
 
 ## Ownership, limits, rules and honeytokens (add-on, ADR-0028 to ADR-0033)
@@ -101,6 +103,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 |---|---|---|
 | A diagnosis never sends, pays, edits books or contacts anyone | every tool is read-only; no such tool exists | `domains/diagnosis/test/db/pipeline.test.ts` |
 | Account, card and ID numbers are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `apps/test/db/diagnosis-console.test.ts` |
+| A hostile file cannot freeze the process: xlsx, PDF and CSV are read in linear time, with caps on cells, text and columns | `src/ingest/xlsx.ts`, `pdf.ts`, `csv.ts`, `values.ts`; `ingest/table.ts`, `pdf-invoice.ts` | `test/unit/ingest-hostile.test.ts`; `domains/diagnosis/test/unit/ingest-hostile.test.ts` |
 | One client's files, findings and reports are never visible to another | `wf.d_diag_*` take the client from the task (WF130) | `domains/diagnosis/test/db/store.test.ts` |
 | The same file twice is not counted twice | unique content hash per client | `store.test.ts` |
 | An amount cites a stored result; a number that does not recompute is rejected by code | WF132; `settle` in `pipeline.ts` | `store.test.ts`; `pipeline.test.ts`; `team.test.ts` |
