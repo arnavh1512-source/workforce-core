@@ -376,6 +376,16 @@ describe("signing in", () => {
   });
 });
 
+describe("disabling a person", () => {
+  it("ends their sessions for good: enabling them again brings none back", async () => {
+    const w = await api.person(a, "backagain", ["sales"]);
+    await api.member("ws_disable_user", a.token, w.id);
+    await api.member("ws_enable_user", a.token, w.id);
+    expect(await code(api.member("ws_me", w.token))).toBe("WF150");
+    await api.signIn("acme", w.email);
+  });
+});
+
 describe("the last admin", () => {
   it("cannot be disabled or stop being admin", async () => {
     const s = await api.company("solo");
