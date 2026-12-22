@@ -10,7 +10,7 @@
 5. **Input token budget.** The next request is checked before it is sent. Request bytes alone never refuse it; only the provider's real count does. If counting fails, the call goes ahead under the spend guard.
 6. **Retry waits.** If the next retry is due after the run's time limit, the run stops as `provider_exhausted` instead of sleeping until it times out.
 7. **Prices.** Duplicate or malformed entries are refused at startup. The worst case covers every tier a prompt could fall in.
-8. **Numbers in inbound replies** match a source as whole values with unit and sign (`src/core/numeric-facts.ts`), not as substrings. "₹120" no longer passes because of "₹1200". Ranges, Indian grouping, "40-minute" and "10:00 am" are read as people write them. A dash between a label and a value is punctuation. The same change for Sales drafts is written but waits for the owner: it edits the Sales checks.
+8. **Numbers in inbound replies and Sales drafts** match a source as whole values with unit and sign (`src/core/numeric-facts.ts`), not as substrings. "₹120" no longer passes because of "₹1200". Ranges, Indian grouping, "40-minute" and "10:00 am" are read as people write them. A dash between a label and a value is punctuation. The owner approved the change to the Sales checks (2026-12-22).
 
 ## Not ported
 - **Failing at once on a cut-off reply, or on one without a stop reason.** ADR-0037 asks again.
