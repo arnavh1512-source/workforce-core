@@ -1,4 +1,4 @@
--- Rollback of 0031. The consent and deletion history are dropped with their tables.
+-- Rollback of 0033. The consent and deletion history are dropped with their tables.
 DROP FUNCTION wf.diag_erase_client(text, text, text, text);
 DROP FUNCTION wf.diag_retention_run(text, text, text, timestamptz, text);
 DROP FUNCTION wf._diag_deleted(text, text, jsonb, int8multirange, text, text);

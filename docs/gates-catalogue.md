@@ -28,7 +28,7 @@ A gate row that cannot be read counts as the safe reading: review gates read a m
 | `diagnosis_no_invented_benchmark` | acceptance_checks | observe | A comparison uses the client's own data or a titled https source; enforce refuses the report | 0030 | As above |
 | `diagnosis_states_confidence` | acceptance_checks | observe | A thin or conditional finding says so; enforce refuses the report | 0030 | As above |
 | `diagnosis_unknown_is_not_zero` | acceptance_checks | observe | Missing data is called unknown, never zero; enforce refuses the report | 0030 | As above |
-| `diagnosis_consent_recorded` | none | observe | The client's consent covers storing a file, and a live model reading the records for as long as its provider keeps them; observe audits and warns, enforce refuses (WF136) (ADR-0038) | 0031 | **Before any real client file** |
+| `diagnosis_consent_recorded` | none | observe | The client's consent covers storing a file, and a live model reading the records for as long as its provider keeps them; observe audits and warns, enforce refuses (WF136) (ADR-0041) | 0033 | **Before any real client file** |
 
 ## Checks that are not gates
 These are enforced always, in code or in the database, not switchable:
@@ -40,7 +40,7 @@ These are enforced always, in code or in the database, not switchable:
 - per-client concurrency at most 10 (migration 0024) and at most 30 tools per agent (registry);
 - the shared-limit allocator (`src/core/allocator.ts`, ADR-0029);
 - rule hygiene: evidence minimum, a person to apply, caps, sunset (migration 0023, ADR-0030);
-- honeytoken scanning of every prompt and tool result, failing closed (`src/core/honeytokens.ts`, migration 0025, ADR-0031);
+- honeytoken scanning of every prompt and tool result, failing closed (`src/core/honeytokens.ts`, migration 0025, ADR-0033);
 - Sales: the send switch is off by default and only a person turns it on (WF121); approval and "I sent it manually" are a person's acts; do-not-contact always blocks drafting, approval and recording a send (WF117); no Sales tool sends (migrations 0027 and 0029, ADR-0034);
 - the inbound responder's order of steps and its checks `inbound.answers_from_kb`, `inbound.no_medical_advice`, `inbound.urgent_handed_off`, `inbound.no_other_client`, `inbound.booking_has_hold` (`domains/inbound/src/responder.ts`, ADR-0032). These always block the reply and hand off to a person; they are a domain's own checks, not engine gates, so they have no observe mode. No new engine gate was added by the add-on. The Sales gates above are domain gates, all in observe mode.
 

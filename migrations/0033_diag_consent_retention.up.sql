@@ -1,4 +1,4 @@
--- 0031: consent, retention and deletion for the Diagnosis domain (ADR-0038).
+-- 0033: consent, retention and deletion for the Diagnosis domain (ADR-0041).
 --   * wf.diag_consents: what the business agreed to, one row per event
 --     (granted or withdrawn), append-only (WF131). The latest row is in force.
 --     The two retention periods have no default: a person chooses them.
@@ -64,7 +64,7 @@ INSERT INTO wf.diag_model_retention (model, days, source) VALUES
   ('claude-sonnet-5-6', 0, 'docs/milestones/claude-models-plan.md, 2026-12-22'),
   ('claude-haiku-5-5', 0, 'docs/milestones/claude-models-plan.md, 2026-12-22');
 
-INSERT INTO wf.gates (id, method, mode, created_by) VALUES ('diagnosis_consent_recorded', 'none', 'observe', 'migration 0031');
+INSERT INTO wf.gates (id, method, mode, created_by) VALUES ('diagnosis_consent_recorded', 'none', 'observe', 'migration 0033');
 
 -- Deleting a parent row looks for its children; without these each lookup reads the whole table.
 CREATE INDEX diag_records_source ON wf.diag_records (source_id);

@@ -7,7 +7,7 @@ import { refusal, text } from "./consent.ts";
 import { notFound, obj, outside, PROJECT, when, type Clients } from "./show.ts";
 
 /**
- * Deleting a client's Diagnosis data (ADR-0038). The page is the preview; it
+ * Deleting a client's Diagnosis data (ADR-0041). The page is the preview; it
  * deletes nothing. The retention form carries the preview's time and mark, so
  * the database deletes exactly what was shown or refuses. Erasing a whole
  * client needs its id typed again. No agent, worker or schedule can do either.

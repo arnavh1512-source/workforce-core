@@ -57,7 +57,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Real client data needs an attested sandbox (once `sandbox_required` is enforced) | `src/core/sandbox.ts`, console test runner | `test/db/review-separation.test.ts` (add-on C) |
 | New gates start in observe; only a person promotes one, with a note | `wf.gate_guard`, `wf.set_gate_mode` | `test/db/m4-verdicts.test.ts`: "new gates are registered in observe mode" |
 
-## Ownership, limits, rules and honeytokens (add-on, ADR-0028 to ADR-0031)
+## Ownership, limits, rules and honeytokens (add-on, ADR-0028 to ADR-0033)
 | Rule | Enforced by | Test |
 |---|---|---|
 | One owner per lead and per task; a stale owner's write is refused; a lead is completed once | `wf.own_*` (migration 0022) | `test/db/ownership.test.ts` |
@@ -103,7 +103,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | An amount cites a stored result; a number that does not recompute is rejected by code | WF132; `settle` in `pipeline.ts` | `store.test.ts`; `pipeline.test.ts`; `team.test.ts` |
 | Only the verifier gives verdicts; a report uses only judged findings | WF133, WF134 | `store.test.ts` |
 | Findings, verdicts and reports are append-only (a person's deletion is the one exception, below) | triggers (WF131) | `store.test.ts` |
-| Only a person deletes Diagnosis data; no worker, agent or schedule can (ADR-0038) | `wf_human`-only functions | `domains/diagnosis/test/db/consent-deletion.test.ts` |
+| Only a person deletes Diagnosis data; no worker, agent or schedule can (ADR-0041) | `wf_human`-only functions | `domains/diagnosis/test/db/consent-deletion.test.ts` |
 | A deletion removes exactly what was previewed, for one client, or nothing | mark, counts and one transaction in `wf.diag_retention_run` and `wf.diag_erase_client` (WF137) | `consent-deletion.test.ts` |
 | Append-only holds for everything outside such a deletion | trigger with a permit for one client and one transaction (WF131) | `consent-deletion.test.ts` |
 | A client with work in progress is not deleted | ownership and task leases (WF138) | `consent-deletion.test.ts` |

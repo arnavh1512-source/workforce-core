@@ -12,7 +12,7 @@ import { PendingUploads, toolLabel, uploadRoutes } from "./upload.ts";
  * Diagnosis pages in the operator console (ADR-0033, ADR-0036). Every page
  * needs the console login. A person can import a file they have checked,
  * record or withdraw the client's consent, and delete a client's data
- * (ADR-0038): each as wf_human through a guarded function, audited. Nothing here sends, pays or approves anything.
+ * (ADR-0041): each as wf_human through a guarded function, audited. Nothing here sends, pays or approves anything.
  */
 export type DiagnosisPagesOptions = { clients?: () => string[]; now?: () => Date };
 

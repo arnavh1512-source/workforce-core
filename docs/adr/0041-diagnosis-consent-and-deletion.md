@@ -1,4 +1,4 @@
-# ADR-0038: Consent, retention and deletion for the Diagnosis domain
+# ADR-0041: Consent, retention and deletion for the Diagnosis domain
 
 **Status:** Implemented with synthetic data only (2026-12-22). No real file, client or model has been used. The new gate is in **observe** mode. This is not legal advice. Extends ADR-0036.
 

@@ -13,7 +13,7 @@ import { ConsoleClient } from "../../../domains/shopify-bi/test/db/console-helpe
 import { asRoleCommit, freshDb, type TestDb } from "../../../test/db/helpers.ts";
 import { domainPages } from "../../pages.ts";
 
-/** ADR-0038 in the console: consent, retention and erasure. Synthetic data only. */
+/** ADR-0041 in the console: consent, retention and erasure. Synthetic data only. */
 const PW = "correct horse battery staple";
 const DEMO = JSON.parse(await readFile(join(import.meta.dirname, "../../../domains/shopify-bi/clients/demo.json"), "utf8"));
 const PHONE = "9876543210", HOSTILE = "<script>alert('c')</script>";

@@ -112,7 +112,7 @@ The client hands over its own files (bank, sales, invoices, appointments, review
 
 ### The owner's consent
 - **Assumed:** the business owner agrees in writing to what is uploaded, why, and that an AI model may read masked records once a real model is connected.
-- **Code** (ADR-0038): the console records who agreed, how it is evidenced, and what is covered: storing, an AI model reading masked records, how long an AI provider may keep what it is sent, and how long to keep records and reports. It keeps the history and can record a withdrawal.
+- **Code** (ADR-0041): the console records who agreed, how it is evidenced, and what is covered: storing, an AI model reading masked records, how long an AI provider may keep what it is sent, and how long to keep records and reports. It keeps the history and can record a withdrawal.
 - **Code:** importing a file, or using a live model, without that consent is audited and shown as a warning. It is **not refused** until a person enforces the gate `diagnosis_consent_recorded`.
 - **Flagged:**
   - **Enforce that gate before the first real file.** Until then the system only warns.
@@ -120,7 +120,7 @@ The client hands over its own files (bank, sales, invoices, appointments, review
   - **Opus 5.6 needs 30 days of retention at the provider.** The owner must have agreed to that, or use Sonnet 5.6 or Haiku 5.5.
 
 ### Retention
-- **Code** (ADR-0038): each client has its own two periods, for records and for reports. There is no default. A person opens the deletion page, sees what is due, and deletes it with a reason. A person can also erase everything Diagnosis holds for one client. Each deletion is logged without client content.
+- **Code** (ADR-0041): each client has its own two periods, for records and for reports. There is no default. A person opens the deletion page, sees what is due, and deletes it with a reason. A person can also erase everything Diagnosis holds for one client. Each deletion is logged without client content.
 - **Flagged:**
   - **Nothing is deleted by itself, and nothing reminds you.** Look at the deletion page regularly.
   - **Which periods are right** is not decided here. Tax and accounting rules may set a minimum.

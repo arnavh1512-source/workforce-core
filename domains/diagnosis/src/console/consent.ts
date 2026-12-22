@@ -6,7 +6,7 @@ import type { DomainRoute, PageContext } from "../../../../src/console/pages.ts"
 import { items, masked, notFound, outside, PROJECT, when, type Clients } from "./show.ts";
 
 /**
- * What a client agreed to (ADR-0038): the history, a form to record consent
+ * What a client agreed to (ADR-0041): the history, a form to record consent
  * and one to withdraw it. Nothing is filled in for the operator: what is
  * covered and both retention periods must be chosen. A record of a person's
  * act, not a check that the consent is legally good.

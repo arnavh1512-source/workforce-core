@@ -52,12 +52,12 @@ export type DiagnosisDeps = {
   owner: string;
   concurrency?: number;
   allocator?: NonNullable<RunOptions["allocator"]>;
-  /** ADR-0031. A trip stops the whole run; onHoneytoken lets the caller cancel the objective and alert a person. */
+  /** ADR-0033. A trip stops the whole run; onHoneytoken lets the caller cancel the objective and alert a person. */
   honeytokens?: HoneytokenGuard;
   onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
 };
 export type DiagnosisRequest = { sector: Sector; kind: "one_off" | "weekly"; asOf: string; openingBalance: number | null; files: readonly IngestResult[] };
-export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates; /** What the client's consent does not cover (ADR-0038). */ consent: string[] };
+export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates; /** What the client's consent does not cover (ADR-0041). */ consent: string[] };
 export type DiagnosisOutcome =
   | { status: "busy" }
   | { status: "no_data"; intake: Intake }

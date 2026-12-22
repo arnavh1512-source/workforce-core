@@ -14,7 +14,7 @@ import { AS_OF, syntheticClient } from "../../src/fakes/clients.ts";
 import { DiagnosisPipeline } from "../../src/pipeline.ts";
 import { aiConsentProblems, importFile } from "../../src/store.ts";
 
-/** ADR-0038: consent, retention and deletion, against Postgres. Synthetic data only. */
+/** ADR-0041: consent, retention and deletion, against Postgres. Synthetic data only. */
 let db: TestDb, q: Queue, n = 0;
 beforeAll(async () => { db = await freshDb(); q = queueFor(db); });
 afterAll(async () => db?.drop());
