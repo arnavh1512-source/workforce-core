@@ -1,0 +1,11 @@
+Date,Description,Amount
+2026-11-01,Good one,100.00
+03/04/2026,Which month,100.00
+2026-11-02,Good two,200.00
+2026-11-31,No such day,100.00
+2026-11-03,Good three,300.00
+2026-11-04,European number,"1.234,56"
+2026-11-05,Good four,-400.00
+2026-11-06,Account in the wrong column,50100012345678901
+2026-11-07,Good five,500.00
+,No date,100.00

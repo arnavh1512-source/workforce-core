@@ -1,0 +1,6 @@
+Invoice Date,Invoice Number,Invoice Status,Customer Name,Due Date,Item Name,Total,Tax Amount,Last Payment Date
+2026-11-01,INV-000001,Paid,Pretend Corporate Client,2026-11-15,Health camp,11800.00,1800.00,2026-11-10
+2026-11-01,INV-000001,Paid,Pretend Corporate Client,2026-11-15,Medicines,11800.00,1800.00,2026-11-10
+2026-11-05,INV-000002,Overdue,Invented School,,Checkups,5000.00,,
+2026-11-06,INV-000003,Draft,Invented School,,Checkups,700.00,,
+2026-11-07,INV-000002,Overdue,Invented School,,Checkups,9999.00,,

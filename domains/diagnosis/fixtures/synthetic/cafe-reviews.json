@@ -1,0 +1,5 @@
+{"reviews":[
+ {"reviewer":{"displayName":"Invented Person"},"starRating":"FIVE","comment":"Great filter coffee","createTime":"2026-11-16T20:30:00Z"},
+ {"starRating":"STAR_RATING_UNSPECIFIED","comment":"?","createTime":"2026-11-16T10:00:00Z"},
+ {"starRating":"ONE","createTime":"2026-11-17T10:00:00Z"}
+]}

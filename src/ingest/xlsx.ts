@@ -8,6 +8,7 @@ import { ZipError, zipEntries, zipRead } from "./zip.ts";
  * serial numbers; excelSerialDate turns one into a day.
  */
 export const XLSX_MAX_ROWS = 50_000;
+export const XLSX_MAX_COLUMNS = 500;
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const xmlText = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENT[e] ?? m)));
@@ -48,6 +49,11 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number }
       break;
     }
     const rowNo = Number(/\br="(\d+)"/.exec(r[1]!)?.[1] ?? rows.length + 1);
+    // A row number is the file's own claim: past the cap it is not filled in (a tiny file could ask for millions of rows).
+    if (rowNo > maxRows) {
+      truncated = true;
+      break;
+    }
     while (rows.length < rowNo - 1) rows.push([]); // keep spreadsheet row numbers
     const cells: string[] = [];
     for (const c of r[2]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -55,6 +61,7 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number }
       const body = c[2] ?? "";
       const ref = /\br="([A-Z]+\d+)"/.exec(attrs)?.[1];
       const idx = ref ? colIndex(ref) : cells.length;
+      if (idx >= XLSX_MAX_COLUMNS) throw new ZipError(`a cell is beyond column ${XLSX_MAX_COLUMNS}`);
       const t = /\bt="([a-zA-Z]+)"/.exec(attrs)?.[1] ?? "n";
       const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
       let value = "";

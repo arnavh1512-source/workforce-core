@@ -33,8 +33,8 @@ function luhn(digits: string): boolean {
 export function maskSensitive(text: string): string {
   return text
     // GSTIN before PAN (it contains one).
-    .replace(/\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/g, (m) => mask(m))
-    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, (m) => mask(m))
+    .replace(/\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b/gi, (m) => mask(m))
+    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, (m) => mask(m))
     // Cards: 13-19 digits with optional single spaces or dashes, Luhn-valid.
     .replace(/(?<![\d.,])\d(?:[ -]?\d){11,18}(?![\d.,]\d)/g, (m) => {
       const d = m.replace(/\D/g, "");
@@ -50,7 +50,9 @@ export function maskSensitive(text: string): string {
       return m;
     })
     // Bank account numbers: 9-18 digits in a row, not an amount or part of a longer token.
-    .replace(/(?<![\w.,₹-])\d{9,18}(?![\w.,])/g, (m) => mask(m))
+    .replace(/(?<![\w₹]|\d[.,])\d{9,18}(?!\w|[.,]\d)/g, (m) => mask(m))
+    // Phone numbers written with a gap: 98765 43210, +91 98765-43210.
+    .replace(/(?<![\w]|\d[.,])(?:\+?91[ -]?)?[6-9]\d{4}[ -]\d{5}(?!\w|[.,]\d)/g, (m) => mask(m))
     // UPI IDs: mask the handle.
     .replace(/\b([A-Za-z0-9._-]{3,})@([a-z]{2,15})\b(?!\.[a-z])/g, (_m, user: string, bank: string) => `${mask(user)}@${bank}`);
 }

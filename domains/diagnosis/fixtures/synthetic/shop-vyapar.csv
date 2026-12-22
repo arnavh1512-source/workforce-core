@@ -1,0 +1,4 @@
+Date,Invoice No,Party Name,Transaction Type,Total Amount,Payment Type,Received/Paid Amount,Balance Due,Due Date
+16/11/2026,11,Imaginary Buyer 9876543210,Sale,"2,360.00",Cash,"2,360.00",0,
+17/11/2026,12,Imaginary Supplier,Purchase,"9,000.00",Credit,0,"9,000.00",17/12/2026
+18/11/2026,13,Imaginary Buyer,Payment-In,500.00,Cash,500.00,0,

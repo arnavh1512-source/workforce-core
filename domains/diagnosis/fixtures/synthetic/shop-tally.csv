@@ -1,0 +1,9 @@
+Synthetic Retail Shop,,,,,,
+Sales Register,,,,,,
+1-Nov-26 to 30-Nov-26,,,,,,
+,,,,,,
+Date,Particulars,Voucher Type,Voucher No.,GST,Gross Total,Due Date
+1-Nov-26,Madeup Stores 27ABCDE1234F1Z5,Sales,S-001,180.00,"1,180.00 Dr",1-Dec-26
+2-Nov-26,Pretend Wholesale,Purchase,P-001,,"5,000.00 Cr",
+3-Nov-26,Madeup Stores,Receipt,R-001,,"1,180.00 Cr",
+4-Nov-26,Madeup Stores,Mystery,X-001,,100.00,

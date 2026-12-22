@@ -1,0 +1,6 @@
+Date,Description,Amount,Balance
+2026-11-01,Counter sales,"12,000.00","12,000.00"
+2026-11-02,Supplier payment,"(1,200.00)","10,800.00"
+2026-11-03,Refund to customer,-300,"10,500.00"
+2026-11-04,Electricity,"1,000.00 Dr","9,500.00"
+2026-11-05,Interest,50.00 Cr,"9,550.00"

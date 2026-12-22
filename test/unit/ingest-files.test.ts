@@ -35,6 +35,10 @@ describe("xlsx", () => {
     expect(excelSerialDate(46000)).toBe("2025-12-09");
     expect(excelSerialDate(-1)).toBeNull();
     expect(readXlsx(makeXlsx([["a"], ["b"], ["c"]]), { maxRows: 2 })).toMatchObject({ truncated: true, rows: [["a"], ["b"]] });
+    // A tiny file that claims a huge row or column costs nothing.
+    const claims = (cell: string, row: number) => makeZip({ "xl/workbook.xml": '<workbook><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>', "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>', "xl/worksheets/sheet1.xml": `<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="${row}"><c r="${cell}"><v>2</v></c></row></sheetData></worksheet>` });
+    expect(readXlsx(claims("A20000000", 20_000_000))).toEqual({ sheets: ["S"], rows: [["1"]], truncated: true });
+    expect(() => readXlsx(claims("ZZZ2", 2))).toThrow(/beyond column/);
     expect(() => readXlsx(makeZip({ "x.txt": "x" }))).toThrow(/not an xlsx/);
   });
 });
@@ -69,6 +73,13 @@ describe("sensitive numbers", () => {
     expect(hasSensitive("card 4111111111111111")).toBe(true);
     expect(hasSensitive("4111 1111 1111 1112 is not a card")).toBe(false); // fails Luhn, 16 digits with spaces
     expect(maskSensitive("a/c 912345678 and 30211234567")).toBe("a/c XXXXX5678 and XXXXXXX4567"); // 9 and 11 digits: no card rule helps
+    // Beside punctuation, at the end of a sentence, in lower case, and phones with a gap.
+    for (const raw of ["NEFT-912345678-RENT", "a/c 912345678, branch", "to 912345678.", "pan abcpe1234f", "24abcpe1234f1z5", "call 98765 43210", "+91 98765-43210"]) {
+      const m = maskSensitive(raw);
+      expect(m, raw).toMatch(/X{4,}/);
+      expect(m, raw).not.toMatch(/91234|abcpe|98765/i);
+    }
+    for (const fine of ["₹123456789", "1234567890.50", "12,34,56,789.00", "2026-12-10 10:00", "INV-2026-0042", "10001 12345"]) expect(maskSensitive(fine)).toBe(fine);
     expect(maskSensitive("email info@clinic.in")).toBe("email info@clinic.in");
     expect(maskSensitive("card 4111 1111 1111 1111 1234 end")).toBe("card XXXXXXXXXXXX1111 1234 end");
   });
