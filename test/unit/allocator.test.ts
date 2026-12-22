@@ -118,7 +118,7 @@ describe("add-on B: the shared-limit allocator", () => {
     expect(render(r, "now")).toMatch(/\| model_api \| 200 \| \d+ \| [\d.]+% \|/);
   });
 
-  it("normal work never takes the urgent reserve: an urgent request arriving after a rush is served at once", async () => {
+  it("normal work never takes the urgent reserve: an urgent request arriving after a rush is served at once", () => onOneClock(async () => {
     const alloc = new Allocator({ model_api: { capacity: 5, refillPerSec: 1, urgentReserve: 2 } });
     let granted = 0;
     const normal = Array.from({ length: 10 }, (_, i) => alloc.acquire("model_api", `agent-${i}`).then(() => granted++));
@@ -128,6 +128,23 @@ describe("add-on B: the shared-limit allocator", () => {
     await alloc.acquire("model_api", "agent-urgent", { priority: "urgent" });
     expect(Date.now() - t0).toBeLessThan(20);
     expect(alloc.stats("model_api").maxWaitMs.urgent).toBe(0);
-    void normal; // the rest wait for refill; not awaited
+    await Promise.all(normal); // the rest are served as the bucket refills
+    expect(granted).toBe(10);
+  }));
+
+  it("an agent at its share waits while another is waiting, and grant history does not grow under urgent-only traffic", async () => {
+    let t = 0;
+    const alloc = new Allocator({ r: { capacity: 3, refillPerSec: 1000, urgentReserve: 0, agentShare: 1 / 3, initialTokens: 0 } }, {}, () => t);
+    const order: string[] = [];
+    const all = ["a", "a", "b"].map((agent) => alloc.acquire("r", agent).then(() => order.push(agent)));
+    t = 3;
+    await Promise.all(all);
+    expect(order).toEqual(["a", "b", "a"]);
+    for (let i = 0; i < 200; i++) {
+      t += 10;
+      await alloc.acquire("r", "u", { priority: "urgent" });
+    }
+    const { recent } = (alloc as unknown as { resources: Map<string, { recent: unknown[] }> }).resources.get("r")!;
+    expect(recent.length).toBeLessThanOrEqual(3);
   });
 });

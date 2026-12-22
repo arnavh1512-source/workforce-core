@@ -115,15 +115,22 @@ class Resource {
   }
 
   private nextNormal(): Waiter | null {
-    const t = this.now();
-    const window = (1000 * this.c.capacity) / this.c.refillPerSec;
-    while (this.recent.length && t - this.recent[0]!.at > window) this.recent.shift();
-    const waiting = this.rotation.filter((a) => this.normal.get(a)!.length);
-    if (!waiting.length) return null;
     const cap = Math.max(1, Math.floor(this.c.capacity * this.c.agentShare));
-    const underQuota = waiting.filter((a) => this.recent.filter((r) => r.agent === a).length < cap);
-    // Rotation order; an agent at its quota waits while another agent is waiting.
-    const pick = (underQuota.length ? underQuota : waiting)[0]!;
+    // Build the usage counts once, preserving rotation order and the fallback
+    // to the first waiting agent when everyone has already reached their share.
+    if (!this.rotation.some(agent => this.normal.get(agent)!.length)) return null;
+    const counts = new Map<string, number>();
+    for (const { agent } of this.recent) counts.set(agent, (counts.get(agent) ?? 0) + 1);
+    let pick: string | undefined;
+    for (const agent of this.rotation) {
+      if (!this.normal.get(agent)!.length) continue;
+      pick ??= agent;
+      if ((counts.get(agent) ?? 0) < cap) {
+        pick = agent;
+        break;
+      }
+    }
+    if (pick === undefined) return null;
     this.rotation = [...this.rotation.filter((a) => a !== pick), pick];
     return this.normal.get(pick)!.shift()!;
   }
@@ -145,6 +152,9 @@ class Resource {
 
   private pump(): void {
     this.refill();
+    // Urgent-only traffic also needs to expire its quota history.
+    const cutoff = this.last - (1000 * this.c.capacity) / this.c.refillPerSec;
+    while (this.recent.length && this.recent[0]!.at < cutoff) this.recent.shift();
     this.promote();
     for (;;) {
       if (this.urgent.length && this.tokens >= 1) {
