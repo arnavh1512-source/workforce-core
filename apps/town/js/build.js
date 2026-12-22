@@ -233,6 +233,9 @@ export function toyMaterial(params = {}) {
         totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.2) * (0.72 + 0.28 * tW.y) * 1.9;
         float fr = 1.0 - saturate(dot(normal, tV));
         totalEmissiveRadiance += (diffuseColor.rgb * 0.8 + 0.1) * uSkyC * fr * fr * fr * 0.42 * (0.55 + 0.45 * tW.y);
+        if (vFx.y < -0.5) { vec2 g2 = vWP.xz; // grass: soft patches
+          float n = sin(g2.x * 0.21 + sin(g2.y * 0.17) * 2.0) * sin(g2.y * 0.24 + sin(g2.x * 0.13) * 2.2) + 0.5 * sin(g2.x * 0.7 + g2.y * 0.4) * sin(g2.y * 0.83 - g2.x * 0.3);
+          diffuseColor.rgb *= 1.0 + 0.085 * smoothstep(-0.25, 0.25, n) - 0.03; }
         if (vFx.z > 0.0) {
           vec3 hv = normalize(uSunV + tV);
           totalEmissiveRadiance += uSunC * vFx.z * pow(saturate(dot(normal, hv)), 60.0) * 0.55

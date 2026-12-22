@@ -64,7 +64,7 @@ export const PLACES = [
   { id: 'skyport', name: 'Skyport', x: 47, z: 36, ry: E, w: 18, h: 6, color: '#4a7fd6' },
 ];
 /** Local building space: front faces +z, body z -4.5..4.5, terrace z 4.5..9. */
-export const SEAT_Z = 5.95, DESK_Z = 7.2;
+export const SEAT_Z = 5.95, DESK_Z = 7.05;
 export const deskXs = (id) => id === 'townhall' ? [-9.4, -6.9, 6.9, 9.4] : [-7.3, -4.6, 4.6, 7.3];
 export function toWorld(p, x, y, z, out = new Vector3()) {
   const c = Math.cos(p.ry), s = Math.sin(p.ry);

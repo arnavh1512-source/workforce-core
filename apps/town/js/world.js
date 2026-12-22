@@ -58,7 +58,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
     setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(world.hour); },
     update(dt, time) {
       dt = Math.min(dt, 0.1); U.uTime.value = time;
-      sky.update(dt, time); houses.update(dt, time, world.night); park.update(dt, time, world.night); cars.update(dt, world.night); fx.update(dt, time);
+      sky.update(dt, time); houses.update(dt, time, world.night, world.hour); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time);
       renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
     },
     pick(x, y, people, touch = mobile) {
