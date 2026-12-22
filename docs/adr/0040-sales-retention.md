@@ -34,7 +34,7 @@ No new gate was needed. These are a person's acts, not checks on an agent.
 - **Text that names one lead inside another lead's record.**
 - **Random lead ids** in the audit log and in ownership rows. They point to nothing after the deletion.
 - **A newer uploaded list** that names a deleted lead again stays until its own time.
-- **Hashes are not anonymous.** Someone with the database can test a known number against them.
+- **Hashes are not anonymous.** Someone with the database and the contact key (ADR-0034) can test a known number against the phone and email hashes. Do-not-contact matching by phone or email works only while the same key is in use; the identity hash (website, or name and city) uses no key.
 
 ## Limits
 - **A blocked business can still get past the list** if every detail differs: no website or another one, another name, and another number and email.

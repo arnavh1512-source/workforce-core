@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { compileSchema } from "../../../../src/agents/schema.ts";
 import { loadMigrations, migrateDown, migrateUp } from "../../../../src/db/migrate.ts";
@@ -7,8 +8,8 @@ import type { TaskServices } from "../../../../src/tools/types.ts";
 import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/domain-helpers.ts";
 import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
-import { dedupeKey, leadContact } from "../../src/contact.ts";
-import { fakeWeb } from "../../src/fakes.ts";
+import { contactKey, contactSecret, dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET, fakeWeb } from "../../src/fakes.ts";
 import { salesReadTools } from "../../src/tools.ts";
 
 /** Sales retention (ADR-0040): periods a person chose, preview, run, one lead on request. Synthetic data only. */
@@ -28,7 +29,7 @@ type Seed = { days?: number; extraMicros?: number; replied?: boolean; stopped?: 
 /** A lead with one fact, one draft and its history, last touched `days` days (plus some microseconds) before asOf. */
 async function seed(project: string, name: string, o: Seed = {}): Promise<string> {
   const phone = o.phone ?? `90000 5${String(++phoneN).padStart(4, "0")}`;
-  const c = leadContact({ phone, email: `hello@${name.toLowerCase().replace(/\W/g, "")}.example`, website: o.website ?? null });
+  const c = leadContact({ phone, email: `hello@${name.toLowerCase().replace(/\W/g, "")}.example`, website: o.website ?? null }, SECRET);
   const at = `($1::timestamptz - make_interval(hours => 24 * ${o.days ?? 0}) - interval '${o.extraMicros ?? 0} microseconds')`;
   const id = (await db.pool.query(
     `INSERT INTO wf.sales_leads (created_at, project_id, dedupe_key, business_name, category, city, domain, phone_hash, phone_last4, email_hash, email_domain, source, status, trust)
@@ -319,6 +320,21 @@ describe("Sales retention", () => {
     expect(await pgCode(svc.domain!.call("d_sales_draft_add", [back[0], "email", "Hi", [], []]).catch((e) => { throw Object.assign(new Error(), { code: e.sqlState ?? e.code }); }))).toBe("WF117");
     // The list itself cannot be shortened.
     expect(await pgCode(db.pool.query(`DELETE FROM wf.sales_do_not_contact WHERE project_id = 'ret-dnc'`))).toBe("WF115");
+  });
+
+  it("a deleted no is still blocked by its keyed phone hash alone; the list is matched only with the same key", async () => {
+    const { svc, importCsv } = await clientOf("ret-key");
+    const [id] = await importCsv("first", "Name,City,Phone,Website\nKeyed Cafe,Ahmedabad,90000 66001,https://keyed.example");
+    await erase("ret-key", id!, (await erasePreview("ret-key", id!)).fingerprint);
+    const kept = (await db.pool.query(`SELECT value_norm FROM wf.sales_do_not_contact WHERE project_id = 'ret-key' AND kind = 'phone'`)).rows;
+    expect(kept).toEqual([{ value_norm: contactKey("phone", "90000 66001", SECRET)!.value }]);
+    expect(kept[0]!.value_norm).not.toBe(createHash("sha256").update("phone:+919000066001").digest("hex"));
+    // Another name, another writing of the number, no website: only the phone hash can stop this one.
+    const back = await importCsv("second", "Name,City,Phone,Website\nOther Name,Surat,+91-90000-66001,");
+    expect(await svc.domain!.call("d_sales_blocked", back)).toBe(true);
+    // Another key gives another hash, which the kept entry does not match: why the key must never be lost or changed.
+    const another = contactSecret(createHash("sha256").update("another test key").digest("hex"));
+    expect(contactKey("phone", "90000 66001", another)!.value).not.toBe(kept[0]!.value_norm);
   });
 
   it("a request deletes one lead only, keeps it a no by its website alone, and marks others with the same number", async () => {
