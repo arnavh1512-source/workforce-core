@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isStated, numericFacts, type NumericFact } from "../../../../src/core/numeric-facts.ts";
 import type { CheckId, SiteAudit } from "../audit.ts";
 import type { Offer } from "../offer.ts";
 
@@ -42,7 +43,6 @@ export type CheckResult = { check: string; ok: boolean; problems: string[] };
 export type DraftContext = { businessName: string; audit: SiteAudit | null; facts: Array<{ id: number; kind: string; value: string }>; offer: Offer };
 
 const norm = (s: string) => s.toLowerCase().replace(/[,\s]+/g, " ").replace(/rs\.?\s?|inr\s?/g, "₹").replace(/₹\s+/g, "₹");
-const money = (n: number) => [`₹${n}`, `₹${n.toLocaleString("en-IN")}`, `₹${n.toLocaleString("en-US")}`].map(norm);
 
 /** Topics a draft may raise only with a claim that covers them. */
 const TOPICS: Array<{ re: RegExp; checks: CheckId[]; label: string }> = [
@@ -59,7 +59,9 @@ const TOPICS: Array<{ re: RegExp; checks: CheckId[]; label: string }> = [
 const PROMISES = /\b(guarantee[ds]?|guaranteed|double your|triple your|\d+\s?x (more|your)|increase (your )?(sales|revenue|patients|bookings|customers) by|more (patients|customers|bookings) (in|within)|number one|best in (ahmedabad|gujarat|india|town|the city)|top[- ]rated|100% (results|success))\b|(?<![\w#])#\s?1\b/i;
 /** Discounts and "free" are promises about the owner's prices: only the owner's offer may make them, never a fact from a page. */
 const DISCOUNT = /\b(\d+\s?%\s?(off|discount)|discount(ed|s)?|free of (cost|charge)|for free|free (trial|month|audit|website|setup)|complimentary|no charge|cashback)\b/i;
-const NUMBER = /(₹\s?\d[\d,]*(\.\d+)?|\b\d+(\.\d+)?\s?%|\b\d[\d,]*\s?(patients|customers|reviews|stars|years|bookings|orders|visitors|people|clients|leads)\b)/gi;
+const COUNTED = ["patients", "customers", "reviews", "stars", "years", "bookings", "orders", "visitors", "people", "clients", "leads"];
+/** The numbers a draft must be able to back: money, percentages and counts of people or work. */
+const figures = (text: string): NumericFact[] => numericFacts(text, COUNTED).filter((f) => f.kind === "money" || (f.unit !== null && (f.unit === "%" || COUNTED.includes(f.unit))));
 
 export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
   const problems: string[] = [];
@@ -89,7 +91,7 @@ export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
       const s = serviceById.get(cl.basis.offer);
       if (!s) problems.push(`claim "${cl.text}" cites offer ${cl.basis.offer}, which is not in your offer`);
       else {
-        support.push(s.text, ...money(s.priceInr));
+        support.push(s.text, `₹${s.priceInr}`);
         for (const f of s.fixes) covered.add(f);
       }
     }
@@ -98,9 +100,9 @@ export function claimsSupported(d: Draft, c: DraftContext): CheckResult {
   for (const t of TOPICS) {
     if (t.re.test(body) && !t.checks.some((x) => covered.has(x))) problems.push(`mentions ${t.label} without a claim from the audit, a fact or your offer`);
   }
-  const supportText = norm(support.join(" \n "));
-  for (const m of body.matchAll(NUMBER)) {
-    if (!supportText.includes(norm(m[0]))) problems.push(`"${m[0].trim()}" is not in a cited fact, audit quote or your offer`);
+  const stated = figures(support.join("\n"));
+  for (const f of figures(body)) {
+    if (!isStated(f, stated)) problems.push(`"${f.raw}" is not in a cited fact, audit quote or your offer`);
   }
   const disc = DISCOUNT.exec(body);
   if (disc && !d.claims.some((cl) => "offer" in cl.basis && serviceById.get(cl.basis.offer)?.text.toLowerCase().includes(disc[0].toLowerCase()))) {
