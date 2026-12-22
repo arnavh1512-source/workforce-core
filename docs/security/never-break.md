@@ -105,7 +105,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Rule | Enforced by | Test |
 |---|---|---|
 | A diagnosis never sends, pays, edits books or contacts anyone | every tool is read-only; no such tool exists | `domains/diagnosis/test/db/pipeline.test.ts` |
-| Account, card and ID numbers are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `apps/test/db/diagnosis-console.test.ts` |
+| Account, card, ID and phone numbers in the written forms ADR-0036 lists are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `masking.test.ts`; `apps/test/db/diagnosis-console.test.ts` |
 | A hostile file cannot freeze the process: xlsx, PDF and CSV are read in linear time, with caps on cells, text and columns | `src/ingest/xlsx.ts`, `pdf.ts`, `csv.ts`, `values.ts`; `ingest/table.ts`, `pdf-invoice.ts` | `test/unit/ingest-hostile.test.ts`; `domains/diagnosis/test/unit/ingest-hostile.test.ts` |
 | One client's files, findings and reports are never visible to another | `wf.d_diag_*` take the client from the task (WF130) | `domains/diagnosis/test/db/store.test.ts` |
 | The same file twice is not counted twice | unique content hash per client | `store.test.ts` |

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ImportError } from "../../../../src/ingest/csv.ts";
 import type { RowError } from "../../../../src/ingest/mapping.ts";
 import { PdfError } from "../../../../src/ingest/pdf.ts";
-import { maskSensitive } from "../../../../src/ingest/sensitive.ts";
+import { foldText, mask as last4, maskPlain, maskSensitive, maskSplit } from "../../../../src/ingest/sensitive.ts";
 import { localDayOf, toZonedIso } from "../../../../src/ingest/time.ts";
 import { normalisePhone, parseAmount, parseDate, type DateOrder } from "../../../../src/ingest/values.ts";
 import { excelSerialDate } from "../../../../src/ingest/xlsx.ts";
@@ -48,21 +48,13 @@ export class CellProblem extends Error {
 }
 
 // ---- masking -------------------------------------------------------------------
-const last4 = (s: string) => {
-  const a = s.replace(/[^0-9A-Za-z]/g, "");
-  return `${"X".repeat(Math.max(4, a.length - 4))}${a.slice(-4)}`;
-};
 /**
  * The shared maskSensitive, after shapes it leaves alone on purpose or by
  * position: phone numbers with spaces, account numbers joined to a dash,
  * underscore, comma, full stop or "A/C", spaced account numbers, short or
  * upper-case UPI handles, email addresses, and lower-case PAN and GSTIN.
  */
-export function clean(raw: string): string {
-  let t = raw.replace(/[\p{Cf}\0]/gu, "").replace(/\s+/g, " ").trim();
-  // Longer than any field keeps. A word cut in two is dropped, so no half number is left bare.
-  if (t.length > 4000) t = t.slice(0, 4000).replace(/ [^ ]*$/, "");
-  const pre = t
+const maskShapes = (t: string) => t
     .replace(/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,})/g, "XXXX@$1")
     .replace(/(?<![A-Za-z0-9._-])[A-Za-z0-9._-]{1,7}@([A-Za-z]{2,15})\b/g, "XXXX@$1")
     .replace(/(?<![A-Za-z0-9._-])([A-Za-z0-9._-]{8,64})@([A-Za-z]{2,15})\b/g, (_m, u: string, b: string) => `${last4(u)}@${b}`)
@@ -77,7 +69,14 @@ export function clean(raw: string): string {
     .replace(/(?<![A-Za-z0-9₹]|\d[.,])\d{9,18}(?![A-Za-z0-9]|\.\d{1,2}(?!\d))/g, last4)
     // Stuck to a word: MOB9876543210, NEFTINB50100123456789. Not document numbers that start with a year (INV2026000123).
     .replace(/(?<=[A-Za-z])(?!20\d{2})\d{9,18}(?!\d)/g, last4);
-  return maskSensitive(pre);
+/** Masked by the rules as written, then once more on the folded text (foldText) for what other scripts, dashes and separators hid. */
+export function clean(raw: string): string {
+  let t = raw.replace(/[\p{Cf}\0]/gu, "").replace(/\s+/g, " ").trim();
+  // Longer than any field keeps. A word cut in two is dropped, so no half number is left bare.
+  if (t.length > 4000) t = t.slice(0, 4000).replace(/ [^ ]*$/, "");
+  const plain = maskPlain(maskShapes(t)), folded = foldText(plain);
+  const masked = maskSensitive(folded === plain ? plain : maskPlain(maskShapes(folded)));
+  return masked === folded ? plain : masked;
 }
 /** A value quoted in an error: masked first, then shortened, so a cut never leaves half a number bare. */
 export const quoted = (v: string) => `"${clean(v).slice(0, 60)}"`;
@@ -94,7 +93,13 @@ const TEXT_CAPS: Record<string, number> = { description: 500, text: 2000 };
 /** The one door every record leaves by: text masked, then shortened, then checked against the record schema. */
 export function finishRecord<K extends RecordType>(type: K, data: RecordData[K]): { type: K; data: RecordData[K] } {
   const out: Record<string, unknown> = { ...data };
-  for (const [k, v] of Object.entries(out)) if (typeof v === "string" && !SET_BY_CODE.has(k)) out[k] = clean(v).slice(0, TEXT_CAPS[k] ?? 200);
+  const texts = Object.keys(out).filter((k) => typeof out[k] === "string" && !SET_BY_CODE.has(k));
+  // One number written over two cells. The columns may stand in either order.
+  for (const a of texts) for (const b of texts) {
+    const split = a === b ? null : maskSplit(out[a] as string, out[b] as string);
+    if (split) [out[a], out[b]] = split;
+  }
+  for (const k of texts) out[k] = clean(out[k] as string).slice(0, TEXT_CAPS[k] ?? 200);
   const p = RECORD_SCHEMAS[type].safeParse(out);
   if (!p.success) {
     const i = p.error.issues[0]!;
