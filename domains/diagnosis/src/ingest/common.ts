@@ -74,7 +74,9 @@ export function clean(raw: string): string {
     .replace(/(?<![A-Za-z0-9])(?:91[ -])?[6-9]\d{2}[ -]\d{3}[ -]\d{4}(?!\d)/g, last4)
     .replace(/(?<!\d)\(?0[1-9]\d{1,3}\)?[ -]\d{3,4}[ -]?\d{3,4}(?!\d)/g, last4)
     .replace(/\b(a\/?c|acct|account)(\s*(?:no)?[.:]?\s*)(\d{9,18})(?!\d)/gi, (_m, a: string, sep: string, n: string) => `${a}${sep}${last4(n)}`)
-    .replace(/(?<![A-Za-z0-9₹]|\d[.,])\d{9,18}(?![A-Za-z0-9]|\.\d{1,2}(?!\d))/g, last4);
+    .replace(/(?<![A-Za-z0-9₹]|\d[.,])\d{9,18}(?![A-Za-z0-9]|\.\d{1,2}(?!\d))/g, last4)
+    // Stuck to a word: MOB9876543210, NEFTINB50100123456789. Not document numbers that start with a year (INV2026000123).
+    .replace(/(?<=[A-Za-z])(?!20\d{2})\d{9,18}(?!\d)/g, last4);
   return maskSensitive(pre);
 }
 /** A value quoted in an error: masked first, then shortened, so a cut never leaves half a number bare. */

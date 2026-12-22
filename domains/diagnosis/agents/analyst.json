@@ -1,0 +1,401 @@
+{
+  "id": "diagnosis-analyst",
+  "version": 1,
+  "role": "worker",
+  "description": "Diagnosis analyst: reads one client's records and results and submits; it holds no tool that writes, sends or pays.",
+  "instructionsFile": "instructions/analyst.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 4000
+  },
+  "tools": [
+    "list_results",
+    "query_records",
+    "get_source_rows",
+    "calculate"
+  ],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "judgment",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "area": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "domains": {
+        "maxItems": 6,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "sector": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "asOf": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "maxFindings": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "area",
+      "domains",
+      "sector",
+      "asOf",
+      "maxFindings"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "findings": {
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "domains": {
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "finance",
+                  "invoices",
+                  "sales",
+                  "marketing",
+                  "hr",
+                  "inventory",
+                  "cash_flow",
+                  "retention",
+                  "pricing",
+                  "compliance",
+                  "operations",
+                  "reviews"
+                ]
+              }
+            },
+            "claim": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 600
+            },
+            "figures": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "paise",
+                      "count",
+                      "bp",
+                      "months",
+                      "days"
+                    ]
+                  },
+                  "resultId": {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "label",
+                  "value",
+                  "unit",
+                  "resultId",
+                  "key"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "impact": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "resultId": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "period": {
+                  "type": "string",
+                  "enum": [
+                    "month",
+                    "year",
+                    "one_off"
+                  ]
+                }
+              },
+              "required": [
+                "value",
+                "resultId",
+                "key",
+                "period"
+              ],
+              "additionalProperties": false
+            },
+            "twelveMonthValue": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "resultId": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "value",
+                "resultId",
+                "key"
+              ],
+              "additionalProperties": false
+            },
+            "whatIfs": {
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "resultId": {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "case": {
+                    "type": "string",
+                    "enum": [
+                      "expected",
+                      "weaker",
+                      "do_nothing"
+                    ]
+                  }
+                },
+                "required": [
+                  "value",
+                  "resultId",
+                  "key",
+                  "case"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "breakEven": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "paise",
+                    "count",
+                    "bp",
+                    "months",
+                    "days"
+                  ]
+                },
+                "resultId": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "label",
+                "value",
+                "unit",
+                "resultId",
+                "key"
+              ],
+              "additionalProperties": false
+            },
+            "comparisons": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "basis": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "resultId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          }
+                        },
+                        "required": [
+                          "resultId",
+                          "key"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string",
+                            "minLength": 3,
+                            "maxLength": 200
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 500,
+                            "pattern": "^https:\\/\\/\\S+$"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "url"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "basis"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "recommendedAction": {
+              "type": "string",
+              "maxLength": 400
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            },
+            "confidenceReason": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 300
+            },
+            "unknowns": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 300
+              }
+            }
+          },
+          "required": [
+            "domains",
+            "claim",
+            "figures",
+            "confidence",
+            "confidenceReason",
+            "unknowns"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "findings"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 12,
+    "maxToolCalls": 20,
+    "maxInputTokens": 150000,
+    "maxOutputTokens": 16000,
+    "maxCostUsd": 0.25
+  },
+  "timeoutMs": 180000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

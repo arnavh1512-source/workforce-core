@@ -1,0 +1,150 @@
+{
+  "id": "diagnosis-verifier",
+  "version": 1,
+  "role": "worker",
+  "description": "Diagnosis verifier: reads one client's records and results and submits; it holds no tool that writes, sends or pays.",
+  "instructionsFile": "instructions/verifier.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 4000
+  },
+  "tools": [
+    "list_findings",
+    "list_results",
+    "query_records",
+    "get_source_rows",
+    "calculate"
+  ],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "judgment",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "findingIds": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 36
+        }
+      },
+      "doubleCheck": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 36
+        }
+      },
+      "codeProblems": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "asOf": {
+        "type": "string",
+        "maxLength": 10
+      }
+    },
+    "required": [
+      "findingIds",
+      "doubleCheck",
+      "codeProblems",
+      "asOf"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "verdicts": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "findingId": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "confirmed",
+                "conditional",
+                "needs_data",
+                "rejected"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 600
+            },
+            "secondRoute": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "resultId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  },
+                  "required": [
+                    "resultId",
+                    "key"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "findingId",
+            "verdict",
+            "reason",
+            "secondRoute"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "verdicts"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 12,
+    "maxToolCalls": 20,
+    "maxInputTokens": 150000,
+    "maxOutputTokens": 16000,
+    "maxCostUsd": 0.25
+  },
+  "timeoutMs": 180000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

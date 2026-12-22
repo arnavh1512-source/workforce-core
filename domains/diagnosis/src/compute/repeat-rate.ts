@@ -102,5 +102,5 @@ export const computeRepeatRate: ComputeFn<RepeatRateParams> = (records, { from, 
     "The same customer reference is the same person.",
   ];
   skipped.sort((a, b) => a.recordId - b.recordId);
-  return { tool: "repeat-rate", params: { from, to }, figures, confidence, assumptions, skipped, notes };
+  return { tool: "repeat-rate", params: { from, to, windowDaysA: 30, windowDaysB: 60, windowDaysC: 90 }, figures, confidence, assumptions, skipped, notes };
 };

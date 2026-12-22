@@ -329,3 +329,12 @@ describe("instructions inside a file are only data", () => {
     expect(strip(a)).toEqual(strip(b));
   });
 });
+
+describe("numbers stuck to a word", () => {
+  it("are masked; document numbers that start with a year are kept", async () => {
+    const { clean } = await import("../../src/ingest/common.ts");
+    expect(clean("UPI MOB9876543210 rent")).toBe("UPI MOBXXXXXX3210 rent");
+    expect(clean("NEFTINB50100123456789")).toBe("NEFTINBXXXXXXXXXX6789");
+    expect(clean("INV2026000123")).toBe("INV2026000123");
+  });
+});
