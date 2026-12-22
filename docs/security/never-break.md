@@ -121,7 +121,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 ## Workspace: company staff (ADR-0042)
 | Rule | Enforced by | Test |
 |---|---|---|
-| The company site's login can call its functions and touch no table; it will not start with anything stronger | grants to `wf_member` in migration 0035; `memberLoginProblems` | `test/db/workspace.test.ts`; `apps/test/db/workspace-http.test.ts` |
+| The company site's login can call its functions and touch no table; it will not start with anything stronger | grants to `wf_member` in migration 0036; `memberLoginProblems` | `test/db/workspace.test.ts`; `apps/test/db/workspace-http.test.ts` |
 | Who is asking comes only from the session token; no company or user id is trusted | `wf._ws_me` | `test/db/workspace.test.ts` |
 | Another company's or department's thing is "not found" | `wf._ws_user`, `wf._ws_require_department`, company filters, composite keys | both files above |
 | Unknown, expired, revoked and disabled sessions are refused alike, at once | `wf._ws_me` (WF150) | `test/db/workspace.test.ts` |

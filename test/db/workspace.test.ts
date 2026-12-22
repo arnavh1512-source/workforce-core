@@ -670,7 +670,7 @@ describe("search_path", () => {
       .map((r: { fn: string }) => r.fn);
 
   it("every wf function added from the workspace migration on lists pg_temp last", async () => {
-    // Older functions are fixed by a separate migration; they are read from the database as it was before this one.
+    // Older functions that set no path at all run as their caller; test/db/search-path.test.ts covers every older one that does.
     const first = (await loadMigrations(MIGRATIONS)).find((m) => m.name === "workspace_foundation")!.version;
     const before = await freshDb({ fromTemplate: false });
     try {

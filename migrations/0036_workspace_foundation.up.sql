@@ -1,4 +1,4 @@
--- 0035: companies, users and departments for the workspace site (ADR-0042).
+-- 0036: companies, users and departments for the workspace site (ADR-0042).
 --   * A company is today's client: ws_companies.project_id IS the project_id.
 --   * wf_member is the only role the workspace site connects as. It has no table
 --     privilege at all: everything goes through the wf.ws_* functions.

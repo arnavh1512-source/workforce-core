@@ -1,6 +1,6 @@
 # ADR-0042: Companies, users and departments (the workspace site)
 
-**Status:** Implemented with test data only (2026-12-22). No real company or person has used it. Code: migration 0035, `src/workspace/`, `apps/workspace.ts`, `apps/workspace-demo.ts`. Step 1.0; files, Courier, File Sorter, town, search and agents build on it.
+**Status:** Implemented with test data only (2026-12-22). No real company or person has used it. Code: migration 0036, `src/workspace/`, `apps/workspace.ts`, `apps/workspace-demo.ts`. Step 1.0; files, Courier, File Sorter, town, search and agents build on it.
 
 ## Context
 Until now one person, the operator, used the system. Companies' own staff now need to sign in, and each must see only their company and their departments. The operator console and its single login stay as they were.
@@ -31,7 +31,7 @@ Until now one person, the operator, used the system. Companies' own staff now ne
 - Sign-in limits are held in memory, per process; a restart clears them. Someone can lock an account out for 15 minutes by guessing at it. Behind a proxy all visitors share one address.
 - No TLS of its own: outside one machine it needs TLS in front, with `WF_WORKSPACE_SECURE_COOKIES=1`.
 - No second factor. Old sessions, links and history are not pruned. The history holds names and email references with no retention period yet.
-- Rolling back migration 0035 deletes all companies, users and history.
+- Rolling back migration 0036 deletes all companies, users and history.
 
 ## Tests
 `test/db/workspace.test.ts` (database; a table that fails if a `ws_` function is not covered), `apps/test/db/workspace-http.test.ts`, `workspace-operator.test.ts`, `workspace-demo.test.ts`, `test/unit/workspace-limits.test.ts`.
