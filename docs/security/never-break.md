@@ -132,6 +132,19 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | The operator sees counts and their own invites, not a company's people | no table grants; `wf.ws_owner_*` | `test/db/workspace.test.ts`; `apps/test/db/workspace-operator.test.ts` |
 | Parallel sign-in attempts cannot pass the limit | `src/workspace/limits.ts`: counted before the check | `apps/test/db/workspace-http.test.ts` |
 
+## Workspace: company files (ADR-0043)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A file of another company or department is "not found", for every action | `wf._ws_file`, `wf._ws_require_department`, composite keys | `test/db/workspace-files.test.ts`; `apps/test/db/workspace-files-http.test.ts` |
+| File content is stored only encrypted, per company, and bytes moved between rows or companies do not open | `file-crypto.ts`, `files.ts` | `test/unit/workspace-file-crypto.test.ts`; `workspace-files-http.test.ts` |
+| The master key is private, outside the repository and database, and never silently replaced | `readKeyRing`; `createMasterKey`; `apps/workspace.ts` | `workspace-file-crypto.test.ts`; `test/db/workspace-files-key.test.ts` |
+| Nothing is destroyed; every change to a file can be undone while it is as the change left it | bin; immutable `ws_blobs`; append-only `ws_file_changes`; `wf.ws_file_undo` | `test/db/workspace-files.test.ts` |
+| An admin looking into a department they are not in, and each file opened there, is recorded | `wf._ws_note_admin_view`; `wf.ws_file_content` | `test/db/workspace-files.test.ts` |
+| 20 MB a file and the company's total hold, also for uploads at once | constraint and trigger on `ws_blobs` | `test/db/workspace-files.test.ts`: "limits" |
+| A file is never run or rendered as a page | `file-routes.ts` headers, escaping, signature check | `apps/test/db/workspace-files-http.test.ts` |
+| Names and content stay out of the audit log, errors and console output | ids only; fixed error texts | `workspace-files.test.ts`; `workspace-files-http.test.ts` |
+| The operator sees totals only | `wf.ws_owner_file_totals`; no table grants | `test/db/workspace-files.test.ts` |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

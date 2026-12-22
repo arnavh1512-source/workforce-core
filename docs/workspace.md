@@ -1,13 +1,13 @@
 # The workspace site: how to try it
 
 ## What it is
-A second website, separate from your operator console, for the staff of the companies you work with. Each person signs in and sees only their own departments. A company admin invites people, chooses their departments, and can see and undo those changes. Files are not there yet: they come in the next step.
+A second website, separate from your operator console, for the staff of the companies you work with. Each person signs in and sees only their own departments. A company admin invites people, chooses their departments, and can see and undo those changes. Each department holds its files.
 
 ## Try it (about five minutes)
 You need the local PostgreSQL running, and an account that may create databases and roles (the same one you use for `pnpm migrate`).
 
 1. In the project folder run: `pnpm workspace:demo`
-2. It makes a new, throwaway database, and prints two web addresses, four one-time links and a password for the console.
+2. It makes a new, throwaway database, and prints two web addresses, four one-time links and a password for the console. It also adds a few made-up files to the departments.
 3. Open the **Admin** link. Choose a password of 12 characters or more. Sign in with company id `demo-co`, the email shown and that password.
 4. As admin, open **People**. Invite someone, change a department, disable someone. A new link is shown once: copy it.
 5. Open **Changes** and press **Undo** on one of your changes.
@@ -21,18 +21,37 @@ On macOS or Windows both sites use `127.0.0.1` with different ports.
 ## Running it on your own database
 1. `pnpm migrate`
 2. `pnpm workspace:login` (makes the site's database login; the password goes to `~/.workforce/workspace.pgpass`)
-3. `PGUSER=wf_workspace PGPASSFILE=~/.workforce/workspace.pgpass pnpm workspace`
-4. In your console (`pnpm console`), open **Companies**, create a company, and make the first admin's link. Use the client id as the company id if it is the same business.
+3. `pnpm workspace:key create` (once: makes the key that protects stored files; see "Files")
+4. `PGUSER=wf_workspace PGPASSFILE=~/.workforce/workspace.pgpass pnpm workspace`
+5. In your console (`pnpm console`), open **Companies**, create a company, and make the first admin's link. Use the client id as the company id if it is the same business.
 
 ## Settings
 | Variable | Default | Meaning |
 |---|---|---|
 | `WF_WORKSPACE_PORT` | 4810 | Port of the site |
+| `WF_WORKSPACE_MASTER_KEY` | `~/.workforce/workspace-master.key` | The key file for stored files |
 | `WF_WORKSPACE_HOST` | 127.78.0.1 (Linux), else 127.0.0.1 | Address it listens on |
 | `WF_WORKSPACE_ALLOW_NON_LOOPBACK` | off | `1` to listen beyond this machine (put TLS in front) |
 | `WF_WORKSPACE_SECURE_COOKIES` | off | `1` behind TLS |
 | `WF_WORKSPACE_ALLOWED_HOSTS` | none | Extra host names it answers to |
 | `WF_WORKSPACE_URL` | the listening address | Address written into invite links; set it for the console too |
 
+## Files
+Open a department from the home page to see its files.
+
+**Try it** (in the demo above, signed in as the user for Sales):
+1. Open **Sales**. Click a file's name to read it; use **Download** to save it.
+2. Add a file of your own (pdf, docx, xlsx, csv, txt, md, png or jpg, up to 20 MB). Use a made-up one.
+3. On a file's page: **Rename** it, **Duplicate** it, **Remove** it to the bin.
+4. Open **Bin** and press **Put back**. Open a file's **History and undo** and undo a change.
+5. Moving needs two departments: sign in as the Finance user (Finance and Invoices) and move a file between them.
+6. As admin, open a file in any department, then look at **Changes**: it is recorded.
+
+**The key file.** Stored files are encrypted. The key is one file on your machine, `~/.workforce/workspace-master.key`.
+- Make it once with `pnpm workspace:key create` (with the same database settings as `pnpm migrate`).
+- **Back it up, somewhere separate from the database backup. Without it no stored file can ever be opened.**
+- To change it: `pnpm workspace:key rotate`, then back it up again. `pnpm workspace:key prune` removes the old, unused one.
+- Never put it in the project folder, email or chat.
+
 ## Before real companies use it
-It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md), in particular: there is no password recovery for a company's only admin, no email sending and no second factor.
+It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
