@@ -260,7 +260,7 @@ export function createPlay(ctx) {
       } finally { tag.who.splice(tag.who.indexOf(a), 1); if (tag.it === a) tag.it = tag.who[0] || null; a.path = null; }
     } }); }
 
-  add('laps', 'racing round the fountain', { max: 40, weight: () => { const n = count('laps'); return n >= 3 ? 0 : n ? 2.5 : 0.8; }, *run(a) {
+  add('laps', 'racing round the fountain', { max: 65, weight: () => { const n = count('laps'); return n >= 3 ? 0 : n ? 2.5 : 0.8; }, *run(a) {
     const k = [0, 1, 2].find((i) => take(a, 'laps', i)); if (k === undefined) return; let r = 6.5; for (; r < 12; r += 0.5) { let ok = true; for (let i = 0; i < 24; i++) if (!nav.free(Math.cos(i / 24 * TAU) * r, Math.sin(i / 24 * TAU) * r)) ok = false; if (ok) break; }
     if (r >= 12) r = 7; r += k * 0.4; let ang = Math.atan2(a.pos.z, a.pos.x); const d = k === 2 ? -1 : 1; yield* goTo(a, Math.cos(ang) * r, Math.sin(ang) * r, { run: true, near: 1 });
     ang = Math.atan2(a.pos.z, a.pos.x); const stop = ang + d * TAU * (2 + rnd()); const sp = 5.4 + rnd() * 0.9;
@@ -269,7 +269,7 @@ export function createPlay(ctx) {
   } });
 
   const picnic = (P.picnic || []).map((p) => at(p));
-  if (picnic.length) add('picnic', 'having a picnic', { max: 50, night: 0.2, weight: () => (count('picnic') < picnic.length * 2 ? 0.7 : 0), *run(a) {
+  if (picnic.length) add('picnic', 'having a picnic', { max: 70, night: 0.2, weight: () => (count('picnic') < picnic.length * 2 ? 0.7 : 0), *run(a) {
     const o = Math.floor(rnd() * picnic.length * 2); let s = -1; for (let k = 0; k < picnic.length * 2; k++) { const i = (k + o) % (picnic.length * 2); if (take(a, 'picnic', i)) { s = i; break; } } if (s < 0) return;
     const p = picnic[s >> 1], sx = p.x + (s % 2 ? 0.8 : -0.8); if (!(yield* goTo(a, sx, p.z, { near: 1.2 }))) return;
     yield* hop(a, sx, Math.max(0.02, p.y || 0), p.z, { ry: s % 2 ? -0.7 : 0.7, dur: 0.4, h: 0.4 }); pose(a, 'sit'); const end = T(12, 22);
