@@ -265,6 +265,11 @@ export function toyMaterial(params = {}, fill = 0) {
         float hy = max(vWP.y, 0.0);
         diffuseColor.rgb *= 1.0 - lm.a * exp(-hy * 1.5) * (1.0 - 0.6 * uNight);
         totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.2) * (0.72 + 0.28 * tW.y) * 1.8;
+        // at night, ground between the lamps turns a soft blue-violet instead of muddy grey-brown
+        float dusk = uNight * exp(-hy * 2.5) * (1.0 - smoothstep(0.02, 0.5, dot(lm.rgb, vec3(0.33))));
+        float sandy = smoothstep(0.0, 0.12, diffuseColor.r - diffuseColor.g) * smoothstep(0.0, 0.2, diffuseColor.r - diffuseColor.b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.33)) * vec3(0.86, 0.82, 1.22), dusk * sandy * 0.75);
+        totalEmissiveRadiance += vec3(0.006, 0.004, 0.026) * dusk * (0.4 + 0.6 * sandy);
         float fr = 1.0 - saturate(dot(normal, tV));
         totalEmissiveRadiance += (diffuseColor.rgb * 0.8 + 0.1) * uSkyC * fr * fr * fr * 0.42 * (0.55 + 0.45 * tW.y);
         if (vFx.y < -0.5) { vec2 g2 = vWP.xz; // grass: soft patches
