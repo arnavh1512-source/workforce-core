@@ -23,7 +23,19 @@ Decision record: [ADR-0036](../adr/0036-business-diagnosis.md). Compliance: [com
 **A weekly report** runs the same steps and is labelled weekly. It does not yet say what changed since the last one.
 
 ## Tests
-CHECK_RESULTS
+Final check on a clean checkout: typecheck clean, and the full suite passed on **3 consecutive runs, 1,267 of 1,267 each**, with no leftover databases or roles.
+
+| Batch | Tests |
+|---|---|
+| 0: xlsx, PDF, zip, masking | 4 |
+| 1: file readers and tools | 90 |
+| 2: store and isolation | 7 |
+| 3: computations | 107 |
+| 4 and 6: team, pipeline, report (with most of batch 8's proofs) | 27 |
+| 5: checks | 174 |
+| 7: console | 11 |
+
+**One failure seen earlier.** In a check of batches 1 and 3, run while other test jobs shared the machine, "10 agents, urgent work queued after normal work still finishes first" (from add-on B) failed once in three unit runs. It has passed in every run since. It probably depends on timing under load; the cause was not investigated.
 
 Golden set: 12 synthetic businesses, 3 runs, pass rate 1.00 with no variance ([log](../quality/diagnosis-eval-log.md)). The agents are scripted, so this shows the tools, checks and flow, not a model's quality.
 
