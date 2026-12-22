@@ -33,3 +33,22 @@ Each step stops for the owner to test before the next begins.
 | 4 | Feedback, owner dashboard, pricing |
 
 Phases 2 to 4 each get their own plan and approval first. The character that roams on a PC or phone screen is on hold.
+
+## Ready to sell
+No company pays until every line is true and has been checked. The owner makes the final decision.
+
+| Area | The bar | On 2026-12-22 |
+|---|---|---|
+| **Real results** | Agents tested on a real model with real sample files. Accuracy and cost per finished job are written down | Not started: stand-ins only |
+| **Proof of value** | Before and after figures for each company: time per job, jobs done, mistakes found | Not built |
+| **Data separation** | A user or agent of one company can never reach another's data. Checked by someone who did not build it | In progress (step 1.0) |
+| **Security** | All high and medium findings fixed, then an outside security test | Fixes in progress; outside test not arranged |
+| **Limits** | Monthly AI cap per company that stops the work, not only a warning | Built, but only warns |
+| **Hosting** | Secure server, encrypted connections, monitoring that alerts the owner | Not built: runs on the owner's machine |
+| **Backups** | Daily encrypted backups, and a restore that has been practised | Not built |
+| **Recovery** | A crash loses no finished work and repeats no action | Built and tested with stand-ins |
+| **Undo and log** | Every agent change can be seen and undone | In progress (step 1.0) |
+| **Support** | A way to report problems, a stated reply time, and a status page | Not started |
+| **Legal** | Contract, privacy terms and consent wording checked by a lawyer | Not started |
+
+First comes a pilot with one friendly company, on real but low-risk work, before the first full-price customer.
