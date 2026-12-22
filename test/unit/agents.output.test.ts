@@ -55,8 +55,8 @@ describe("invalid-output policy (bounded re-ask)", () => {
     expect(d).toEqual({ action: "fail_execution", chargeTo: "task_attempt", reason: "provider_attempts_exhausted" });
   });
 
-  it("property: from any state, repeated invalid output ends in fail_execution within maxSchemaReasks + 1 steps", () => {
-    fc.assert(
+  it("property: from any state, repeated invalid output ends in fail_execution within maxSchemaReasks + 1 steps", async () => {
+    await fc.assert(
       fc.property(
         fc.nat(5),
         fc.nat(5),
