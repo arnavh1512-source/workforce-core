@@ -100,19 +100,36 @@ async function world(ids: string[]) {
 
 /** Run the weekly report of `client` for each of the given Mondays (the scheduler makes one objective per week). */
 async function runWeeks(w: Awaited<ReturnType<typeof world>>, client: string, mondays: string[]) {
+  const config = w.clients.all().find((c) => c.id === client)!;
   for (const m of mondays) {
-    const created = (await w.scheduler.tick(new Date(`${m}T03:30:00Z`))).find((r) => r.kind === "weekly_report" && r.client === client);
-    if (!created?.objectiveId) continue;
+    // The fixture implements weekly agents only. Do not schedule unrelated daily or monthly work.
+    const created = await w.scheduler.weeklyTrigger(config, new Date(`${m}T03:30:00Z`));
+    expect(created.outcome).toBe("created");
+    if (!created.objectiveId) throw new Error(`missing weekly objective for ${client} on ${m}`);
     w.engine.start();
     try {
-      await w.orch.runUntilSettled(created.objectiveId, { timeoutMs: 30_000 });
+      const summary = await w.orch.runUntilSettled(created.objectiveId, { timeoutMs: 30_000 });
+      const reviewed = await db.pool.query(
+        `SELECT 1 FROM wf.tasks t JOIN wf.verdicts v ON v.task_id = t.id
+          WHERE t.objective_id = $1 AND t.idempotency_key = 'plan:draft' AND v.enforced LIMIT 1`, [created.objectiveId],
+      );
+      expect(reviewed.rowCount, `${client} on ${m}: ${JSON.stringify(summary)}`).toBe(1);
     } finally {
       await w.engine.stop();
     }
   }
 }
 const mondays = (from: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 7 * 86_400_000).toISOString().slice(0, 10));
-const rate = async (loop: ImprovementLoop, client: string, from: Date, to: Date) => loop.store.liveStats(client, from, to);
+// Each client has its own fixture history. Anchor the half-open window to the
+// stored timestamps, since the JS clock can move relative to PostgreSQL.
+async function rate(loop: ImprovementLoop, client: string, appliedAt?: Date) {
+  const { rows: [window] } = await db.pool.query(
+    `SELECT min(created_at) AS first_run, max(created_at) + interval '1 millisecond' AS end_exclusive
+       FROM wf.objectives WHERE project_id = $1`, [client],
+  );
+  if (!window.first_run) throw new Error(`no objectives for ${client}`);
+  return loop.store.liveStats(client, appliedAt ?? window.first_run, window.end_exclusive);
+}
 
 describe("the self-improvement loop, end to end", () => {
   /** Add-on C: a person applies every new rule (the console's Apply, as wf_human). */
@@ -121,9 +138,8 @@ describe("the self-improvement loop, end to end", () => {
   it("a recurring failure is captured, a fix is proposed and recommended, a person applies it, and the rejection rate falls; a bad candidate is refused", async () => {
     const w = await world(["lp"]);
     mistakes.set("lp", "cause");
-    const t0 = new Date();
     await runWeeks(w, "lp", mondays("2026-10-05", 6));
-    const before = await rate(w.loop, "lp", t0, new Date());
+    const before = await rate(w.loop, "lp");
     expect(before.runs).toBe(6);
     expect(before.rejectionRate).toBe(1); // every first draft stated a cause without data
 
@@ -150,9 +166,9 @@ describe("the self-improvement loop, end to end", () => {
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.audit_log WHERE action = 'improvement_applied_by_operator'`)).rows[0].n).toBe(1);
 
     // Live: the next runs use the new guidance (recorded per task) and pass first time.
-    const t1 = new Date();
+    const t1 = new Date(change.applied_at!);
     await runWeeks(w, "lp", mondays("2026-11-16", 3));
-    const after = await rate(w.loop, "lp", t1, new Date());
+    const after = await rate(w.loop, "lp", t1);
     expect(after.runs).toBe(3);
     expect(after.rejectionRate).toBe(0);
     expect(after.firstPassRate).toBe(1);
@@ -175,13 +191,13 @@ describe("the self-improvement loop, end to end", () => {
     await db.pool.query(`UPDATE wf.improvement_changes SET applied_at = applied_at - interval '25 hours' WHERE applied_by = 'system'`);
     await db.pool.query(`ALTER TABLE wf.improvement_changes ENABLE TRIGGER improvement_changes_guard`);
     // History: half the drafts carry an uncited number; the other half are clean.
-    const t0 = new Date();
     // Enough history that the held-out set can show a gain beyond the noise of three runs.
     for (const [i, m] of mondays("2026-06-01", 16).entries()) {
       mistakes.set("lq", i % 2 === 0 ? "uncited" : "none");
       await runWeeks(w, "lq", [m]);
     }
-    const before = await rate(w.loop, "lq", t0, new Date());
+    const before = await rate(w.loop, "lq");
+    expect(before.runs).toBe(16);
     expect(before.rejectionRate).toBe(0.5);
     const tick = await w.loop.tick();
     const applied = tick.considered.find((c) => c.recommended);
@@ -194,7 +210,7 @@ describe("the self-improvement loop, end to end", () => {
     if (rolled.length === 0) throw new Error("expected a rollback");
     expect(rolled).toEqual([{ changeId: applied!.changeId, reason: "automatic rollback: first-pass rate fell from 50% to 0% after the change (3 runs)" }]);
     const ch0 = (await w.loop.store.changes()).find((c) => c.id === applied!.changeId)!;
-    const afterLive = await rate(w.loop, "lq", new Date(ch0.applied_at!), new Date());
+    const afterLive = await rate(w.loop, "lq", new Date(ch0.applied_at!));
     expect(afterLive).toMatchObject({ runs: 3, rejectionRate: 1, firstPassRate: 0 }); // and rejections rose from 50% to 100%
     const ch = (await w.loop.store.changes()).find((c) => c.id === applied!.changeId)!;
     expect(ch.status).toBe("rolled_back");

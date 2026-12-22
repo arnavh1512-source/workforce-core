@@ -154,14 +154,14 @@ describe("leases and fencing in the trigger", () => {
     await setStatus(q(), id, "CLAIMED", "", { leaseSeconds: SHORT_LEASE });
     await q().query(`UPDATE wf.tasks SET lease_expires_at = lease_expires_at + interval '0.01 seconds' WHERE id=$1`, [id]); // live heartbeat ok
     await setStatus(q(), id, "IN_PROGRESS");
-    await waitPastShortLease();
+    await waitPastShortLease(q(), id);
     expect(await pgCode(q().query(`UPDATE wf.tasks SET lease_expires_at = clock_timestamp() + interval '1 minute' WHERE id=$1`, [id]))).toBe("WF006");
     expect(await pgCode(setStatus(q(), id, "REVIEW"))).toBe("WF037");
     expect(await status(q(), id)).toBe("IN_PROGRESS");
 
     const id2 = await driveTo(q(), obj, "READY");
     await setStatus(q(), id2, "CLAIMED", "", { leaseSeconds: SHORT_LEASE });
-    await waitPastShortLease();
+    await waitPastShortLease(q(), id2);
     expect(await pgCode(setStatus(q(), id2, "IN_PROGRESS"))).toBe("WF033");
   });
 });
@@ -176,11 +176,11 @@ describe("crash reclaim and poison-pill guard (ADR-0015)", () => {
     const id2 = await createTask(q(), obj, { maxUnstarted: 2 });
     await setStatus(q(), id2, "READY");
     await setStatus(q(), id2, "CLAIMED", "", { leaseSeconds: SHORT_LEASE });
-    await waitPastShortLease();
+    await waitPastShortLease(q(), id2);
     expect(await pgCode(setStatus(q(), id2, "READY", "unstarted_expiries = unstarted_expiries + 1, task_attempt = task_attempt + 1"))).toBe("WF034");
     await setStatus(q(), id2, "READY", "unstarted_expiries = unstarted_expiries + 1");
     await setStatus(q(), id2, "CLAIMED", "", { leaseSeconds: SHORT_LEASE });
-    await waitPastShortLease();
+    await waitPastShortLease(q(), id2);
     expect(await pgCode(setStatus(q(), id2, "READY", "unstarted_expiries = unstarted_expiries + 1"))).toBe("WF035");
     await setStatus(q(), id2, "FAILED", "unstarted_expiries = unstarted_expiries + 1");
     expect(await status(q(), id2)).toBe("FAILED");

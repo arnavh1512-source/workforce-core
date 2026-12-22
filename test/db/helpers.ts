@@ -212,4 +212,12 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Short real leases: claim with a 0.15 s lease, then wait past it. No trigger is bypassed. */
 export const SHORT_LEASE = 0.15;
-export const waitPastShortLease = () => sleep(250);
+export async function waitPastShortLease(q: pg.Pool | pg.PoolClient, id: string) {
+  // The trigger uses PostgreSQL time. A JavaScript timer alone cannot establish expiry.
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const { rows } = await q.query("SELECT lease_expires_at < clock_timestamp() AS expired FROM wf.tasks WHERE id = $1", [id]);
+    if (rows[0]?.expired) return;
+    await sleep(20);
+  }
+  throw new Error(`short lease for ${id} did not expire`);
+}
