@@ -177,13 +177,15 @@ const zodOf = (s: unknown) => {
   try { return compileSchema(s, "t").zod; } catch { return z.fromJSONSchema(s as never) as z.ZodType; }
 };
 
+/** Hundreds of generated schemas each: seconds of pure work, more on a busy machine. */
+const SLOW = 60_000;
 describe("properties of the conversion", () => {
   it("every random schema converts, and the result holds nothing the provider refuses", () => {
     fc.assert(fc.property(root, ({ schema }) => {
       const r = toStrictSchema(schema);
       expect(r.ok ? refusedIn(r.schema) : r.reason).toEqual([]);
     }), { numRuns: 500 });
-  });
+  }, SLOW);
 
   it("a value that fits the original also fits the strict form", () => {
     let fitting = 0;
@@ -195,7 +197,7 @@ describe("properties of the conversion", () => {
       expect(zodOf(r.schema).safeParse(value).success).toBe(true);
     }), { numRuns: 1000 });
     expect(fitting).toBeGreaterThan(700);
-  });
+  }, SLOW);
 
   it("is deterministic, does not depend on the order of keywords, and can be applied twice", () => {
     const reversed = (s: any): any => Array.isArray(s) ? s.map(reversed) : s && typeof s === "object"
@@ -207,7 +209,7 @@ describe("properties of the conversion", () => {
       expect(JSON.stringify(toStrictSchema(reversed(schema)))).toBe(JSON.stringify(a));
       expect(a.ok && toStrictSchema(a.schema)).toEqual(a);
     }), { numRuns: 300 });
-  });
+  }, SLOW);
 });
 
 // --- per-request limits ---

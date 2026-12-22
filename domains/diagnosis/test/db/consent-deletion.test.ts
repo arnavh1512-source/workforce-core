@@ -166,6 +166,20 @@ describe("consent", () => {
       expect(await run(p, services, true)).toMatchObject({ status: "done", intake: { consent: [] } });
     });
   });
+
+  it("the consent is checked against the models a run really uses, not the definitions' own", async () => {
+    const p = project(), { services } = await worker(p);
+    await grant(p, { days: 0 });
+    const run = (model?: string) => new DiagnosisPipeline({
+      project: p, services, ownership: q, owner: "w1",
+      ...(model ? { models: { verifier: { model, tier: "large" as const, justification: "comparison" } } } : {}),
+      providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live: true, generate: (x, o) => f.generate(x, o) }; },
+    }).run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: "cafe", plants: [] }) });
+    expect(await run()).toMatchObject({ status: "done", intake: { consent: [] } });
+    const opus = await run("claude-opus-5-6");
+    expect(opus).toMatchObject({ status: "done" });
+    expect(opus.status === "done" && opus.intake.consent).toEqual([expect.stringMatching(/claude-opus-5-6: its provider keeps what it is sent for 30 days/)]);
+  });
 });
 
 describe("who may do it", () => {

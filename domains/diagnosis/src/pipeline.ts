@@ -156,7 +156,7 @@ export class DiagnosisPipeline {
     for (const t of teamTools(s, (id) => id.replace(/^diagnosis-/, ""))) registry.register(t);
     const defs = await loadDefinitions(registry);
     let asked: Promise<void> | undefined;
-    this.aiConsent = () => (asked ??= aiConsentProblems(dom, [...new Set(ROLES.map((r) => selectModel(defs[r]).model))]).then(uncovered));
+    this.aiConsent = () => (asked ??= aiConsentProblems(dom, [...new Set(ROLES.map((r) => selectModel(defs[r], this.d.models?.[r]).model))]).then(uncovered));
     const fail = (step: Role, detail: string): DiagnosisOutcome => ({ status: "failed", step, detail, intake, runId: s.runId });
 
     // 3. Analysts, one per area.

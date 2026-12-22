@@ -24,6 +24,7 @@ export function memoryServices(): TaskServices {
         for (const r of a[1]) records.push({ id: records.length + 1, type: r.type, data: r.data, source: { file: a[0].fileName, row: r.row } });
         return { sourceId: files.size, duplicate: false, records: a[1].length, consentProblems: [] };
       }
+      case "d_diag_ai_check": return []; // only made-up businesses live here, so there is nobody's consent to check
       case "d_diag_records": return records.filter((r) => r.id > a[0]).slice(0, a[1]);
       case "d_diag_result_add": return results.add(a[0]), a[0];
       case "d_diag_finding_add": {
