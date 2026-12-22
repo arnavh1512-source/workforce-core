@@ -371,6 +371,12 @@ export class Queue {
     return Number(r.rows[0].remaining);
   }
 
+  /** Record usage of a model without a verified price, even after the lease was lost. Returns whether it is still held. */
+  async auditUnpricedUsage(c: Claim, worker: string, detail: Record<string, unknown>): Promise<boolean> {
+    const r = await this.w1(`SELECT wf.audit_unpriced_usage($1, $2, $3, $4) AS held`, [c.taskId, worker, c.fenceToken, JSON.stringify(detail)]);
+    return r.rows[0].held;
+  }
+
   async audit(action: string, subject: string, detail: Record<string, unknown>, as: "worker" | "orchestrator" = "worker"): Promise<void> {
     const run = as === "worker" ? this.w.bind(this) : this.o.bind(this);
     await run((x) => x.query(`SELECT wf.audit_event($1, $2, $3)`, [action, subject, JSON.stringify(detail)]));

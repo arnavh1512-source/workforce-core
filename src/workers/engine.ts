@@ -308,6 +308,11 @@ export class WorkerEngine {
             throw err;
           }
         },
+        onUnpricedUsage: async (u) => {
+          if (this.killed) throw new LeaseLostError();
+          // Recorded even if the lease is gone (the money was spent); then a stale worker stops.
+          if (!(await queue.auditUnpricedUsage(claim, workerId, u))) throw new LeaseLostError();
+        },
         onUsage: async (u) => {
           if (this.killed) return;
           await queue.recordUsage({

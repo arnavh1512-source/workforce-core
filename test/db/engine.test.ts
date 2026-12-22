@@ -17,12 +17,13 @@ const DIR = join(import.meta.dirname, "../../definitions/agents");
 const prices = new PriceTable(ANTHROPIC_PRICES);
 
 // ---- tools used by the tool-using test agent ------------------------------
-const external = { plain: 0, native: 0, nativeKeys: new Map<string, unknown>(), hang: false };
+const external = { started: 0, plain: 0, native: 0, nativeKeys: new Map<string, unknown>(), hang: false };
 const sideEffect: ToolAdapter<{ note: string }> = {
   name: "record_note", description: "Record a note somewhere external (not idempotent).", intent: "write",
   inputSchema: z.strictObject({ note: z.string() }), requiredPermissions: ["notes:write"], sideEffects: "external_write",
   idempotency: "none", outputTrust: "trusted", interruptible: false, timeoutMs: 5000,
   execute: async () => {
+    external.started++;
     while (external.hang) await sleep(20);
     return { stored: ++external.plain };
   },
@@ -30,6 +31,7 @@ const sideEffect: ToolAdapter<{ note: string }> = {
 const nativeEffect: ToolAdapter<{ note: string }> = {
   ...sideEffect, name: "record_note_idem", description: "Record a note; the service deduplicates by idempotency key.", idempotency: "native",
   execute: async (_input, ctx) => {
+    external.started++;
     while (external.hang) await sleep(20);
     if (ctx.idempotencyKey && external.nativeKeys.has(ctx.idempotencyKey)) return external.nativeKeys.get(ctx.idempotencyKey);
     const r = { stored: ++external.native };
@@ -266,6 +268,51 @@ describe("end to end with scripted fake agents (no model calls)", () => {
     expect(audit.rows.map((x) => x.action)).toEqual(["plan_rejected", "plan_accepted"]);
   });
 
+  it("audits an unpriced model once and stops planning without another call", async () => {
+    const { q, objective } = setup();
+    const provider = new FakeAgentProvider(() => ({ submit: single() }));
+    const generate = provider.generate.bind(provider);
+    provider.generate = async (...args) => ({
+      ...await generate(...args), model: "unknown\u0000" + "x".repeat(20_000), providerRequestId: "y".repeat(20_000),
+    });
+    const orch = new Orchestrator({ queue: q, definitions: defs, registry, providerFor: () => provider, prices });
+    const id = await objective();
+    expect((await orch.plan(id)).ok).toBe(false);
+    expect(provider.calls).toBe(1);
+    expect((await q.getObjective(id)).status).toBe("CANCELLED");
+    const audit = await db.pool.query(`SELECT detail FROM wf.audit_log WHERE subject = $1 AND action = 'unpriced_provider_usage'`, [id]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].detail.providerRequestId).toHaveLength(256);
+    expect(audit.rows[0].detail.usage.inputTokens).toBeGreaterThan(0);
+    expect(audit.rows[0].detail).not.toHaveProperty("costUsd");
+  });
+
+  it("a worker's unpriced usage is recorded even when its task is cancelled while the model answers", async () => {
+    const { q, orch, objective } = setup();
+    const id = await objective();
+    behaviors.set("planner", scriptedPlanner(single()));
+    await orch.plan(id);
+    const provider = new FakeAgentProvider(() => ({ submit: { status: "completed", result: "x" } }));
+    const generate = provider.generate.bind(provider);
+    provider.generate = async (...args) => {
+      const reply = await generate(...args);
+      await q.cancelObjective(id, "operator"); // the lease is gone before the reply is recorded
+      return { ...reply, model: "another-model" };
+    };
+    const worker = new WorkerEngine({
+      queue: q, definitions: defs, registry, providerFor: () => provider, prices, workerId: "late", project: (await q.getObjective(id)).projectId,
+      concurrency: 1, leaseSeconds: 2, heartbeatMs: 200, pollMs: 15, runtime: { sleep: async () => {} },
+    });
+    worker.start();
+    await expect.poll(() => worker.finished.length, { timeout: 5000 }).toBe(1);
+    await worker.stop();
+    expect(worker.finished[0]!.outcome).toBe("lost");
+    const audit = await db.pool.query(`SELECT detail FROM wf.audit_log WHERE action = 'unpriced_provider_usage' AND detail->>'objectiveId' = $1`, [id]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0].detail).toMatchObject({ model: "another-model", requestedModel: "claude-haiku-5-5", worker: "late", leaseHeld: false, turn: 1 });
+    expect(audit.rows[0].detail.usage.inputTokens).toBeGreaterThan(0);
+  });
+
   it("planning that keeps failing ends the objective instead of looping", async () => {
     const { orch, objective, q } = setup();
     behaviors.set("planner", () => ({ submit: { mode: "single_agent", delegationReason: "none", tasks: [] } }));
@@ -332,18 +379,25 @@ describe("crash recovery with checkpoints and the idempotency ledger (in-process
     expect(used.rows).toEqual([{ versions: { "prompt_wording:tool-worker": 1 } }]);
   });
 
+  async function crashInsideTool(worker: WorkerEngine) {
+    const before = external.started;
+    external.hang = true;
+    worker.start();
+    try {
+      // A fixed delay can kill a busy worker before its ledger entry exists.
+      await expect.poll(() => external.started, { timeout: 5000 }).toBe(before + 1);
+    } finally {
+      try { await worker.kill(); } finally { external.hang = false; }
+    }
+  }
+
   it("a crash during a non-idempotent effect: the outcome is in doubt, so the task stops and is escalated instead of retrying", async () => {
     const { orch, engine, objective } = setup({ leaseSeconds: 0.6, heartbeatMs: 150 });
     behaviors.set("planner", scriptedPlanner(toolPlan()));
     behaviors.set("tool-worker", (t) => (t.turn === 0 ? { call: [{ name: "record_note", input: { note: "x" } }] } : { submit: { status: "completed", result: "noted" } }));
     const o = await objective();
     await orch.plan(o);
-    external.hang = true;
-    const a = engine("crashing-engine");
-    a.start();
-    await sleep(300); // inside execute()
-    await a.kill();
-    external.hang = false;
+    await crashInsideTool(engine("crashing-engine"));
     await sleep(700);
     const before = external.plain;
     const b = engine("recovering-engine");
@@ -362,12 +416,7 @@ describe("crash recovery with checkpoints and the idempotency ledger (in-process
     const o = await objective();
     await orch.plan(o);
     const before = external.native;
-    external.hang = true;
-    const a = engine("crashing-engine");
-    a.start();
-    await sleep(300);
-    await a.kill();
-    external.hang = false; // the crashed execute now completes in the background
+    await crashInsideTool(engine("crashing-engine"));
     await sleep(700);
     const b = engine("recovering-engine");
     b.start();

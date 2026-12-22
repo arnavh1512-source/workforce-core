@@ -86,6 +86,8 @@ export type RunOptions = {
   remainingBudgetUsd?: () => Promise<number> | number;
   resume?: RuntimeState | null;
   onCheckpoint?: (state: RuntimeState, taint: { tainted: boolean; by?: string }) => Promise<void>;
+  /** Usage of a model without a verified price: recorded without inventing a dollar amount. */
+  onUnpricedUsage?: (u: { model: string; requestedModel: string; providerRequestId: string | null; usage: RuntimeState["usage"]; turn: number }) => Promise<void>;
   onUsage?: (u: { model: string; usage: RuntimeState["usage"]; costUsd: number; turn: number }) => Promise<void>;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
@@ -106,6 +108,21 @@ const REQUEST_OVERHEAD_TOKENS = 1000;
 const COUNT_MARGIN = 1.1;
 /** A cut-off reply is asked for again with more room, up to this (longer replies should be streamed). */
 const MAX_GROWN_OUTPUT_TOKENS = 16_000;
+
+/** True when `returned` is a dated snapshot (YYYYMMDD, a real calendar day) of the requested model. */
+function isDatedSnapshot(requested: string, returned: string): boolean {
+  const m = returned.startsWith(`${requested}-`) ? /^([1-9]\d{3})(\d{2})(\d{2})$/.exec(returned.slice(requested.length + 1)) : null;
+  if (!m) return false;
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  const date = new Date(`${day}T00:00:00Z`);
+  // JavaScript rolls 30 February into March; compare to refuse that.
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+/** Provider-supplied identifiers, made safe for the size-limited jsonb audit log. */
+function auditIdentifier(value: string): string {
+  return value.slice(0, 256).replace(/[\u0000\uD800-\uDFFF]/gu, "?");
+}
 
 /**
  * The generic agent runtime. Any definition runs through this one loop; the
@@ -208,7 +225,8 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       // Every later turn resends the conversation; a single-turn agent would only pay for the write.
       ...(limits.maxTurns > 1 ? { cachePrompt: true } : {}),
     };
-    if (promptTokens() >= limits.maxInputTokens) {
+    const inputLeft = limits.maxInputTokens - promptTokens();
+    if (inputLeft <= 0) {
       return finish({ status: "failed", reason: "token_limit", detail: "input token budget used up", retryable: true });
     }
     // Add-on E: scan the whole prompt (and stop if a tool result already tripped) before the model sees it.
@@ -220,6 +238,27 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     }
     // Bytes of the serialised request bound its token count from above (ADR-0019, A5).
     const inputUpper = Buffer.byteLength(JSON.stringify(request), "utf8") + REQUEST_OVERHEAD_TOKENS;
+    // Bytes overstate tokens several times over. Before refusing on that
+    // estimate, ask the provider for the real count, at most once (ADR-0037).
+    let asked: { counted: number | null; failure?: ProviderError } | null = null;
+    const exactCount = async (): Promise<{ counted: number | null; failure?: ProviderError }> => {
+      if (asked) return asked;
+      try {
+        const n = (await opts.provider.countTokens?.(request, { signal })) ?? NaN;
+        asked = { counted: Number.isFinite(n) && n > 0 ? n : null };
+      } catch (err) {
+        asked = { counted: null, ...(err instanceof ProviderError ? { failure: err } : {}) };
+      }
+      return asked;
+    };
+    // Token budget: only a real count may refuse here; without one the spend guard below still holds.
+    if (inputUpper > inputLeft) {
+      const { counted } = await exactCount();
+      if (signal.aborted) return finish(stopped());
+      if (counted !== null && counted > inputLeft) {
+        return finish({ status: "failed", reason: "token_limit", detail: `the next request needs ${counted} input tokens; ${inputLeft} left`, retryable: true });
+      }
+    }
     const runLeft = limits.maxCostUsd - state.costUsd;
     // Spend guard: refuse a call whose worst case could exceed what is left.
     const objectiveLeft = opts.remainingBudgetUsd ? await opts.remainingBudgetUsd() : Infinity;
@@ -228,18 +267,12 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     let inputBound = inputUpper;
     try {
       worst = opts.prices.worstCase(model.model, inputUpper, request.maxOutputTokens);
-      // Bytes overstate tokens several times over. Before refusing on that
-      // estimate, ask the provider for the real count (ADR-0037).
-      if (worst > left && opts.provider.countTokens) {
-        let counted = NaN;
-        try {
-          counted = await opts.provider.countTokens(request, { signal });
-        } catch (err) {
-          // A busy counter says nothing about the budget: try the task again later.
-          if (!signal.aborted && err instanceof ProviderError && err.retryable) return finish({ status: "failed", reason: "provider_error", detail: `the token counter failed (${err.kind}), and the byte estimate alone is over the budget`, retryable: true });
-        }
+      if (worst > left) {
+        const { counted, failure } = await exactCount();
         if (signal.aborted) return finish(stopped());
-        if (Number.isFinite(counted) && counted > 0) {
+        // A busy counter says nothing about the budget: try the task again later.
+        if (failure?.retryable) return finish({ status: "failed", reason: "provider_error", detail: `the token counter failed (${failure.kind}), and the byte estimate alone is over the budget`, retryable: true });
+        if (counted !== null) {
           inputBound = Math.min(inputUpper, Math.ceil(counted * COUNT_MARGIN) + REQUEST_OVERHEAD_TOKENS);
           worst = opts.prices.worstCase(model.model, inputBound, request.maxOutputTokens);
         }
@@ -281,6 +314,10 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       }
       const cap = Math.min(policy.backoff.maxMs, policy.backoff.baseMs * 2 ** (state.providerAttempts - 1));
       const delay = Math.max(policy.backoff.jitter === "full" ? random() * cap : cap, pe.retryAfterMs ?? 0);
+      // Never retry before the provider allows it, and never wait past this run's own time limit.
+      if (!Number.isFinite(delay) || delay >= def.timeoutMs - (now() - started)) {
+        return finish({ status: "provider_exhausted", detail: `the next retry is due in ${delay} ms, after this run's time limit; last: ${pe.kind}: ${pe.message}` });
+      }
       try {
         await sleep(delay, signal);
       } catch {
@@ -289,23 +326,40 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       continue;
     }
 
-    // Batch 4: a reply from another model is refused (dated snapshot names of the same model are accepted).
-    if (response.model !== model.model && !response.model.startsWith(`${model.model}-`)) {
-      return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${response.model}, not ${model.model}; models are never switched mid-task`, retryable: false });
-    }
+    // Every reply is paid for, so it is recorded before anything can refuse it.
     state.turns++;
-    let callCost: number;
-    try {
-      callCost = opts.prices.cost(response.model, response.usage);
-    } catch (err) {
-      return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
-    }
     state.usage.inputTokens += response.usage.inputTokens;
     state.usage.outputTokens += response.usage.outputTokens;
     state.usage.cacheReadTokens += response.usage.cacheReadTokens;
     state.usage.cacheWriteTokens += response.usage.cacheWriteTokens;
-    state.costUsd += callCost;
-    await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
+    const sameModel = response.model === model.model || isDatedSnapshot(model.model, response.model);
+    const pricedAs = opts.prices.has(response.model) ? response.model : sameModel ? model.model : null;
+    if (pricedAs) {
+      let callCost: number;
+      try {
+        callCost = opts.prices.cost(pricedAs, response.usage);
+      } catch (err) {
+        return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
+      }
+      state.costUsd += callCost;
+      await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
+    } else {
+      const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
+      try {
+        await opts.onUnpricedUsage?.({
+          model: auditIdentifier(response.model), requestedModel: auditIdentifier(model.model), turn: state.turns,
+          providerRequestId: response.providerRequestId == null ? null : auditIdentifier(response.providerRequestId),
+          usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
+        });
+      } catch (err) {
+        if (err instanceof LeaseLostError) return finish({ status: "lost" });
+        throw err;
+      }
+    }
+    // Batch 4: a reply from another model is refused (dated snapshot names of the same model are accepted).
+    if (!sameModel) {
+      return finish({ status: "failed", reason: "provider_error", detail: `the provider answered with model ${auditIdentifier(response.model)}, not ${model.model}; models are never switched mid-task`, retryable: false });
+    }
 
     // Only a complete reply may enter the conversation or be acted on. A cut-off
     // tool call can look valid, and a saved one would run on resume (ADR-0037).

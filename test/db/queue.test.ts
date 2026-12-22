@@ -101,6 +101,43 @@ describe("lease fencing (the specification's five-step test)", () => {
     expect(outputs.rows[0].n).toBe(1);
   });
 
+  it("records unpriced usage for the lease that spent it, and refuses any other attribution", async () => {
+    const o = await newObjective(q);
+    await q.persistPlan(o, plan({ only: [] }));
+    const c = (await claim("auditor", 30))!;
+    await q.start(c, "auditor");
+    await expect(q.auditUnpricedUsage(c, "other", {})).rejects.toMatchObject({ sqlState: "WF074" });
+    await expect(q.auditUnpricedUsage({ ...c, fenceToken: String(BigInt(c.fenceToken) + 1000n) }, "auditor", {})).rejects.toMatchObject({ sqlState: "WF074" });
+    await expect(q.audit("unpriced_provider_usage", c.taskId, {})).rejects.toMatchObject({ sqlState: "WF074" });
+    await expect(q.audit("unpriced_provider_usage", "not-a-uuid", {})).rejects.toMatchObject({ sqlState: "WF074" });
+    expect(await q.auditUnpricedUsage(c, "auditor", {
+      model: "unknown", worker: "other", objectiveId: "incorrect", fenceToken: "0", leaseHeld: false, costUsd: 99,
+    })).toBe(true);
+    const audit = await db.pool.query("SELECT detail FROM wf.audit_log WHERE action = 'unpriced_provider_usage' AND subject = $1", [c.taskId]);
+    expect(audit.rows).toEqual([{ detail: { model: "unknown", worker: "auditor", objectiveId: o, fenceToken: c.fenceToken, leaseHeld: true } }]);
+    await q.submitOutput(c, "auditor", { status: "completed", result: "done" }, "trusted");
+  });
+
+  it("still records unpriced usage after the lease was lost or taken over: the money was spent", async () => {
+    const o = await newObjective(q);
+    await q.persistPlan(o, plan({ only: [] }));
+    const a = await claimStart("slow", 0.3);
+    await sleep(400);
+    expect(await q.auditUnpricedUsage(a, "slow", { turn: 1 })).toBe(false); // expired, not reclaimed yet
+    await q.reapExpired();
+    const b = await claimStart("next");
+    expect(b.taskId).toBe(a.taskId);
+    expect(await q.auditUnpricedUsage(a, "slow", { turn: 2 })).toBe(false); // another worker holds it now
+    await q.submitOutput(b, "next", { status: "completed", result: "done" }, "trusted");
+    expect(await q.auditUnpricedUsage(b, "next", { turn: 3 })).toBe(false);
+    const audit = await db.pool.query("SELECT detail FROM wf.audit_log WHERE action = 'unpriced_provider_usage' AND subject = $1 ORDER BY id", [a.taskId]);
+    expect(audit.rows.map((r) => r.detail)).toEqual([
+      { turn: 1, objectiveId: o, worker: "slow", fenceToken: a.fenceToken, leaseHeld: false },
+      { turn: 2, objectiveId: o, worker: "slow", fenceToken: a.fenceToken, leaseHeld: false },
+      { turn: 3, objectiveId: o, worker: "next", fenceToken: b.fenceToken, leaseHeld: false },
+    ]);
+  });
+
   it("even before reclaim, an expired lease cannot write (database clock, no reaper needed)", async () => {
     const o = await newObjective(q);
     await q.persistPlan(o, plan({ only: [] }));
@@ -108,6 +145,23 @@ describe("lease fencing (the specification's five-step test)", () => {
     await sleep(300);
     await expect(q.submitOutput(a, "lonely", { status: "completed", result: "late" }, "trusted")).rejects.toBeInstanceOf(StaleWriteError);
     expect(await q.heartbeat(a, "lonely", 30)).toBe("lost");
+  });
+
+  it("rejects invalid heartbeat durations without changing the live lease", async () => {
+    const o = await newObjective(q);
+    await q.persistPlan(o, plan({ only: [] }));
+    const c = await claimStart("bounded");
+    const expiry = async () =>
+      (await db.pool.query("SELECT lease_expires_at::text AS expiry FROM wf.tasks WHERE id = $1", [c.taskId])).rows[0].expiry;
+    const original = await expiry();
+    for (const duration of [3600.001, 86400, 0, -1, 0.0000001, NaN]) {
+      await expect(q.heartbeat(c, "bounded", duration)).rejects.toMatchObject({ sqlState: "WF072" });
+      expect(await expiry()).toBe(original);
+    }
+    expect(await q.heartbeat(c, "other", 86400)).toBe("lost");
+    expect(await q.heartbeat(c, "bounded", 3600)).toBe("ok");
+    expect(await expiry()).not.toBe(original);
+    await q.submitOutput(c, "bounded", { status: "completed", result: "done" }, "trusted");
   });
 
   it("heartbeats extend a live lease", async () => {
