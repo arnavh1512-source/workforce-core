@@ -183,14 +183,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     return finish({ status: "failed", reason: "internal_error", detail: "output schema must be an object to be submitted as a tool", retryable: false });
   }
   // The tool list is fixed for the whole run (batch 4): never added to or removed from mid-task.
-  const tools: readonly ToolSpec[] = Object.freeze([
-    ...def.resolvedTools.map(toToolSpec),
-    {
-      name: SUBMIT_RESULT,
-      description: "Submit your final result. Call this exactly once when you are done; the input must match the result schema.",
-      inputSchema: def.outputSchema.json as ToolSpec["inputSchema"],
-    },
-  ]);
+  const tools: readonly ToolSpec[] = Object.freeze(toolSpecs(def));
   // Fixed at the first turn: the current models refuse a conversation whose
   // earlier parts were edited, and guidance can change between attempts.
   const system = state.system ??= opts.promptAddendum?.trim()
@@ -471,6 +464,18 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       `$${Math.max(0, limits.maxCostUsd - state.costUsd).toFixed(4)}.`
     );
   }
+}
+
+/** Every tool an agent is given, submit_result last. */
+export function toolSpecs(def: AgentDefinition): ToolSpec[] {
+  return [
+    ...def.resolvedTools.map(toToolSpec),
+    {
+      name: SUBMIT_RESULT,
+      description: "Submit your final result. Call this exactly once when you are done; the input must match the result schema.",
+      inputSchema: def.outputSchema.json as ToolSpec["inputSchema"],
+    },
+  ];
 }
 
 function systemPrompt(def: AgentDefinition): string {

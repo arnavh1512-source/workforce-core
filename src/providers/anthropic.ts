@@ -17,6 +17,7 @@ import type {
   ToolChoice as AnthropicToolChoice,
 } from "@anthropic-ai/sdk/resources/messages/messages";
 import { sortKeys } from "../core/canonical.ts";
+import { planStrictTools } from "./strict-tools.ts";
 import {
   ProviderError,
   type ChatMessage,
@@ -40,6 +41,8 @@ export type AnthropicProviderOptions = {
   timeoutMs?: number;
   /** Injected for fixture replay at the HTTP layer. */
   fetch?: typeof globalThis.fetch;
+  /** ADR-0039: send tools as strict where their schema allows it. Off by default. Do not change it while a task is between attempts. */
+  strictTools?: boolean;
 };
 
 /**
@@ -58,9 +61,11 @@ export class AnthropicProvider implements ModelProvider {
   readonly endpoint: string;
   private readonly client: Anthropic;
   private readonly timeoutMs: number | null;
+  private readonly strictTools: boolean;
 
   constructor(options: AnthropicProviderOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? null;
+    this.strictTools = options.strictTools ?? false;
     this.client = new Anthropic({
       apiKey: options.apiKey ?? process.env.ANTHROPIC_API_KEY ?? null,
       // Explicit null stops the SDK from reading ANTHROPIC_BASE_URL silently.
@@ -74,7 +79,7 @@ export class AnthropicProvider implements ModelProvider {
   }
 
   async generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse> {
-    const params = toAnthropicParams(request);
+    const params = toAnthropicParams(request, { strictTools: this.strictTools });
     try {
       const { data, request_id } = await this.client.messages
         .create(params, { signal: options?.signal, timeout: this.timeoutMs ?? requestTimeoutMs(params.max_tokens) })
@@ -87,7 +92,7 @@ export class AnthropicProvider implements ModelProvider {
 
   /** ADR-0037: the provider's own count of this request's input tokens. No model runs and nothing is billed. */
   async countTokens(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<number> {
-    const { max_tokens: _max, stop_sequences: _stop, ...prompt } = toAnthropicParams(request);
+    const { max_tokens: _max, stop_sequences: _stop, ...prompt } = toAnthropicParams(request, { strictTools: this.strictTools });
     try {
       return (await this.client.messages.countTokens(prompt as MessageCountTokensParams, { signal: options?.signal })).input_tokens;
     } catch (err) {
@@ -103,7 +108,7 @@ export function requestTimeoutMs(maxOutputTokens: number): number {
   return Math.max(MIN_TIMEOUT_MS, maxOutputTokens * 25);
 }
 
-export function toAnthropicParams(req: GenerateRequest): MessageCreateParamsNonStreaming {
+export function toAnthropicParams(req: GenerateRequest, options: { strictTools?: boolean } = {}): MessageCreateParamsNonStreaming {
   const params: MessageCreateParamsNonStreaming = {
     model: req.model,
     max_tokens: req.maxOutputTokens,
@@ -112,9 +117,13 @@ export function toAnthropicParams(req: GenerateRequest): MessageCreateParamsNonS
   if (req.system !== undefined) params.system = req.system;
   if (req.stopSequences?.length) params.stop_sequences = req.stopSequences;
   if (req.tools?.length) {
-    params.tools = req.tools.map(
-      (t): Tool => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Tool.InputSchema }),
-    );
+    const plan = options.strictTools ? planStrictTools(req.tools, req.model) : null;
+    params.tools = req.tools.map((t, i): Tool => {
+      const p = plan?.[i];
+      return p?.strict
+        ? { name: t.name, description: t.description, input_schema: p.schema as Tool.InputSchema, strict: true }
+        : { name: t.name, description: t.description, input_schema: t.inputSchema as Tool.InputSchema };
+    });
   }
   if (req.toolChoice) params.tool_choice = toToolChoice(req.toolChoice);
   if (req.effort) params.output_config = { effort: req.effort };
