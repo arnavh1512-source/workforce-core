@@ -1,0 +1,34 @@
+# Product plan and decisions
+
+**What this is:** infrastructure for running teams of AI agents inside a company. The 3D town, files and dashboards are how people see and direct the agents.
+
+Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real AI model is connected yet.
+
+## Decisions
+1. **Who makes the agents:** we do. Companies choose ready-made agents, switch them on per department and train them. Letting companies build their own comes later, so nothing we build now should rule it out.
+2. **Companies** are today's clients: a company id is the existing `project_id`. Each company's data is separate from every other's.
+3. **Departments:** HR, Finance, Sales, Customer Support, Legal/Compliance, IT, Procurement, Marketing, Invoices, Reports, Front Desk. A user sees only their own. A company admin sees every department of their own company, and those views are logged. The database enforces this.
+4. **Every change an agent makes** to files, tools or workflows needs a person's permission, a log entry and an undo.
+5. **File Sorter:** decides from what is in the file. It asks when unsure or when something is missing. Filing without asking is a standing permission that an admin switches on per department. It never moves a file to another department by itself: it asks, then sends it through the Courier.
+6. **Original files** will be kept, encrypted and separate per company. Agents see only masked text. This replaces the earlier rule that originals are never stored, for workspace files only.
+7. **Characters** stay 3D, drawn by our own code.
+8. **Model tiers:** small work on Haiku 5.5, mid-level on Sonnet 5.6, the biggest judgements on Opus 5.6.
+9. **AI cost:** each company uses its own Anthropic API key and pays Anthropic directly. There is no fallback to our key or another company's. We charge a base fee plus a price per department's agent team.
+10. **Where it runs:** on the owner's machine during Phase 1. Other companies need secure hosting first.
+
+## Steps
+Each step stops for the owner to test before the next begins.
+
+| Step | What |
+|---|---|
+| 1.0 | Companies, users, departments, admins, change log with undo |
+| 1.1 | Files: open, add, move, duplicate |
+| 1.2 | The town behind the login, with the new buildings |
+| 1.3 | File Sorter and Guide |
+| 1B | Department dashboards and the Courier |
+| 1.4 | Each company's own API key. Needed before any real model is used |
+| 2 | Agent catalogue, Connector, daily brief, Competitor Analyst, Marketing, entry-level roles, question inbox |
+| 3 | Training agent, learning log, Automation Builder, Advisor |
+| 4 | Feedback, owner dashboard, pricing |
+
+Phases 2 to 4 each get their own plan and approval first. The character that roams on a PC or phone screen is on hold.
