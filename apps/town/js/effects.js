@@ -77,7 +77,7 @@ export function createEffects(scene, { mobile = false } = {}) {
   }
 
   // --- call lines: dots that travel from the caller to the called ---
-  const LN = mobile ? 6 : 10, DOTS = 26;
+  const LN = mobile ? 6 : 10, DOTS = 34;
   const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7), new THREE.MeshBasicMaterial({ toneMapped: false }), LN * DOTS);
   dots.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LN * DOTS * 3), 3);
   dots.count = 0; dots.frustumCulled = false; dots.castShadow = false; scene.add(dots);
@@ -92,7 +92,7 @@ export function createEffects(scene, { mobile = false } = {}) {
   }
   function read(fn, tmp, out) { if (!fn) return; const r = typeof fn === 'function' ? fn(tmp) : fn; const v = r && r.x !== undefined ? r : tmp; out.set(v.x, v.y, v.z); }
 
-  function update(dt, time) {
+  function update(dt, time, camera) {
     let n = 0;
     for (let i = 0; i < N; i++) {
       const p = P[i]; if (p.life <= 0) continue; p.life -= dt; if (p.life <= 0) continue;
@@ -111,11 +111,12 @@ export function createEffects(scene, { mobile = false } = {}) {
     for (const l of links) {
       l.w += ((l.on ? 1 : 0) - l.w) * (1 - Math.exp(-(l.on ? 5 : 9) * dt)); if (!l.on && l.w < 0.01) { l.w = 0; l.a = l.b = null; continue; }
       l.t += dt; read(l.a, va, l.pa); read(l.b, vb, l.pb);
+      const big = camera ? Math.min(2.7, Math.max(1, Math.hypot(camera.position.x - (l.pa.x + l.pb.x) / 2, camera.position.y - 3, camera.position.z - (l.pa.z + l.pb.z) / 2) / 38)) : 1; // stays readable from far away
       const { pa, pb } = l, dist = Math.hypot(pa.x - pb.x, pa.z - pb.z), h = 1.6 + dist * 0.2, reach = Math.min(1, l.t * 2.2);
       for (let i = 0; i < DOTS; i++) {
         const u = ((i / DOTS + l.t * 0.16) % 1); if (u > reach) continue;
         const wv = (u * 3 - l.t * 1.5) % 1, wave = Math.max(0, 1 - Math.abs(((wv + 1) % 1) - 0.5) * 5); // bright packets run to the called one
-        const ends = Math.min(1, u * 7, (1 - u) * 7), s = (0.085 + wave * 0.15) * ends * l.w * (0.85 + dist * 0.012);
+        const ends = Math.min(1, u * 7, (1 - u) * 7), s = (0.1 + wave * 0.17) * ends * l.w * big;
         const y = pa.y + (pb.y - pa.y) * u + 0.85 + 4 * h * u * (1 - u) + Math.sin(u * 14 - time * 5) * 0.08, o = m * 16;
         M[o] = s; M[o + 5] = s; M[o + 10] = s; M[o + 15] = 1; M[o + 1] = M[o + 2] = M[o + 3] = M[o + 4] = M[o + 6] = M[o + 7] = M[o + 8] = M[o + 9] = M[o + 11] = 0;
         M[o + 12] = pa.x + (pb.x - pa.x) * u; M[o + 13] = y; M[o + 14] = pa.z + (pb.z - pa.z) * u;

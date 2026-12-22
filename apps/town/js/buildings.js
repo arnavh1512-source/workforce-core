@@ -239,7 +239,7 @@ const HOUSE = {
     h.garden(5.6, 5.7, 2.4, 4.6, 1.4); h.skylight(-5.6, 5.7, 2.3, 2.2, 1.1); h.ac(-1.6, 5.7, 2.4);
     h.terrace(p, c, '#dcead9');
     const cols = ['#ff7a5c', '#ffb13d', '#ffd84a', '#6fd06a', '#2fb8c8'];
-    const r = new Kit(); cols.forEach((col, i) => { r.add(rbox(1.35, 1, 1.9, 0.14, 2), col, { p: [-4 + i * 2, 0.5, 0], s: [1, 1.3 + i * 0.85, 1], top: lt(col, 0.35), glow: 0.42, gloss: 0.5 }); }); r.add(tube([[-4, 2.2, 1], [-2, 3.2, 1], [0, 3.5, 1], [2, 4.7, 1], [4, 5.9, 1]], 0.12, 20, 6), '#3a3f63', {}); cols.forEach((col, i) => r.add(ball(9, 7), WHITE, { p: [-4 + i * 2, [2.2, 3.2, 3.5, 4.7, 5.9][i], 1], s: 0.26, glow: 1 }));
+    const r = new Kit(); cols.forEach((col, i) => { r.add(rbox(1.35, 1, 1.9, 0.14, 2), col, { p: [-4 + i * 2, (1.3 + i * 0.85) / 2, 0], s: [1, 1.3 + i * 0.85, 1], top: lt(col, 0.35), glow: 0.42, gloss: 0.5 }); }); r.add(tube([[-4, 2, 0], [-2, 3, 0], [0, 3.6, 0], [2, 4.8, 0], [4, 5.5, 0]], 0.12, 20, 6), '#3a3f63', {}); cols.forEach((col, i) => r.add(ball(9, 7), WHITE, { p: [-4 + i * 2, [2, 3, 3.6, 4.8, 5.5][i], 0], s: 0.26, glow: 1 }));
     return { kit: r, at: [-2.2, 5.95, -1.4], move: (o, t, b) => { o.scale.y = 1 + Math.sin(t * (1.2 + b * 0.5)) * 0.05 * (1 + b * 0.5); } };
   },
   skyport(k, h, p) {
@@ -250,7 +250,7 @@ const HOUSE = {
       for (let i = 0; i < 6; i++) k.add(torus(5.28, 0.2, 5, 22, PI), i % 2 ? WHITE : c, { p: [0, 1.92, -3.7 + i * 1.5], s: [1, 0.8, 2.6] });
       k.add(extrude('barrel2', (s) => { s.moveTo(-3.6, 0); s.lineTo(-3.6, 1.8); s.absarc(0, 1.8, 3.6, PI, 0, true); s.lineTo(3.6, 0); }, 0.3, 0.05, 12), '#45507a', { p: [0, 0, 4.15], s: [1, 0.86, 1], glow: -0.8 });
       // gliders hanging in the opening
-      for (const [x, y, col] of [[-1.5, 3.2, '#ff6b5e'], [1.6, 2.3, '#ffd34d']]) k.add(cone(1.5, 0.5, 3), col, { p: [x, y, 4.5], r: [-PI / 2 + 0.3, 0, 0], s: [1, 1, 0.5], glow: 0.4 });
+      for (const [x, y, col] of [[-1.5, 3.2, '#ff6b5e'], [1.6, 2.3, '#ffd34d']]) for (const s of [-1, 1]) k.add(extrude('wing' + s, (q) => { q.moveTo(0, 0.6); q.lineTo(s * 1.5, -0.35); q.quadraticCurveTo(s * 0.7, -0.05, 0, -0.45); }, 0.1, 0.02), s > 0 ? col : WHITE, { p: [x, y, 4.42], r: [0, s * 0.12, 0], glow: 0.4 });
     });
     k.add(rbox(8.4, 4, 8.4, 0.35, 2), wall, { p: [-4.9, 2, -0.3], top: '#f6faff' }); k.add(rbox(8.8, 0.45, 8.8, 0.18, 2), WHITE, { p: [-4.9, 4.05, -0.3] }); k.add(rbox(18, 0.5, 8.8, 0.14), dk(c, 0.3), { p: [0, 0.2, -0.3] });
     k.add(rbox(3.6, 2.9, 0.2, 0.1), WHITE, { p: [-6.6, 1.65, 3.92] }); for (let i = 0; i < 5; i++) k.add(rbox(3.3, 0.5, 0.12, 0.05), i % 2 ? '#ffb13d' : '#ffc566', { p: [-6.6, 0.5 + i * 0.54, 4.02] });

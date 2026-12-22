@@ -44,13 +44,13 @@ function wheels() {
 }
 function beamTexture() {
   const n = 64, d = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n, w = 0.25 + v * 0.75, a = Math.max(0, 1 - Math.abs(u) / w) ** 1.3 * (1 - v) ** 1.5 * Math.min(1, v * 14); const i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = d[i + 3] = a * 255; }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n, w = 0.42 + v * 0.58, a = Math.max(0, 1 - Math.abs(u) / w) ** 1.3 * (1 - v) ** 1.5 * Math.min(1, v * 14); const i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = d[i + 3] = a * 255; }
   const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
 export function createCars(scene, fx, { mobile = false } = {}) {
   const kinds = ['roadster', 'beetle', 'jeep', 'pickup'], geos = {}, wheelGeo = wheels(); for (const k of kinds) geos[k] = body(k);
-  const beamGeo = new THREE.PlaneGeometry(3.4, 7); beamGeo.rotateX(-Math.PI / 2); beamGeo.rotateY(Math.PI); beamGeo.translate(0, 0, 0);
+  const beamGeo = new THREE.PlaneGeometry(5.2, 8.5); beamGeo.rotateX(-Math.PI / 2); beamGeo.rotateY(Math.PI); beamGeo.translate(0, 0, 0);
   const beamMat = new THREE.MeshBasicMaterial({ color: '#ffe2a0', map: beamTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false, toneMapped: false });
   const MAX = 14, cars = [], _c = new THREE.Color();
   function make(kind) {
@@ -58,7 +58,7 @@ export function createCars(scene, fx, { mobile = false } = {}) {
     const m = new THREE.Mesh(g, toy); m.castShadow = m.receiveShadow = true; shadowRange(m, 0, g.userData.casters); chassis.add(m); chassis.position.y = -0.08; root.add(chassis);
     const axles = [1.25, -1.25].map((z) => { const a = new THREE.Mesh(wheelGeo, toy); a.position.set(0, WHEEL_R - 0.1, z); a.receiveShadow = false; a.castShadow = false; root.add(a); return a; });
     const seat = new THREE.Object3D(); seat.position.set(0, 0.5, -0.24); chassis.add(seat);
-    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 0.05, 5.3); beam.renderOrder = 5; root.add(beam);
+    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, -0.03, 6.1); beam.renderOrder = 5; root.add(beam);
     root.visible = false; scene.add(root);
     let honk = 0, t = Math.random() * 9, lastY = 0, pop = 0;
     const car = {
@@ -83,5 +83,5 @@ export function createCars(scene, fx, { mobile = false } = {}) {
     if (!car) return null; car.inUse = true; car.root.visible = true; car.paint(color || CAR_COLORS[turn % CAR_COLORS.length]); car.begin(); return car;
   }
   function freeCar(car) { if (!car || !car.inUse) return; car.inUse = false; car.root.visible = false; car.speed = 0; }
-  return { cars, takeCar, freeCar, update(dt, night) { beamMat.opacity = night * 0.5; for (const c of cars) if (c.inUse) { c.update(dt); c.beam.visible = night > 0.05; } } };
+  return { cars, takeCar, freeCar, update(dt, night) { beamMat.opacity = night * 0.62; for (const c of cars) if (c.inUse) { c.update(dt); c.beam.visible = night > 0.05; } } };
 }

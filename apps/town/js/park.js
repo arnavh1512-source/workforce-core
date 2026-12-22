@@ -186,7 +186,7 @@ export function createPark(scene, ctx) {
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix*vec4(position,1.0); w = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }',
       fragmentShader: `varying vec3 w; uniform float uTime, uNight; uniform vec3 c, deep, shal, sky, key; uniform sampler2D lamp; uniform vec4 map;
       void main(){ vec2 p = w.xz - c.xy; float d = length(p) / c.z; float t = uTime;
-        float rp = sin(length(p)*5.0 - t*4.0) * exp(-d*1.6); float wv = sin(w.x*2.1+t*1.1)*sin(w.z*1.9-t*0.9) + 0.6*sin((w.x+w.z)*1.3-t*0.7);
+        float rp = sin(length(p)*5.0 - t*4.0) * exp(-d*1.6); vec2 q = w.xz + 0.7*vec2(sin(w.z*0.9+t*0.3), sin(w.x*0.8-t*0.25)); float wv = sin(q.x*1.2+q.y*0.7+t*0.9)*sin(q.y*2.6-t*0.8) + 0.6*sin((q.x-q.y*1.7)*1.1-t*0.7);
         vec3 col = mix(deep, shal, smoothstep(0.25, 1.05, d + wv*0.04)); col += 0.10*smoothstep(0.75,1.0,wv) + 0.06*smoothstep(0.55,0.95,rp);
         col = mix(col, vec3(1.0), smoothstep(0.93,1.0,d+wv*0.02)*0.35);
         col *= mix(vec3(1.0), vec3(0.20,0.27,0.52), uNight); vec3 V = normalize(cameraPosition-w); col += sky*0.22*pow(1.0-V.y,2.0);

@@ -203,7 +203,7 @@ const POSE = {
   glide(o, p, t) {
     const b = sin(t * 1.8), f = sin(t * 5);
     o[HY] = 0.55 + b * 0.05; o[HZ] = -0.45; o[HRX] = 0.95; o[TX] = 0.1; o[NX] = -0.72; o[NZ] = b * 0.06;
-    L(o, 0.42, 1.55, 0.62); R(o, -0.42, 1.55, 0.62);
+    L(o, 0.44, 1.48, 0.55); R(o, -0.44, 1.48, 0.55);
     FL(o, 0.17, 0.62 + f * 0.05, -0.85, 1.4); FR(o, -0.17, 0.66 - f * 0.05, -0.92, 1.4);
     o[MO] = 0.6; o[BR] = 0.8; o[LOOK] = 0.4;
   },
@@ -526,9 +526,9 @@ function props(k, o) {
   marks.jetpack = k.idx.length;
   // hang glider in root space, bone at (0,2.1,0)
   const gc = o.glider; const xs = [-2.5, -1.6, -0.8, 0, 0.8, 1.6, 2.5];
-  for (let i = 0; i < 6; i++) k.add(delta(xs[i], xs[i + 1]), gc[min(i, 5 - i)], { p: [0, 2.75, 0], bone: B.gliderB });
-  for (const s of [-1, 1]) { k.add(tube([[0, 3.18, 0.15], [s * 0.52, 2.03, 0.72]], 0.03, 1, 5), '#59607e', { bone: B.gliderB }); k.add(tube([[0, 3.12, 1.2], [s * 2.4, 2.8, -0.25]], 0.035, 1, 5), '#59607e', { bone: B.gliderB }); }
-  k.add(tube([[-0.6, 2.03, 0.72], [0.6, 2.03, 0.72]], 0.04, 1, 6), '#59607e', { bone: B.gliderB });
+  for (let i = 0; i < 6; i++) k.add(delta(xs[i], xs[i + 1]), gc[min(i, 5 - i)], { p: [0, 3, 0], bone: B.gliderB });
+  for (const s of [-1, 1]) { k.add(tube([[0, 3.42, 0.15], [s * 1.12, 1.12, 0.64]], 0.03, 1, 5), '#59607e', { bone: B.gliderB }); k.add(tube([[0, 3.37, 1.2], [s * 2.4, 3.05, -0.25]], 0.035, 1, 5), '#59607e', { bone: B.gliderB }); }
+  k.add(tube([[-1.12, 1.12, 0.64], [1.12, 1.12, 0.64]], 0.045, 1, 6), '#59607e', { bone: B.gliderB });
   marks.glider = k.idx.length; k.marks = marks;
 }
 function standIn(k, o) {
