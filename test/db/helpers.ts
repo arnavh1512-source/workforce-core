@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 import pg from "pg";
 
 export const MIGRATIONS = resolve(import.meta.dirname, "../../migrations");
-export const TEMPLATE_DB = "wf_test_template";
+/** WF_TEST_TEMPLATE lets separate test runs work side by side on one server. */
+export const TEMPLATE_DB = /^wf_test_[a-z0-9_]{1,40}$/.test(process.env.WF_TEST_TEMPLATE ?? "") ? process.env.WF_TEST_TEMPLATE! : "wf_test_template";
 
 /**
  * Admin connection for tests, following libpq conventions: PGHOST, PGPORT,

@@ -19,7 +19,8 @@ async function sweepStaleTestLogins(): Promise<void> {
 }
 
 export default async function setup(): Promise<() => Promise<void>> {
-  await sweepStaleTestLogins();
+  // A side run (WF_TEST_TEMPLATE) must not touch logins the main run may be using.
+  if (!process.env.WF_TEST_TEMPLATE) await sweepStaleTestLogins();
   await adminQuery(`DROP DATABASE IF EXISTS ${TEMPLATE_DB} WITH (FORCE)`);
   await adminQuery(`CREATE DATABASE ${TEMPLATE_DB} TEMPLATE template0`);
   const pool = new pg.Pool({ ...baseConfig(), database: TEMPLATE_DB });

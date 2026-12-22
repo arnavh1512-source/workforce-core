@@ -1,0 +1,20 @@
+-- Rollback of 0030.
+DROP FUNCTION wf.d_diag_report_add(uuid, text, bigint, text, uuid, text, jsonb, jsonb, jsonb);
+DROP FUNCTION wf.d_diag_findings(uuid, text, bigint, text, uuid, text);
+DROP FUNCTION wf.d_diag_verdict_add(uuid, text, bigint, text, uuid, text, text, text, text);
+DROP FUNCTION wf.d_diag_challenge_add(uuid, text, bigint, text, uuid, text, text, jsonb);
+DROP FUNCTION wf.d_diag_finding_add(uuid, text, bigint, text, uuid, text, jsonb, jsonb);
+DROP FUNCTION wf.d_diag_result_add(uuid, text, bigint, text, uuid, uuid, text, jsonb);
+DROP FUNCTION wf.d_diag_records(uuid, text, bigint, text, bigint, integer);
+DROP FUNCTION wf.d_diag_sources(uuid, text, bigint, text);
+DROP FUNCTION wf.d_diag_import(uuid, text, bigint, text, jsonb, jsonb);
+DROP FUNCTION wf.diag_import_by_person(text, text, jsonb, jsonb);
+DROP FUNCTION wf._diag_import(text, jsonb, jsonb, text);
+DROP FUNCTION wf._diag_finding(text, uuid);
+DROP FUNCTION wf._diag_merged_into(uuid);
+DROP FUNCTION wf._diag_verdict(uuid);
+DROP TABLE wf.diag_reports, wf.diag_verdicts, wf.diag_challenges, wf.diag_findings, wf.diag_results, wf.diag_records, wf.diag_sources;
+DROP FUNCTION wf.diag_append_only();
+ALTER TABLE wf.gates DISABLE TRIGGER gates_guard;
+DELETE FROM wf.gates WHERE id LIKE 'diagnosis\_%';
+ALTER TABLE wf.gates ENABLE TRIGGER gates_guard;
