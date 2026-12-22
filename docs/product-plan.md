@@ -18,7 +18,7 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 10. **Where it runs:** on the owner's machine during Phase 1. Other companies need secure hosting first.
 
 ## Steps
-Each step stops for the owner to test before the next begins.
+The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
 | Step | What |
 |---|---|
@@ -32,7 +32,7 @@ Each step stops for the owner to test before the next begins.
 | 3 | Training agent, learning log, Automation Builder, Advisor |
 | 4 | Feedback, owner dashboard, pricing |
 
-Phases 2 to 4 each get their own plan and approval first. The character that roams on a PC or phone screen is on hold.
+Phases 2 to 4 are built without a stop between them. Anything that needs an outside account, money, a real person's data or a decision not covered here is asked first. The character that roams on a PC or phone screen is on hold.
 
 ## Ready to sell
 No company pays until every line is true and has been checked. The owner makes the final decision.
