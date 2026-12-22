@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { buildDefinition, type AgentDefinition } from "../src/agents/loader.ts";
 import { toolSpecs } from "../src/agents/runtime.ts";
 import { planStrictTools, STRICT_LIMITS, type ToolPlan } from "../src/providers/strict-tools.ts";
+import type { ToolSpec } from "../src/providers/types.ts";
 import { ToolRegistry } from "../src/tools/registry.ts";
 import type { ToolAdapter } from "../src/tools/types.ts";
 import { WORKSPACE_TOOLS } from "../src/tools/workspace.ts";
@@ -21,7 +22,7 @@ import { biTools } from "../domains/shopify-bi/src/runtime.ts";
  * checked against the limits of its own default model.
  */
 const REPO = resolve(import.meta.dirname, "..");
-export type AgentStrictReport = { file: string; id: string; model: string; tools: ToolPlan[] };
+export type AgentStrictReport = { file: string; id: string; model: string; /** As the agent defines them. */ specs: ToolSpec[]; tools: ToolPlan[] };
 
 const registryOf = (tools: readonly ToolAdapter[]) => tools.reduce((r, t) => r.register(t), new ToolRegistry());
 /** The tools each folder's agents may use. The hosts are empty: only names and schemas are read. A new domain must be added here (a test checks that every definition is covered). */
@@ -41,7 +42,8 @@ export async function strictReport(model?: string): Promise<AgentStrictReport[]>
     for (const f of readdirSync(dir).filter((x) => x.endsWith(".json")).sort()) {
       const def: AgentDefinition = await buildDefinition(JSON.parse(readFileSync(join(dir, f), "utf8")), f, dir, { registry: tools });
       const m = model ?? def.model.tiers[def.model.defaultTier]!;
-      out.push({ file: relative(REPO, join(dir, f)), id: def.id, model: m, tools: planStrictTools(toolSpecs(def), m) });
+      const specs = toolSpecs(def);
+      out.push({ file: relative(REPO, join(dir, f)), id: def.id, model: m, specs, tools: planStrictTools(specs, m) });
     }
   }
   return out;

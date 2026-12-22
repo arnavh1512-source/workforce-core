@@ -346,6 +346,15 @@ describe("the repo's own agents", () => {
     expect(report.flatMap((a) => a.tools).filter((t) => t.name === SUBMIT_RESULT && !t.strict)).toEqual([]);
   });
 
+  it("strict mode adds fewer bytes than the runtime's fixed allowance, so the spend guard's bound still holds", () => {
+    // The guard counts the bytes of the request before the adapter converts it, plus 1,000.
+    const bytes = (x: unknown) => Buffer.byteLength(JSON.stringify(x), "utf8");
+    for (const a of report) {
+      const req = { ...base, tools: a.specs };
+      expect(bytes(toAnthropicParams(req, { strictTools: true })) - bytes(toAnthropicParams(req)), a.id).toBeLessThan(1000);
+    }
+  });
+
   it("the printed report names each agent, each tool and each reason", () => {
     const md = renderStrictReport(report);
     for (const a of report) for (const t of a.tools) expect(md).toContain(`| ${a.id} | ${t.name} | ${t.strict ? "strict" : "not strict"} |`);

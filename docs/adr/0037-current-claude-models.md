@@ -22,7 +22,7 @@ Before this, a tool call in a cut-off or refused reply could run. A cut-off call
 9. **Cached tokens count towards an agent's input limit.** The provider reports them apart from plain input.
 
 ## Not done, on purpose
-- **Strict tools.** They need schema changes first. Our own validation stays either way.
+- **Strict tools.** They need schema changes first. Our own validation stays either way. Built later as an option that is off: [ADR-0039](0039-strict-tools.md).
 - **Model fallback after a refusal.** It would switch models in the middle of a task, which ADR-0026 forbids.
 - **Streaming.** Needed before any agent may use more than 16,000 output tokens in one call.
 
