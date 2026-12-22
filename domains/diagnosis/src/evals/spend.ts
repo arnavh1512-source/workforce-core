@@ -6,15 +6,19 @@ import type { Role } from "../team/outputs.ts";
 export type LiveApproval = { live: boolean; capUsd: number | null; ownerConfirmation: string | null };
 export class LiveRefusedError extends Error {}
 
-/** The words the owner types. They name the cap and the size, so a bigger run needs a new approval. */
-export const confirmationFor = (capUsd: number, businessRuns: number): string => `I, the owner, approve up to $${capUsd.toFixed(2)} for ${businessRuns} runs`;
+/** What is being asked for: how many business runs, what they should cost, and the cost cap of one agent run if it is not the definition's. */
+export type LiveRequest = { businessRuns: number; expectedUsd: number; agentCapUsd: number | null };
+
+/** The words the owner types. They name the caps and the size, so a bigger run needs a new approval. */
+export const confirmationFor = (capUsd: number, businessRuns: number, agentCapUsd: number | null = null): string =>
+  `I, the owner, approve up to $${capUsd.toFixed(2)} for ${businessRuns} runs${agentCapUsd === null ? "" : `, with up to $${agentCapUsd.toFixed(2)} for one agent`}`;
 
 /** Throws unless the flag, a real cap and the owner's exact words are all there, and the expected cost fits the cap. */
-export function assertLiveAllowed(a: LiveApproval | null, businessRuns: number, expectedUsd: number): void {
+export function assertLiveAllowed(a: LiveApproval | null, q: LiveRequest): void {
   if (!a?.live) throw new LiveRefusedError("real model calls need the --live flag");
   if (a.capUsd === null || !Number.isFinite(a.capUsd) || a.capUsd <= 0) throw new LiveRefusedError("real model calls need a total spend cap above zero (--cap-usd)");
-  if (a.ownerConfirmation !== confirmationFor(a.capUsd, businessRuns)) throw new LiveRefusedError("real model calls need the owner's own confirmation, for this cap and this number of runs (--owner-confirmation); see docs/quality/model-comparison.md. An agent must not type it for the owner");
-  if (expectedUsd > a.capUsd) throw new LiveRefusedError(`the expected cost ($${expectedUsd.toFixed(2)}) is above the cap ($${a.capUsd.toFixed(2)}), so the comparison would stop half way`);
+  if (a.ownerConfirmation !== confirmationFor(a.capUsd, q.businessRuns, q.agentCapUsd)) throw new LiveRefusedError("real model calls need the owner's own confirmation, for these caps and this number of runs (--owner-confirmation); see docs/quality/model-comparison.md. An agent must not type it for the owner");
+  if (q.expectedUsd > a.capUsd) throw new LiveRefusedError(`the expected cost ($${q.expectedUsd.toFixed(2)}) is above the cap ($${a.capUsd.toFixed(2)}), so the comparison would stop half way`);
 }
 
 /** One cap for every call of every mix. A call is allowed only if its worst case still fits, counting the calls in flight. */

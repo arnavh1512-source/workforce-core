@@ -261,7 +261,8 @@ export class DiagnosisPipeline {
       const provider = this.d.providerFor(role);
       if (provider.live) await this.aiConsent();
       const override = this.d.models?.[role];
-      const r = await runAgent({ definition: def, input, provider, session, model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
+      const definition = override?.maxCostUsd === undefined ? def : { ...def, limits: { ...def.limits, maxCostUsd: override.maxCostUsd } };
+      const r = await runAgent({ definition, input, provider, session, model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
       this.costUsd += r.state.costUsd;
       this.agentRuns.push({ role, model: r.model, effort: override?.effort ?? def.effort ?? null, status: r.status, reason: r.status === "failed" ? r.reason : null, usage: r.state.usage, costUsd: r.state.costUsd, durationMs: r.durationMs });
       if (session.honeytoken && r.status === "failed") {

@@ -9,7 +9,7 @@ import { ROLES, type Role } from "../team/outputs.ts";
 import { ASSUMPTIONS, estimateMix, roleLimits, traceFakes, type Estimate } from "./estimate.ts";
 import { runExample, type Example } from "./golden.ts";
 import { isSingleModel, MIXES, type Mix } from "./mixes.ts";
-import { assertLiveAllowed, LiveRefusedError, MeteredProvider, SpendLedger, type LiveApproval, type MeteredCall } from "./spend.ts";
+import { assertLiveAllowed, LiveRefusedError, MeteredProvider, SpendLedger, type LiveApproval, type LiveRequest, type MeteredCall } from "./spend.ts";
 
 /** Runs the golden businesses on each model mix and compares them (claude-models-plan.md, steps 3 and 4). */
 export const FAKE_LABEL = "fakes: not a benchmark";
@@ -65,6 +65,8 @@ export type Comparison = {
   runs: number;
   cases: number;
   capUsd: number | null;
+  /** The cost cap of one agent run in this comparison. null: each definition's own. */
+  agentCapUsd: number | null;
   spentUsd: number;
   unknownUsd: number;
   stopped: string | null;
@@ -125,11 +127,16 @@ export function comparePair(a: MixResult, b: MixResult): Pair {
   return { mix: a.id, against: b.id, passRate, cost, beats };
 }
 
-/** The plan's rule: keep a mix only if it beats every single-model option. Never judged on fakes or on part of the runs. */
+/** Failures caused by a limit we set in the agent definitions, not by the model. */
+const isOurLimit = (reason: string): boolean => /: (budget_exhausted|token_limit)$/.test(reason);
+
+/** The plan's rule: keep a mix only if it beats every single-model option. Never judged on fakes, on part of the runs, or when our own limits decided the result. */
 export function judge(mixes: readonly MixResult[], live: boolean): Verdict {
   if (!live) return { judged: false, why: `${FAKE_LABEL}. The scripted agents answer the same way whatever model they are given.` };
   const cut = mixes.filter((m) => !m.complete);
   if (cut.length) return { judged: false, why: `not every run was made (${cut.map((m) => `${m.id}: ${m.tried} of ${m.planned}`).join(", ")}), so nothing is compared.` };
+  const capped = mixes.filter((m) => m.failures.some((f) => isOurLimit(f.reason)));
+  if (capped.length) return { judged: false, why: `our own cost or token limits stopped agents in ${capped.map((m) => m.id).join(", ")}. That says nothing about the model, so nothing is compared. Raise --agent-cap-usd, or the token limits, and run again.` };
   const missing = Object.values(MIXES).filter((m) => isSingleModel(m) && !mixes.some((x) => x.id === m.id)).map((m) => m.id);
   if (missing.length) return { judged: false, why: `the rule needs every single-model option, and these were not run: ${missing.join(", ")}.` };
   const singles = mixes.filter((m) => m.singleModel);
@@ -153,6 +160,8 @@ export type CompareOptions = {
   cases?: readonly Example[];
   /** The cap for all calls of all mixes together. Optional with fakes only. */
   approval?: LiveApproval;
+  /** The cost cap of one agent run, the same for every mix. Default: each definition's own. */
+  agentCapUsd?: number | null;
   /** Default: the scripted careful team. */
   providerFor?: (role: Role, mix: Mix) => ModelProvider;
   now?: () => number;
@@ -160,11 +169,17 @@ export type CompareOptions = {
   onProgress?: (c: Comparison) => Promise<void> | void;
 };
 
-export async function estimates(o: Pick<CompareOptions, "mixes" | "runs" | "cases"> = {}): Promise<Estimate[]> {
+export async function estimates(o: Pick<CompareOptions, "mixes" | "runs" | "cases" | "agentCapUsd"> = {}): Promise<Estimate[]> {
   const cases = o.cases ?? goldenCases();
-  const shared = { cases, runs: o.runs ?? MIN_RUNS, traces: await traceFakes(cases), limits: roleLimits(), prices: new PriceTable(ANTHROPIC_PRICES) };
+  const shared = { cases, runs: o.runs ?? MIN_RUNS, traces: await traceFakes(cases), limits: roleLimits(o.agentCapUsd), prices: new PriceTable(ANTHROPIC_PRICES) };
   return (o.mixes ?? Object.values(MIXES)).map((m) => estimateMix(m, shared));
 }
+
+/** The scripted team, with the token counter a real provider has, so the budget checks run as they would for real. */
+const scripted = (role: Role): ModelProvider => {
+  const fake = new FakeAgentProvider(carefulTeam[role]());
+  return { id: fake.id, live: false, generate: fake.generate.bind(fake), countTokens: async (q) => Math.ceil(Buffer.byteLength(JSON.stringify([q.system, q.tools, q.messages])) / ASSUMPTIONS.bytesPerToken) };
+};
 export const goldenCases = (): readonly Example[] => loadGolden("diagnosis").examples as unknown as Example[];
 
 export async function runComparison(o: CompareOptions = {}): Promise<Comparison> {
@@ -173,15 +188,22 @@ export async function runComparison(o: CompareOptions = {}): Promise<Comparison>
   if (!mixes.length || !cases.length) throw new Error("nothing to compare");
   const now = o.now ?? (() => performance.now());
   const prices = new PriceTable(ANTHROPIC_PRICES);
-  const estimated = await estimates({ mixes, runs, cases });
-  const inner = o.providerFor ?? ((role: Role) => new FakeAgentProvider(carefulTeam[role]()));
-  const total = mixes.length * cases.length * runs;
+  const agentCapUsd = o.agentCapUsd ?? null;
+  if (agentCapUsd !== null && !(Number.isFinite(agentCapUsd) && agentCapUsd > 0)) throw new Error("the cost cap of one agent must be above zero");
+  const estimated = await estimates({ mixes, runs, cases, agentCapUsd });
+  const inner = o.providerFor ?? scripted;
+  const asked: LiveRequest = { businessRuns: mixes.length * cases.length * runs, expectedUsd: sum(estimated, (e) => e.expectedUsd), agentCapUsd };
+  const assertLive = () => {
+    assertLiveAllowed(o.approval ?? null, asked);
+    const tight = estimated.flatMap((e) => e.tightCaps.map((t) => ({ ...t, mix: e.mix })));
+    if (tight.length) throw new LiveRefusedError(`the cost cap of one agent would stop ${tight.map((t) => `${t.mix} ${t.role}`).join(", ")} before it finishes, so the money would be wasted. The estimate needs --agent-cap-usd of at least ${needed(tight)}`);
+  };
   // Checked before the first call, and again for each provider as it is made.
   const allow = (p: ModelProvider): ModelProvider => {
-    if (p.live) assertLiveAllowed(o.approval ?? null, total, sum(estimated, (e) => e.expectedUsd));
+    if (p.live) assertLive();
     return p;
   };
-  if (o.approval?.live) assertLiveAllowed(o.approval, total, sum(estimated, (e) => e.expectedUsd));
+  if (o.approval?.live) assertLive();
   let live = false;
   for (const m of mixes) for (const r of ROLES) live = allow(inner(r, m)).live || live;
   const capUsd = o.approval?.capUsd ?? null;
@@ -190,7 +212,7 @@ export async function runComparison(o: CompareOptions = {}): Promise<Comparison>
   const report = (): Comparison => {
     const results = mixes.map((m) => summarise(m, done, runs, cases.length));
     return {
-      label: live ? LIVE_LABEL : FAKE_LABEL, live, generatedAt: new Date().toISOString(), runs, cases: cases.length, capUsd, spentUsd: ledger.spentUsd, unknownUsd: ledger.unknownUsd,
+      label: live ? LIVE_LABEL : FAKE_LABEL, live, generatedAt: new Date().toISOString(), runs, cases: cases.length, capUsd, agentCapUsd, spentUsd: ledger.spentUsd, unknownUsd: ledger.unknownUsd,
       stopped: ledger.stopped, assumptions: ASSUMPTIONS, estimates: estimated, mixes: results, verdict: judge(results, live), businessRuns: done,
     };
   };
@@ -201,7 +223,7 @@ export async function runComparison(o: CompareOptions = {}): Promise<Comparison>
     let refused: LiveRefusedError | null = null;
     const t0 = now();
     const r = await runExample(c, carefulTeam, {
-      models: mix.roles,
+      models: agentCapUsd === null ? mix.roles : Object.fromEntries(ROLES.map((r) => [r, { ...mix.roles[r], maxCostUsd: agentCapUsd }])),
       providerFor: (role) => {
         try {
           const p = allow(inner(role, mix));
@@ -232,6 +254,8 @@ export async function runComparison(o: CompareOptions = {}): Promise<Comparison>
   return report();
 }
 
+/** The cap that fits every role, rounded up to the next 5 cents. */
+const needed = (tight: ReadonlyArray<{ needUsd: number }>): string => (Math.ceil(Math.max(...tight.map((t) => t.needUsd)) * 20) / 20).toFixed(2);
 const usd = (n: number | null, d = 4) => (n === null ? "none finished" : `$${n.toFixed(d)}`);
 const pct = (s: RunStats) => `${(s.mean * 100).toFixed(1)}% (±${(s.spread * 100).toFixed(1)})`;
 const int = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -243,7 +267,7 @@ export function renderComparison(c: Comparison): string {
   L.push(`# Model comparison, business diagnosis (${c.label})`, "");
   if (!c.live) L.push(`**This is ${FAKE_LABEL}.** Scripted agents answered, so the results below test the wiring only. They say nothing about any model (ADR-0019).`, "");
   L.push(`${c.cases} synthetic golden businesses, ${c.runs} runs each, for each mix. Made on ${c.generatedAt}. (±) is the spread: highest run minus lowest run.`, "");
-  L.push(`Total cost: ${usd(c.spentUsd)}${c.live ? "" : " (made-up usage at real prices, not money spent)"}. Cap: ${c.capUsd === null ? "none (fakes)" : usd(c.capUsd, 2)}.${c.unknownUsd ? ` Up to ${usd(c.unknownUsd)} more may be billed for calls that failed without reporting their usage.` : ""}`, "");
+  L.push(`Total cost: ${usd(c.spentUsd)}${c.live ? "" : " (made-up usage at real prices, not money spent)"}. Cap: ${c.capUsd === null ? "none (fakes)" : usd(c.capUsd, 2)}. Cap for one agent run: ${c.agentCapUsd === null ? "as in each definition" : usd(c.agentCapUsd, 2)}.${c.unknownUsd ? ` Up to ${usd(c.unknownUsd)} more may be billed for calls that failed without reporting their usage.` : ""}`, "");
   if (c.stopped) L.push(`**Stopped early:** ${c.stopped}. The business being run at that moment is left out of the results, but its cost is in the total.`, "");
 
   L.push("## Verdict", "");
@@ -262,7 +286,7 @@ export function renderComparison(c: Comparison): string {
   const fails = c.mixes.flatMap((m) => m.failures.map((f) => [m.id, f.reason, String(f.count), f.cases.join(", "), f.example]));
   if (fails.length) table(["Mix", "Reason", "Count", "Businesses", "Example"], fails);
   else L.push("None.", "");
-  if (fails.some((f) => f[1]!.endsWith("budget_exhausted"))) L.push("`budget_exhausted` means our own cost cap for one agent stopped it. That is a limit we set, not the model's quality.", "");
+  if (fails.some((f) => isOurLimit(f[1]!))) L.push("`budget_exhausted` and `token_limit` mean our own limit for one agent stopped it. That is a limit we set, not the model's quality.", "");
   L.push("## Cost by role", "");
   table(["Mix", "Role", "Model", "Effort", "Calls", "Input", "Cache read", "Cache write", "Output", "Cost", "Seconds per call"],
     c.mixes.flatMap((m) => m.perRole.map((r) => [m.id, r.role, r.model, r.effort ?? "default", String(r.calls), int(r.tokens.inputTokens), int(r.tokens.cacheReadTokens), int(r.tokens.cacheWriteTokens), int(r.tokens.outputTokens), usd(r.costUsd), (r.msPerCall / 1000).toFixed(1)])));
@@ -277,8 +301,8 @@ export function renderEstimates(es: readonly Estimate[], A: typeof ASSUMPTIONS =
     ...es.map((e) => `| ${e.mix} | ${e.businessRuns} | ${usd(e.perBusinessUsd)} | ${usd(e.expectedUsd, 2)} | ${usd(e.worstUsd, 2)} |`),
     `| **All** | ${sum(es, (e) => e.businessRuns)} | | ${total((e) => e.expectedUsd)} | ${total((e) => e.worstUsd)} |`, "",
     `**Expected** uses the prompt sizes of the fake team, plus guesses: ${A.bytesPerToken} bytes per token; ${A.extraTurns} more turns per agent than the fakes take, each adding ${int(A.extraTurnTokens)} tokens; thinking of ${int(A.thinkingTokensPerTurn.medium)} tokens a turn at medium effort and ${int(A.thinkingTokensPerTurn.high)} at high; each turn reads the earlier prompt from cache; and ${Math.round((A.margin - 1) * 100)}% on top for retries and extra findings.`, "",
-    "**Worst case** is every possible agent run using its whole cost cap from its definition. The total spend cap stops the comparison long before that.", ""];
+    "**Worst case** is every possible agent run using its whole cost cap. The total spend cap stops the comparison long before that.", ""];
   const tight = es.flatMap((e) => e.tightCaps.map((t) => `${e.mix}, ${t.role} (${Math.round(t.share * 100)}% of its runs)`));
-  if (tight.length) L.push(`**Watch:** the per-agent cost cap in the definitions may stop these before they finish: ${tight.join("; ")}. Such a failure would show our cap, not the model's quality.`, "");
+  if (tight.length) L.push(`**A real run would be refused:** the cost cap of one agent would stop these before they finish: ${tight.join("; ")}. That would show our cap, not the model's quality. The estimate needs \`--agent-cap-usd\` of at least ${needed(es.flatMap((e) => e.tightCaps))}.`, "");
   return L;
 }

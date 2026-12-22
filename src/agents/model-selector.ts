@@ -6,8 +6,11 @@ const ORDER = ["small", "medium", "large"] as const;
 export type Tier = (typeof ORDER)[number];
 export type ModelChoice = { provider: string; model: string; tier: Tier; justification: string | null };
 
-/** One run's model for one role, used to compare models. The definition itself never changes. */
-export type ModelOverride = { model: string; tier: Tier; effort?: Effort; justification: string };
+/**
+ * One run's model for one role, used to compare models. The definition itself never changes.
+ * `maxCostUsd` replaces the definition's cost cap for that run: a cap sized for a small model stops a large one.
+ */
+export type ModelOverride = { model: string; tier: Tier; effort?: Effort; maxCostUsd?: number; justification: string };
 
 /**
  * Start from the definition's default tier. Choosing a costlier tier needs a
