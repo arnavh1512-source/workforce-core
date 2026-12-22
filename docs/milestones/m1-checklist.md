@@ -7,7 +7,7 @@ M1 (real-provider work) is blocked until an API key is supplied. Everything sinc
 - [ ] **Confirm against the real API:** that blocks come back as this SDK version types them, that the real check matches what the fake enforces (blocks tied to the response, and to the model and conversation), and that summarized thinking (`display: "summarized"`) passes through too if it is ever enabled.
 - [ ] **`max_tokens` includes thinking.** `maxOutputTokensPerCall` (planner 2048, worker 4096, verifier 2048) must leave room for thinking. Measure stop reasons on real runs.
 - [ ] **Models.** Work through [claude-models-plan.md](claude-models-plan.md): the adapter changes, which agent uses which model, and the data retention question.
-- [ ] **Effort.** Decide `output_config.effort` per definition (the model default is `medium`). The runtime sends none today.
+- [ ] **Effort.** Decide `effort` per definition. The adapter sends it when set (ADR-0037); none is set today, so the model default (`medium`) applies.
 - [ ] **Forced tool choice skips thinking.** The runtime uses `tool_choice: auto`. Keep it so.
 - [ ] **Record real cassettes** (`RecordingProvider`, provenance `recorded`) for planner, worker and verifier, and pass the replay tests against them (ADR-0002 exit criterion).
 
@@ -91,7 +91,8 @@ Measurements that need a real model:
 - [ ] **Review timeout:** the 120 s default against real verifier latency.
 
 ## Add-on: what needs a real model, provider or deployment (ADR-0028 to ADR-0032)
-- [ ] **Effort:** the Anthropic adapter does not send `effort` yet; it is only fingerprinted on replay. Add it, then run `compareEffort` per role on real runs.
+- [ ] **Effort:** run `compareEffort` per role on real runs.
+- [ ] **ADR-0037 on the real API:** cache reads appear in `usage`; a resumed run is accepted; how often replies are cut off; whether the token count, 10% margin and timeouts hold.
 - [ ] **Shared limits:** replace `DEFAULT_SHARED_LIMITS` with the provider's real limits, and check the limit-hit rate in `pnpm allocator:sim` against real 429s.
 - [ ] **Honeytoken plants:** plant the tokens in real places (a real secrets store entry, a DNS name that resolves to nothing, an internal service name, an unshared directory on the deployment) and connect an alert channel beyond the console.
 - [ ] **Inbound quality:** run the inbound golden set (`pnpm inbound:evals`) with a real model instead of the scripted careful agent. Measure invented facts caught, false handoffs, and clarify rate.

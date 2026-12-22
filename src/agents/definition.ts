@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EFFORT_LEVELS } from "../providers/types.ts";
 import { DEFAULT_MAX_SCHEMA_REASKS } from "./output-policy.ts";
 
 /**
@@ -65,8 +66,8 @@ export const AgentDefinitionFile = z
     stepType: z.enum(["lookup", "log_reading", "test_run", "summary", "judgment", "client_text"]).default("judgment"),
     /** Batch 4: the cost of a normal run (USD); spend caps are set at a multiple of it. */
     normalRunUsd: z.number().positive().optional(),
-    /** Add-on F: reasoning effort for this role, compared per role with pnpm evals:run on the replay provider. Not sent by the Anthropic adapter until M1 confirms the field. */
-    effort: z.enum(["low", "medium", "high"]).optional(),
+    /** Add-on F: reasoning effort for this role, compared per role with pnpm evals:run on the replay provider. Unset = the model's own default (medium on the current models). */
+    effort: z.enum(EFFORT_LEVELS).optional(),
   })
   .refine((d) => d.model.tiers[d.model.defaultTier] !== undefined, {
     message: "model.defaultTier must name a tier that has a model",

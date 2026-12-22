@@ -1,6 +1,6 @@
 # Using Claude Opus 5.6 and the current models here
 
-**A plan, not a change.** Nothing here has been run against a real model, and M1 (the first real calls) is still on hold. Read on 2026-12-22 from platform.claude.com and claude.dev; links at the end.
+**Status:** the code changes are built with fakes only ([ADR-0037](../adr/0037-current-claude-models.md)). No agent has changed model, nothing here has been run against a real model, and M1 (the first real calls) is still on hold. Read on 2026-12-22 from platform.claude.com and claude.dev; links at the end.
 
 ## Models and prices (US dollars per million tokens)
 | Model | Input | Output | Cache read | 5-minute cache write | Batch in / out |
@@ -24,7 +24,8 @@ Every agent is on Haiku today. These are starting points to test, not measured r
 
 Change effort before changing model. Retest effort for each model, because the levels do not carry over.
 
-## What must change in the code first
+## What had to change in the code first (done, ADR-0037)
+As found before the change:
 1. **Effort is never sent.** Agent definitions can set `effort`, but `src/providers/anthropic.ts` drops it. Send it as `output_config.effort`. We allow `low` to `high`; the models also take `xhigh` and `max`.
 2. **No caching.** The adapter never asks for it, so each turn pays full price for the whole conversation. Add `cache_control: { type: "ephemeral" }`. Example: a repeated 20,000-token prompt on Opus costs $0.08 uncached and $0.004 from cache, after one $0.10 write. The minimum is 512 tokens.
 3. **The spend cap must count cache writes.** `worstCase` uses the input price, but a cache write costs 1.25 times that. With caching on, the cap could be exceeded unless this is fixed in the same change.
@@ -48,7 +49,7 @@ Change effort before changing model. Retest effort for each model, because the l
 **Opus 5.6 needs 30-day data retention at Anthropic.** Sonnet 5.6 does not. For bank and customer files, the owner's consent must say this, or the diagnosis judges should use Sonnet 5.6.
 
 ## Order of work
-1. Items 1 to 8 above, built and tested with recorded fixtures. No key and no spend.
+1. Done: items 1 to 8 above, built and tested with fakes. The per-call limits in the definitions were not raised; a cut-off reply is asked for again with more room instead.
 2. The owner lifts the M1 hold, sets a spending limit, and adds a key through the secure form.
 3. Run the 12 golden diagnosis businesses 3 times each: all Haiku, then the mix above, then all Opus. Record pass rate and **cost per finished report**.
 4. Keep the mix only if it beats every single-model option.

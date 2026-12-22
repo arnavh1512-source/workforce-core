@@ -32,6 +32,9 @@ export type ToolSpec = { name: string; description: string; inputSchema: JsonSch
 
 export type ToolChoice = { type: "auto" } | { type: "any" } | { type: "none" } | { type: "tool"; name: string };
 
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORT_LEVELS)[number];
+
 export type GenerateRequest = {
   model: string;
   system?: string;
@@ -41,10 +44,13 @@ export type GenerateRequest = {
   maxOutputTokens: number;
   stopSequences?: string[];
   /** Add-on F: reasoning effort. Part of a cassette's fingerprint only when set. */
-  effort?: "low" | "medium" | "high";
+  effort?: Effort;
+  /** ADR-0037: ask the provider to cache the prompt for the next turn. It changes cost, never the reply, so it is not part of a cassette's fingerprint. */
+  cachePrompt?: boolean;
 };
 
-export type StopReason = "end" | "tool_use" | "max_tokens" | "stop_sequence" | "refusal" | "context_exceeded" | "other";
+/** "schema_failed": the provider could not make the reply match a schema it enforces; nothing in the reply may be used. */
+export type StopReason = "end" | "tool_use" | "max_tokens" | "stop_sequence" | "refusal" | "context_exceeded" | "schema_failed" | "other";
 
 export type Usage = {
   inputTokens: number;
@@ -113,4 +119,6 @@ export interface ModelProvider {
    */
   readonly live: boolean;
   generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse>;
+  /** Input tokens this request would use, from the provider's own counter. Optional: without it, the runtime uses the byte bound. */
+  countTokens?(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<number>;
 }

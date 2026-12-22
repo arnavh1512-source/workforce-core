@@ -53,6 +53,7 @@ export class ReplayProvider implements ModelProvider {
 export class RecordingProvider implements ModelProvider {
   readonly id: string;
   readonly live: boolean;
+  readonly countTokens?: NonNullable<ModelProvider["countTokens"]>;
   private readonly entries: CassetteEntry[] = [];
   private readonly inner: ModelProvider;
 
@@ -63,6 +64,7 @@ export class RecordingProvider implements ModelProvider {
     this.inner = inner;
     this.live = true;
     this.id = `recording:${inner.id}`;
+    if (inner.countTokens) this.countTokens = (request, options) => inner.countTokens!(request, options);
   }
 
   async generate(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<GenerateResponse> {

@@ -1,7 +1,7 @@
 import { runStats, type RunStats } from "../improve/policy.ts";
 import { ReplayProvider } from "../providers/replay.ts";
 import type { Cassette } from "../providers/cassette.ts";
-import type { ModelProvider } from "../providers/types.ts";
+import type { Effort, ModelProvider } from "../providers/types.ts";
 import { measureRecall, type CaseJudge, type SeededCase } from "../verification/recall.ts";
 
 /**
@@ -135,11 +135,11 @@ export async function verifierEval(opts: {
 export async function compareEffort<C extends { id: string }>(opts: {
   role: string;
   cases: readonly C[];
-  levels: Array<{ effort: "low" | "medium" | "high"; cassette: Cassette }>;
+  levels: Array<{ effort: Effort; cassette: Cassette }>;
   runs?: number;
-  run: (provider: ModelProvider, effort: "low" | "medium" | "high", c: C) => Promise<CaseOutcome>;
-}): Promise<Array<{ effort: "low" | "medium" | "high"; report: EvalReport }>> {
-  const out: Array<{ effort: "low" | "medium" | "high"; report: EvalReport }> = [];
+  run: (provider: ModelProvider, effort: Effort, c: C) => Promise<CaseOutcome>;
+}): Promise<Array<{ effort: Effort; report: EvalReport }>> {
+  const out: Array<{ effort: Effort; report: EvalReport }> = [];
   for (const level of opts.levels) {
     let provider = new ReplayProvider(level.cassette);
     let current = -1;

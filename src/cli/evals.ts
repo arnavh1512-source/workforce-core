@@ -15,14 +15,13 @@ import { join } from "node:path";
 import { compareEffort, saturatedCases, verifierEval, type EvalReport, type VerifierEvalReport } from "../quality/evals.ts";
 import { SynthesizingProvider } from "../quality/fold.ts";
 import { fakeVoters, quorumDecision } from "../quality/verification.ts";
-import type { GenerateRequest, ModelProvider } from "../providers/types.ts";
+import type { Effort, GenerateRequest, ModelProvider } from "../providers/types.ts";
 import { FAKE_MODEL, FAKE_PRICES, FakeAgentProvider } from "../testing/fake-agents.ts";
 import { SEEDED_CASES } from "../testing/seeded-corpus.ts";
 import { evaluateBasic } from "../verification/acceptance.ts";
 import type { Criterion } from "../verification/checks.ts";
 import type { Deliverable } from "../queue/queue.ts";
 
-type Effort = "low" | "medium" | "high";
 export type EffortCase = { id: string; numbers: number[] };
 export const EFFORT_CASES: EffortCase[] = [
   { id: "e1", numbers: [40, 70] }, { id: "e2", numbers: [10, 20] }, { id: "e3", numbers: [99, 2] }, { id: "e4", numbers: [5, 5, 5] },

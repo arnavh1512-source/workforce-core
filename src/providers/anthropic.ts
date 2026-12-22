@@ -9,12 +9,14 @@ import type {
   ContentBlock,
   ContentBlockParam,
   Message,
+  MessageCountTokensParams,
   MessageCreateParamsNonStreaming,
   MessageParam,
   StopReason as AnthropicStopReason,
   Tool,
   ToolChoice as AnthropicToolChoice,
 } from "@anthropic-ai/sdk/resources/messages/messages";
+import { sortKeys } from "../core/canonical.ts";
 import {
   ProviderError,
   type ChatMessage,
@@ -34,7 +36,7 @@ export type AnthropicProviderOptions = {
   /** Optional: absent in M0. The SDK reads ANTHROPIC_API_KEY when omitted. */
   apiKey?: string;
   baseURL?: string;
-  /** Per-request timeout in ms. Hard backstop; budgets are enforced above. */
+  /** Per-request timeout in ms. Hard backstop; budgets are enforced above. Default: requestTimeoutMs. */
   timeoutMs?: number;
   /** Injected for fixture replay at the HTTP layer. */
   fetch?: typeof globalThis.fetch;
@@ -55,13 +57,15 @@ export class AnthropicProvider implements ModelProvider {
   /** The base URL the SDK actually resolved. */
   readonly endpoint: string;
   private readonly client: Anthropic;
+  private readonly timeoutMs: number | null;
 
   constructor(options: AnthropicProviderOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? null;
     this.client = new Anthropic({
       apiKey: options.apiKey ?? process.env.ANTHROPIC_API_KEY ?? null,
       // Explicit null stops the SDK from reading ANTHROPIC_BASE_URL silently.
       baseURL: options.baseURL ?? null,
-      timeout: options.timeoutMs ?? 120_000,
+      timeout: options.timeoutMs ?? MIN_TIMEOUT_MS,
       maxRetries: 0,
       fetch: options.fetch,
     });
@@ -73,13 +77,30 @@ export class AnthropicProvider implements ModelProvider {
     const params = toAnthropicParams(request);
     try {
       const { data, request_id } = await this.client.messages
-        .create(params, { signal: options?.signal })
+        .create(params, { signal: options?.signal, timeout: this.timeoutMs ?? requestTimeoutMs(params.max_tokens) })
         .withResponse();
       return fromAnthropicMessage(data, request_id ?? null);
     } catch (err) {
       throw toProviderError(err);
     }
   }
+
+  /** ADR-0037: the provider's own count of this request's input tokens. No model runs and nothing is billed. */
+  async countTokens(request: GenerateRequest, options?: { signal?: AbortSignal }): Promise<number> {
+    const { max_tokens: _max, stop_sequences: _stop, ...prompt } = toAnthropicParams(request);
+    try {
+      return (await this.client.messages.countTokens(prompt as MessageCountTokensParams, { signal: options?.signal })).input_tokens;
+    } catch (err) {
+      throw toProviderError(err);
+    }
+  }
+}
+
+const MIN_TIMEOUT_MS = 120_000;
+
+/** Longer replies (thinking included) need longer than two minutes: 25 ms per allowed output token, i.e. 40 tokens a second. */
+export function requestTimeoutMs(maxOutputTokens: number): number {
+  return Math.max(MIN_TIMEOUT_MS, maxOutputTokens * 25);
 }
 
 export function toAnthropicParams(req: GenerateRequest): MessageCreateParamsNonStreaming {
@@ -96,6 +117,9 @@ export function toAnthropicParams(req: GenerateRequest): MessageCreateParamsNonS
     );
   }
   if (req.toolChoice) params.tool_choice = toToolChoice(req.toolChoice);
+  if (req.effort) params.output_config = { effort: req.effort };
+  // Automatic caching: the provider moves the breakpoint to the end of the conversation each turn.
+  if (req.cachePrompt) params.cache_control = { type: "ephemeral" };
   return params;
 }
 
@@ -122,7 +146,9 @@ function toBlockParam(part: ContentPart, role: ChatMessage["role"]): ContentBloc
       return { type: "text", text: part.text };
     case "tool_call":
       if (role !== "assistant") throw new ProviderError("invalid_request", "tool_call parts are only valid in assistant messages");
-      return { type: "tool_use", id: part.id, name: part.name, input: part.input };
+      // Sorted keys: a checkpoint is jsonb, which reorders them, and a resumed
+      // run must send the same bytes (cache prefix, history-edit check).
+      return { type: "tool_use", id: part.id, name: part.name, input: sortKeys(part.input) };
     case "tool_result":
       if (role !== "user") throw new ProviderError("invalid_request", "tool_result parts are only valid in user messages");
       return { type: "tool_result", tool_use_id: part.callId, content: part.content, is_error: part.isError };
@@ -152,6 +178,7 @@ const STOP_REASONS: Record<AnthropicStopReason, StopReason> = {
   stop_sequence: "stop_sequence",
   refusal: "refusal",
   model_context_window_exceeded: "context_exceeded",
+  schema_enforcement_failed: "schema_failed",
   pause_turn: "other",
 };
 

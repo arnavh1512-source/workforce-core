@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Allocator } from "../../src/core/allocator.ts";
 import { FakeRateLimitedResource } from "../../src/testing/rate-limited.ts";
 
@@ -15,8 +15,24 @@ async function call(alloc: Allocator, res: FakeRateLimitedResource, resource: st
   return r.status;
 }
 
+/**
+ * One simulated clock for the allocator and the fake outside resource. On the
+ * real clock they read the time at different moments, so a stall between the
+ * two on a busy machine looked like a burst over the limit (seen twice).
+ */
+async function onOneClock<T>(work: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers();
+  let done = false;
+  const p = work().finally(() => { done = true; });
+  p.catch(() => {}); // reported by the await below
+  for (let ms = 0; !done && ms < 60_000; ms++) await vi.advanceTimersByTimeAsync(1);
+  if (!done) throw new Error("not finished after 60 simulated seconds");
+  return p;
+}
+afterEach(() => void vi.useRealTimers());
+
 describe("add-on B: the shared-limit allocator", () => {
-  it("10 agents, urgent work queued after normal work still finishes first; the outside limit is never exceeded", async () => {
+  it("10 agents, urgent work queued after normal work still finishes first; the outside limit is never exceeded", () => onOneClock(async () => {
     // The bucket starts empty, so everything queues and the order is the allocator's.
     const alloc = new Allocator({ model_api: { capacity: 5, refillPerSec: 100, urgentReserve: 1, initialTokens: 0, promoteAfterMs: 10_000 } });
     const res = new FakeRateLimitedResource(5, 110);
@@ -33,9 +49,9 @@ describe("add-on B: the shared-limit allocator", () => {
     const s = alloc.stats("model_api");
     expect(s.limitHits).toBe(50); // the bucket started empty: every request had to wait
     expect(s.maxWaitMs.urgent).toBeLessThan(s.maxWaitMs.normal);
-  });
+  }));
 
-  it("no starvation: a greedy agent with 40 requests cannot crowd out 9 agents with 3 each", async () => {
+  it("no starvation: a greedy agent with 40 requests cannot crowd out 9 agents with 3 each", () => onOneClock(async () => {
     const alloc = new Allocator({ model_api: { capacity: 6, refillPerSec: 150, urgentReserve: 0, initialTokens: 0, agentShare: 1 / 3 } });
     const res = new FakeRateLimitedResource(6, 160);
     const order: string[] = [];
@@ -51,9 +67,9 @@ describe("add-on B: the shared-limit allocator", () => {
     }
     const lastSmall = Math.max(...order.map((x, i) => (x.startsWith("agent-") ? i : -1)));
     expect(lastSmall).toBeLessThan(40); // all 27 small requests are interleaved early, not left behind the 40 greedy ones
-  });
+  }));
 
-  it("a steady stream of urgent work does not starve normal work: it is promoted after its wait limit", async () => {
+  it("a steady stream of urgent work does not starve normal work: it is promoted after its wait limit", () => onOneClock(async () => {
     const alloc = new Allocator({ model_api: { capacity: 2, refillPerSec: 200, urgentReserve: 1, initialTokens: 0, promoteAfterMs: 60 } });
     const res = new FakeRateLimitedResource(2, 220);
     const order: string[] = [];
@@ -75,7 +91,7 @@ describe("add-on B: the shared-limit allocator", () => {
     expect(waited).toBeLessThan(500);
     expect(alloc.stats("model_api").promoted).toBeGreaterThanOrEqual(1);
     expect(res.rejected429).toBe(0);
-  });
+  }));
 
   it("each web domain has its own fetch rate; unknown resources are refused", async () => {
     const alloc = new Allocator({}, { "fetch:": { capacity: 1, refillPerSec: 20, urgentReserve: 0 } });

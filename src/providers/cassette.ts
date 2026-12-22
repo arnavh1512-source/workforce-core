@@ -26,7 +26,7 @@ const ResponseSchema = z.object({
       z.object({ type: z.literal("opaque"), provider: z.string(), data: z.unknown() }),
     ]),
   ),
-  stopReason: z.enum(["end", "tool_use", "max_tokens", "stop_sequence", "refusal", "context_exceeded", "other"]),
+  stopReason: z.enum(["end", "tool_use", "max_tokens", "stop_sequence", "refusal", "context_exceeded", "schema_failed", "other"]),
   rawStopReason: z.string().nullable(),
   usage: Usage,
   providerRequestId: z.string().nullable(),
@@ -55,7 +55,7 @@ export const Cassette = z.object({
 });
 export type Cassette = z.infer<typeof Cassette>;
 
-/** Only fields that change model behaviour take part in matching. */
+/** Only fields that change model behaviour take part in matching (so not cachePrompt). */
 export function requestFingerprint(req: GenerateRequest): string {
   return fingerprint({
     model: req.model,

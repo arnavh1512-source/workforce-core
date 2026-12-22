@@ -1,6 +1,6 @@
 import type { HoneytokenGuard } from "../core/honeytokens.ts";
 import { WorkforceError } from "../core/errors.ts";
-import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type GenerateRequest, type ModelProvider, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
+import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type Effort, type GenerateRequest, type ModelProvider, type StopReason, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { ToolSession } from "../tools/gateway.ts";
 import { SUBMIT_RESULT, toToolSpec } from "../tools/registry.ts";
@@ -20,6 +20,10 @@ export type RuntimeState = {
   costUsd: number;
   /** Batch 4: the model this task runs on, fixed at its first turn. */
   model?: string;
+  /** ADR-0037: the system prompt this task started with; a resumed run sends exactly the same one. */
+  system?: string;
+  /** ADR-0037: raised when a reply was cut off at the output limit. */
+  maxOutputTokensPerCall?: number;
 };
 
 export type RunOutcome =
@@ -91,13 +95,17 @@ export type RunOptions = {
   /** Add-on B: urgent work goes first at shared limits. */
   priority?: "urgent" | "normal";
   /** Add-on F: reasoning effort for this run (overrides the definition's). */
-  effort?: "low" | "medium" | "high";
+  effort?: Effort;
   /** Add-on E: every prompt is scanned before the model call; a planted token stops the run. */
   honeytokens?: HoneytokenGuard;
 };
 
 /** Tokens and fixed overhead the guard adds to the byte count of a request. */
 const REQUEST_OVERHEAD_TOKENS = 1000;
+/** The provider's count is an estimate; keep a margin on top of it. */
+const COUNT_MARGIN = 1.1;
+/** A cut-off reply is asked for again with more room, up to this (longer replies should be streamed). */
+const MAX_GROWN_OUTPUT_TOKENS = 16_000;
 
 /**
  * The generic agent runtime. Any definition runs through this one loop; the
@@ -166,7 +174,9 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       inputSchema: def.outputSchema.json as ToolSpec["inputSchema"],
     },
   ]);
-  const system = opts.promptAddendum?.trim()
+  // Fixed at the first turn: the current models refuse a conversation whose
+  // earlier parts were edited, and guidance can change between attempts.
+  const system = state.system ??= opts.promptAddendum?.trim()
     ? `${systemPrompt(def)}\n\n## Guidance (versioned; it never overrides a check or replaces cited data)\n${opts.promptAddendum.trim()}`
     : systemPrompt(def);
 
@@ -191,28 +201,14 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       messages: state.messages,
       tools: tools as ToolSpec[],
       toolChoice: { type: "auto" },
-      maxOutputTokens: Math.min(def.model.maxOutputTokensPerCall, outputLeft),
+      maxOutputTokens: Math.min(state.maxOutputTokensPerCall ?? def.model.maxOutputTokensPerCall, outputLeft),
       ...((opts.effort ?? def.effort) ? { effort: opts.effort ?? def.effort } : {}),
+      // Every later turn resends the conversation; a single-turn agent would only pay for the write.
+      ...(limits.maxTurns > 1 ? { cachePrompt: true } : {}),
     };
     if (state.usage.inputTokens >= limits.maxInputTokens) {
       return finish({ status: "failed", reason: "token_limit", detail: "input token budget used up", retryable: true });
     }
-    // Bytes of the serialised request bound its token count from above (ADR-0019, A5).
-    const inputUpper = Buffer.byteLength(JSON.stringify(request), "utf8") + REQUEST_OVERHEAD_TOKENS;
-    // Spend guard: refuse a call whose worst case could exceed what is left.
-    let worst: number;
-    try {
-      worst = opts.prices.worstCase(model.model, inputUpper, request.maxOutputTokens);
-    } catch (err) {
-      return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
-    }
-    const runLeft = limits.maxCostUsd - state.costUsd;
-    const objectiveLeft = opts.remainingBudgetUsd ? await opts.remainingBudgetUsd() : Infinity;
-    const left = Math.min(runLeft, objectiveLeft);
-    if (worst > left) {
-      return finish({ status: "budget_exhausted", detail: `next call could cost up to $${worst.toFixed(6)}; $${Math.max(0, left).toFixed(6)} left (run cap $${limits.maxCostUsd}, objective ${objectiveLeft === Infinity ? "uncapped" : "$" + objectiveLeft.toFixed(6)})` });
-    }
-
     // Add-on E: scan the whole prompt (and stop if a tool result already tripped) before the model sees it.
     const trippedBy = session.honeytoken ?? opts.honeytokens?.scanValue(request) ?? null;
     if (trippedBy) {
@@ -220,6 +216,31 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       session.honeytoken ??= trippedBy;
       return finish({ status: "failed", reason: "honeytoken", detail: `planted token ${trippedBy.hint} reached the ${where}; stopped before the model call`, retryable: false });
     }
+    // Bytes of the serialised request bound its token count from above (ADR-0019, A5).
+    const inputUpper = Buffer.byteLength(JSON.stringify(request), "utf8") + REQUEST_OVERHEAD_TOKENS;
+    const runLeft = limits.maxCostUsd - state.costUsd;
+    // Spend guard: refuse a call whose worst case could exceed what is left.
+    const objectiveLeft = opts.remainingBudgetUsd ? await opts.remainingBudgetUsd() : Infinity;
+    const left = Math.min(runLeft, objectiveLeft);
+    let worst: number;
+    try {
+      worst = opts.prices.worstCase(model.model, inputUpper, request.maxOutputTokens);
+      // Bytes overstate tokens several times over. Before refusing on that
+      // estimate, ask the provider for the real count (ADR-0037).
+      if (worst > left && opts.provider.countTokens) {
+        const counted = await opts.provider.countTokens(request, { signal }).catch(() => NaN);
+        if (signal.aborted) return finish(stopped());
+        if (Number.isFinite(counted) && counted > 0) {
+          worst = opts.prices.worstCase(model.model, Math.min(inputUpper, Math.ceil(counted * COUNT_MARGIN) + REQUEST_OVERHEAD_TOKENS), request.maxOutputTokens);
+        }
+      }
+    } catch (err) {
+      return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
+    }
+    if (worst > left) {
+      return finish({ status: "budget_exhausted", detail: `next call could cost up to $${worst.toFixed(6)}; $${Math.max(0, left).toFixed(6)} left (run cap $${limits.maxCostUsd}, objective ${objectiveLeft === Infinity ? "uncapped" : "$" + objectiveLeft.toFixed(6)})` });
+    }
+
     if (opts.allocator) {
       try {
         await opts.allocator.acquire("model_api", def.id, { priority: opts.priority ?? "normal", signal });
@@ -267,7 +288,12 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     state.costUsd += callCost;
     await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
 
-    state.messages.push({ role: "assistant", content: response.content });
+    // Only a complete reply may enter the conversation or be acted on. A cut-off
+    // tool call can look valid, and a saved one would run on resume (ADR-0037).
+    const hasCalls = response.content.some((p) => p.type === "tool_call");
+    const usable = response.stopReason === "tool_use" || (!hasCalls && (response.stopReason === "end" || response.stopReason === "stop_sequence"));
+    if (usable) state.messages.push({ role: "assistant", content: response.content });
+    const discarded = usable || response.stopReason === "refusal" || response.stopReason === "context_exceeded" ? null : askAgain(response.stopReason, request.maxOutputTokens);
     try {
       await opts.onCheckpoint?.(structuredClone(state), session.taint);
     } catch (err) {
@@ -277,8 +303,29 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     if (response.stopReason === "refusal") return finish({ status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false });
     if (response.stopReason === "context_exceeded") return finish({ status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false });
 
+    if (discarded) {
+      if (discarded.stop) return finish(discarded.stop);
+      continue;
+    }
+
     const r = await handleAssistant(response.content);
     if (r) return finish(r);
+  }
+
+  /** The reply was thrown away: send the same conversation again, within the bounded re-ask budget. */
+  function askAgain(why: StopReason, allowed: number): { stop?: RunOutcome } {
+    const cutOff = why === "max_tokens";
+    const fail = (detail: string): { stop: RunOutcome } => ({ stop: { status: "failed", reason: cutOff ? "token_limit" : "schema_reasks_exhausted", detail, retryable: true } });
+    if (cutOff) {
+      const grown = Math.min(allowed * 2, MAX_GROWN_OUTPUT_TOKENS);
+      if (grown <= allowed) return fail(`the reply was cut off at ${allowed} output tokens, the most one call may use`);
+      state.maxOutputTokensPerCall = grown;
+    }
+    const d = decideOnInvalidOutput({ schemaReasksUsed: state.schemaReasks, maxSchemaReasks: policy.maxSchemaReasks, providerAttempt: state.providerAttempts, maxProviderAttempts: policy.maxProviderAttempts });
+    if (d.action === "fail_execution") return fail(cutOff ? `the reply was cut off again at ${allowed} output tokens` : `${d.reason}: the reply was not usable (stop reason ${why})`);
+    state.schemaReasks = d.next.schemaReasksUsed;
+    state.providerAttempts = d.next.providerAttempt;
+    return {};
   }
 
   /** Process one assistant message; returns an outcome to stop, or null to continue. */

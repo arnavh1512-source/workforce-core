@@ -78,7 +78,7 @@ describe("AnthropicProvider against synthesized fixtures", () => {
     const { fetchImpl, captured } = fixtureFetch([{ status: 200, body: fx.toolUseMessage }]);
     const res = await provider(fetchImpl).generate(toolRequest);
     expect(captured[0]!.body).toEqual(fx.expectedToolRequest);
-    // SDK 1.22.0 sends the key in the authorization header (observed, not assumed).
+    // SDK 1.24.0 sends the key in the authorization header (observed, not assumed).
     expect(captured[0]!.headers.get("authorization")).toContain("synthetic-placeholder-not-a-key");
     expect(captured[0]!.headers.get("x-stainless-retry-count")).toBe("0");
     expect(captured[0]!.headers.get("anthropic-version")).toBeTruthy();
