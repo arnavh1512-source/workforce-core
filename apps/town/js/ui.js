@@ -16,6 +16,19 @@ function face(id, small) {
   const s = `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="${DOMAINS[a.home].color}" opacity=".28"/>${long ? `<rect x="10" y="12" width="28" height="27" rx="11" fill="${h}"/>` : ''}${l.hair === 'bun' ? `<circle cx="24" cy="7.500" r="5" fill="${h}"/>` : ''}<path d="M9 48c0-9 6-12 15-12s15 3 15 12z" fill="${a.role === 'boss' ? '#2c3350' : l.shirt}"/><path d="M22.300 36.500h3.400l1.600 8.500-3.300 3-3.300-3z" fill="${l.tie}"/>${l.hair === 'bald' ? '' : `<ellipse cx="24" cy="${up ? 17 : 19}" rx="${up ? 14.500 : 13.500}" ry="${up ? 13 : 12}" fill="${h}"/>`}<rect x="12" y="13" width="24" height="23" rx="11" fill="${l.skin}"/>${l.hair === 'bald' ? '' : `<path d="M12.500 21c0-7 4-10 11.500-10s11.500 3 11.500 10c-3-4-7-5.500-11.500-5.500S15.500 17 12.500 21z" fill="${h}"/>`}<circle cx="19.500" cy="25" r="1.900" fill="#2c2a3b"/><circle cx="28.500" cy="25" r="1.900" fill="#2c2a3b"/>${ex.includes('glasses') ? '<g fill="none" stroke="#2c2a3b" stroke-width="1.300"><circle cx="19.500" cy="25" r="4"/><circle cx="28.500" cy="25" r="4"/></g>' : ''}${ex.includes('beard') ? `<path d="M13 27c1 7 5 9.500 11 9.500S34 34 35 27c-3 3-6 2.500-11 2.500S16 30 13 27z" fill="${h}"/>` : ''}${ex.includes('moustache') ? `<path d="M18 30.500c2-2 4-2 6-.5 2-1.500 4-1.500 6 .5-3 1.200-9 1.200-12 0z" fill="${h}"/>` : ''}<path d="M21 31.500c2 1.800 4 1.800 6 0" stroke="#a8433a" stroke-width="1.600" fill="none" stroke-linecap="round"/>${ex.includes('cap') ? `<path d="M11.500 18c0-7 5-10 12.500-10s12.500 3 12.500 10z" fill="${l.tie}"/><path d="M24 16.500h16v3H24z" fill="${l.tie}"/>` : ''}</svg>`;
   return $('span', { class: 'face' + (small ? ' s' : ''), html: s });
 }
+// One small drawing per house, matching what stands on its roof. White on the house colour.
+const HOUSES = {
+  townhall: '<path d="M4 20h16M6 20v-7h12v7M9 13V8l3-4 3 4v5"/><path d="M11 20v-3h2v3"/><circle cx="12" cy="9.5" r="1"/>',
+  finance: '<circle cx="12" cy="12" r="9"/><path d="M8.5 7.5h7M8.5 10.500h7M10 7.500c5 0 5 6 0 6H8.500l5.500 4.500"/>',
+  invoice: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 11.500h6M9 15h3"/>',
+  hr: '<path d="M12 20s-8-4.600-8-10.500C4 6.500 6 5 8.200 5c1.800 0 3.100 1 3.800 2.400C12.700 6 14 5 15.800 5 18 5 20 6.500 20 9.500 20 15.400 12 20 12 20z"/>',
+  frontdesk: '<path d="M4 17c0-5 3.500-9 8-9s8 4 8 9zM3 20h18M12 8V5M10 5h4"/>',
+  sales: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r="1"/>',
+  marketing: '<path d="M4 10v4h4l9 5V5l-9 5zM8 14l1.500 6h2.500M20 9.500c1.300 1.500 1.300 3.500 0 5"/>',
+  reports: '<path d="M4 20h16M7 17v-5M12 17V6M17 17V9"/>',
+  skyport: '<path d="M12 3c5 0 9 3.500 9 7.500-3-2-6-2-9 0-3-2-6-2-9 0C3 6.500 7 3 12 3zM3 10.500L12 19l9-8.500M12 10.500V19M9 21h6"/>',
+};
+const house = (id, color, cls) => { const e = $('span', { class: cls, html: svg(HOUSES[id] || HOUSES.townhall, 2.2) }); e.style.background = color; return e; };
 const STATUS = { play: 'Playing', call: 'On a call', work: 'Working' };
 
 export function createUI({ sim, world, root, over, app, mobile }) {
@@ -29,7 +42,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
   const clock = $('div', { class: 'clock card' }, $('button', { class: 'round timebtn', type: 'button', html: I.sun, 'aria-label': 'Time of day', onclick: (e) => { const o = clock.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); } }), pauseBtn, $('label', {}, $('span', { class: 'sr' }, 'Time of day'), slider, clockOut));
   const oks = $('section', { class: 'oks', 'aria-label': 'Waiting for your OK', hidden: true });
   const chips = $('ul', { class: 'chips' }), chipOf = {};
-  for (const id of DOMAIN_ORDER) { const d = DOMAINS[id], em = $('em', {}); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: () => (state.kind === 'building' && state.id === id ? close() : open('building', id)) }, $('i', { style: `background:${d.color}` }), d.name, em); chipOf[id] = { b, em }; chips.append($('li', {}, b)); }
+  for (const id of DOMAIN_ORDER) { const d = DOMAINS[id], em = $('em', {}); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: () => (state.kind === 'building' && state.id === id ? close() : open('building', id)) }, house(id, d.color, 'mark'), d.name, em); chipOf[id] = { b, em }; chips.append($('li', {}, b)); }
   const dock = $('nav', { class: 'dock', 'aria-label': 'Buildings' }, chips);
 
   // ---- side panel ------------------------------------------------------------------------------------------
@@ -59,7 +72,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
       const openLog = secs.log.querySelector('details')?.open ?? true; part(secs.log, b.id + JSON.stringify(b.log.map((l) => l.text)), () => [$('details', { open: openLog }, $('summary', { 'data-k': 'log' }, `What ${b.name} did`), b.log.length ? $('ul', { class: 'log' }, b.log.map((l) => $('li', {}, l.text))) : $('p', { class: 'log' }, `${b.does} Nothing done yet today, only games.`))]);
     } else {
       const d = DOMAINS[state.id], team = d ? sim.agents.filter((a) => a.def.home === d.id) : [];
-      part(pHead, 'b' + state.id, () => [$('span', { class: 'face', style: `background:${d?.color || '#4a7fd6'}` }), $('div', {}, $('h2', {}, d?.name || 'Skyport'), $('p', {}, d ? `${team.length} ${team.length === 1 ? 'agent' : 'agents'}` : 'Jetpacks, gliders and cars'), d?.planned && $('p', {}, $('span', { class: 'pill plan' }, 'Planned'))), closeBtn()]);
+      part(pHead, 'b' + state.id, () => [house(state.id, d?.color || '#4a7fd6', 'face house'), $('div', {}, $('h2', {}, d?.name || 'Skyport'), $('p', {}, d ? `${team.length} ${team.length === 1 ? 'agent' : 'agents'}` : 'Jetpacks, gliders and cars'), d?.planned && $('p', {}, $('span', { class: 'pill plan' }, 'Planned'))), closeBtn()]);
       if (state.sig !== 'b' + state.id) { state.sig = 'b' + state.id; pBody.replaceChildren(secs.why, secs.team); }
       part(secs.why, 'b' + state.id, () => [$('p', {}, d ? d.blurb + (d.planned ? ' No real agent works here yet.' : '') : 'Anyone can borrow a jetpack or a glider here. Please bring it back.')]);
       part(secs.team, state.id + team.map((a) => a.label + sim.status(a) + (a.job?.id || '')).join(), () => team.map((a) => $('button', { class: 'row', type: 'button', 'data-k': a.id, onclick: () => open('agent', a.id) }, face(a.id, true), $('div', {}, $('b', {}, a.def.name), $('small', {}, a.job ? `${a.label[0].toUpperCase()}${a.label.slice(1)}` : a.def.title)), $('span', { class: `pill ${sim.status(a)}` }, STATUS[sim.status(a)]))));

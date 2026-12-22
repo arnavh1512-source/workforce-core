@@ -46,7 +46,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .chips::-webkit-scrollbar { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--paper); box-shadow: 0 2px 0 rgba(60, 40, 20, .08), 0 4px 14px rgba(40, 40, 70, .16); font-weight: 700; font-size: 14px; white-space: nowrap; transition: transform .15s; }
 .chip:hover { transform: translateY(-2px); } .chip[aria-pressed=true] { background: var(--ink); color: #fff; }
-.chip i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.chip .mark { width: 26px; height: 26px; margin-left: -6px; border-radius: 9px; flex: none; display: grid; place-items: center; color: #fff; } .chip .mark svg { width: 18px; height: 18px; }
+.face.house { display: grid; place-items: center; color: #fff; } .face.house svg { width: 32px; height: 32px; }
 .chip em { font-style: normal; font-size: 13px; min-width: 20px; padding: 1px 6px; text-align: center; border-radius: 10px; background: var(--green-soft); color: var(--green); }
 .chip em:empty { display: none; }
 
