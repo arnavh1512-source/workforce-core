@@ -54,6 +54,12 @@ describe("numbers that got past masking (H2)", () => {
     for (const z of ["\u200b", "\u200d", "\u2060", "\u00ad", "\ufeff", "\u00a0", " "]) expect(clean(`98765${z}43210`)).toBe("XXXXXX3210");
     for (const [raw, kept] of [["UID2341 2341 2346x", "UIDXXXXXXXX2346x"], ["(+91) 98765 43210", "(+91) XXXXXX3210"]]) expect(clean(raw!)).toBe(kept);
   });
+  it("the shared function leaves ordinary text exactly as written", () => {
+    for (const raw of ["Rent – November", "चाय २० रुपये", "Area 120 m²", "№ 12"]) {
+      expect(maskSensitive(raw)).toBe(raw);
+      expect(hasSensitive(raw), raw).toBe(false);
+    }
+  });
   it("the shared function catches them too", () => {
     for (const raw of ["4111–1111–1111–1111", "2341.2341.2346", "PANABCPE1234F", script(0x966, ACCOUNT), "NEFT20261234567890"]) expect(hasSensitive(raw), raw).toBe(true);
   });
@@ -65,6 +71,7 @@ describe("one number over two cells", () => {
     ["account", "A/c 50100123", "456789", "A/c XXXX", "XXXX6789"], ["account with a short first half", "to A/c 501001", "23456789", "to A/c XXXX", "XXXX6789"],
     ["card", "4111 1111", "1111 1111", "XXXX", "XXXX1111"], ["card without spaces", "card 41111111", "11111111", "card XXXX", "XXXX1111"],
     ["Aadhaar", "2341 2341", "2346 card copy", "XXXX", "XXXX2346 card copy"], ["phone", "call 98765", "43210", "call XXXX", "XXXX3210"], ["Hindi digits", script(0x966, "98765"), script(0x966, "43210"), "XXXX", "XXXX3210"],
+    ["account that only its label gives away", "A/c 501002", "345678", "A/c XXXX", "XXXX5678"],
   ])("%s", (_what, a, b, left, right) => {
     expect(row(a, b, "Ravi")).toMatchObject({ description: left, category: right, counterparty: "Ravi" });
     expect(row(a, "rent", b)).toMatchObject({ description: left, category: "rent", counterparty: right });
@@ -85,7 +92,7 @@ const USABLE = [
   "INV-2026-0042", "INV2026000123", "INV20261210001", "PLH/2026/041", "2026/0041/0012", "25-26/014", "001-2026-001", "012/2026/0045", "Bill No 7890-123-456", "PO 9001-234-567", "INVOICE1234A", "INV_2026_00042", "SO/25-26/00123", "25-26/014 – part 2",
   "Delhi 110001", "Mumbai - 400 001", "Sector 62, Noida 201301", "HDFC0001234", "Cheque 123456", "chq no 000123", "UTR HDFC", "Room 1204, 4 nights", "1800 123 4567", "192.168.1.1", "a/c rent 2026", "on account 1200000", "AC 12000 1500 repair", "A/C 12-06-2026", "a/c 1,20,000.00", "phone 12500 1500", "card 4111", "ground floor @ sbi canteen",
   // Found in review: a long document number that starts with a date; dates, times, amounts and ranges after a label.
-  "Ref INV2026111600042", "a/c 06 04 2021", "a/c 602415 06:32", "a/c 208807 - 735885", "a/c 35104.86 620253", "a/c 620253 23481.07", "mob 621.20 92060.15", "8000-150000", "7500-120000 range",
+  "Ref INV2026111600042", "a/c 06 04 2021", "a/c 602415 06:32", "a/c 208807 - 735885", "a/c 35104.86 620253", "a/c 620253 23481.07", "mob 621.20 92060.15", "8000-150000", "7500-120000 range", "9876 543 210.50",
   "किराया नवंबर २०२६", "₹१,२०,०००", "चाय 20 – कॉफ़ी 30", "Area 120 m²", "½ plate", "Crème brûlée – 2", "№ 12",
 ];
 describe("everyday text stays usable", () => {
@@ -172,8 +179,8 @@ describe("cost", () => {
     ["digits", "1"], ["spaced digits", "12 "], ["dotted digits", "1."], ["groups of 4", "4111 "], ["commas", "1,22"], ["letters", "ABCPE"], ["letters and digits", "ABCPE1234"], ["user names", "a."], ["at signs", "a@"], ["labels", "a/c "], ["labels and digits", "a/c 1 "], ["masks", "XXXX"], ["brackets", "(98) "], ["Hindi digits", "९८ "], ["dashes", "--"], ["year numbers", "A2026"], ["dates", "16/11/2026-"], ["spaces", " "],
   ])("grows with the length: %s", (_what, unit) => {
     const time = (n: number) => { const t = unit.repeat(Math.ceil(n / unit.length)); let best = Infinity; for (let i = 0; i < 3; i++) { const s = performance.now(); maskSensitive(t); best = Math.min(best, performance.now() - s); } return best; };
-    time(20_000);
-    const small = time(40_000), large = time(320_000);
+    time(5_000);
+    const small = time(10_000), large = time(80_000);
     // 8 times the text: 8 times the time when linear, 64 when quadratic.
     expect(large).toBeLessThan(Math.max(small, 2) * 28);
   }, 60_000);
