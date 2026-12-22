@@ -1,0 +1,30 @@
+-- Rollback of 0036. Every file, its content and its history are dropped. The keys
+-- kept in the database go too; the master key file is not touched.
+DROP FUNCTION wf.ws_owner_file_totals();
+DROP FUNCTION wf.ws_file_undo(text, bigint);
+DROP FUNCTION wf.ws_file_history(text, uuid, bigint);
+DROP FUNCTION wf.ws_file_remove(text, uuid);
+DROP FUNCTION wf.ws_file_duplicate(text, uuid);
+DROP FUNCTION wf.ws_file_move(text, uuid, text);
+DROP FUNCTION wf.ws_file_rename(text, uuid, text);
+DROP FUNCTION wf.ws_file_add(text, text, text, text, uuid, integer, bytea, bytea);
+DROP FUNCTION wf.ws_file_key_set(text, bytea, integer);
+DROP FUNCTION wf.ws_file_key(text);
+DROP FUNCTION wf.ws_file_content(text, uuid);
+DROP FUNCTION wf.ws_file_info(text, uuid);
+DROP FUNCTION wf.ws_file_bin(text, text, uuid);
+DROP FUNCTION wf.ws_file_list(text, text, text, uuid);
+DROP FUNCTION wf._ws_file_page(text, text, text, text, uuid);
+DROP FUNCTION wf._ws_copy_name(text);
+DROP FUNCTION wf._ws_file_new(wf.ws_users, text, text, text, uuid, text);
+DROP FUNCTION wf._ws_file_apply(wf.ws_users, wf.ws_files, text, jsonb, bigint);
+DROP FUNCTION wf._ws_file_log(wf.ws_users, uuid, text, jsonb, jsonb, bigint);
+DROP FUNCTION wf._ws_file_json(wf.ws_files);
+DROP FUNCTION wf._ws_outsider(wf.ws_users, text);
+DROP FUNCTION wf._ws_file_active(wf.ws_users, uuid);
+DROP FUNCTION wf._ws_file(wf.ws_users, uuid);
+DROP FUNCTION wf._ws_file_name(text);
+DROP TABLE wf.ws_file_changes, wf.ws_files, wf.ws_blobs, wf.ws_file_quota, wf.ws_file_keys;
+DROP FUNCTION wf.workspace_blobs_guard();
+DROP FUNCTION wf._ws_file_ending_ok(text, text);
+DROP FUNCTION wf._ws_file_name_ok(text);

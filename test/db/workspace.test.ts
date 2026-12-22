@@ -2,7 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
-import { calls, fakePassword, newHash } from "./workspace-helpers.ts";
+import { calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
 
 let db: TestDb;
 let api: ReturnType<typeof calls>;
@@ -45,11 +45,28 @@ const SIGNED: Record<string, Signed> = {
   ws_disable_user: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
   ws_enable_user: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
   ws_undo: { args: () => [1], adminOnly: true, cross: () => [bChange] },
+  // Files (0036); their own rules are in workspace-files.test.ts.
+  ws_file_list: { args: () => ["sales", null, null], cross: () => ["secret_lab", null, null] },
+  ws_file_bin: { args: () => ["sales", null], cross: () => ["secret_lab", null] },
+  ws_file_info: { args: () => [bFile.id], cross: () => [bFile.id] },
+  ws_file_content: { args: () => [bFile.id], cross: () => [bFile.id] },
+  ws_file_key: { args: () => [] },
+  ws_file_key_set: { args: () => [Buffer.alloc(60), 1] },
+  ws_file_add: { args: () => ["sales", "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20)], cross: () => ["secret_lab", "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20)] },
+  ws_file_rename: { args: () => [bFile.id, "b.txt"], cross: () => [bFile.id, "b.txt"] },
+  ws_file_move: { args: () => [bFile.id, "hr"], cross: () => [bFile.id, "hr"] },
+  ws_file_duplicate: { args: () => [bFile.id], cross: () => [bFile.id] },
+  ws_file_remove: { args: () => [bFile.id], cross: () => [bFile.id] },
+  ws_file_history: { args: () => [bFile.id, null], cross: () => [bFile.id, null] },
+  ws_file_undo: { args: () => [1], cross: () => [bFile.change] },
 };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
-const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies"];
+const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_file_totals"];
 let bChange: number;
+const bFile = { id: "", change: 0 };
 beforeAll(async () => {
+  bFile.id = await files(api).add(b.token, "sales", "beta.txt");
+  bFile.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_file_changes WHERE company = 'beta'`))[0].id);
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
 });
@@ -688,7 +705,7 @@ describe("rollback", () => {
   it("removes everything with data in place and applies again", async () => {
     const d = await freshDb({ fromTemplate: false });
     try {
-      await migrateUp(d.pool, MIGRATIONS);
+      await migrateUp(d.pool, MIGRATIONS, 35); // 0036 has its own rollback test
       const x = calls(d.pool);
       const boss = await x.company("roll");
       await x.member("ws_rename_user", boss.token, boss.id, "R");

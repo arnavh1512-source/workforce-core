@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { asRoleCommit } from "./helpers.ts";
 
@@ -42,4 +42,15 @@ export function calls(pool: pg.Pool) {
     return accept(invite, admin.company, email);
   }
   return { member, owner, lookup, signIn, accept, company, person };
+}
+
+/** A file as the app would hand it over: the database never sees what is inside, so random bytes do. */
+export function files(api: ReturnType<typeof calls>) {
+  /** The company's (stand-in) wrapped data key, made on first use. */
+  const key = (token: string) => api.member("ws_file_key_set", token, randomBytes(60), 1);
+  async function add(token: string, department: string, name: string, size = 10, kind = name.slice(name.lastIndexOf(".") + 1).toLowerCase()): Promise<string> {
+    await key(token);
+    return api.member("ws_file_add", token, department, name, kind, randomUUID(), 1, randomBytes(12), randomBytes(size + 16));
+  }
+  return { key, add };
 }
