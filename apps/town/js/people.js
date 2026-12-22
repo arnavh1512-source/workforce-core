@@ -2,7 +2,7 @@
 // every prop are in it, props hide by scaling their bone to nothing.
 // Arms and legs are two-bone IK, so feet stay planted while the body bounces.
 import * as THREE from 'three';
-import { Kit, toyMaterial, shadowRange, box, ball, dome, rbox, torus, cyl, cone, lathe, capsule, puck, extrude, tube, clamp, smooth, rng } from './build.js';
+import { Kit, toyMaterial, box, ball as _ball, dome as _dome, rbox, torus as _torus, cyl as _cyl, cone as _cone, lathe as _lathe, capsule as _capsule, puck as _puck, extrude, tube as _tube, clamp, smooth, rng } from './build.js';
 
 export const HAIR_STYLES = ['short', 'side', 'quiff', 'spiky', 'curly', 'afro', 'buzz', 'bald', 'bob', 'long', 'ponytail', 'pigtails', 'bun', 'wavy'];
 export const EXTRAS = ['glasses', 'cap', 'bun', 'beard', 'bow', 'moustache', 'headset', 'beanie', 'scarf', 'flower', 'freckles', 'roundglasses'];
@@ -255,7 +255,7 @@ const mixc = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).g
 
 function limb(k, x, yTop, l1, l2, r0, r1, colTop, colLow, split, bU, bF, taper = 1) {
   // a smooth sleeve from yTop down, bending around the joint
-  const total = l1 + l2, rows = 5, pts = [];
+  const total = l1 + l2, rows = q(5, 3), pts = [];
   pts.push([0.001, -total - r1 * 0.6]);
   for (let i = 0; i <= rows; i++) { const u = i / rows; pts.push([(r1 + (r0 - r1) * u) * taper, -total + total * u]); }
   pts.push([r0 * 0.7, r0 * 0.62]); pts.push([0.001, r0 * 0.9]);
@@ -278,15 +278,15 @@ const LINES = {
 };
 const shells = new Map();
 function shell(line) {
-  let g = shells.get(line); if (g) return g;
-  const n = 34, rows = 6, pos = [], nor = [], idx = [], f = LINES[line];
+  let g = shells.get(line + Q); if (g) return g;
+  const n = q(34), rows = q(6), pos = [], nor = [], idx = [], f = LINES[line];
   for (let i = 0; i <= n; i++) {
     const u = i / n * 2 - 1, a = u * PI * (0.52 + 0.48 * u * u), m = abs(a); // denser in front
     const th = line === 'beard' ? f(a, m) : f(a, m) * (1 - smooth(0.75, 1.15, m)) + 1.62 * smooth(0.75, 1.15, m) + 0.42 * smooth(1.6, 2.4, m);
     for (let j = 0; j <= rows + 1; j++) { const t = th * min(j, rows) / rows, r = j > rows ? 0.92 : 1, x = sin(a) * sin(t), y = cos(t), z = cos(a) * sin(t); pos.push(x * r, y * r, z * r); nor.push(x, j > rows ? y - 0.5 : y, z); }
   }
   const w = rows + 2; for (let i = 0; i < n; i++) for (let j = 0; j < w - 1; j++) { const p = i * w + j; if (j) idx.push(p, p + 1, p + w); idx.push(p + 1, p + w + 1, p + w); }
-  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); shells.set(line, g); return g;
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); shells.set(line + Q, g); return g;
 }
 
 function hairDo(k, style, c, R_) {
@@ -367,8 +367,22 @@ function delta(x0, x1) { // one coloured panel of the hang glider, tip forward
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
+// lower detail for people seen from far away: fewer sides, no tiny parts
+let Q = 1; const q = (n, lo = 4) => Q === 1 ? n : max(lo, Math.round(n * Q));
+const ball = (a, b) => _ball(q(a, 5), q(b, 3)), torus = (R, r, a, b, c) => _torus(R, r, q(a, 3), q(b, 6), c), cyl = (a, b, c, n) => _cyl(a, b, c, q(n, 5)), cone = (a, b, n) => _cone(a, b, q(n, 4)), dome = (a, b, c) => _dome(q(a, 8), q(b, 3), c), lathe = (p, n) => _lathe(p, q(n, 5)), capsule = (a, b, c, d) => _capsule(a, b, q(c, 1), q(d, 5)), tube = (p, r, n, m) => _tube(p, r, q(n, 2), q(m, 3)), puck = (r, h, b, n) => Q === 1 ? _puck(r, h, b, n) : _cyl(r, r, h, 7);
+
 function makeGeometry(o) {
-  const k = new Kit({ skin: true }), role = o.role, skin = o.skin, sk2 = mixc(skin, '#ff7d6b', 0.18), ex = o.extras, has = (n) => ex.includes(n);
+  const k = new Kit({ skin: true }); Q = 1; bodyParts(k, o); const near = k.idx.length;
+  props(k, o); const P = k.marks, propIdx = k.idx.slice(near);
+  const farStart = k.idx.length, add = k.add; Q = 0.55;
+  k.add = (g, c, x = {}) => { if (!g.boundingSphere) g.computeBoundingSphere(); const s = x.s === undefined ? 1 : typeof x.s === 'number' ? x.s : max(...x.s); return g.boundingSphere.radius * s < 0.062 && x.bone !== B.brow ? k : add.call(k, g, c, x); };
+  bodyParts(k, o); k.add = add; Q = 1; const far = k.idx.length; for (const i of propIdx) k.idx.push(i);
+  P.farStart = farStart; P.farProps = far - near; // add to a near mark to get the same mark in the far copy
+  P.near = near; P.gliderFar = P.jetpack + P.farProps; standIn(k, o); P.end = k.idx.length;
+  return k;
+}
+function bodyParts(k, o) {
+  const role = o.role, skin = o.skin, sk2 = mixc(skin, '#ff7d6b', 0.18), ex = o.extras, has = (n) => ex.includes(n);
   const boss = role === 'boss', mgr = role === 'manager';
   const top = boss ? '#2c3350' : o.shirt, pants = o.pants, sleeve = boss ? '#2c3350' : o.shirt;
   const bodyW = (x, y) => [B.hips, B.torso, smooth(0.58, 0.86, y)];
@@ -482,6 +496,8 @@ function makeGeometry(o) {
     k.add(torus(0.26, 0.1, 7, 16), acc, { p: [0, 1.17, 0.02], r: [PI / 2, 0, 0], s: [1.05, 0.95, 1], bone: B.torso });
     k.add(rbox(0.16, 0.42, 0.07, 0.03), dark(acc, 0.88), { p: [0.13, 0.95, 0.35], r: [-0.15, 0, 0.1], bone: B.tie });
   }
+}
+function props(k, o) {
   const marks = { body: k.idx.length };
   // --- props, built around their bone (0,1,0) ---
   k.add(rbox(0.44, 0.56, 0.07, 0.025), '#ffc94d', { p: [0, 1.06, 0.12], bone: B.file });
@@ -513,14 +529,16 @@ function makeGeometry(o) {
   for (let i = 0; i < 6; i++) k.add(delta(xs[i], xs[i + 1]), gc[min(i, 5 - i)], { p: [0, 2.75, 0], bone: B.gliderB });
   for (const s of [-1, 1]) { k.add(tube([[0, 3.18, 0.15], [s * 0.52, 2.03, 0.72]], 0.03, 1, 5), '#59607e', { bone: B.gliderB }); k.add(tube([[0, 3.12, 1.2], [s * 2.4, 2.8, -0.25]], 0.035, 1, 5), '#59607e', { bone: B.gliderB }); }
   k.add(tube([[-0.6, 2.03, 0.72], [0.6, 2.03, 0.72]], 0.04, 1, 6), '#59607e', { bone: B.gliderB });
-  marks.glider = k.idx.length;
+  marks.glider = k.idx.length; k.marks = marks;
+}
+function standIn(k, o) {
+  const skin = o.skin, top = o.role === 'boss' ? '#2c3350' : o.shirt, pants = o.pants, bodyW = (x, y) => [B.hips, B.torso, smooth(0.58, 0.86, y)];
+  k.marks.stand = k.idx.length;
   // --- a plain stand-in that only casts the shadow ---
   k.add(ball(9, 6), skin, { p: [0, HEAD.cy + 0.03, -0.02], s: [HEAD.x * 1.06, HEAD.y * 1.1, HEAD.z * 1.06], bone: B.head });
   k.add(lathe([[0.001, 0.4], [0.38, 0.5], [0.39, 0.8], [0.25, 1.15], [0.001, 1.28]], 8), top, { s: [1, 1, 0.86], weigh: bodyW });
   for (const [x, y, l1, l2, r, u, f] of [[SHX, SHY, A1, A2 + 0.1, 0.12, B.aLU, B.aLF], [-SHX, SHY, A1, A2 + 0.1, 0.12, B.aRU, B.aRF], [LX, LY, L1, L2, 0.15, B.lLU, B.lLF], [-LX, LY, L1, L2, 0.15, B.lRU, B.lRF]]) for (const [b, y0, l] of [[u, y, l1], [f, y - l1, l2]]) k.add(cyl(r, r, l + 0.06, 5), top, { p: [x, y0 - l / 2, 0], bone: b });
   for (const [s, b] of [[1, B.fL], [-1, B.fR]]) k.add(box(0.25, 0.17, 0.4), pants, { p: [s * LX, 0.09, 0.06], bone: b });
-  marks.end = k.idx.length; k.marks = marks;
-  return k;
 }
 
 // ---- runtime -------------------------------------------------------------
@@ -546,6 +564,9 @@ const spring = (s, to, k, c, dt) => { s.v += ((to - s.x) * k - s.v * c) * dt; s.
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 const PROPS = ['file', 'phone', 'icecream', 'jetpack', 'glider'];
+const all = new Set(), _d = new THREE.Vector3();
+/** Small on screen means the simple body; the world calls this every frame. */
+export function peopleDetail(camera, pixels) { const k = 2.7 * pixels / (2 * Math.tan(camera.fov * PI / 360)); for (const p of all) { const h = k / max(0.1, _d.copy(p.root.position).distanceTo(camera.position)); p.setFar(h < (p.wasFar ? 74 : 64)); p.wasFar = h < 70; } }
 let made = 0;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
@@ -578,8 +599,9 @@ export function createPerson(opt = {}) {
   const mesh = new THREE.SkinnedMesh(geo, skinMat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   body.add(mesh); body.updateMatrixWorld(true);
-  const mk = kit.marks; let shadowFrom = mk.glider; // draw only the props in use; the shadow uses the stand-in
-  mesh.onBeforeShadow = () => geo.setDrawRange(shadowFrom, mk.end - shadowFrom); let drawn = mk.body; mesh.onAfterShadow = () => geo.setDrawRange(0, drawn);
+  // draw only the props in use; the shadow uses the stand-in (which sits right behind the far copy of the glider)
+  const mk = kit.marks; let shadowFrom = mk.stand, from = 0, drawn = mk.body, far = false;
+  mesh.onBeforeShadow = () => geo.setDrawRange(shadowFrom, mk.end - shadowFrom); mesh.onAfterShadow = () => geo.setDrawRange(from, drawn - from);
   const skel = new THREE.Skeleton(bones); mesh.bind(skel, mesh.matrixWorld);
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.7, 0), 3.2);
   const S = opt.scale || (role === 'boss' ? 1.16 : role === 'manager' ? 1.07 : 0.95 + rnd() * 0.1);
@@ -598,7 +620,8 @@ export function createPerson(opt = {}) {
     set(p) { for (const k in p) if (props[k]) { if (p[k] && !props[k].on) props[k].v = 6; props[k].on = !!p[k]; } return person; },
     has(k) { return !!(props[k] && props[k].on); },
     headWorld(out) { const h = bones[B.head]; h.updateWorldMatrix(true, false); return out.set(0, 0.62, 0).applyMatrix4(h.matrixWorld); },
-    dispose() { geo.dispose(); skel.dispose(); root.removeFromParent(); },
+    setFar(v) { far = v; },
+    dispose() { all.delete(person); geo.dispose(); skel.dispose(); root.removeFromParent(); },
     update(dt, time) {
       dt = min(dt, 0.1); if (dt <= 0) dt = 1e-4;
       const t = time + time0, pos = root.position;
@@ -687,7 +710,7 @@ export function createPerson(opt = {}) {
       sc(jet, props.jetpack.x); const burn = props.jetpack.x > 0.01 && (name === 'fly' || pos.y > person.groundY + 0.4) ? 1 : 0; fl.scale.set(burn * (0.9 + 0.15 * sin(t * 47)), max(0.001, burn * (0.85 + 0.3 * sin(t * 39) * sin(t * 23) + clamp(person.vy * 0.08, -0.2, 0.5))), burn * (0.9 + 0.15 * sin(t * 53))); if (!burn) fl.scale.setScalar(0.0001);
       sc(gl, props.glider.x); gl.rotation.set(-0.06 + sin(t * 1.8) * 0.03, 0, lean * 1.4 + sin(t * 1.3) * 0.03); gl.position.set(0, 2.1 + sin(t * 1.8) * 0.04, 0);
 
-      drawn = mk.body; for (const k of PROPS) if (props[k].x > 0) drawn = mk[k]; geo.setDrawRange(0, drawn); shadowFrom = props.glider.x > 0.3 ? mk.jetpack : mk.glider;
+      from = far ? mk.farStart : 0; drawn = mk.body; for (const k of PROPS) if (props[k].x > 0) drawn = mk[k]; if (far) drawn += mk.farProps; geo.setDrawRange(from, drawn - from); shadowFrom = props.glider.x > 0.3 ? mk.gliderFar : mk.stand;
       // face
       blink -= dt; let lid = 1; if (blink < 0.15) { lid = abs(blink - 0.075) / 0.075; if (blink <= 0) { blink = rnd() < 0.2 ? 0.28 : 1.6 + rnd() * 3.6; lid = 1; } }
       const wantArc = tgt[ARC]; arcS = damp(arcS, wantArc, 26, dt); eyeS = damp(eyeS, tgt[EYE], 26, dt);
@@ -703,7 +726,7 @@ export function createPerson(opt = {}) {
   const sc = (b, x) => b.scale.setScalar(max(x, 0.0001));
   function foot(f, shin, pitch, turn) { _v.set(0, -L2, 0).multiply(shin.scale).applyQuaternion(shin.quaternion).add(shin.position); f.position.copy(_v); f.rotation.set(pitch, turn, 0, 'YXZ'); }
   root.userData.person = person;
-  person.triangles = mk.body / 3; person.shadowTriangles = (mk.end - mk.glider) / 3;
+  person.triangles = mk.body / 3; person.farTriangles = (mk.body + mk.farProps - mk.farStart) / 3; person.shadowTriangles = (mk.end - mk.stand) / 3; all.add(person);
   person.update(0.016, 0);
   return person;
 }

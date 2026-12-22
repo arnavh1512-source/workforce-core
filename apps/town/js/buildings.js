@@ -108,7 +108,7 @@ const HOUSE = {
     // coin stacks around the big coin's plinth
     k.add(puck(1.9, 0.5, 0.16, 24), '#fffaf0', { p: [0, 6.5, -1.2] }); for (const [x, z, n] of [[-3, -2.6, 5], [-2.4, 0.2, 3], [2.9, -2.3, 4]]) for (let i = 0; i < n; i++) k.add(puck(0.55, 0.2, 0.07, 16), i % 2 ? '#ffc52e' : '#ffd95f', { p: [x + (i % 2) * 0.05, 6.55 + i * 0.2, z], gloss: 0.7 });
     h.terrace(p, c, '#ecd9b4');
-    const r = new Kit(); r.add(puck(2, 0.5, 0.16, 32), '#ffc52e', { p: [0, 0, -0.25], r: [PI / 2, 0, 0], gloss: 1, glow: 0.55 }); for (const s of [-1, 1]) { r.add(torus(1.62, 0.09, 6, 30), '#ffe27d', { p: [0, 0, s * 0.27], glow: 0.6, gloss: 0.8 }); r.add(rbox(0.34, 1.9, 0.12, 0.05), '#e39a12', { p: [0, 0, s * 0.28] }); r.add(rbox(1.15, 0.3, 0.12, 0.05), '#e39a12', { p: [0, 0.35, s * 0.28] }); r.add(rbox(1.15, 0.3, 0.12, 0.05), '#e39a12', { p: [0, -0.25, s * 0.28] }); }
+    const r = new Kit(); r.add(puck(2, 0.5, 0.16, 32), '#ffc52e', { p: [0, 0, -0.25], r: [PI / 2, 0, 0], gloss: 1, glow: 0.55 }); for (const s of [-1, 1]) { r.add(torus(1.62, 0.09, 6, 30), '#ffe27d', { p: [0, 0, s * 0.27], glow: 0.6, gloss: 0.8 }); r.add(rbox(0.2, 2.3, 0.14, 0.05), '#d98a08', { p: [0, 0, s * 0.27] }); r.add(tube([[0.58, 0.55, 0], [0.25, 0.86, 0], [-0.3, 0.82, 0], [-0.56, 0.45, 0], [-0.3, 0.1, 0], [0.3, -0.1, 0], [0.56, -0.45, 0], [0.3, -0.82, 0], [-0.25, -0.86, 0], [-0.58, -0.55, 0]], 0.15, 26, 6), '#d98a08', { p: [0, 0, s * 0.28], r: [0, s < 0 ? PI : 0, 0] }); }
     return { kit: r, at: [0, 9.2, -1.2], move: (o, t, b) => { o.rotation.y = t * (0.5 + b * 0.35); o.position.y = 9.2 + Math.sin(t * 1.7) * 0.15; } };
   },
   townhall(k, h, p) {
@@ -184,14 +184,14 @@ const HOUSE = {
     k.at(0, 0, -0.4, 0, () => h.gable(16.6, 8, 4.6, 3, c, 0.7));
     // front gable with a heart window
     k.add(rbox(5.2, 5.4, 2.4, 0.25, 2), wall, { p: [0, 2.7, 3.1], top: '#fff8f4' }); k.add(extrude('hrg', (s) => { s.moveTo(-2.6, 0); s.lineTo(2.6, 0); s.lineTo(0, 2.4); }, 4.4, 0.01), wall, { p: [0, 5.3, 2.1] });
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.add(rbox(1.02, 0.26, 5.2, 0.09), i % 2 ? c : lt(c, 0.12), { p: [s * (0.42 + i * 0.86), 7.78 - i * 0.79, 2.3], r: [0, 0, -s * 0.83] });
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.add(rbox(1.24, 0.24, 5.2, 0.09), i % 2 ? c : lt(c, 0.12), { p: [s * (0.42 + i * 0.86), 7.5 - i * 0.79, 2.3], r: [0, 0, -s * 0.75] });
     k.add(extrude('heart', heartShape, 0.3, 0.05), WHITE, { p: [0, 5.75, 4.28], s: 0.95 }); k.add(extrude('heart', heartShape, 0.3, 0.05), '#ff5f7d', { p: [0, 5.75, 4.42], s: 0.7, glow: 0.9 });
     h.door(0, 4.25, 1.9, 2.6, '#7cc6a8', { arch: true, double: false });
     for (const x of [-6.5, -4, 4, 6.5]) h.win(0, x, 2.45, 3.62, 1.4, 1.7, { box: true }); for (const f of [1, 3]) for (const x of [-2, 1.4]) h.win(f, x, 2.45, 8.42, 1.4, 1.7, { box: true }); for (const f of [1, 3]) h.win(f, f === 1 ? 0.4 : -0.4, 5.55, 8.36, 1.2, 1.2, { round: true });
     k.add(rbox(1.3, 3, 1.3, 0.14), '#d98a7a', { p: [5.4, 7.2, -2] }); k.add(rbox(1.6, 0.35, 1.6, 0.1), WHITE, { p: [5.4, 8.7, -2] });
     for (let i = -8; i <= 8; i++) if (Math.abs(i) > 1) k.add(rbox(0.2, 0.75, 0.1, 0.04), WHITE, { p: [i * 1.02, 0.4, 8.75] }); for (const s of [-1, 1]) k.add(rbox(6.4, 0.1, 0.07, 0.03), WHITE, { p: [s * 5.15, 0.5, 8.72] });
     h.terrace(p, c, '#f6d5c0');
-    const r = new Kit(); r.add(extrude('heartB', heartShape, 1.1, 0.32, 10), '#ff4f72', { s: 1.7, glow: 0.8, gloss: 0.8, top: '#ff8ba2' });
+    const r = new Kit(); r.add(extrude('heartB', heartShape, 1.1, 0.32, 10), '#ff4f72', { s: 1.7, glow: 0.38, gloss: 0.8, top: '#ff8ba2' });
     k.add(cyl(0.16, 0.2, 1.6, 8), WHITE, { p: [-3.8, 8, -0.4] });
     return { kit: r, at: [-3.8, 10.3, -0.4], ry: -0.8, move: (o, t, b) => { const q = (t * (0.85 + b * 0.25)) % 1, e = Math.exp(-q * 7) * Math.sin(q * 20) * 0.13 + Math.exp(-Math.max(0, q - 0.22) * 8) * (q > 0.22 ? 0.07 : 0); o.scale.setScalar(1 + e); o.rotation.y = -0.8 + Math.sin(t * 0.6) * 0.3; }, smoke: [5.4, 9, -2] };
   },
@@ -239,7 +239,7 @@ const HOUSE = {
     h.garden(5.6, 5.7, 2.4, 4.6, 1.4); h.skylight(-5.6, 5.7, 2.3, 2.2, 1.1); h.ac(-1.6, 5.7, 2.4);
     h.terrace(p, c, '#dcead9');
     const cols = ['#ff7a5c', '#ffb13d', '#ffd84a', '#6fd06a', '#2fb8c8'];
-    const r = new Kit(); cols.forEach((col, i) => { r.add(rbox(1.35, 1, 1.9, 0.14, 2), col, { p: [-4 + i * 2, 0.5, 0], s: [1, 1.3 + i * 0.85, 1], top: lt(col, 0.35), glow: 0.7, gloss: 0.5 }); }); r.add(tube([[-4, 2.2, 1], [-2, 3.2, 1], [0, 3.5, 1], [2, 4.7, 1], [4, 5.9, 1]], 0.12, 20, 6), '#3a3f63', {}); cols.forEach((col, i) => r.add(ball(9, 7), WHITE, { p: [-4 + i * 2, [2.2, 3.2, 3.5, 4.7, 5.9][i], 1], s: 0.26, glow: 1 }));
+    const r = new Kit(); cols.forEach((col, i) => { r.add(rbox(1.35, 1, 1.9, 0.14, 2), col, { p: [-4 + i * 2, 0.5, 0], s: [1, 1.3 + i * 0.85, 1], top: lt(col, 0.35), glow: 0.42, gloss: 0.5 }); }); r.add(tube([[-4, 2.2, 1], [-2, 3.2, 1], [0, 3.5, 1], [2, 4.7, 1], [4, 5.9, 1]], 0.12, 20, 6), '#3a3f63', {}); cols.forEach((col, i) => r.add(ball(9, 7), WHITE, { p: [-4 + i * 2, [2.2, 3.2, 3.5, 4.7, 5.9][i], 1], s: 0.26, glow: 1 }));
     return { kit: r, at: [-2.2, 5.95, -1.4], move: (o, t, b) => { o.scale.y = 1 + Math.sin(t * (1.2 + b * 0.5)) * 0.05 * (1 + b * 0.5); } };
   },
   skyport(k, h, p) {

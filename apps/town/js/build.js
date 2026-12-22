@@ -29,8 +29,10 @@ function chamfer(X, Y, Z, r) {
 
 /** Box with rounded edges, centred. seg 1 is cheap, 2 is smooth. */
 export function rbox(w, h, d, r = 0.1, seg = 1) {
+  if (seg === 1 && (r < 0.045 || Math.max(w, h, d) < 0.32)) return box(w, h, d); // too small to see the round edge
   r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
-  return cached(`rb${w},${h},${d},${r},${seg}`, () => {
+  return cached(`rb${w},${h},${d},${r},${seg}`, () => { const g = make(); g.userData.proxy = box(w - r * 0.7, h - r * 0.7, d - r * 0.7); return g; });
+  function make() {
     if (seg === 1) return chamfer(w / 2, h / 2, d / 2, r);
     const n = seg * 2 + 1;
     const g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
@@ -54,10 +56,10 @@ export function rbox(w, h, d, r = 0.1, seg = 1) {
       pos.setXYZ(i, sx * hx + _v.x * r, sy * hy + _v.y * r, sz * hz + _v.z * r);
     }
     return g;
-  });
+  }
 }
-export const box = (w, h, d) => cached(`bx${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
-export const ball = (ws = 16, hs = 10) => cached(`ba${ws},${hs}`, () => new THREE.SphereGeometry(1, ws, hs));
+export function box(w, h, d) { return cached(`bx${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)); }
+export const ball = (ws = 16, hs = 10) => cached(`ba${ws},${hs}`, () => { const g = new THREE.SphereGeometry(1, ws, hs); if (ws > 7) g.userData.proxy = new THREE.SphereGeometry(0.95, 6, 4); return g; });
 export const dome = (ws = 16, hs = 8, theta = Math.PI / 2) => cached(`do${ws},${hs},${theta}`, () => new THREE.SphereGeometry(1, ws, hs, 0, Math.PI * 2, 0, theta));
 export const cyl = (rt, rb, h, seg = 12, open = false) => cached(`cy${rt},${rb},${h},${seg},${open}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open));
 export const cone = (r, h, seg = 12) => cyl(0, r, h, seg);
@@ -139,7 +141,7 @@ export class Kit {
     this.pos = []; this.nor = []; this.col = []; this.fx = []; this.idx = [];
     this.skin = skin; this.si = []; this.sw = [];
     this.stack = [new THREE.Matrix4()];
-    this.bone = 0; this.small = []; this.minShadow = 0;
+    this.bone = 0; this.small = []; this.only = []; this.minShadow = 0;
   }
   /** Runs fn with everything it adds moved to x,y,z and turned by ry. */
   at(x, y, z, ry, fn, scale = 1) {
@@ -153,6 +155,11 @@ export class Kit {
    * glow, sway (number, or fn(localY 0..1)), gloss, bone, weigh(x,y,z)->[boneA, boneB, weightB]
    */
   add(geo, color, o = {}) {
+    // round shapes throw the shadow of a much simpler one
+    if (geo.userData.proxy && !this.skin && !o.shadowOnly && o.cast !== false) {
+      const n = this.idx.length; this.add(geo.userData.proxy, color, { ...o, shadowOnly: true });
+      if (this.idx.length > n) { for (let i = n; i < this.idx.length; i++) this.only.push(this.idx[i]); this.idx.length = n; o = { ...o, cast: false }; }
+    }
     const P = o.p || [0, 0, 0], R = o.r || [0, 0, 0], S = o.s === undefined ? [1, 1, 1] : typeof o.s === 'number' ? [o.s, o.s, o.s] : o.s;
     _m.compose(_p.set(...P), _q.setFromEuler(_e.set(...R)), _s.set(...S)).premultiply(this.stack[this.stack.length - 1]);
     _nm.getNormalMatrix(_m);
@@ -188,6 +195,7 @@ export class Kit {
     return this;
   }
   get triangles() { return (this.idx.length + this.small.length) / 3; }
+  clear() { this.idx.length = this.small.length = this.only.length = 0; }
   build() {
     const g = new THREE.BufferGeometry(), F = THREE.Float32BufferAttribute;
     g.setAttribute('position', new F(this.pos, 3));
@@ -198,16 +206,17 @@ export class Kit {
       g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
       g.setAttribute('skinWeight', new F(this.sw, 4));
     }
-    const ix = new Uint32Array(this.idx.length + this.small.length); ix.set(this.idx); ix.set(this.small, this.idx.length);
+    const ix = new Uint32Array(this.only.length + this.idx.length + this.small.length); ix.set(this.only); ix.set(this.idx, this.only.length); ix.set(this.small, this.only.length + this.idx.length);
     g.setIndex(new THREE.BufferAttribute(this.pos.length / 3 < 65536 ? new Uint16Array(ix) : ix, 1));
-    g.userData.casters = this.idx.length;
+    // index order: shadow only, drawn and casting, drawn only
+    g.userData.casters = this.only.length + this.idx.length; g.userData.only = this.only.length; g.setDrawRange(this.only.length, this.idx.length + this.small.length);
     g.computeBoundingSphere();
     return g;
   }
   mesh({ cast = true, receive = true, material = toy } = {}) {
     const m = new THREE.Mesh(this.build(), material);
     m.castShadow = cast; m.receiveShadow = receive;
-    if (this.small.length) shadowRange(m, 0, m.geometry.userData.casters);
+    if (cast) shadowRange(m, 0, m.geometry.userData.casters);
     return m;
   }
 }
@@ -255,7 +264,7 @@ export function toyMaterial(params = {}, fill = 0) {
         vec4 lm = texture2D(uLamp, (vWP.xz - uMap.xy) / uMap.zw + 0.5);
         float hy = max(vWP.y, 0.0);
         diffuseColor.rgb *= 1.0 - lm.a * exp(-hy * 1.5) * (1.0 - 0.6 * uNight);
-        totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.2) * (0.72 + 0.28 * tW.y) * 1.9;
+        totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.2) * (0.72 + 0.28 * tW.y) * 1.8;
         float fr = 1.0 - saturate(dot(normal, tV));
         totalEmissiveRadiance += (diffuseColor.rgb * 0.8 + 0.1) * uSkyC * fr * fr * fr * 0.42 * (0.55 + 0.45 * tW.y);
         if (vFx.y < -0.5) { vec2 g2 = vWP.xz; // grass: soft patches

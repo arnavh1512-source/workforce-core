@@ -1,7 +1,7 @@
 // Ground, roads, the park and its moving toys, water, trees and lamps.
 import * as THREE from 'three';
 import { Kit, toy, rbox, box, ball, cyl, cone, torus, puck, capsule, lathe, tube, extrude, flat, ribbon, rng, U, clamp } from './build.js';
-import { RING, PLAY, BENCHES, PICNICS, PATHS, PLACES, LOOP, ringPoints, ringAt, nearestS, toWorld, insideRing } from './layout.js';
+import { RING, PLAY, BENCHES, PICNICS, PATHS, PLACES, LOOP, ringPoints, ringAt, nearestS, curbOf, toWorld, insideRing } from './layout.js';
 import { islandEdge, ISLAND } from './sky.js';
 
 const PI = Math.PI, GRASS = '#86cf56', WHITE = '#ffffff', SAND = '#f7dfa8', WOOD = '#d79a5e', METAL = '#7d86a8', LEAF = '#4fae48', LEAF2 = '#97df66';
@@ -10,7 +10,7 @@ const FLOWERS = ['#ff6f7d', '#ffd23f', '#ffffff', '#ff9ed0', '#b98cff', '#ff9a3d
 const curve = (pts, step = 0.8) => { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'); return c.getSpacedPoints(Math.max(2, Math.round(c.getLength() / step))).map((p) => [p.x, p.z]); };
 const circle = (x, z, r, n = 40, rz = r) => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * PI * 2) * r, z + Math.sin(i / n * PI * 2) * rz]);
 
-const PATHLINES = PATHS.map((p) => ({ w: p.w, pts: curve(p.p) }));
+const PATHLINES = PATHS.map((p) => ({ w: p.w, pts: curve(p.p, 1.3) }));
 function nearPath(x, z, m) { for (const p of PATHLINES) for (const q of p.pts) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < (p.w / 2 + m) ** 2) return true; return false; }
 
 // ---- ground ----------------------------------------------------------------
@@ -33,7 +33,8 @@ function ground(k) {
   for (let s = 0; s < LOOP; s += 2.2) { line(s, 3.9, 6, 0.07, '#d5bf97', 0.002); line(s, -3.9, -6, 0.07, '#d5bf97', 0.002); }
   for (let s = 0; s < LOOP - 2; s += 3.2) if (!isCross(s + 0.8, 3)) { const a = ringAt(s, 0, o), b = ringAt(s + 1.6, 0, q); k.add(box(0.2, 0.012, Math.hypot(b.x - a.x, b.z - a.z)), '#ffe9a8', { p: [(a.x + b.x) / 2, -0.085, (a.z + b.z) / 2], r: [0, Math.atan2(b.x - a.x, b.z - a.z), 0] }); }
   for (const c of cross) for (let i = -3; i <= 3; i++) { ringAt(c, i * 0.98, o); k.add(box(3, 0.014, 0.52), '#fffaf0', { p: [o.x, -0.08, o.z], r: [0, Math.atan2(-o.dz, o.dx), 0] }); }
-  // links from gate to pavement are covered by the terraces; park paths
+  // from every terrace to the pavement; park paths
+  for (const p of PLACES) { const a = toWorld(p, 0, 0, 8.6), b = curbOf(a.x, a.z).point; if (Math.hypot(a.x - b.x, a.z - b.z) < 2) continue; const c = toWorld(p, 0, 0, 10.2), l = curve([[a.x, a.z], [c.x, c.z], [b.x, b.z]], 0.6); k.add(ribbon(l, -1.7, 1.7), '#d9bd84', { p: [0, -0.014, 0] }); k.add(ribbon(l, -1.5, 1.5), '#ecd9b6', { p: [0, -0.004, 0] }); }
   for (const p of PATHLINES) { k.add(ribbon(p.pts, -p.w / 2 - 0.18, p.w / 2 + 0.18), '#d9bd84', { p: [0, -0.012, 0] }); }
   for (const p of PATHLINES) { k.add(ribbon(p.pts, -p.w / 2, p.w / 2), '#f3deae', { p: [0, 0.004, 0] }); for (const e of [p.pts[0], p.pts[p.pts.length - 1]]) k.add(flat(circle(e[0], e[1], p.w / 2, 18)), '#f3deae', { p: [0, 0.004, 0] }); }
   const rnd = rng(3); for (const p of PATHLINES) p.pts.forEach((q2, i) => { if (i % 2) return; k.add(flat(circle(0, 0, 0.24, 7, 0.18)), '#e6cb94', { p: [q2[0] + (rnd() - 0.5) * p.w * 0.7, 0.008, q2[1] + (rnd() - 0.5) * p.w * 0.7], r: [0, rnd() * 3, 0] }); });
@@ -83,7 +84,7 @@ export function createPark(scene, ctx) {
 
   // --- merry-go-round ---
   const car = new THREE.Group(); car.position.set(PLAY.carousel.x, 0, PLAY.carousel.z); scene.add(car); const spots = [];
-  { const c = new Kit(), cols = ['#ff6b5e', '#ffcf2e', '#4cc9a6', '#3f8fe8', '#ff8fc0', '#ffcf2e', '#4cc9a6', '#3f8fe8']; c.add(puck(2.6, 0.24, 0.1, 40), WHITE, { p: [0, 0.12, 0] }); cols.forEach((col, i) => c.add(extrude('wedge8', (s) => { s.moveTo(0, 0); s.absarc(0, 0, 2.42, 0, PI / 4, false); }, 0.05, 0.005, 6), col, { p: [0, 0.37, 0], r: [-PI / 2, 0, i * PI / 4] }));
+  { const c = new Kit(), cols = ['#ff6b5e', '#ffcf2e', '#4cc9a6', '#3f8fe8', '#ff8fc0', '#ffcf2e', '#4cc9a6', '#3f8fe8']; c.add(puck(2.6, 0.24, 0.1, 40), WHITE, { p: [0, 0.12, 0] }); cols.forEach((col, i) => c.add(extrude('wedge8', (s) => { s.moveTo(0, 0); s.absarc(0, 0, 2.42, 0, PI / 4, false); s.lineTo(0, 0); }, 0.05, 0.005, 6), col, { p: [0, 0.37, 0], r: [-PI / 2, 0, i * PI / 4] }));
     c.add(cyl(0.16, 0.16, 2.7, 10), WHITE, { p: [0, 1.6, 0] }); c.add(ball(12, 9), '#ff6b5e', { p: [0, 3.05, 0], s: 0.34, glow: 0.8 }); c.add(torus(0.62, 0.07, 6, 20), '#ffcf2e', { p: [0, 1.35, 0], r: [PI / 2, 0, 0] });
     for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4; c.at(0, 0, 0, a, () => { c.add(tube([[0.6, 0.4, 0], [0.62, 1.38, 0], [1.4, 1.42, 0], [2.3, 1.3, 0], [2.38, 0.4, 0]], 0.06, 14, 6), '#ffcf2e'); c.add(tube([[0, 2.75, 0], [1.2, 2.3, 0], [2.36, 1.35, 0]], 0.02, 8, 4), WHITE); for (let j = 0; j < 4; j++) c.add(cone(0.14, 0.3, 3), cols[(i + j) % 5], { p: [0.55 + j * 0.45, 2.42 - j * 0.22, 0], r: [PI, 0, 0], s: [1, 1, 0.3] }); }); }
     car.add(c.mesh()); for (let i = 0; i < 4; i++) { const a = i * PI / 2, r = 1.75; spots.push(seatObj(car, Math.cos(a) * r, 0.42, Math.sin(a) * r, Math.atan2(Math.sin(a), -Math.cos(a)))); } }
@@ -104,7 +105,7 @@ export function createPark(scene, ctx) {
   // --- dance stage ---
   const S = PLAY.stage; k.add(puck(S.r + 0.25, S.y - 0.02, 0.1, 36), '#5a4a8c', { p: [S.x, 0, S.z], top: '#7a66b8' }); for (let i = 0; i < 20; i++) { const a = i / 20 * PI * 2; k.add(ball(6, 4), FLOWERS[i % 6], { p: [S.x + Math.cos(a) * (S.r + 0.24), S.y * 0.55, S.z + Math.sin(a) * (S.r + 0.24)], s: 0.13, glow: 2 }); }
   const tiles = ['#ff8fa8', '#ffd75e', '#7fe0c0', '#8cc4ff', '#d3a6ff']; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (Math.hypot(i, j) < 3.4) k.add(box(0.8, 0.05, 0.8), tiles[(i * 2 + j + 20) % 5], { p: [S.x + i * 0.84, S.y - 0.02, S.z + j * 0.84], glow: 0.75 });
-  k.add(tube([[S.x - 3.3, 0, S.z - 1.6], [S.x - 3, 3.4, S.z - 2.1], [S.x, 4.6, S.z - 2.4], [S.x + 3, 3.4, S.z - 2.1], [S.x + 3.3, 0, S.z - 1.6]], 0.17, 24, 7), '#ff8fc0'); for (let i = 0; i <= 14; i++) { const a = PI * (i / 14), x = Math.cos(a) * 3.05, y = 1.2 + Math.sin(a) * 3.3; k.add(ball(6, 4), FLOWERS[(i + 1) % 6], { p: [S.x + x, y, S.z - 1.95], s: 0.14, glow: 2 }); }
+  k.add(tube([[S.x - 3.3, 0, S.z - 1.6], [S.x - 3, 3.4, S.z - 2.1], [S.x, 4.6, S.z - 2.4], [S.x + 3, 3.4, S.z - 2.1], [S.x + 3.3, 0, S.z - 1.6]], 0.17, 24, 7), '#ff8fc0'); for (let i = 0; i <= 14; i++) { const a = PI * (i / 14), x = Math.cos(a) * 3.05, y = 1.2 + Math.sin(a) * 3.3; k.add(ball(8, 5), FLOWERS[(i + 1) % 6], { p: [S.x + x, y, S.z - 1.95], s: 0.14, glow: 2 }); }
   for (const s of [-1, 1]) { k.add(rbox(0.95, 1.6, 0.8, 0.12), '#3a3f63', { p: [S.x + s * 3.75, 0.8, S.z - 1.2], r: [0, -s * 0.35, 0] }); for (const [y, r] of [[0.5, 0.3], [1.15, 0.2]]) k.add(cyl(r, r * 0.6, 0.12, 14), '#8f97c4', { p: [S.x + s * 3.75 - s * 0.14, y, S.z - 0.82], r: [PI / 2, 0, s * 0.35] }); block(S.x + s * 3.75, S.z - 1.2, 0.7); }
   block(S.x, S.z, 2.9); ctx.light(S.x, S.z, 7, '#ff9ae0', 0.5); ctx.light(S.x - 2, S.z + 1, 5, '#7fd0ff', 0.4);
   const stage = { spots: [[-1.6, 0.7], [0, 1.2], [1.6, 0.7], [0, -0.7]].map(([x, z]) => ({ pos: new V(S.x + x, S.y, S.z + z), ry: 0 })), pos: new V(S.x, S.y, S.z), r: S.r };
@@ -136,7 +137,7 @@ export function createPark(scene, ctx) {
     block(p.x, p.z, 1.1); const ry = i * 0.5 - 0.3, cs = Math.cos(ry), sn = Math.sin(ry); return { x: p.x, z: p.z, pos: new V(p.x, 0, p.z), seats: [[-1.3, 0.4, 1], [1.3, 0.4, -1]].map(([x, z, d]) => ({ pos: new V(p.x + x * cs + z * sn, -0.38, p.z - x * sn + z * cs), ry: ry + d * 0.9 })) }; });
 
   // --- lamps: along the ring, in the park; each lays a warm pool on the light map ---
-  const lamp = (x, z, ry, s = 1) => { k.at(x, 0, z, ry, () => { k.add(lathe([[0.01, 0], [0.26, 0], [0.26, 0.18], [0.12, 0.34], [0.075, 0.6], [0.06, 3.7], [0.01, 3.72]], 9), '#46507c'); k.add(tube([[0, 3.6, 0], [0, 4.25, 0.05], [0, 4.45, 0.5], [0, 4.25, 0.85]], 0.055, 8, 6), '#46507c'); k.add(lathe([[0.42, 0], [0.4, 0.08], [0.12, 0.4], [0.01, 0.42]], 12), '#46507c', { p: [0, 3.95, 0.86] }); k.add(ball(10, 7), '#ffe6ac', { p: [0, 3.92, 0.86], s: [0.27, 0.24, 0.27], glow: 2.2 }); }, s); block(x, z, 0.35); const lx = x + Math.sin(ry) * 0.86, lz = z + Math.cos(ry) * 0.86; ctx.light(lx, lz, 9.5, '#ffb75e', 0.85); ctx.light(lx, lz, 4, '#ffdf9a', 0.45); glows.push(lx, 3.92, lz); };
+  const lamp = (x, z, ry, s = 1) => { k.at(x, 0, z, ry, () => { k.add(lathe([[0.01, 0], [0.26, 0], [0.26, 0.18], [0.12, 0.34], [0.075, 0.6], [0.06, 3.7], [0.01, 3.72]], 9), '#46507c'); k.add(tube([[0, 3.6, 0], [0, 4.25, 0.05], [0, 4.45, 0.5], [0, 4.25, 0.85]], 0.055, 8, 6), '#46507c'); k.add(lathe([[0.42, 0], [0.4, 0.08], [0.12, 0.4], [0.01, 0.42]], 12), '#46507c', { p: [0, 3.95, 0.86] }); k.add(ball(10, 7), '#ffe6ac', { p: [0, 3.92, 0.86], s: [0.27, 0.24, 0.27], glow: 2.2 }); }, s); block(x, z, 0.35); const lx = x + Math.sin(ry) * 0.86, lz = z + Math.cos(ry) * 0.86; ctx.light(lx, lz, 9.5, '#ffb888', 0.72); ctx.light(lx, lz, 4, '#ffe2bc', 0.42); glows.push(lx, 3.92, lz); };
   const glows = []; { const o = {}; const doors = PLACES.map((p) => { const g = toWorld(p, 0, 0, 11); return nearestS(g.x, g.z); }); const n = 18; for (let i = 0; i < n; i++) { let s = (i + 0.5) * LOOP / n; for (const d of doors) { const e = ((s - d + LOOP * 1.5) % LOOP) - LOOP / 2; if (Math.abs(e) < 3) s = d + (e < 0 ? -3.4 : 3.4); } ringAt(s, i % 2 ? -5.55 : 5.75, o); const side = i % 2 ? 1 : -1; lamp(o.x, o.z, Math.atan2(o.dz * side, -o.dx * side)); } }
   for (const [x, z, a] of [[-5.9, -5.9, 0.8], [6, 6, -2.3], [-3.2, 27.6, 1.2], [9.8, 20.4, 0.6], [-13.4, 17.2, 0.4], [-21.6, 7.2, 1.5], [22.6, 4.8, -2.4], [-9.6, 36.4, -2.4], [2.2, -13, -1.6], [23.6, 21.6, 0.4]]) lamp(x, z, a);
 
@@ -146,7 +147,7 @@ export function createPark(scene, ctx) {
     if (kind === 'pine') { tk.add(cyl(0.16, 0.24, 1, 7), '#9a6a44', { p: [0, 0.45, 0] }); for (let i = 0; i < 3; i++) tk.add(cone(1.35 - i * 0.33, 1.65, 10), mix('#2f8f5b', '#4fb56a', i * 0.35), { p: [0, 1.45 + i * 0.95, 0], top: '#7fd48a', sway: (y) => (i + y) * 0.035 }); }
     else if (kind === 'poplar') { tk.add(cyl(0.14, 0.2, 1, 7), '#a8774c', { p: [0, 0.45, 0] }); tk.add(ball(10, 9), '#58ad3f', { p: [0, 2.7, 0], s: [0.85, 2.05, 0.85], top: '#b4ea72', sway: (y) => y * 0.14 }); }
     else if (kind === 'palm') { tk.add(tube([[0, 0, 0], [0.18, 1.4, 0], [0.55, 2.8, 0], [1.05, 3.9, 0]], 0.17, 8, 7), '#c08a55', { sway: (y) => y * y * 0.1 }); for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2, q = i % 2 ? 0.3 : 0.62; tk.add(ball(8, 4), i % 2 ? '#4fb653' : '#6fd061', { p: [1.05 + Math.cos(a) * 0.9, 3.95 - q * 0.45, Math.sin(a) * 0.9], r: [0, -a, -q], s: [1.1, 0.09, 0.27], sway: 0.12 }); } for (let i = 0; i < 3; i++) tk.add(ball(7, 5), '#a86a3a', { p: [1.05 + Math.cos(i * 2.1) * 0.22, 3.7, Math.sin(i * 2.1) * 0.22], s: 0.17, sway: 0.1 }); }
-    else { const pk = kind === 'pink', lo = pk ? '#f08fb4' : kind === 'gold' ? '#eba23a' : kind === 'lime' ? '#7cc443' : LEAF, hi = pk ? '#ffd9e8' : kind === 'gold' ? '#ffe08a' : kind === 'lime' ? '#c8f07f' : LEAF2; tk.add(cyl(0.17, 0.26, 1.7, 7), '#a8774c', { p: [0, 0.8, 0] }); for (const [a, b, c, q] of [[0, 2.5, 0, 1.25], [0.85, 2.05, 0.2, 0.82], [-0.75, 2.15, 0.35, 0.86], [0.05, 2.1, -0.8, 0.8], [0.15, 3.3, 0.1, 0.8]]) tk.add(ball(9, 6), lo, { p: [a, b, c], s: q, top: hi, sway: (y) => (b + y) * 0.022 }); }
+    else { const pk = kind === 'pink', lo = pk ? '#f08fb4' : kind === 'gold' ? '#eba23a' : kind === 'lime' ? '#7cc443' : LEAF, hi = pk ? '#ffd9e8' : kind === 'gold' ? '#ffe08a' : kind === 'lime' ? '#c8f07f' : LEAF2; tk.add(cyl(0.17, 0.26, 1.7, 7), '#a8774c', { p: [0, 0.8, 0] }); for (const [a, b, c, q] of [[0, 2.5, 0, 1.25], [0.85, 2.05, 0.2, 0.82], [-0.75, 2.15, 0.35, 0.86], [0.05, 2.1, -0.8, 0.8], [0.15, 3.3, 0.1, 0.8]]) tk.add(ball(9, 6), lo, { p: [a, b, c], s: q, top: hi, cast: q > 0.81, sway: (y) => (b + y) * 0.022 }); }
   }, s); ctx.shade(x, z, 0.5 * s, 0.5 * s, 0, 0.42, 1.7 * s); };
   const taken = []; const clearSpot = (x, z, r) => {
     if (taken.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < (t[2] + r) ** 2)) return false;

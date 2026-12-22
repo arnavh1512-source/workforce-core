@@ -1,12 +1,12 @@
 // Small round open cars: four kinds, any colour, two draw calls each.
 import * as THREE from 'three';
-import { Kit, toy, rbox, ball, cyl, torus, puck, capsule, dome } from './build.js';
+import { Kit, toy, shadowRange, rbox, ball, cyl, torus, puck, capsule, dome } from './build.js';
 
 const PAINT = '#ffffff', WHEEL_R = 0.42;
 export const CAR_COLORS = ['#ff5f52', '#ffc42e', '#38b6ff', '#4cc98a', '#ff8fc0', '#ff9a3d', '#9b7be8', '#f7f3ea'];
 
 function body(kind) {
-  const k = new Kit(), paint = [];
+  const k = new Kit(), paint = []; k.minShadow = 0.45;
   const P = (g, o) => { const a = k.pos.length / 3; k.add(g, PAINT, { gloss: 0.7, ...o }); paint.push([a, k.pos.length / 3]); };
   const len = kind === 'jeep' ? 3.9 : kind === 'pickup' ? 4.4 : 4.1, w = 2.15, y = 0.62;
   P(rbox(w, 0.62, len, 0.28, 2), { p: [0, y, 0] });
@@ -31,7 +31,7 @@ function body(kind) {
     for (const z of [1.25, -1.25]) P(dome(14, 5, Math.PI / 2), { p: [s * 0.98, 0.42, z], s: [0.27, 0.58, 0.62] });
   }
   k.add(torus(0.3, 0.035, 5, 10, Math.PI * 0.7), '#4b5170', { p: [0, 0.78, fz + 0.02], r: [0, 0, Math.PI * 1.15] }); k.add(rbox(0.6, 0.18, 0.04, 0.02), '#ffffff', { p: [0, 0.5, -fz - 0.07] });
-  const g = k.build(); g.userData.paint = paint; g.userData.kind = kind; return g;
+  k.minShadow = 0; const g = k.build(); g.userData.paint = paint; g.userData.kind = kind; return g;
 }
 function wheels() {
   const k = new Kit();
@@ -55,7 +55,7 @@ export function createCars(scene, fx, { mobile = false } = {}) {
   const MAX = 14, cars = [], _c = new THREE.Color();
   function make(kind) {
     const root = new THREE.Group(), chassis = new THREE.Group(), g = geos[kind].clone(); g.userData = geos[kind].userData;
-    const m = new THREE.Mesh(g, toy); m.castShadow = m.receiveShadow = true; chassis.add(m); chassis.position.y = -0.08; root.add(chassis);
+    const m = new THREE.Mesh(g, toy); m.castShadow = m.receiveShadow = true; shadowRange(m, 0, g.userData.casters); chassis.add(m); chassis.position.y = -0.08; root.add(chassis);
     const axles = [1.25, -1.25].map((z) => { const a = new THREE.Mesh(wheelGeo, toy); a.position.set(0, WHEEL_R - 0.1, z); a.receiveShadow = false; a.castShadow = false; root.add(a); return a; });
     const seat = new THREE.Object3D(); seat.position.set(0, 0.5, -0.24); chassis.add(seat);
     const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.set(0, 0.05, 5.3); beam.renderOrder = 5; root.add(beam);

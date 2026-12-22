@@ -19,7 +19,7 @@ const KEYS = [
   [12, '#389cf2', '#c2ebff', '#fff6e2', 3.1, '#dcf0ff', '#a9b88c', 1.75, '#2a9ade', '#7ce6de', 0, 0],
   [15.5, '#4aa3ee', '#d2ecfa', '#fff0cf', 3.0, '#dcecff', '#b0b088', 1.7, '#2f9bd8', '#80e0d8', 0, 0],
   [17.3, '#6da4e2', '#ffe0ae', '#ffd08a', 3.0, '#e6dcf2', '#b89a7c', 1.55, '#4a93c6', '#a0d8c4', 0.05, 0],
-  [18.5, '#6c80cc', '#ffb07c', '#ff9d5c', 2.5, '#d8bfe0', '#a07a78', 1.6, '#5a7fb8', '#e0b0a0', 0.42, 0.05],
+  [18.5, '#6c80cc', '#ffb48a', '#ffa066', 2.7, '#dcc6e6', '#a88480', 1.95, '#5b86c0', '#a9c6cc', 0.36, 0.05],
   [19.3, '#4a5fb0', '#f28e88', '#ff9478', 0.2, '#a898dc', '#6e5f86', 1.8, '#46609f', '#a98cae', 0.78, 0.35],
   [20.4, '#1f3274', '#6470b0', '#9db8ff', 0.8, '#7c8cd8', '#46507e', 1.6, '#1c3a78', '#3f7fb2', 1, 0.9],
   [24, '#0f1c4d', '#34508f', '#9db8ff', 1.05, '#7088d8', '#3a4a78', 1.5, '#122c62', '#2f6fa6', 1, 1],
@@ -63,18 +63,18 @@ export function createSky(scene, camera, { mobile = false } = {}) {
     uniforms: seaU,
     vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `varying vec3 w; uniform float uTime, night, sunV; uniform vec3 deep, shal, hor, key, sunD, moonD; uniform vec4 isl; uniform vec2 fogR;
-      float wave(vec2 p){ return sin(p.x*0.21+uTime*0.5)*sin(p.y*0.17-uTime*0.42) + 0.6*sin(p.x*0.11-p.y*0.13+uTime*0.33); }
+      float wave(vec2 p){ p += 3.0*vec2(sin(p.y*0.061+uTime*0.11), sin(p.x*0.053-uTime*0.09)) + 1.3*vec2(sin(p.y*0.173), sin(p.x*0.157)); return sin(p.x*0.12+p.y*0.05+uTime*0.4)*sin(p.y*0.23-uTime*0.42) + 0.6*sin(p.x*0.07-p.y*0.19+uTime*0.33); }
       void main(){ vec2 p = (w.xz - isl.xy) / isl.zw; float a = atan(p.y, p.x); float e = pow(pow(abs(p.x),4.0)+pow(abs(p.y),4.0),0.25) / (1.0+0.018*sin(a*5.0+1.0)+0.012*sin(a*9.0));
       float d = (e - 1.0) * 62.0; float wv = wave(w.xz);
       vec3 c = mix(shal, deep, smoothstep(0.0, 34.0, d + wv * 2.0));
-      c += 0.035 * smoothstep(0.5, 1.1, wave(w.xz * 2.3 + 7.0)) ;
+      float far = distance(cameraPosition, w); float fine = 1.0 - smoothstep(60.0, 260.0, far); c += (0.02 + 0.03*fine) * smoothstep(0.7, 1.3, wave(w.xz * 1.7 + 7.0));
       float f1 = 1.0 - smoothstep(0.0, 1.1, abs(d - 1.1 - 0.6*sin(uTime*0.7) - 0.35*sin(a*34.0+uTime*0.6) ));
       float f2 = 1.0 - smoothstep(0.0, 0.5, abs(d - 4.6 - 1.2*sin(uTime*0.5+a*3.0) - 0.4*sin(a*26.0-uTime*0.5)));
       vec3 foam = mix(vec3(1.0), vec3(0.55,0.68,0.95), night); c = mix(c, foam, clamp(f1*0.85 + f2*0.4*smoothstep(-0.2,0.6,sin(a*22.0+uTime*0.2)), 0.0, 1.0)*0.8);
-      vec3 V = normalize(cameraPosition - w); vec3 n = normalize(vec3(0.10*cos(w.x*0.8+uTime*1.3)+0.06*sin(w.z*1.7+uTime), 1.0, 0.10*cos(w.z*0.9-uTime*1.1)+0.05*sin(w.x*1.9)));
+      vec3 V = normalize(cameraPosition - w); float w1 = wave(w.xz*1.3), w2 = wave(w.zx*1.9+31.0); vec3 n = normalize(vec3(0.05*w1, 1.0, 0.07*w2));
       vec3 r = reflect(-V, n); float fres = pow(1.0 - max(V.y,0.0), 3.0); c = mix(c, hor, fres * 0.55);
-      c += key * sunV * pow(max(dot(r, sunD),0.0), 160.0) * 0.3 + vec3(0.7,0.8,1.0) * night * pow(max(dot(r, moonD),0.0), 70.0) * 0.8;
-      c = mix(c, hor, smoothstep(fogR.x, fogR.y, distance(cameraPosition, w)));
+      c += key * sunV * pow(max(dot(r, sunD),0.0), 60.0) * 0.16 * (0.7+0.5*w1) + vec3(0.7,0.8,1.0) * night * pow(max(dot(r, moonD),0.0), 40.0) * (0.06 + 0.2*fine) * (0.7+0.5*w1);
+      c = mix(c, hor, smoothstep(fogR.x, fogR.y, far));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
       }`,
@@ -153,5 +153,5 @@ export function createSky(scene, camera, { mobile = false } = {}) {
     if (birds.visible) { const M = birds.instanceMatrix.array; for (let i = 0; i < 9; i++) { const row = (i + 1) >> 1, sd = i % 2 ? 1 : -1, a = time * 0.085 - row * 0.035, r = 52 + sd * row * 1.7, f = Math.sin(time * 6.5 + i) * 0.9, dx = Math.sin(a), dz = -Math.cos(a), o = i * 16, z = 1.15; /* tangent of the circle */
       M[o] = Math.cos(a) * z; M[o + 1] = 0; M[o + 2] = Math.sin(a) * z; M[o + 4] = 0; M[o + 5] = f * z; M[o + 6] = 0; M[o + 8] = dx * z; M[o + 9] = 0; M[o + 10] = dz * z; M[o + 12] = Math.cos(a) * r; M[o + 13] = 24 + Math.sin(time * 0.4 + i) * 0.7; M[o + 14] = -18 + Math.sin(a) * r * 0.55; M[o + 15] = 1; } birds.instanceMatrix.needsUpdate = true; }
   }
-  return { setHour, update, state: st, sun, hemi, flyM };
+  return { wide: () => lvl > 50, setHour, update, state: st, sun, hemi, flyM };
 }

@@ -7,6 +7,7 @@ import { createEffects } from './effects.js';
 import { createCars } from './cars.js';
 import { createBuildings } from './buildings.js';
 import { createPark } from './park.js';
+import { peopleDetail } from './people.js';
 
 const V = THREE.Vector3;
 
@@ -50,7 +51,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
   const hall = PLACES.find((p) => p.id === 'townhall');
   const boxes = PLACES.map((p) => { const a = toWorld(p, -p.w / 2, 0, -4.6), b = toWorld(p, p.w / 2, p.h + 2.5, 9); return { id: p.id, box: new THREE.Box3().setFromPoints([a, b]) }; });
 
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new V(), a = new V(), b = new V();
+  let tick = false; const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new V(), a = new V(), b = new V();
   const world = {
     scene, camera, mobile, hour: 10, night: 0, buildings, bossSpot: seatOf(hall, -3.6), managerSpot: seatOf(hall, 3.6),
     loopLength: LOOP, loop, curbOf, obstacles, play: park.play || {}, cars: cars.cars, takeCar: cars.takeCar, freeCar: cars.freeCar,
@@ -58,7 +59,9 @@ export function createWorld(renderer, { mobile = false } = {}) {
     setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(world.hour); },
     update(dt, time) {
       dt = Math.min(dt, 0.1); U.uTime.value = time;
-      sky.update(dt, time); houses.update(dt, time, world.night, world.hour); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time);
+      sky.update(dt, time); if (sky.wide()) { renderer.shadowMap.autoUpdate = false; if ((tick = !tick)) renderer.shadowMap.needsUpdate = true; } else renderer.shadowMap.autoUpdate = true; // far away, shadows at half rate are enough
+      houses.update(dt, time, world.night, world.hour); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time);
+      peopleDetail(camera, size.y * Math.min(renderer.getPixelRatio(), 1.5));
       renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
     },
     pick(x, y, people, touch = mobile) {
