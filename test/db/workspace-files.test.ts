@@ -161,6 +161,7 @@ describe("rename, move, duplicate, remove and undo", () => {
       expect(await code(undo(both, change))).toBe("WF157");
       const redo = Number(await undo(both, u));
       expect(await state(id)).toEqual(after);
+      expect(await code(undo(both, change))).toBe("WF157"); // the file looks as it did, but that change was used
       const h = await history(both, id);
       expect(h.find((c) => c.id === u)).toMatchObject({ action: "undo", undoes: change, undoneBy: redo, by: "both" });
       expect(h.find((c) => c.id === change)).toMatchObject({ undoneBy: u });
