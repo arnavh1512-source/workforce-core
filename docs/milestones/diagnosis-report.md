@@ -110,5 +110,6 @@ Migration 0030 is the next free number on `main`. Pull request #7 also uses 0030
 - **A real model:** whether it follows the prompts, how often each check raises a false alarm, cost and time.
 - **Real files:** the Tally, Zoho Books, Vyapar, Busy, Petpooja and Razorpay layouts are invented. Scanned PDFs give no text. Only the first sheet of a workbook is read.
 - **Masking on formats nobody tried.** It works by pattern; look at the preview before storing.
-- **The compliance assumptions,** and the owner's consent and retention steps, which are not built.
+- **The compliance assumptions.** Consent, retention and deletion are now built (ADR-0038), but the consent gate only observes, and no lawyer has checked the wording or the periods.
+- **What deletion does not reach:** backups, server logs, the audit log's file fingerprints and an AI provider's own copy.
 - **Whether owners find the report useful.**

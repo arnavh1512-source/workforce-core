@@ -2,7 +2,7 @@
 
 Every gate is a row in `wf.gates` (append-only: only its mode can change, by `wf.set_gate_mode(gate, mode, note)`, which only `wf_human` may call and which needs a note). A new gate always starts in **observe** mode: it records what it would have done and a person decides. Promoting it to **enforce** is a person's decision, made with the measured numbers as the note.
 
-A gate row that cannot be read counts as the safe reading: review gates read a missing row as observe (a person decides, nothing passes on its own); startup gates (`sandbox_required`, `locked_rules`) read it as enforce (refuse to start).
+A gate row that cannot be read counts as the safe reading: review gates read a missing row as observe (a person decides, nothing passes on its own); startup gates (`sandbox_required`, `locked_rules`) read it as enforce (refuse to start); `diagnosis_consent_recorded` reads it as enforce (refuse).
 
 | Gate | Method | Mode now | What it does | Added | Promotion step (a person) |
 |---|---|---|---|---|---|
@@ -28,6 +28,7 @@ A gate row that cannot be read counts as the safe reading: review gates read a m
 | `diagnosis_no_invented_benchmark` | acceptance_checks | observe | A comparison uses the client's own data or a titled https source; enforce refuses the report | 0030 | As above |
 | `diagnosis_states_confidence` | acceptance_checks | observe | A thin or conditional finding says so; enforce refuses the report | 0030 | As above |
 | `diagnosis_unknown_is_not_zero` | acceptance_checks | observe | Missing data is called unknown, never zero; enforce refuses the report | 0030 | As above |
+| `diagnosis_consent_recorded` | none | observe | The client's consent covers storing a file, and a live model reading the records for as long as its provider keeps them; observe audits and warns, enforce refuses (WF136) (ADR-0038) | 0031 | **Before any real client file** |
 
 ## Checks that are not gates
 These are enforced always, in code or in the database, not switchable:

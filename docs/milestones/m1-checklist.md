@@ -110,7 +110,12 @@ Measurements that need a real model:
 - [ ] **Send limits:** choose the daily cap and quiet hours, then decide whether to enforce `sales_send_limits`.
 
 ## Business diagnosis: what needs a real model, file or person (ADR-0036)
-- [ ] **Consent and retention** (`docs/compliance-assumptions.md`) before any real client file. Blocker.
+- [ ] **Consent and retention** before any real client file. Blocker. The code is built (ADR-0038); these steps are the owner's:
+  - [ ] have a lawyer check the consent wording and the two periods;
+  - [ ] record the client's consent in the console;
+  - [ ] enforce the gate `diagnosis_consent_recorded`;
+  - [ ] set an expiry for database backups and server logs, which deletion does not reach;
+  - [ ] when the pipeline is first run as a queued task, check again whether client content reaches checkpoints or outputs.
 - [ ] **Sandbox** (ADR-0027) before any real client file. Blocker.
 - [ ] **Real exports** from Tally, Zoho Books, Vyapar, Busy, Petpooja, Razorpay and three banks: the presets come from invented samples.
 - [ ] **Model tiers:** price and verify a larger model for the challenger, verifier and synthesiser, then compare it with the small tier.

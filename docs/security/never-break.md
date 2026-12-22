@@ -102,7 +102,11 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | The same file twice is not counted twice | unique content hash per client | `store.test.ts` |
 | An amount cites a stored result; a number that does not recompute is rejected by code | WF132; `settle` in `pipeline.ts` | `store.test.ts`; `pipeline.test.ts`; `team.test.ts` |
 | Only the verifier gives verdicts; a report uses only judged findings | WF133, WF134 | `store.test.ts` |
-| Findings, verdicts and reports are append-only | triggers (WF131) | `store.test.ts` |
+| Findings, verdicts and reports are append-only (a person's deletion is the one exception, below) | triggers (WF131) | `store.test.ts` |
+| Only a person deletes Diagnosis data; no worker, agent or schedule can (ADR-0038) | `wf_human`-only functions | `domains/diagnosis/test/db/consent-deletion.test.ts` |
+| A deletion removes exactly what was previewed, for one client, or nothing | mark, counts and one transaction in `wf.diag_retention_run` and `wf.diag_erase_client` (WF137) | `consent-deletion.test.ts` |
+| Append-only holds for everything outside such a deletion | trigger with a permit for one client and one transaction (WF131) | `consent-deletion.test.ts` |
+| A client with work in progress is not deleted | ownership and task leases (WF138) | `consent-deletion.test.ts` |
 | Text in a file is never an instruction | taint rule, read-only tools, order-like text reported by code | `pipeline.test.ts` |
 
 ## Developer guardrails (coding agents working on this repository)
