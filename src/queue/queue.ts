@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { WorkforceError } from "../core/errors.ts";
+import type { SpendCall, SpendReservation, SpendRole, SpendSettlement } from "../quality/spend.ts";
 import type { ValidatedPlan } from "../orchestrator/plan.ts";
 import type { Criterion } from "../verification/checks.ts";
 import { stampFor, type VerificationStamp } from "../quality/verification.ts";
@@ -732,6 +733,42 @@ export class Queue {
   async enforceObjectiveLimits(): Promise<Array<{ objectiveId: string; reason: string }>> {
     const r = await this.o((x) => x.query(`SELECT * FROM wf.enforce_objective_limits()`));
     return r.rows.map((x) => ({ objectiveId: x.objective_id, reason: x.reason }));
+  }
+
+  // ---- the monthly spending cap (ADR-0045) -----------------------------
+  private as<T>(role: SpendRole, fn: (c: PoolClient) => Promise<T>) {
+    return role === "worker" ? this.w(fn) : this.o(fn);
+  }
+  async spendReserve(c: SpendCall, as: SpendRole = "worker"): Promise<SpendReservation> {
+    const r = await this.as(as, (x) => x.query(`SELECT * FROM wf.spend_reserve($1, $2, $3, $4, $5)`, [c.projectId, c.agent, c.model, c.worstUsd.toFixed(8), Math.ceil(c.ttlSeconds)]));
+    const row = r.rows[0];
+    return { allowed: row.allowed, id: row.reservation, usedUsd: Number(row.used_usd), capUsd: Number(row.cap_usd) };
+  }
+  async spendSettle(s: SpendSettlement, as: SpendRole = "worker"): Promise<void> {
+    const u = s.usage;
+    await this.as(as, (x) =>
+      x.query(`SELECT wf.spend_settle($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, [
+        s.reservationId, s.projectId, s.objectiveId, s.taskId, s.fenceToken, s.agent, s.model, u.inputTokens, u.outputTokens, u.cacheReadTokens, u.cacheWriteTokens, s.costUsd.toFixed(8), s.correlationId,
+      ]),
+    );
+  }
+  async spendRelease(reservationId: string, as: SpendRole = "worker"): Promise<void> {
+    await this.as(as, (x) => x.query(`SELECT wf.spend_release($1)`, [reservationId]));
+  }
+  /** A task the cap stopped waits for a person, keeping its checkpoint. */
+  async blockSpendCap(c: Claim, worker: string, detail: string, providerAttempts = 0): Promise<void> {
+    await this.w1(`SELECT wf.block_task_spend_cap($1, $2, $3, $4, $5)`, [c.taskId, worker, c.fenceToken, detail, providerAttempts]);
+  }
+  async spendReviewHold(taskId: string, detail: string): Promise<void> {
+    await this.o((x) => x.query(`SELECT wf.spend_review_hold($1, $2)`, [taskId, detail]));
+  }
+  async spendReviewHeld(taskId: string): Promise<boolean> {
+    const r = await this.o((x) => x.query(`SELECT wf.spend_review_held($1) AS h`, [taskId]));
+    return r.rows[0].h;
+  }
+  async spendHeldReviews(objectiveId: string): Promise<number> {
+    const r = await this.o((x) => x.query(`SELECT wf.spend_held_reviews($1) AS n`, [objectiveId]));
+    return r.rows[0].n;
   }
 
   /** Batch 4: spent by a task (all attempts) and by its client this month, and the spend_caps gate's mode. */

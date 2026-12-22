@@ -1,3 +1,4 @@
+import { spendMeter } from "../quality/spend.ts";
 import type { AgentDefinition } from "../agents/loader.ts";
 import { ConfigError } from "../core/errors.ts";
 import { guardLoader, trippedWhere, type HoneytokenGuard } from "../core/honeytokens.ts";
@@ -66,7 +67,8 @@ export async function judgeClosed(gate: string, run: () => Promise<AcceptanceDec
     if (!r || !DECISIONS.has(r.decision as string)) {
       return { decision: "escalate", reasons: [`${gate} gave an unknown verdict (${JSON.stringify((r as { decision?: unknown } | null)?.decision ?? null)}); counted as not passed`], failedCriteria: [] };
     }
-    return { decision: r.decision, reasons: Array.isArray(r.reasons) ? r.reasons : [], failedCriteria: Array.isArray(r.failedCriteria) ? r.failedCriteria : [] };
+    const spendCapped = (r as { spendCapped?: string }).spendCapped; // ADR-0045: not a verdict at all
+    return { decision: r.decision, reasons: Array.isArray(r.reasons) ? r.reasons : [], failedCriteria: Array.isArray(r.failedCriteria) ? r.failedCriteria : [], ...(spendCapped ? { spendCapped } : {}) };
   } catch (err) {
     return { decision: "escalate", reasons: [`${gate} could not judge: ${(err as Error).message}; counted as not passed`], failedCriteria: [] };
   } finally {
@@ -209,18 +211,15 @@ export class Orchestrator {
           return b.capUsd - b.spentUsd;
         },
         onUnpricedUsage: (u) => queue.audit("unpriced_provider_usage", objectiveId, { ...u, attempt }, "orchestrator"),
-        onUsage: async (u) => {
-          await queue.recordUsage(
-            { objectiveId, taskId: null, fenceToken: null, agent: planner.id, model: u.model, inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens, costUsd: u.costUsd, correlationId: `plan:${objectiveId}:${attempt}:${u.turn}` },
-            "orchestrator",
-          );
-        },
+        meter: spendMeter(queue, { projectId: objective.projectId, agent: planner.id, objectiveId, correlation: `plan:${objectiveId}:${attempt}`, as: "orchestrator" }),
       });
       if (run.status === "failed" && run.reason === "honeytoken" && session.honeytoken) {
         // Add-on E: stop everything for this objective and alert a person.
         await queue.honeytokenTrippedObjective(objectiveId, session.honeytoken.area, session.honeytoken.hint, trippedWhere(run.detail), planner.id);
         return { ok: false, problems: ["stopped: the planner's run reached a place agents must never reach; a person has been alerted"] };
       }
+      // ADR-0045: the objective is not cancelled; it can be planned once the cap is raised.
+      if (run.status === "spend_cap") return { ok: false, problems: [run.detail] };
       if (run.status !== "submitted") {
         feedback = [`planning run ended with ${run.status}${"detail" in run ? ": " + run.detail : ""}`];
         if (run.status === "failed" && !run.retryable) break;
@@ -254,6 +253,8 @@ export class Orchestrator {
     for (const t of await queue.tasksInReview(objectiveId)) {
       let version: number | null = null;
       try {
+        // ADR-0045: a review the cap stopped waits, untouched, until the cap is raised.
+        if (await queue.spendReviewHeld(t.taskId)) continue;
         const d = await queue.deliverable(t.taskId);
         if (!d) continue;
         version = d.version;
@@ -271,6 +272,11 @@ export class Orchestrator {
             : criteria.some((c) => c.check?.type === "registered")
               ? await evaluateWithRegistry(d.content, criteria, t.method, artifactMap(d), this.o.checks, { projectId: t.projectId, objectiveId: t.objectiveId, taskId: t.taskId })
               : evaluateBasic(d.content, criteria, t.method, artifactMap(d)), ms);
+        const capped = (raw as { spendCapped?: string }).spendCapped;
+        if (capped) {
+          await queue.spendReviewHold(t.taskId, capped);
+          continue;
+        }
         // Batch 1: tag findings. Style findings are dropped; a finding that also
         // fails on the state before this task (pre-existing) is reported but
         // never blamed on this change. Only new findings fail the task.
@@ -381,17 +387,13 @@ export class Orchestrator {
         return b.capUsd - b.spentUsd;
       },
       onUnpricedUsage: (u) => queue.audit("unpriced_provider_usage", task.objectiveId, { ...u, runKey }, "orchestrator"),
-      onUsage: async (u) => {
-        await queue.recordUsage(
-          { objectiveId: task.objectiveId, taskId: null, fenceToken: null, agent: def.id, model: u.model, inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens, costUsd: u.costUsd, correlationId: `${runKey}:${u.turn}` },
-          "orchestrator",
-        );
-      },
+      meter: spendMeter(queue, { projectId: objective.projectId, agent: def.id, objectiveId: task.objectiveId, correlation: runKey, as: "orchestrator" }),
     });
     if (run.status === "failed" && run.reason === "honeytoken" && session.honeytoken) {
       await queue.honeytokenTrippedObjective(task.objectiveId, session.honeytoken.area, session.honeytoken.hint, trippedWhere(run.detail), def.id);
       return { decision: "escalate", reasons: ["the verifier's run reached a place agents must never reach; the objective is stopped and a person alerted"], failedCriteria: [] };
     }
+    if (run.status === "spend_cap") return { decision: "escalate", reasons: [run.detail], failedCriteria: [], spendCapped: run.detail } as Awaited<ReturnType<Judge>>;
     if (run.status !== "submitted") return { decision: "escalate", reasons: [`verifier run ended with ${run.status}${"detail" in run && run.detail ? ": " + run.detail : ""}`], failedCriteria: [] };
     return interpretVerifierOutput(run.output as VerifierOutput, criteria);
   };
@@ -414,6 +416,9 @@ export class Orchestrator {
       // Nothing is running or waiting to run: what is left needs a decision
       // (blocked tasks) or is waiting on them. Report instead of waiting forever.
       if (!active) return s;
+      // A review held by the spending cap waits for a person too (ADR-0045).
+      const running = s.tasks.filter((t) => ["READY", "CLAIMED", "IN_PROGRESS", "REVIEW"].includes(t.status));
+      if (running.every((t) => t.status === "REVIEW") && (await this.o.queue.spendHeldReviews(objectiveId)) === running.length) return s;
       if (Date.now() > deadline) throw new Error(`objective ${objectiveId} did not settle in time: ${JSON.stringify(s)}`);
       await new Promise((r) => setTimeout(r, opts.pollMs ?? 25));
     }

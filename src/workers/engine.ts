@@ -6,6 +6,7 @@ import type { ModelProvider } from "../providers/types.ts";
 import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../queue/queue.ts";
 import { ToolGateway, untrustedWithWrites } from "../tools/gateway.ts";
 import { ConfigError } from "../core/errors.ts";
+import { spendMeter } from "../quality/spend.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import type { OperationLedger, TaskServices } from "../tools/types.ts";
 import { composeFeedback } from "../quality/findings.ts";
@@ -318,14 +319,8 @@ export class WorkerEngine {
           // Recorded even if the lease is gone (the money was spent); then a stale worker stops.
           if (!(await queue.auditUnpricedUsage(claim, workerId, u))) throw new LeaseLostError();
         },
-        onUsage: async (u) => {
-          if (this.killed) return;
-          await queue.recordUsage({
-            objectiveId: ctx.objectiveId, taskId: ctx.taskId, fenceToken: claim.fenceToken, agent: def.id, model: u.model,
-            inputTokens: u.usage.inputTokens, outputTokens: u.usage.outputTokens, cacheReadTokens: u.usage.cacheReadTokens, cacheWriteTokens: u.usage.cacheWriteTokens,
-            costUsd: u.costUsd, correlationId: `${ctx.taskId}:${claim.fenceToken}:${u.turn}`,
-          });
-        },
+        // ADR-0045: every call is checked against the client's month, and recorded as it is settled.
+        meter: spendMeter(queue, { projectId: ctx.projectId, agent: def.id, objectiveId: ctx.objectiveId, taskId: ctx.taskId, fenceToken: claim.fenceToken, correlation: `${ctx.taskId}:${claim.fenceToken}`, killed: () => this.killed }),
       });
       stopHeartbeat?.();
       // Batch 4: a run stopped because the spend cap (not the objective budget) was the limit is a hard stop; say so.
@@ -355,6 +350,9 @@ export class WorkerEngine {
           break;
         case "budget_exhausted":
           await write("fail", () => queue.failAttempt(claim, workerId, { reason: "budget_exhausted", detail: result.detail }, false, pa));
+          break;
+        case "spend_cap":
+          await write("block", () => queue.blockSpendCap(claim, workerId, result.detail, pa));
           break;
         case "provider_exhausted":
           await write("block", () => queue.block(claim, workerId, "provider_unavailable", result.detail, pa));

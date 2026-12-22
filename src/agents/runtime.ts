@@ -2,6 +2,7 @@ import type { HoneytokenGuard } from "../core/honeytokens.ts";
 import { WorkforceError } from "../core/errors.ts";
 import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type Effort, type GenerateRequest, type ModelProvider, type StopReason, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
+import type { SpendHold, SpendMeter } from "../quality/spend.ts";
 import type { ToolSession } from "../tools/gateway.ts";
 import { SUBMIT_RESULT, toToolSpec } from "../tools/registry.ts";
 import type { AgentDefinition } from "./loader.ts";
@@ -31,6 +32,8 @@ export type RunOutcome =
   | { status: "failed"; reason: FailureReason; detail: string; retryable: boolean }
   | { status: "provider_exhausted"; detail: string }
   | { status: "budget_exhausted"; detail: string }
+  /** The client's monthly cap refused the next call (ADR-0045); the task waits for a person. */
+  | { status: "spend_cap"; detail: string }
   | { status: "ambiguous_side_effect"; detail: string }
   /** A tool needs a person's approval; the request is recorded and the task already waits for it (ADR-0023). */
   | { status: "awaiting_approval"; detail: string; approvalId: string | null }
@@ -82,6 +85,11 @@ export type RunOptions = {
    * so it is stable for the whole task; it never overrides a check.
    */
   promptAddendum?: string;
+  /**
+   * ADR-0045: the client's monthly cap. Every call is reserved before it is made
+   * and settled after; settling records the usage, so give no other recorder.
+   */
+  meter?: SpendMeter;
   /** Remaining objective budget in USD, checked before every call. */
   remainingBudgetUsd?: () => Promise<number> | number;
   resume?: RuntimeState | null;
@@ -108,6 +116,8 @@ const REQUEST_OVERHEAD_TOKENS = 1000;
 const COUNT_MARGIN = 1.1;
 /** A cut-off reply is asked for again with more room, up to this (longer replies should be streamed). */
 const MAX_GROWN_OUTPUT_TOKENS = 16_000;
+/** A reservation outlives the longest a call can run (the run's time limit) by this. */
+const RESERVATION_MARGIN_S = 120;
 
 /** True when `returned` is a dated snapshot (YYYYMMDD, a real calendar day) of the requested model. */
 function isDatedSnapshot(requested: string, returned: string): boolean {
@@ -294,10 +304,27 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
         return finish({ status: "failed", reason: "internal_error", detail: "the shared model limit could not be acquired", retryable: true });
       }
     }
+    // ADR-0045: the client's month is reserved at the same worst case, under a lock.
+    let hold: SpendHold | null = null;
+    if (opts.meter) {
+      try {
+        const got = await opts.meter.reserve({ model: model.model, worstUsd: worst, ttlSeconds: Math.ceil(def.timeoutMs / 1000) + RESERVATION_MARGIN_S });
+        if (!got.ok) return finish({ status: "spend_cap", detail: got.detail });
+        hold = got;
+      } catch (err) {
+        // Fail closed: a cap that cannot be checked is treated as reached.
+        return finish({ status: "failed", reason: "internal_error", detail: `the spending cap could not be checked: ${(err as Error).message}`, retryable: true });
+      }
+    }
+    /** A release that fails is not fatal: the reservation expires. */
+    const release = async () => {
+      await hold?.release().catch(() => {});
+    };
     let response;
     try {
       response = await opts.provider.generate(request, { signal });
     } catch (err) {
+      await release();
       if (signal.aborted) return finish(stopped());
       const pe = err instanceof ProviderError ? err : new ProviderError("unknown", (err as Error).message, { cause: err });
       if (!pe.retryable) return finish({ status: "failed", reason: "provider_error", detail: `${pe.kind}: ${pe.message}`, retryable: false });
@@ -332,11 +359,14 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       try {
         callCost = opts.prices.cost(pricedAs, response.usage);
       } catch (err) {
+        await release();
         return finish({ status: "failed", reason: "internal_error", detail: (err as Error).message, retryable: false });
       }
       state.costUsd += callCost;
+      await hold?.settle({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
       await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
     } else {
+      await release();
       const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
       try {
         await opts.onUnpricedUsage?.({
