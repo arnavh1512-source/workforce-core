@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { maskPhones } from "../../../../src/console/html.ts";
+import { maskSensitive } from "../../../../src/ingest/sensitive.ts";
+import { dropLongRuns } from "../../../../src/ingest/values.ts";
 import { formatInr } from "../compute/metric.ts";
 import { Order } from "../model.ts";
 import { localDayOf } from "../timezone.ts";
@@ -26,6 +29,29 @@ export function toPaise(text: string): number | null {
 }
 
 const idPart = (s: string) => s.trim().replace(/^#/, "").replace(/[^A-Za-z0-9-]/g, "-").slice(0, 60);
+
+/**
+ * Free text from an export, as it is stored: account, card, ID and phone
+ * numbers masked, then cut to max. Text over the limit loses its last word and
+ * any number before it first, so no half number is left unmasked.
+ */
+export function maskText(raw: string, max: number): string {
+  let t = dropLongRuns(raw.trim());
+  if (t.length > max) {
+    let end = max;
+    while (end > 0 && /\S/.test(t[end - 1]!)) end--;
+    while (end > 0 && /[\d\s().+/-]/.test(t[end - 1]!)) end--;
+    t = t.slice(0, end);
+  }
+  return maskPhones(maskSensitive(t)).slice(0, max);
+}
+/**
+ * A customer as stored: the same customer id always gives the same reference,
+ * for one client. The raw id is not kept: stores use phones, emails and names.
+ * Not secret: without a key, someone who can read it can test guesses (as in
+ * ADR-0036).
+ */
+const customerRef = (clientId: string, id: string) => `cust_${clientId}-${createHash("sha256").update(`${clientId}\n${id.trim().replace(/^#/, "")}`).digest("hex").slice(0, 16)}`;
 
 export const RETURN_COLUMNS = ["Order", "Return date", "Refund amount"] as const;
 export const RETURN_OPTIONAL = ["Reason"] as const;
@@ -116,6 +142,7 @@ export function importOrders(clientId: string, text: string, timeZone = "UTC", m
   const orders = new Map<string, Order>();
   rows.slice(1).forEach((r, i) => {
     const line = i + 2;
+    const before = problems.length;
     const get = (f: OrderField) => (at.has(f) ? (r[at.get(f)!] ?? "").trim() : "");
     const need = (f: OrderField) => {
       const v = get(f);
@@ -147,9 +174,11 @@ export function importOrders(clientId: string, text: string, timeZone = "UTC", m
     const rawPay = need("paymentMethod");
     let method = rawPay ? parsePayment(rawPay) : null;
     if (rawPay && method === null) {
-      const chosen = mapping?.payment?.[rawPay.toLowerCase()];
+      // The operator's answer is stored under this text, so it is masked like any other.
+      const shown = maskText(rawPay, 60);
+      const chosen = mapping?.payment?.[shown.toLowerCase()];
       if (chosen) method = chosen;
-      else unknownPayments.add(rawPay.slice(0, 60));
+      else unknownPayments.add(shown);
     }
     const total = money("total", true);
     const subtotal = money("subtotal", false);
@@ -175,13 +204,13 @@ export function importOrders(clientId: string, text: string, timeZone = "UTC", m
       const sku = need("sku");
       item = { productId: `prod_${clientId}-${idPart(sku)}`, quantity: Number(qty), unitPrice: money("unitPrice", true) };
     }
-    if (!name || !createdAt || method === null || problems.some((p) => p.startsWith(`row ${line}:`))) return;
+    if (!name || !createdAt || method === null || problems.length > before) return;
     const id = `ord_${clientId}-${idPart(name)}`;
     const customer = get("customerId");
     const order: Order = {
       id,
       createdAt,
-      customerId: customer ? `cust_${clientId}-${idPart(customer)}` : null,
+      customerId: customer ? customerRef(clientId, customer) : null,
       lineItems: [],
       subtotal,
       discount,
@@ -193,8 +222,8 @@ export function importOrders(clientId: string, text: string, timeZone = "UTC", m
       refundedAmount: refunded,
       cancelled: get("cancelledAt") !== "",
       pincode,
-      note: get("note").slice(0, 4000),
-      tags: get("tags") ? get("tags").split(",").map((t) => t.trim().slice(0, 100)).filter(Boolean) : [],
+      note: maskText(get("note"), 4000),
+      tags: get("tags") ? get("tags").split(",").map((t) => maskText(t, 100)).filter(Boolean) : [],
     };
     const prev = orders.get(id);
     if (prev) {
@@ -222,10 +251,10 @@ export function importOrders(clientId: string, text: string, timeZone = "UTC", m
   // Review C7: the range is in the client's local days.
   const days = list.map((o) => localDayOf(o.createdAt, timeZone));
   const columns = [...at.keys()];
-  const ignoredColumns = headers.filter((h, i) => fields[i] === "ignore" && h !== "");
+  const ignoredColumns = headers.filter((h, i) => fields[i] === "ignore" && h !== "").map((h) => maskText(h, 200));
   return {
     source: SOURCE_LABEL, kind: "orders", range: { from: days[0]!, to: days.at(-1)! }, orders: list, rowCount: rows.length - 1, sha256: createHash("sha256").update(text).digest("hex"),
-    columns, ignoredColumns, mapping: { headers, fields, ...(mapping?.dateOrder ? { dateOrder: mapping.dateOrder } : {}), ...(mapping?.payment ? { payment: mapping.payment } : {}) },
+    columns, ignoredColumns, mapping: { headers: headers.map((h) => maskText(h, 200)), fields, ...(mapping?.dateOrder ? { dateOrder: mapping.dateOrder } : {}), ...(mapping?.payment ? { payment: mapping.payment } : {}) },
   };
 }
 
@@ -247,7 +276,7 @@ export function importReturns(clientId: string, text: string): ImportedReturns {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) problems.push(`row ${line}: "Return date" is not YYYY-MM-DD`);
     const paise = toPaise(amount);
     if (amount === "" || paise === null || paise < 0) problems.push(`row ${line}: "Refund amount" is not an amount`);
-    if (order && /^\d{4}-\d{2}-\d{2}$/.test(date) && paise !== null && paise >= 0) out.push({ orderId: `ord_${clientId}-${idPart(order)}`, date, refund: paise, reason: get(r, "Reason").slice(0, 1000) });
+    if (order && /^\d{4}-\d{2}-\d{2}$/.test(date) && paise !== null && paise >= 0) out.push({ orderId: `ord_${clientId}-${idPart(order)}`, date, refund: paise, reason: maskText(get(r, "Reason"), 1000) });
   });
   if (problems.length) throw new ImportError(problems);
   const days = out.map((x) => x.date).sort();
