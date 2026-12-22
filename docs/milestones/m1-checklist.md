@@ -107,6 +107,16 @@ Measurements that need a real model:
 - [ ] **Retention job** for leads and facts, keeping do-not-contact hashes.
 - [ ] **Send limits:** choose the daily cap and quiet hours, then decide whether to enforce `sales_send_limits`.
 
+## Business diagnosis: what needs a real model, file or person (ADR-0036)
+- [ ] **Consent and retention** (`docs/compliance-assumptions.md`) before any real client file. Blocker.
+- [ ] **Sandbox** (ADR-0027) before any real client file. Blocker.
+- [ ] **Real exports** from Tally, Zoho Books, Vyapar, Busy, Petpooja, Razorpay and three banks: the presets come from invented samples.
+- [ ] **Model tiers:** price and verify a larger model for the challenger, verifier and synthesiser, then compare it with the small tier.
+- [ ] **The owner's test plan** in agent-prompts.md with a real model: at least 3 runs each for analysts on both tiers.
+- [ ] **False alarms** of the five checks on real drafts, before any gate is enforced.
+- [ ] **A per-client secret** for customer hashes.
+- [ ] **A real Google Sheets reader** behind `SheetsReader`, if wanted.
+
 ## Rules carried forward
 - Request the key only through the secure credential form; never echo, log or commit it (`.env*` is gitignored).
 - Hard spend cap for M1, stop at it, and report the actual cost.

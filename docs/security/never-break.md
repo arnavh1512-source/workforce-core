@@ -93,6 +93,18 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Pipeline events, facts and do-not-contact entries are append-only | triggers (WF115) | `store.test.ts` |
 | Sales and BI never import each other; only `apps/` wires domains together | `test/unit/boundaries.test.ts` | itself |
 
+## Business diagnosis (ADR-0036)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A diagnosis never sends, pays, edits books or contacts anyone | every tool is read-only; no such tool exists | `domains/diagnosis/test/db/pipeline.test.ts` |
+| Account, card and ID numbers are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `apps/test/db/diagnosis-console.test.ts` |
+| One client's files, findings and reports are never visible to another | `wf.d_diag_*` take the client from the task (WF130) | `domains/diagnosis/test/db/store.test.ts` |
+| The same file twice is not counted twice | unique content hash per client | `store.test.ts` |
+| An amount cites a stored result; a number that does not recompute is rejected by code | WF132; `settle` in `pipeline.ts` | `store.test.ts`; `pipeline.test.ts`; `team.test.ts` |
+| Only the verifier gives verdicts; a report uses only judged findings | WF133, WF134 | `store.test.ts` |
+| Findings, verdicts and reports are append-only | triggers (WF131) | `store.test.ts` |
+| Text in a file is never an instruction | taint rule, read-only tools, order-like text reported by code | `pipeline.test.ts` |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

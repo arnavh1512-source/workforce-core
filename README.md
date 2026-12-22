@@ -14,6 +14,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Shopify BI tool set (batches 0-7) | Built with fakes only ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
 | Operator console | Built with fakes, fixtures and uploaded exports; review findings C1–C15 fixed, awaiting approval ([review](docs/reviews/console-review.md), [report](docs/milestones/console-report.md), ADR-0025) |
 | Improvement pass (batches 1–8) | Built with fakes and fixtures only; every new gate in observe mode ([report](docs/milestones/improvement-pass-report.md), ADR-0026, ADR-0027, [gates](docs/gates-catalogue.md), [never-break rules](docs/security/never-break.md)) |
+| Business diagnosis domain (batches 0–9): a small business hands in its own files and gets evidence-backed advice | Built with fakes and synthetic files only; advice, never an action; all new gates in observe ([report](docs/milestones/diagnosis-report.md), ADR-0036) |
 | Sales domain (batches 0–9): draft-only outreach for the owner's freelance business | Built with fakes only; nothing is sent; send gate off by default; all new gates in observe ([report](docs/milestones/sales-report.md), ADR-0033 to ADR-0035) |
 | Add-on (batches A–H): ownership, shared limits, rule hygiene, lean concurrency, honeytokens, evals, inbound responder | Built with fakes and fixtures only; no new engine gate ([report](docs/milestones/addon-report.md), ADR-0028 to ADR-0032, [compliance assumptions](docs/compliance-assumptions.md)) |
 
@@ -50,6 +51,7 @@ Reusable infrastructure for coordinating AI agents: a durable task queue in Post
 | Honeytokens: per-client tokens, every prompt and tool result scanned, trips cancel and alert | `src/core/honeytokens.ts`, `migrations/0025` (ADR-0031) |
 | Evals over 3+ runs, verifier eval, golden sets, effort comparison, case retirement | `src/quality/evals.ts`, `golden.ts`, `evals/golden/`, `migrations/0026` |
 | **Shopify BI domain** (separate from the core): read, compute, report, action tools; fakes with hostile text and fixture mode; client registry; scheduler; report checks; agents | `domains/shopify-bi/` ([catalogue](docs/bi-tools-catalogue.md)) |
+| **Business diagnosis domain** (separate from the core): nine file readers with masking, eight deterministic computations, a six-step team with verdicts, five checks, console upload with preview, findings with evidence, reports | `domains/diagnosis/` (ADR-0036) |
 | **Sales domain** (separate from the core): lead search and import, polite page reading, deterministic site audit and score, draft-only outreach with four checks, send gate off by default, console board, lead detail and digest | `domains/sales/` (ADR-0034) |
 | Shared ingest (CSV, Indian amounts, dates and phones, column mapping, row reports) and per-domain console pages | `src/ingest/` (ADR-0035), `src/console/` (ADR-0033), `apps/` |
 | **Inbound responder domain** (clinics, cafes; separate from the core): answers from the business's knowledge base, books or hands off; urgent symptoms to a person; fake web chat and WhatsApp | `domains/inbound/` (ADR-0032) |
@@ -126,6 +128,9 @@ pnpm bi:evals
 ```
 ```bash
 pnpm inbound:evals
+```
+```bash
+pnpm diagnosis:evals
 ```
 ```bash
 pnpm allocator:sim

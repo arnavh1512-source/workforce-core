@@ -97,3 +97,26 @@ The owner contacts local businesses (clinics, cafes, restaurants, hotels) about 
   - No urgency or pressure; a plain opt-out line.
   These are the `sales.*` checks, in observe mode.
 - **Flagged:** the checks are patterns, not understanding. The owner reads every draft before approving it.
+
+## Business diagnosis (`domains/diagnosis`)
+The client hands over its own files (bank, sales, invoices, appointments, reviews) and gets advice. **Assumed and flagged, not legal advice.**
+
+### Financial and personal data
+- **Assumed:** these files hold personal data of customers and staff (DPDP Act 2023) as well as confidential business data.
+- **Code:** account, card, Aadhaar, PAN, GSTIN, UPI and phone numbers are masked to the last 4 characters when the file is read. The raw file is never stored. Customers are kept as hashes. Each client's data is separate.
+- **Flagged:**
+  - **Masking is by pattern.** An unusual format can slip through. Look at the preview before storing a file.
+  - **Hashes are not anonymous.** A phone number can be tested against its hash by someone who holds the database.
+  - **Names** of customers, staff and suppliers in descriptions are kept.
+  - **Card data:** card numbers should not be in these files at all. If they are, that is a finding for the client to fix (PCI DSS).
+
+### The owner's consent
+- **Assumed:** the business owner agrees in writing to what is uploaded, why, and that an AI model may read masked records once a real model is connected.
+- **Flagged:** nothing in the code records that consent yet. Do not upload a real client's file before it exists.
+
+### Retention
+- **Flagged:** none is set, and the tables are append-only, so deletion needs its own reviewed step. Choose a period (for example, records 12 months, reports 3 years) and build that step before real use. An erasure request must also be able to reach these tables.
+
+### What the advice is
+- The report is analysis of the client's own records. It is not accounting, audit, tax, legal or medical advice. Code adds that line to every stored report; keep it in anything passed on.
+

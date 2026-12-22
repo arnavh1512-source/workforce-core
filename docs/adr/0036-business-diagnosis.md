@@ -1,6 +1,6 @@
 # ADR-0036: The business diagnosis domain
 
-**Status:** Accepted, being built with fakes and synthetic files only. This record grows with each batch.
+**Status:** Accepted. Built with scripted fakes and synthetic files only (batches 0 to 9). No real file, client or model has been used.
 
 ## Context
 Any small business (clinic, cafe, hotel, shop) should be able to hand in its own files and get a diagnosis: what is seen, what is uncertain, what to check, what to try. The result is advice with evidence, never an action.
@@ -14,9 +14,32 @@ Any small business (clinic, cafe, hotel, shop) should be able to hand in its own
    They use Node's own zlib. No package was added.
 3. **Normalised records** (`src/records.ts`): transactions, invoices, items, customers, appointments, reviews. Money is integer paise. A missing value is null, never zero. Every record has its file and row.
 
+4. **Store** (migration 0030). One client, one project; another client's row is "not found" (WF130). Every table is append-only (WF131). The same file content twice is a no-op. Workers use fenced `wf.d_diag_*` functions; a person uploading in the console uses `wf.diag_import_by_person`.
+5. **Computation is code, not a model.** Eight pure tools. Each figure lists the records behind it and says "unknown" when it cannot be known. Forecasts use the client's own history and are refused when it is short.
+6. **The team** follows the owner's `agent-prompts.md`: analysts (one per area, at most 4 at once), consolidator, challenger, verifier, synthesiser. Changes made on purpose:
+   - **Ingestion has no model.** The readers are deterministic, so a model adds nothing (the fold test, ADR-0028).
+   - **`run_query` (free SQL) is replaced by `query_records`**: filter, group, count or add up, over this client's records only. There is no query language to abuse.
+   - **Agents submit; code stores.** Every agent has read outside text, so by ADR-0007 none may hold a tool that writes. The `record_*` tools of the original design became the submitted output.
+   - **`draft_message`, `create_task`, `request_approval` are left out.** This domain never acts.
+   - **All roles use the small tier for now.** The design asks for a larger model for the challenger, verifier and synthesiser; its price is not in the verified price table yet (M1).
+7. **Rules enforced by the database, not by a prompt:** an amount or figure must cite a stored result of the same run (WF132); only the verifier gives verdicts, only the challenger challenges, only the consolidator merges (WF133); a report uses only judged, unmerged findings (WF134). A finding is "merged" while the merge is not rejected, so rejecting a merge restores its sources, unverified.
+8. **Code can lower a verdict, never raise it.** A figure that does not recompute is rejected. A failed check or a challenge that weakened it caps the verdict at conditional. Above the preset's threshold, "confirmed" needs a second, independent route within 0.1%.
+9. **Five checks** in `src/verification/checks.ts`, each with a gate in **observe** mode. A failed check is stored with the report and shown; it refuses a report (WF135) only after a person enforces the gate. A failed check without a gate counts as enforced.
+10. **Reused, not rebuilt:** one owner per client run and the single-owner lane for storing the report (ADR-0028), the shared-limit allocator (ADR-0029), honeytoken scanning (ADR-0031), per-domain console pages (ADR-0033), domain functions (ADR-0034), shared ingest (ADR-0035). Rule hygiene (ADR-0030) applies unchanged if the improvement loop is ever pointed at this domain; it is not today.
+
+## What a diagnosis may and may not claim
+- It may say what the client's own records show, how sure that is, and what is missing.
+- It may suggest something to try. The owner decides.
+- It may not quote an industry figure without a titled source the owner can open.
+- It may not treat missing data as zero, promise a result, judge a named person, or give legal, tax or medical advice.
+
 ## Known limits
 - PDF text in fonts with custom encodings can come out garbled, and scanned PDFs give none.
 - A bare whole number of 9 or more digits in text is treated as an account number and masked. An amount that large, written without separators or decimals inside free text, would be masked too. Amount columns are parsed, not masked.
+- **A wrong check can be satisfied.** An agent can write the number a check wants. So the check code stays under the owner's control, and a person reads every report.
+- The checks are English word patterns. Numbers in a recommended action are checked in the report, not in the finding.
+- Customer references are hashes without a secret, so someone holding the database could test phone numbers against them. A per-client secret is on the M1 checklist.
+- The Tally, Zoho Books, Vyapar and Busy presets come from invented samples, not real exports.
 
 ## Tests
-`test/unit/ingest-files.test.ts`, `test/unit/boundaries.test.ts`.
+`domains/diagnosis/test/**`, `apps/test/db/diagnosis-console.test.ts`, `test/unit/ingest-files.test.ts`, `test/unit/boundaries.test.ts`. Results: `docs/milestones/diagnosis-report.md`.

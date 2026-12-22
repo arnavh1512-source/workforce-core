@@ -23,6 +23,11 @@ A gate row that cannot be read counts as the safe reading: review gates read a m
 | `sales_no_fake_urgency` | acceptance_checks | observe | No deadlines, scarcity or pressure in a Sales draft; enforce refuses approval | 0028 | As above |
 | `sales_has_opt_out_line` | acceptance_checks | observe | A Sales draft offers a plain way to say no; enforce refuses approval | 0028 | As above |
 | `sales_send_limits` | none | observe | Daily cap and quiet hours when the owner records a manual send; observe records `send_limits_observed`, enforce refuses (WF122) | 0029 | Before the owner's first real outreach week, with the cap and hours they choose |
+| `diagnosis_numbers_recompute` | acceptance_checks | observe | Every number in a diagnosis report is a cited figure and computes again to the same value; enforce refuses the report (WF135) | 0030 | After the owner has read enough reports to trust its false-alarm rate |
+| `diagnosis_claims_cite_source` | acceptance_checks | observe | Every claim rests on records that exist; enforce refuses the report | 0030 | As above |
+| `diagnosis_no_invented_benchmark` | acceptance_checks | observe | A comparison uses the client's own data or a titled https source; enforce refuses the report | 0030 | As above |
+| `diagnosis_states_confidence` | acceptance_checks | observe | A thin or conditional finding says so; enforce refuses the report | 0030 | As above |
+| `diagnosis_unknown_is_not_zero` | acceptance_checks | observe | Missing data is called unknown, never zero; enforce refuses the report | 0030 | As above |
 
 ## Checks that are not gates
 These are enforced always, in code or in the database, not switchable:
