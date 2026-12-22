@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Town</title>
+<meta name="description" content="A small town where your AI workforce plays, calls each other and works.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="town.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js" } }</script>
+</head>
+<body>
+<main id="stage" aria-label="The town">
+  <canvas id="view" tabindex="0" aria-label="Map of the town. Arrow keys move, plus and minus zoom, Q and E turn. The building buttons below list every agent."></canvas>
+  <div id="over" aria-hidden="true"></div>
+</main>
+<div id="ui"></div>
+<div id="hello">
+  <div class="hello-card">
+    <h1>Agent Town</h1>
+    <p id="hello-text">Everyone is waking up. The boss is looking for his tie.</p>
+    <div class="hello-bar" id="hello-bar"><i></i></div>
+  </div>
+</div>
+<noscript><p class="nojs">Agent Town needs JavaScript to draw the town.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

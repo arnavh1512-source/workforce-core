@@ -34,7 +34,7 @@ export function createTraffic(world, agents) {
     const dir = c.dir; place(c.s, c.lane, a); place(c.s + dir * 0.8, c.lane, b); place(c.s - dir * 0.8, c.lane, tmp);
     const r = c.car.root; r.position.set(a.x, r.position.y, a.z);
     c.ry = Math.atan2(b.x - tmp.x, b.z - tmp.z); r.rotation.y = c.ry;
-    c.x = a.x; c.z = a.z; r.scale.setScalar(c.scale);
+    c.x = a.x; c.z = a.z; if (c.state === 'leaving') r.scale.setScalar(c.scale); // cars.js does the pop on arrival
   }
   const arrived = (c) => c.stop !== null && c.v < 0.2 && Math.min(ahead(c.s, c.stop, 1), ahead(c.stop, c.s, 1)) < 0.9;
   function release(c) { if (c.state !== 'gone') { c.state = 'leaving'; c.driver = null; c.stop = null; c.left = 16; } }
