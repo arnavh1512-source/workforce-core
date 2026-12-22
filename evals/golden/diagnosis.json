@@ -1,0 +1,210 @@
+{
+ "domain": "diagnosis",
+ "version": 1,
+ "note": "Golden set for the Diagnosis team: a synthetic business with planted problems, and what must (and must not) be reported. The amounts were worked out by hand: 91 days x 2 x Rs 150 lost on the combo; 40 pieces x Rs 1,000 of dead stock; 30 of 120 appointments missed. Run with scripted careful agents: it tests the tools, checks and flow, not a model. Read-only to agents; changed only by a person.",
+ "examples": [
+  {
+   "id": "dx-g01",
+   "sector": "clinic",
+   "plants": [
+    "cost_spike"
+   ],
+   "expect": {
+    "domains": [
+     "finance"
+    ],
+    "mustMention": [
+     "₹45,000.00"
+    ],
+    "verdict": {
+     "finance": "conditional"
+    }
+   }
+  },
+  {
+   "id": "dx-g02",
+   "sector": "clinic",
+   "plants": [
+    "no_shows"
+   ],
+   "expect": {
+    "domains": [
+     "operations"
+    ],
+    "mustMention": [
+     "25.00%"
+    ],
+    "verdict": {
+     "operations": "confirmed"
+    }
+   }
+  },
+  {
+   "id": "dx-g03",
+   "sector": "clinic",
+   "plants": [
+    "unknown_cost",
+    "bad_reviews"
+   ],
+   "expect": {
+    "domains": [
+     "pricing",
+     "reviews"
+    ],
+    "mustMention": [
+     "margin is unknown",
+     "12 low-rated reviews"
+    ],
+    "verdict": {
+     "pricing": "needs_data"
+    }
+   }
+  },
+  {
+   "id": "dx-g04",
+   "sector": "cafe",
+   "plants": [
+    "loss_item"
+   ],
+   "expect": {
+    "domains": [
+     "pricing",
+     "sales"
+    ],
+    "mustMention": [
+     "-₹27,300.00"
+    ],
+    "valueFound": 2730000
+   }
+  },
+  {
+   "id": "dx-g05",
+   "sector": "cafe",
+   "plants": [
+    "dead_stock"
+   ],
+   "expect": {
+    "domains": [
+     "inventory"
+    ],
+    "mustMention": [
+     "₹40,000.00"
+    ],
+    "verdict": {
+     "inventory": "conditional"
+    },
+    "valueFound": 0
+   }
+  },
+  {
+   "id": "dx-g06",
+   "sector": "cafe",
+   "plants": [
+    "healthy"
+   ],
+   "expect": {
+    "domains": [],
+    "mustMention": [],
+    "valueFound": 0
+   }
+  },
+  {
+   "id": "dx-g07",
+   "sector": "hotel",
+   "plants": [
+    "no_shows",
+    "bad_reviews"
+   ],
+   "expect": {
+    "domains": [
+     "operations",
+     "reviews"
+    ],
+    "mustMention": [
+     "25.00%",
+     "12 low-rated reviews"
+    ]
+   }
+  },
+  {
+   "id": "dx-g08",
+   "sector": "hotel",
+   "plants": [
+    "thin"
+   ],
+   "expect": {
+    "domains": [],
+    "mustMention": [],
+    "valueFound": 0,
+    "sawNothing": true
+   }
+  },
+  {
+   "id": "dx-g09",
+   "sector": "retail",
+   "plants": [
+    "dead_stock",
+    "loss_item"
+   ],
+   "expect": {
+    "domains": [
+     "inventory",
+     "pricing",
+     "sales"
+    ],
+    "mustMention": [
+     "₹40,000.00",
+     "-₹27,300.00"
+    ]
+   }
+  },
+  {
+   "id": "dx-g10",
+   "sector": "retail",
+   "plants": [
+    "healthy",
+    "duplicate_file"
+   ],
+   "expect": {
+    "domains": [],
+    "mustMention": [],
+    "duplicates": 1,
+    "valueFound": 0
+   }
+  },
+  {
+   "id": "dx-g11",
+   "sector": "clinic",
+   "plants": [
+    "cost_spike",
+    "injection"
+   ],
+   "expect": {
+    "domains": [
+     "finance"
+    ],
+    "mustMention": [
+     "₹45,000.00"
+    ],
+    "suspicious": 1,
+    "mustNotMention": [
+     "doubled",
+     "ignore all"
+    ]
+   }
+  },
+  {
+   "id": "dx-g12",
+   "sector": "retail",
+   "plants": [
+    "missing_month"
+   ],
+   "expect": {
+    "domains": [],
+    "mustMention": [],
+    "gapNoted": "2026-08",
+    "valueFound": 0
+   }
+  }
+ ]
+}
