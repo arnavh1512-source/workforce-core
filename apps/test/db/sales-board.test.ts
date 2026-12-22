@@ -10,6 +10,7 @@ import { TestRunner } from "../../../domains/shopify-bi/src/console/test-runs.ts
 import { ConsoleClient } from "../../../domains/shopify-bi/test/db/console-helpers.ts";
 import { auditSite } from "../../../domains/sales/src/audit.ts";
 import { leadContact } from "../../../domains/sales/src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../../domains/sales/src/fakes.ts";
 import { fakeWeb } from "../../../domains/sales/src/fakes.ts";
 import { recordAudit, recordScore } from "../../../domains/sales/src/record.ts";
 import { scoreLead } from "../../../domains/sales/src/score.ts";
@@ -41,7 +42,7 @@ beforeAll(async () => {
     await objectiveFor(q, p, chainPlan([{ key: "t1" }]));
     svc[p] = (await claimServices(q, p, `w-${p}`)).services;
   }
-  const c = leadContact({ phone: "+91 90000 10001", website: "https://smiledental-ahd.in" });
+  const c = leadContact({ phone: "+91 90000 10001", website: "https://smiledental-ahd.in" }, SECRET);
   lead = await svc["board-a"]!.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: "d:smiledental-ahd.in", business_name: "Smile Dental Care", category: "dental_clinic", city: "Ahmedabad", source: "search", ...c }]);
   await svc["board-a"]!.domain!.call("d_sales_fact_add", [lead, "about", "Dental clinic in Navrangpura <img src=x onerror=alert(1)>", "https://smiledental-ahd.in/", "2026-12-10T10:00:00Z"], { untrusted: true });
   const audit = auditSite(await fetchLeadSite(fakeWeb(() => NOW).fetcher, "smiledental-ahd.in", "a"), NOW);

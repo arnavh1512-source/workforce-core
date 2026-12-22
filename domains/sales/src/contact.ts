@@ -1,13 +1,57 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { inspect } from "node:util";
 import { normalisePhone } from "../../../src/ingest/values.ts";
 
 /**
  * Contact details (Sales batch 1). The store never keeps a full phone number
- * or email: only a hash (for do-not-contact matching) and the last 4 digits or
- * the domain (for display). Normalising first means "+91 98765 43210",
+ * or email: only a keyed hash (for do-not-contact matching) and the last 4
+ * digits or the domain (for display). There are few enough phone numbers to
+ * try them all, so a plain hash next to the last 4 digits gives the number
+ * back in under a second; the key stops that as long as it is kept away from
+ * the database. Normalising first means "+91 98765 43210",
  * "098765-43210" and "9876543210" are the same number.
  */
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+export const CONTACT_KEY_ENV = "WF_SALES_CONTACT_KEY";
+
+/** The key for contact hashes. It never prints, serialises or lists its value. */
+export class ContactSecret {
+  readonly #key: Buffer;
+  constructor(hexKey: string) {
+    this.#key = Buffer.from(hexKey, "hex");
+  }
+  hash(text: string): string {
+    return createHmac("sha256", this.#key).update(text).digest("hex");
+  }
+  toString(): string {
+    return "[contact secret]";
+  }
+  toJSON(): string {
+    return this.toString();
+  }
+  [inspect.custom](): string {
+    return this.toString();
+  }
+}
+
+/** 32 or more random bytes in hex (`openssl rand -hex 32`). Refuses anything else; the message never holds the value. */
+export function contactSecret(raw: string | null | undefined, name = "the contact secret"): ContactSecret {
+  const v = (raw ?? "").trim();
+  if (!/^(?:[0-9a-f]{2}){32,}$/i.test(v) || new Set(v.toLowerCase()).size < 8) throw new Error(`${name} must be set to at least 32 random bytes in hex; Sales does not run without it`);
+  return new ContactSecret(v);
+}
+
+/**
+ * From configuration. There is no default. Keep it out of the database and its
+ * backups, and never lose or change it once real leads exist: hashes made with
+ * another key match nothing, so "do not contact" entries for a phone or an
+ * email would stop working.
+ */
+export const contactSecretFromEnv = (env: Record<string, string | undefined> = process.env): ContactSecret => contactSecret(env[CONTACT_KEY_ENV], CONTACT_KEY_ENV);
+
+const hashWith = (secret: ContactSecret) => {
+  if (!(secret instanceof ContactSecret)) throw new Error("contacts are not hashed without the contact secret");
+  return (s: string) => secret.hash(s);
+};
 
 export { normalisePhone };
 
@@ -26,30 +70,32 @@ export function normaliseDomain(raw: string): string | null {
 
 export type ContactKey = { kind: "phone" | "email" | "domain"; value: string };
 
-/** The do-not-contact key for a raw value: a hash for phones and emails, the domain itself for domains. */
-export function contactKey(kind: ContactKey["kind"], raw: string): ContactKey | null {
+/** The do-not-contact key for a raw value: a keyed hash for phones and emails, the domain itself for domains. */
+export function contactKey(kind: ContactKey["kind"], raw: string, secret: ContactSecret): ContactKey | null {
+  const hash = hashWith(secret);
   if (kind === "phone") {
     const p = normalisePhone(raw);
-    return p ? { kind, value: sha(`phone:${p}`) } : null;
+    return p ? { kind, value: hash(`phone:${p}`) } : null;
   }
   if (kind === "email") {
     const e = normaliseEmail(raw);
-    return e ? { kind, value: sha(`email:${e}`) } : null;
+    return e ? { kind, value: hash(`email:${e}`) } : null;
   }
   const d = normaliseDomain(raw);
   return d ? { kind, value: d } : null;
 }
 
 /** The contact columns of a lead, from raw values. Raw values are dropped here. */
-export function leadContact(raw: { phone?: string | null; email?: string | null; website?: string | null }): {
+export function leadContact(raw: { phone?: string | null; email?: string | null; website?: string | null }, secret: ContactSecret): {
   phone_hash: string | null; phone_last4: string | null; email_hash: string | null; email_domain: string | null; domain: string | null;
 } {
+  const hash = hashWith(secret);
   const p = raw.phone ? normalisePhone(raw.phone) : null;
   const e = raw.email ? normaliseEmail(raw.email) : null;
   return {
-    phone_hash: p ? sha(`phone:${p}`) : null,
+    phone_hash: p ? hash(`phone:${p}`) : null,
     phone_last4: p ? p.slice(-4) : null,
-    email_hash: e ? sha(`email:${e}`) : null,
+    email_hash: e ? hash(`email:${e}`) : null,
     email_domain: e ? normaliseDomain(e) : null,
     domain: raw.website ? normaliseDomain(raw.website) : null,
   };

@@ -30,7 +30,7 @@ const REGISTRIES: Record<string, () => ToolRegistry> = {
   "definitions/agents": () => registryOf(WORKSPACE_TOOLS as unknown as ToolAdapter[]),
   "domains/diagnosis/agents": () => registryOf(teamTools(new RunState({ project: "report", runId: "report", domain: null as never, records: [], computes: {} }), (id) => id)),
   "domains/inbound/agents": () => registryOf(inboundTools(new InboundHost())),
-  "domains/sales/agents": () => salesRegistry({ fetcher: null as never, directory: null as never }),
+  "domains/sales/agents": () => salesRegistry({ fetcher: null as never, directory: null as never, contacts: null as never }),
   "domains/shopify-bi/agents": () => registryOf([...biTools(new BiHost()), ...(WORKSPACE_TOOLS as unknown as ToolAdapter[])]),
 };
 

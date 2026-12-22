@@ -4,6 +4,7 @@ import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/doma
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import type { TaskServices } from "../../../../src/tools/types.ts";
 import { contactKey, dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 
 /** The SQL state, whether the error came straight from pg or through the queue's refusal wrapper. */
 async function pgCode(p: Promise<unknown>): Promise<string> {
@@ -31,7 +32,7 @@ afterAll(async () => db?.drop());
 
 const call = <T = unknown>(s: TaskServices, fn: string, args: unknown[], opts?: { untrusted?: boolean }) => s.domain!.call<T>(fn, args, opts);
 const lead = (name: string, extra: Record<string, unknown> = {}) => {
-  const c = leadContact({ phone: "+91 98765 43210", email: `info@${name.toLowerCase().replace(/\W/g, "")}.in`, website: `https://www.${name.toLowerCase().replace(/\W/g, "")}.in/` });
+  const c = leadContact({ phone: "+91 98765 43210", email: `info@${name.toLowerCase().replace(/\W/g, "")}.in`, website: `https://www.${name.toLowerCase().replace(/\W/g, "")}.in/` }, SECRET);
   return { dedupe_key: dedupeKey(name, "Ahmedabad", c.domain), business_name: name, category: "dental_clinic", city: "Ahmedabad", source: "search", ...c, ...extra };
 };
 const FETCHED = "2026-12-10T10:00:00Z";
@@ -125,7 +126,7 @@ describe("sales store", () => {
   it("do-not-contact by phone, email or domain blocks drafting, approval and marking sent", async () => {
     const ids = await Promise.all(["DNC Phone", "DNC Mail", "DNC Domain"].map((n) => call<string>(a, "d_sales_lead_add", [lead(n)])));
     const drafts = await Promise.all(ids.map((id) => call<{ id: string }>(a, "d_sales_draft_add", [id, "whatsapp", "Hi there", [], []])));
-    const phone = contactKey("phone", "098765-43210")!; // the same number, written differently
+    const phone = contactKey("phone", "098765-43210", SECRET)!; // the same number, written differently
     expect(phone.value).toBe(lead("x").phone_hash);
     const n = await human((c) => c.query(`SELECT wf.sales_dnc_add('sales-a', $1, $2, 'replied STOP', 'owner') AS n`, [phone.kind, phone.value]));
     expect(n.rows[0].n).toBeGreaterThanOrEqual(3); // every lead with that number
@@ -141,7 +142,7 @@ describe("sales store", () => {
     const c = (await claimServices(q, "sales-c", "w-c")).services;
     const byMail = await call<string>(c, "d_sales_lead_add", [lead("Mail Only", { phone_hash: null, phone_last4: null })]);
     const byDomain = await call<string>(c, "d_sales_lead_add", [lead("Domain Only", { phone_hash: null, phone_last4: null, email_hash: null, email_domain: null })]);
-    const e = contactKey("email", "INFO@mailonly.in")!;
+    const e = contactKey("email", "INFO@mailonly.in", SECRET)!;
     await human((x) => x.query(`SELECT wf.sales_dnc_add('sales-c', $1, $2, 'asked', 'owner')`, [e.kind, e.value]));
     await human((x) => x.query(`SELECT wf.sales_dnc_add('sales-c', 'domain', 'domainonly.in', 'asked', 'owner')`));
     expect(await call(c, "d_sales_blocked", [byMail])).toBe(true);

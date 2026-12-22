@@ -9,7 +9,7 @@ import { MemoryEventSink, ToolGateway, type ToolSession } from "../../../src/too
 import { ToolRegistry } from "../../../src/tools/registry.ts";
 import type { TaskServices } from "../../../src/tools/types.ts";
 import type { SiteAudit } from "./audit.ts";
-import { maskContacts } from "./contact.ts";
+import { maskContacts, type ContactSecret } from "./contact.ts";
 import { storeDraft } from "./drafts.ts";
 import type { Offer } from "./offer.ts";
 import { readLead, recordAudit, recordScore } from "./record.ts";
@@ -45,7 +45,7 @@ export type Ownership = {
   ownRelease(scope: string, project: string, key: string, owner: string, fence: string): Promise<boolean>;
 };
 
-export function salesRegistry(deps: { fetcher: PoliteFetcher; directory: BusinessDirectory; now?: () => Date }): ToolRegistry {
+export function salesRegistry(deps: { fetcher: PoliteFetcher; directory: BusinessDirectory; contacts: ContactSecret; now?: () => Date }): ToolRegistry {
   const r = new ToolRegistry();
   for (const t of [...salesReadTools(deps), ...salesAuditTools({ fetcher: deps.fetcher, ...(deps.now ? { now: deps.now } : {}) }), ...salesLeadTools()]) r.register(t);
   return r;

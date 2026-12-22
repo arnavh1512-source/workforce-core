@@ -8,6 +8,7 @@ import { asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import type { SiteAudit } from "../../src/audit.ts";
 import { contactKey, dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 import { fakeWeb } from "../../src/fakes.ts";
 import { latestAudit, latestScore, readLead, recordAudit, recordScore } from "../../src/record.ts";
 import type { LeadScore } from "../../src/score.ts";
@@ -23,7 +24,7 @@ const session = () => new ToolGateway(registry, new MemoryEventSink()).openSessi
   ["site_audit", "lead_score"], compileSchema({ type: "object", additionalProperties: false, properties: {} }, "t"), { services: svc },
 );
 const add = (name: string, website: string | null, phone: string) => {
-  const c = leadContact({ phone, website });
+  const c = leadContact({ phone, website }, SECRET);
   return svc.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey(name, "Ahmedabad", c.domain), business_name: name, category: "dental_clinic", city: "Ahmedabad", source: "search", ...c }]);
 };
 beforeAll(async () => {
@@ -58,7 +59,7 @@ describe("audit and score, recorded", () => {
     const a = await session().invoke("site_audit", { leadId: id });
     expect((a as { data: SiteAudit }).data.noSite).toBe(true);
     const blocked = await add("Blocked Clinic", "https://chaitime-cafe.in", "90000 10010");
-    const k = contactKey("phone", "90000 10010")!;
+    const k = contactKey("phone", "90000 10010", SECRET)!;
     await asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.sales_dnc_add('sales-x', $1, $2, 'asked', 'owner')`, [k.kind, k.value]));
     expect(await session().invoke("site_audit", { leadId: blocked })).toMatchObject({ status: "ok", data: { refused: expect.stringMatching(/do-not-contact/) } });
   });

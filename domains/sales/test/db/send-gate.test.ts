@@ -4,6 +4,7 @@ import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/doma
 import { asRole, asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { contactKey, dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 
 /** Sales batch 6: the send gate. Nothing is sent; this governs recording "I sent it manually". */
 let db: TestDb, svc: TaskServices;
@@ -14,7 +15,7 @@ const settings = (enabled: boolean, cap = 10, quiet: [string, string] = ["00:00"
 /** A lead with an approved draft, ready to be marked sent. */
 async function approved(): Promise<{ lead: string; draft: string }> {
   const k = ++n;
-  const c = leadContact({ phone: `90000 4${String(k).padStart(4, "0")}` });
+  const c = leadContact({ phone: `90000 4${String(k).padStart(4, "0")}` }, SECRET);
   const lead = await svc.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey(`Send ${k}`, "Ahmedabad", null), business_name: `Send ${k}`, category: "cafe", city: "Ahmedabad", source: "search", ...c }]);
   const d = await svc.domain!.call<{ id: string }>("d_sales_draft_add", [lead, "whatsapp", "Hello. Reply STOP and I won't message you again.", [], []]);
   const h = (await db.pool.query(`SELECT content_hash FROM wf.sales_drafts WHERE id = $1`, [d.id])).rows[0].content_hash;
@@ -56,7 +57,7 @@ describe("the send gate", () => {
     const phone = (await db.pool.query(`SELECT phone_hash FROM wf.sales_leads WHERE id = $1`, [a.lead])).rows[0].phone_hash;
     await human(`SELECT wf.sales_dnc_add('sg', 'phone', $1, 'replied STOP', 'owner')`, [phone]);
     expect(await code(mark(a.draft))).toBe("WF117");
-    expect(contactKey("phone", "90000 40001")).not.toBeNull();
+    expect(contactKey("phone", "90000 40001", SECRET)).not.toBeNull();
   });
 
   it("daily cap (observe): the breach is recorded and allowed; enforced, it is refused", async () => {

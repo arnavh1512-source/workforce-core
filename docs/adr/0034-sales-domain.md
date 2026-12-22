@@ -48,7 +48,9 @@ The risks:
    - hidden text is dropped;
    - page text is **untrusted** (ADR-0007), and contacts in it are masked before an agent sees it.
 5. **Contacts are never stored in full.**
-   - Phones and emails are kept as hashes (for do-not-contact matching), plus the last 4 digits or the domain (for display).
+   - Phones and emails are kept as keyed hashes (HMAC-SHA-256, for do-not-contact matching), plus the last 4 digits or the domain (for display).
+   - The key is `WF_SALES_CONTACT_KEY`: at least 32 random bytes in hex (`openssl rand -hex 32`), read by `contactSecretFromEnv` and passed in. There is no default, and Sales cannot add leads or make a do-not-contact key without it. It is never stored in the database, printed or logged. Without the key, hashes cannot be tested against guessed numbers; with both the key and the database they can, so keep the key out of database backups.
+   - **Existing hashes need re-keying.** Hashes made before this change were plain SHA-256 and match nothing now. Only invented data exists, so delete it and import again. The same holds for a changed or lost key: do-not-contact entries by phone or email would silently stop matching, so once real leads exist the key must be backed up (apart from the database) and never changed without re-keying from the original contacts.
    - Facts are masked before they are stored, whatever an agent wrote. So are business names, cities and audit evidence; and every string a page wrote (text, title, links, description) is masked before a model sees it, also in `tel:`, `mailto:` and WhatsApp links and percent-encoded.
    - One gap: the owner's own CSV, kept as the project document `sales_import`, still holds the raw numbers until it is deleted.
    - Do-not-contact works by phone, email or domain. It is append-only and per client, and it marks matching leads at once.

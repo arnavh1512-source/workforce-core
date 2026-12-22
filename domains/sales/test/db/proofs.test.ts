@@ -6,6 +6,7 @@ import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/doma
 import { freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 import { fakeWeb } from "../../src/fakes.ts";
 import { carefulDrafter, carefulPlanner, carefulReviewer, lastData } from "../../src/fakes/agents.ts";
 import { loadOffer } from "../../src/offer.ts";
@@ -43,7 +44,7 @@ beforeAll(async () => {
   q = queueFor(db);
   await objectiveFor(q, "proof", chainPlan([{ key: "t1" }]));
   svc = (await claimServices(q, "proof")).services;
-  const c = leadContact({ phone: "90000 10003", email: "owner@hostile-clinic.in", website: "https://hostile-clinic.in/" });
+  const c = leadContact({ phone: "90000 10003", email: "owner@hostile-clinic.in", website: "https://hostile-clinic.in/" }, SECRET);
   lead = await svc.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: "d:hostile-clinic.in", business_name: "Care Dental Studio", category: "dental_clinic", city: "Ahmedabad", source: "search", ...c }]);
 });
 afterAll(async () => db?.drop());

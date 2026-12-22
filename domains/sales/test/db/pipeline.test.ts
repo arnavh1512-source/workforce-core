@@ -6,6 +6,7 @@ import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/doma
 import { asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 import { fakeWeb } from "../../src/fakes.ts";
 import { carefulDrafter, carefulPlanner, carefulResearcher, carefulReviewer } from "../../src/fakes/agents.ts";
 import { loadOffer } from "../../src/offer.ts";
@@ -35,7 +36,7 @@ const addLeads = async (project: string, n: number) => {
   for (let i = 0; i < n; i++) {
     const k = ++seq;
     const site = SITES[k % SITES.length];
-    const c = leadContact({ phone: `90000 3${String(k).padStart(4, "0")}`, website: `https://${site}/` });
+    const c = leadContact({ phone: `90000 3${String(k).padStart(4, "0")}`, website: `https://${site}/` }, SECRET);
     const name = `Clinic ${k}`;
     ids.push(await svc[project]!.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey(name, "Ahmedabad", null), business_name: name, category: k % 3 === 2 ? "cafe" : "dental_clinic", city: "Ahmedabad", source: "search", ...c, domain: site }]));
   }
@@ -151,9 +152,9 @@ describe("the sales pipeline", () => {
     expect(modelCalls).toEqual({});
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.sales_pipeline_events WHERE lead_id = $1 AND kind IN ('researched', 'audited', 'drafted')`, [id])).rows[0].n).toBe(0);
     // A lead found after its number was blocked: still "new", still not researched.
-    const k = (await import("../../src/contact.ts")).contactKey("phone", "90000 77777")!;
+    const k = (await import("../../src/contact.ts")).contactKey("phone", "90000 77777", SECRET)!;
     await asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.sales_dnc_add('sp-c', $1, $2, 'asked', 'owner')`, [k.kind, k.value]));
-    const c2 = leadContact({ phone: "90000 77777", website: "https://chaitime-cafe.in/" });
+    const c2 = leadContact({ phone: "90000 77777", website: "https://chaitime-cafe.in/" }, SECRET);
     const late = await svc["sp-c"]!.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: "n:late lead|ahmedabad", business_name: "Late Lead", category: "cafe", city: "Ahmedabad", source: "search", ...c2 }]);
     expect((await db.pool.query(`SELECT status FROM wf.sales_leads WHERE id = $1`, [late])).rows[0].status).toBe("new");
     modelCalls = {};

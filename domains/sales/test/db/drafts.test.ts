@@ -5,6 +5,7 @@ import { asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { auditSite } from "../../src/audit.ts";
 import { dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 import { storeDraft } from "../../src/drafts.ts";
 import { fakeWeb } from "../../src/fakes.ts";
 import { loadOffer } from "../../src/offer.ts";
@@ -32,7 +33,7 @@ beforeAll(async () => {
   const q = queueFor(db);
   await objectiveFor(q, "sales-d", chainPlan([{ key: "t1" }]));
   svc = (await claimServices(q, "sales-d")).services;
-  const c = leadContact({ phone: "90000 10001", website: "https://smiledental-ahd.in" });
+  const c = leadContact({ phone: "90000 10001", website: "https://smiledental-ahd.in" }, SECRET);
   lead = await svc.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey("Smile Dental Care", "Ahmedabad", c.domain), business_name: "Smile Dental Care", category: "dental_clinic", city: "Ahmedabad", source: "search", ...c }]);
   await recordAudit(svc.domain!, lead, auditSite(await fetchLeadSite(fakeWeb(() => NOW).fetcher, "smiledental-ahd.in", "a"), NOW));
 });
@@ -69,7 +70,7 @@ describe("drafts and their gates", () => {
   });
 
   it("a lead on the do-not-contact list gets a plain refusal, and nothing is stored", async () => {
-    const c = leadContact({ phone: "90000 10011", website: "https://chaitime-cafe.in" });
+    const c = leadContact({ phone: "90000 10011", website: "https://chaitime-cafe.in" }, SECRET);
     const id = await svc.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey("Stop Cafe", "Ahmedabad", c.domain), business_name: "Stop Cafe", category: "cafe", city: "Ahmedabad", source: "search", ...c }]);
     await human(`SELECT wf.sales_dnc_add('sales-d', 'domain', 'chaitime-cafe.in', 'asked to stop', 'owner')`);
     expect(await storeDraft(svc.domain!, id, GOOD, offer)).toEqual({ refused: "this lead is on the do-not-contact list" });

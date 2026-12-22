@@ -109,6 +109,8 @@ Measurements that need a real model:
 - [x] **Retention job** for leads and facts, keeping do-not-contact hashes (ADR-0040; a person runs it).
 - [ ] **Retention choices:** set each client's two periods, decide who runs it and how often, and set a lifetime for database backups.
 - [ ] **Engine records:** if the Sales pipeline runs as engine tasks, add a deletion step for their checkpoints, outputs and messages first.
+- [ ] **Contact key:** make `WF_SALES_CONTACT_KEY` (`openssl rand -hex 32`), back it up apart from the database, and wire `contactSecretFromEnv()` where Sales is started. Delete any lead made before it (only invented data exists). Blocker for real leads.
+- [ ] **Uploaded lead files:** the CSV kept as document `sales_import` holds raw contacts. It is removed only when a person runs retention or deletes a lead on request (ADR-0040); include that in the retention choices above.
 - [ ] **Send limits:** choose the daily cap and quiet hours, then decide whether to enforce `sales_send_limits`.
 
 ## Business diagnosis: what needs a real model, file or person (ADR-0036)

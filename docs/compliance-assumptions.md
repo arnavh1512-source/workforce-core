@@ -77,7 +77,7 @@ The owner contacts local businesses (clinics, cafes, restaurants, hotels) about 
 - **Assumed:** a business's published phone number and email can be the personal data of its owner (for a small clinic or cafe they often are).
 - **Kept:**
   - business name, category, city and website domain;
-  - phone and email only as one-way hashes, plus the last 4 digits or the email domain;
+  - phone and email only as keyed one-way hashes (the key is kept outside the database), plus the last 4 digits or the email domain;
   - facts from public pages, each with its page and fetch time;
   - the pipeline history;
   - the do-not-contact list, as hashes or domains;
