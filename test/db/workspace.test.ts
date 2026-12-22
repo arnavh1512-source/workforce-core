@@ -306,6 +306,7 @@ describe("links", () => {
     await api.member("ws_me", w.token); // nothing changes until it is used
     const [before] = await api.lookup("acme", w.email);
     await api.member("ws_invite_accept", h, fakePassword());
+    await dead(h); // once only
     expect(await code(api.member("ws_me", w.token))).toBe("WF150");
     expect((await api.lookup("acme", w.email))[0]!.password_hash).not.toBe(before!.password_hash);
   });
@@ -473,6 +474,8 @@ describe("history and undo", () => {
       const list = await changes();
       expect(list.find((c) => c.id === u)).toMatchObject({ action: "undo", undoes: id, undoneBy: redo, undoable: false });
       expect(list.find((c) => c.id === id)).toMatchObject({ undoneBy: u, undoable: false });
+      // The person is again as the first change left them, but it has been undone already.
+      expect(await code(undo(id))).toBe("WF157");
       await undo(redo);
       expect(await state(w.id)).toEqual(before);
     });
