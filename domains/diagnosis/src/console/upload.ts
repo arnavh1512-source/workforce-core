@@ -11,6 +11,7 @@ import {
   type Direction, type IngestResult, type ItemKind, type Preset, type TableKind, type Upload,
 } from "../ingest/readers.ts";
 import type { StoredRecord } from "../records.ts";
+import { consentWarning, refusal } from "./consent.ts";
 import type { SourceInput } from "../store.ts";
 import { amount, duplicates, fields, items, notFound, outside, PROJECT, wellFormed, type Clients } from "./show.ts";
 
@@ -47,7 +48,7 @@ export const toolLabel = (tool: string): string => READERS[tool]?.label.split(/[
 
 type Pending = { operator: string; client: string; at: number; tool: string; choices: Choices; result: IngestResult; /** Kept only while the operator may still change the mapping. */ remap: { upload: Upload; headers: string[]; chosen: string[] } | null };
 
-class PendingUploads {
+export class PendingUploads {
   private readonly map = new Map<string, Pending>();
   private readonly now: () => Date;
   constructor(now: () => Date) {
@@ -70,6 +71,10 @@ class PendingUploads {
     this.prune();
     const p = this.map.get(token);
     return p && p.operator === operator && p.client === client ? p : null;
+  }
+  /** The client was erased: what waits for it here goes too. */
+  forget(client: string): void {
+    for (const [k, v] of this.map) if (v.client === client) this.map.delete(k);
   }
   delete(token: string): void {
     this.map.delete(token);
@@ -131,19 +136,18 @@ function preview(c: PageContext, token: string | null, p: Omit<Pending, "at">, n
 
 const json = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (typeof x === "string" ? wellFormed(x) : x));
 
-async function store(pool: Pool, client: string, operator: string, r: IngestResult): Promise<{ sourceId: number; duplicate: boolean; records: number }> {
+async function store(pool: Pool, client: string, operator: string, r: IngestResult): Promise<{ sourceId: number; duplicate: boolean; records: number; consentProblems: string[] }> {
   const source: SourceInput = { tool: r.tool, fileName: r.file.name, sha256: r.file.sha256, bytes: r.file.bytes, rowsRead: r.rowsRead, errors: r.errors.slice(0, STORED_ERRORS), truncated: r.truncated };
   const records = r.records.map((x) => ({ row: x.source.row, type: x.type, data: x.data }));
   return humanAct(pool, async (q) => (await q.query(`SELECT wf.diag_import_by_person($1, $2, $3::jsonb, $4::jsonb) AS r`, [client, operator, json(source), json(records)])).rows[0].r);
 }
 
-export function uploadRoutes(pool: Pool, clients: Clients, now: () => Date): DomainRoute[] {
-  const pending = new PendingUploads(now);
+export function uploadRoutes(pool: Pool, clients: Clients, pending: PendingUploads): DomainRoute[] {
   return [
     {
       method: "GET", path: new RegExp(`^\\/diagnosis\\/upload\\/${PROJECT}$`), handler: async (c) => {
         const client = c.params[0]!;
-        return (await clients()).includes(client) ? uploadForm(c, client) : notFound(c, "client");
+        return (await clients()).includes(client) ? uploadForm(c, client, await consentWarning(pool, client)) : notFound(c, "client");
       },
     },
     {
@@ -187,9 +191,14 @@ export function uploadRoutes(pool: Pool, clients: Clients, now: () => Date): Dom
         if (!p.result.records.length) return preview(c, token, p, html`<p class="warn">Nothing was stored: no row can be read with these columns.</p>`);
         if (action === "preview") return preview(c, token, p);
         const { result } = p;
-        const done = await store(pool, client, c.operator, result);
+        const done = await store(pool, client, c.operator, result).catch((err: unknown) => refusal(err, ["WF136"]));
+        // The preview is kept: once consent is recorded, the same button works.
+        if ("refused" in done) {
+          await c.audit("diagnosis_import_refused", client, { tool: result.tool, reason: "consent" });
+          return c.page("Not stored", html`<p class="warn">Nothing was stored: ${done.refused}.</p><p><a href="/diagnosis/consent/${client}">Consent for ${client}</a></p>`, 409);
+        }
         pending.delete(token);
-        const details = { tool: result.tool, sha256: result.file.sha256, sourceId: done.sourceId, records: done.records, errors: result.errors.length };
+        const details = { tool: result.tool, sha256: result.file.sha256, sourceId: done.sourceId, records: done.records, errors: result.errors.length, consentProblems: done.consentProblems.length };
         if (done.duplicate) {
           await c.audit("diagnosis_import_duplicate", client, details);
           return c.page("Already imported", html`<p class="warn">This file was already imported for ${client}. Nothing was changed and nothing was counted twice.</p><p><a href="/diagnosis?client=${client}">Back to ${client}</a></p>`);

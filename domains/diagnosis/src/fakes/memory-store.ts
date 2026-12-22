@@ -4,7 +4,7 @@ import type { Domain } from "../store.ts";
 
 /**
  * The store in memory, for evals and unit tests that need no database. It
- * mirrors migration 0030's behaviour; the rules themselves are proven against
+ * mirrors migration 0030's behaviour and has no consent gate; the rules themselves are proven against
  * Postgres in test/db/store.test.ts.
  */
 type Row = { id: string; authorRole: string; content: Record<string, unknown>; mergedFrom: string[]; challenges: object[]; verdict: string | null; level: string | null; reason: string | null };
@@ -19,10 +19,10 @@ export function memoryServices(): TaskServices {
   const call = async (fn: string, a: readonly any[]): Promise<unknown> => {
     switch (fn) {
       case "d_diag_import": {
-        if (files.has(a[0].sha256)) return { sourceId: files.get(a[0].sha256), duplicate: true, records: 0 };
+        if (files.has(a[0].sha256)) return { sourceId: files.get(a[0].sha256), duplicate: true, records: 0, consentProblems: [] };
         files.set(a[0].sha256, files.size + 1);
         for (const r of a[1]) records.push({ id: records.length + 1, type: r.type, data: r.data, source: { file: a[0].fileName, row: r.row } });
-        return { sourceId: files.size, duplicate: false, records: a[1].length };
+        return { sourceId: files.size, duplicate: false, records: a[1].length, consentProblems: [] };
       }
       case "d_diag_records": return records.filter((r) => r.id > a[0]).slice(0, a[1]);
       case "d_diag_result_add": return results.add(a[0]), a[0];

@@ -331,8 +331,8 @@ BEGIN
   PERFORM wf._diag_who_and_why(p_project, p_operator, p_reason);
   IF length(p_reason) > 500 THEN RAISE EXCEPTION 'the reason is at most 500 characters' USING ERRCODE = 'WF137'; END IF;
   IF p_as_of IS NULL OR p_mark IS NULL OR p_as_of > clock_timestamp() THEN RAISE EXCEPTION 'look at the preview first' USING ERRCODE = 'WF137'; END IF;
+  PERFORM wf._diag_idle(p_project); -- first: a worker's import holds its task's row, then takes the client lock
   PERFORM wf._diag_lock(p_project, true);
-  PERFORM wf._diag_idle(p_project);
   s := wf._diag_due_sources(p_project, p_as_of);
   r := wf._diag_due_runs(p_project, p_as_of);
   IF wf._diag_due_mark(p_project, s, r) <> p_mark THEN RAISE EXCEPTION 'what is due has changed since the preview; look at it again' USING ERRCODE = 'WF137'; END IF;
@@ -353,8 +353,8 @@ BEGIN
   PERFORM wf._diag_who_and_why(p_project, p_operator, p_reason);
   IF length(p_reason) > 500 THEN RAISE EXCEPTION 'the reason is at most 500 characters' USING ERRCODE = 'WF137'; END IF;
   IF p_typed IS DISTINCT FROM p_project THEN RAISE EXCEPTION 'the client id typed is not this client''s' USING ERRCODE = 'WF137'; END IF;
+  PERFORM wf._diag_idle(p_project); -- first: a worker's import holds its task's row, then takes the client lock
   PERFORM wf._diag_lock(p_project, true);
-  PERFORM wf._diag_idle(p_project);
   v_all := wf._diag_counts(p_project, NULL, NULL);
   IF NOT EXISTS (SELECT 1 FROM jsonb_each_text(v_all) e WHERE e.value <> '0') THEN RAISE EXCEPTION 'nothing is stored for this client' USING ERRCODE = 'WF137'; END IF;
   v_done := wf._diag_purge(p_project, NULL, NULL);

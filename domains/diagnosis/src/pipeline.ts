@@ -15,7 +15,7 @@ import { COMPUTES } from "./compute/index.ts";
 import type { IngestResult } from "./ingest/readers.ts";
 import { PRESETS, type Preset, type Sector, type ToolName } from "./presets.ts";
 import type { StoredRecord } from "./records.ts";
-import { addChallenge, addFinding, addReport, addVerdict, importFile, loadRecords, type FindingRow, type Verdict } from "./store.ts";
+import { addChallenge, aiConsentProblems, addFinding, addReport, addVerdict, importFile, loadRecords, type FindingRow, type Verdict } from "./store.ts";
 import { OUTPUTS, ROLES, type Output, type Role } from "./team/outputs.ts";
 import { overlaps, RunState, teamTools } from "./team/run-state.ts";
 import { display, type FindingContent, type Report } from "./team/types.ts";
@@ -57,7 +57,7 @@ export type DiagnosisDeps = {
   onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
 };
 export type DiagnosisRequest = { sector: Sector; kind: "one_off" | "weekly"; asOf: string; openingBalance: number | null; files: readonly IngestResult[] };
-export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates };
+export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates; /** What the client's consent does not cover (ADR-0038). */ consent: string[] };
 export type DiagnosisOutcome =
   | { status: "busy" }
   | { status: "no_data"; intake: Intake }
@@ -93,6 +93,8 @@ export class DiagnosisPipeline {
   private active = 0;
   private readonly waiting: Array<() => void> = [];
   maxActive = 0;
+  /** Asked once per run, before the first live model reads anything. */
+  private aiConsent: () => Promise<void> = async () => {};
   costUsd = 0;
   private readonly prices = new PriceTable(ANTHROPIC_PRICES);
   constructor(d: DiagnosisDeps) {
@@ -128,9 +130,11 @@ export class DiagnosisPipeline {
     const dom = this.d.services.domain!;
     const preset = PRESETS[q.sector];
     // 1. Intake: code.
-    const intake: Intake = { files: [], suspicious: [], gaps: [] };
+    const intake: Intake = { files: [], suspicious: [], gaps: [], consent: [] };
+    const uncovered = (ps: string[]) => void intake.consent.push(...ps.filter((p) => !intake.consent.includes(p)));
     for (const f of q.files) {
       const r = await importFile(dom, { tool: f.tool, fileName: f.file.name, sha256: f.file.sha256, bytes: f.file.bytes, rowsRead: f.rowsRead, errors: f.errors.slice(0, 500), truncated: f.truncated }, f.records);
+      uncovered(r.consentProblems);
       intake.files.push({ name: f.file.name, duplicate: r.duplicate, records: r.records, errors: f.errors.length, truncated: f.truncated });
     }
     const records = await loadRecords(dom);
@@ -146,6 +150,8 @@ export class DiagnosisPipeline {
     const registry = new ToolRegistry();
     for (const t of teamTools(s, (id) => id.replace(/^diagnosis-/, ""))) registry.register(t);
     const defs = await loadDefinitions(registry);
+    let asked: Promise<void> | undefined;
+    this.aiConsent = () => (asked ??= aiConsentProblems(dom, [...new Set(ROLES.map((r) => selectModel(defs[r]).model))]).then(uncovered));
     const fail = (step: Role, detail: string): DiagnosisOutcome => ({ status: "failed", step, detail, intake, runId: s.runId });
 
     // 3. Analysts, one per area.
@@ -247,7 +253,9 @@ export class DiagnosisPipeline {
         { agentId: def.id, projectId: this.d.project, objectiveId: `diagnosis:${this.d.project}`, taskId: `diagnosis:${role}`, grantedPermissions: new Set(def.permissions), quarantined: false },
         def.tools, def.outputSchema, { services: this.d.services, ...guard },
       );
-      const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session, model: selectModel(def), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
+      const provider = this.d.providerFor(role);
+      if (provider.live) await this.aiConsent();
+      const r = await runAgent({ definition: def, input, provider, session, model: selectModel(def), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
       this.costUsd += r.state.costUsd;
       if (session.honeytoken && r.status === "failed") {
         const where = trippedWhere(r.detail);

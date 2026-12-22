@@ -24,6 +24,8 @@ export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** Also a long number stuck to a word ("MOB9876543210"), which clean() leaves alone: on a page, masking too much is the safe side. */
 const maskGlued = (s: string): string => s.replace(/(?<![\d₹.,])\d{9,}(?!\d|\.\d)/g, (m) => `${"X".repeat(m.length - 4)}${m.slice(-4)}`);
+/** Text a person types here, masked before it is stored. */
+export const masked = (s: string): string => maskGlued(clean(wellFormed(s)));
 /** Outside text: masked, escaped and labelled. */
 export const outside = (v: unknown): Safe => untrusted(maskGlued(clean(typeof v === "string" ? v : v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v))));
 /** Text cut in the middle of an emoji leaves half a surrogate pair, which neither a URL nor Postgres accepts. */
@@ -85,7 +87,7 @@ export function duplicates(v: unknown): Safe {
 }
 
 export type Clients = () => Promise<string[]>;
-/** The clients the console knows; without that list, the ones that already have files. */
+/** The clients the console knows; without that list, the ones Diagnosis holds anything about (reports can outlive files). */
 export const clientList = (pool: Pool, given?: () => string[]): Clients => async () =>
-  given ? [...given()].sort() : humanRead(pool, async (q) => (await q.query(`SELECT DISTINCT project_id FROM wf.diag_sources ORDER BY project_id`)).rows.map((r) => r.project_id as string));
+  given ? [...given()].sort() : humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.diag_sources UNION SELECT project_id FROM wf.diag_reports UNION SELECT project_id FROM wf.diag_consents UNION SELECT project_id FROM wf.diag_deletions ORDER BY project_id`)).rows.map((r) => r.project_id as string));
 export const notFound = (c: PageContext, what: string): void => c.page("Not found", html`<p class="warn">No such ${what}.</p><p><a href="/diagnosis">Diagnosis</a></p>`, 404);

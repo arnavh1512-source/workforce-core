@@ -17,7 +17,9 @@ export type FindingRow<C = Record<string, unknown>> = {
 };
 
 export const importFile = (d: Domain, source: SourceInput, records: readonly NewRecord[]) =>
-  d.call<{ sourceId: number; duplicate: boolean; records: number }>("d_diag_import", [source, records.map((r) => ({ row: r.source.row, type: r.type, data: r.data }))], { untrusted: true });
+  d.call<{ sourceId: number; duplicate: boolean; records: number; /** Why the client's consent does not cover this (the gate only observes). */ consentProblems: string[] }>("d_diag_import", [source, records.map((r) => ({ row: r.source.row, type: r.type, data: r.data }))], { untrusted: true });
+/** May these live models read this client's records? Returns the problems; refused (WF136) once the consent gate is enforced. */
+export const aiConsentProblems = (d: Domain, models: string[]) => d.call<string[]>("d_diag_ai_check", [models]);
 export const listSources = (d: Domain) => d.call<SourceRow[]>("d_diag_sources", []);
 /** Every record of the client, page by page. */
 export async function loadRecords(d: Domain, pageSize = 5000): Promise<StoredRecord[]> {

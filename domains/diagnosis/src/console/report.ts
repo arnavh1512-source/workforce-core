@@ -46,6 +46,7 @@ async function reportPage(pool: Pool, clients: Clients, c: PageContext): Promise
     <p><strong>Summary</strong> ${outside(content.summary ?? "(no summary)")}</p>
     ${content.notice ? html`<p>${outside(content.notice)}</p>` : ""}
     ${failed ? html`<p class="warn">${failed} check(s) failed: see the checks below before you rely on this report.</p>` : ""}
+    ${list(intake.consent).length ? html`<p class="warn">This run was not covered by the client's consent:</p>${items(list(intake.consent).map(outside))}` : ""}
     ${section("saw")}${section("uncertain")}${section("checkNext")}${section("tryNext")}
     <h2>Checks</h2>${checksTable(r.checks, gates)}
     <h2>Files this run was given</h2>${table(["File", "Records added", "Rows with errors", "Notes"], files.map((f) => [outside(f.name), amount(f.records, "count"), amount(f.errors, "count"), `${f.duplicate ? "already imported before " : ""}${f.truncated ? "cut at the row limit" : ""}` || "-"]))}
@@ -105,10 +106,14 @@ async function evidencePage(pool: Pool, clients: Clients, c: PageContext): Promi
     const records = ids.length ? (await q.query(
       `SELECT r.row_no, r.type, r.data, s.file_name FROM wf.diag_records r JOIN wf.diag_sources s ON s.id = r.source_id
         WHERE r.project_id = $1 AND r.id = ANY($2::bigint[]) ORDER BY r.id LIMIT ${MAX_RECORDS}`, [client, ids])).rows : [];
-    return { r, figure, cited: ids.length, records };
+    const deleted = ids.length ? (await q.query(
+      `SELECT d.deleted_at, count(*)::int AS n FROM wf.diag_deletions d JOIN unnest($2::bigint[]) AS x(id) ON d.record_ids @> x.id
+        WHERE d.project_id = $1 GROUP BY d.id, d.deleted_at ORDER BY d.id`, [client, ids])).rows : [];
+    return { r, figure, cited: ids.length, records, deleted };
   });
   if (!data) return notFound(c, "evidence");
-  const { r, figure, cited, records } = data;
+  const { r, figure, cited, records, deleted } = data;
+  const gone = deleted.reduce((n, d) => n + (d.n as number), 0);
   const content = obj(r.content), calc = obj(content.calc), confidence = obj(content.confidence);
   c.page(`Evidence: ${client}`, html`<p>Client <a href="/diagnosis?client=${client}">${client}</a> · <a href="/diagnosis/runs/${client}/${r.run_id}">findings of this run</a></p>
     ${figure
@@ -119,8 +124,9 @@ async function evidencePage(pool: Pool, clients: Clients, c: PageContext): Promi
     <p>Confidence: ${outside(confidence.level ?? "not recorded")} ${confidence.reason ? outside(confidence.reason) : ""}</p>
     ${list(content.assumptions).length ? html`<p>Assumes:</p>${items(list(content.assumptions).map(outside))}` : ""}
     ${list(content.notes).length ? html`<p>Notes:</p>${items(list(content.notes).map(outside))}` : ""}
-    ${figure ? html`<h2>Records behind it</h2><p>${records.length} of ${cited} shown${cited > MAX_RECORDS ? ` (the first ${MAX_RECORDS})` : records.length < cited ? ": the others are not among this client's records" : ""}.</p>
-      ${table(["File", "Row", "Kind", "Record"], records.map((x) => [outside(x.file_name), x.row_no, x.type, fields(x.data)]))}` : ""}`);
+    ${figure ? html`<h2>Records behind it</h2><p>${records.length} of ${cited} shown${cited - gone > MAX_RECORDS ? ` (the first ${MAX_RECORDS})` : records.length + gone < cited ? ": the others are not among this client's records" : ""}.</p>
+      ${deleted.map((d) => html`<p class="warn">Source records deleted under the retention period on ${when(d.deleted_at).slice(0, 10)}: ${d.n} of ${cited}. The figure above is the one stored when the report was made; it can no longer be checked against those records.</p>`)}
+      ${gone === cited && cited > 0 ? "" : table(["File", "Row", "Kind", "Record"], records.map((x) => [outside(x.file_name), x.row_no, x.type, fields(x.data)]))}` : ""}`);
 }
 
 export const reportRoutes = (pool: Pool, clients: Clients): DomainRoute[] => [

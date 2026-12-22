@@ -2,15 +2,17 @@ import type { Pool } from "pg";
 import { humanRead } from "../../../../src/console/db.ts";
 import { html, table } from "../../../../src/console/html.ts";
 import type { DomainPages, PageContext } from "../../../../src/console/pages.ts";
+import { consentRoutes, consentWarning } from "./consent.ts";
+import { deletionRoutes } from "./deletion.ts";
 import { reportRoutes } from "./report.ts";
 import { clientList, list, notFound, obj, outside, when, type Clients } from "./show.ts";
-import { toolLabel, uploadRoutes } from "./upload.ts";
+import { PendingUploads, toolLabel, uploadRoutes } from "./upload.ts";
 
 /**
  * Diagnosis pages in the operator console (ADR-0033, ADR-0036). Every page
- * needs the console login. The only change a person can make here is to import
- * a file they have checked, as wf_human through wf.diag_import_by_person,
- * audited. Nothing here sends, pays or approves anything.
+ * needs the console login. A person can import a file they have checked,
+ * record or withdraw the client's consent, and delete a client's data
+ * (ADR-0038): each as wf_human through a guarded function, audited. Nothing here sends, pays or approves anything.
  */
 export type DiagnosisPagesOptions = { clients?: () => string[]; now?: () => Date };
 
@@ -28,8 +30,8 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
     const es = list(xs).map(obj);
     return es.length ? html`<details><summary>${es.length}</summary><ul>${es.map((e) => html`<li>row ${outside(e.row)}${e.column ? html`, ${outside(e.column)}` : ""}: ${outside(e.problem)}</li>`)}</ul></details>` : "0";
   };
-  c.page(`Diagnosis: ${client}`, html`<p>Client: ${all.map((p) => (p === client ? html`<strong>${p}</strong> ` : html`<a href="/diagnosis?client=${p}">${p}</a> `))}</p>
-    <p><a href="/diagnosis/upload/${client}">Upload a file</a></p>
+  c.page(`Diagnosis: ${client}`, html`${await consentWarning(pool, client)}<p>Client: ${all.map((p) => (p === client ? html`<strong>${p}</strong> ` : html`<a href="/diagnosis?client=${p}">${p}</a> `))}</p>
+    <p><a href="/diagnosis/upload/${client}">Upload a file</a> · <a href="/diagnosis/consent/${client}">Consent</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>
     <h2>Reports</h2>${table(["Version", "Kind", "Made", "Checks", "Findings"], reports.map((r) => {
       const failed = list(r.checks).filter((x) => obj(x).ok !== true).length;
       return [html`<a href="/diagnosis/reports/${r.id}?client=${client}">v${r.version}</a>`, r.kind === "weekly" ? "weekly" : "one-off", when(r.created_at), failed ? html`<span class="warn">${failed} failed</span>` : list(r.checks).length ? "passed" : "not recorded", html`<a href="/diagnosis/runs/${client}/${r.run_id}">findings</a>`];
@@ -39,12 +41,16 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
 
 export function diagnosisPages(pool: Pool, opts: DiagnosisPagesOptions = {}): DomainPages {
   const clients = clientList(pool, opts.clients);
+  const now = opts.now ?? (() => new Date());
+  const pending = new PendingUploads(now);
   return {
     domain: "diagnosis",
     nav: [["/diagnosis", "Diagnosis"]],
     routes: [
       { method: "GET", path: /^\/diagnosis$/, handler: (c) => overview(pool, clients, c) },
-      ...uploadRoutes(pool, clients, opts.now ?? (() => new Date())),
+      ...uploadRoutes(pool, clients, pending),
+      ...consentRoutes(pool, clients),
+      ...deletionRoutes(pool, clients, (client) => pending.forget(client)),
       ...reportRoutes(pool, clients),
     ],
   };
