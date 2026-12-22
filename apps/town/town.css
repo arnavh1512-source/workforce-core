@@ -86,11 +86,13 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 .note { font-size: 13px; color: var(--soft); padding: 0 16px 12px; margin: -4px 0 0; } .note.tell { color: var(--green); font-weight: 700; }
 
 /* waiting for your OK */
-.oks { position: fixed; z-index: 5; left: var(--gap); top: var(--oks-top, 172px); width: 348px; display: grid; gap: 8px; }
+.oks { position: fixed; z-index: 5; right: var(--gap); top: var(--oks-top, 80px); width: 348px; max-height: calc(100dvh - var(--oks-top, 80px) - 80px); overflow-y: auto; display: grid; gap: 8px; }
 .ok { padding: 13px 16px 14px; animation: rise .3s cubic-bezier(.2, .9, .3, 1.15); } .ok h2 { font-size: 16px; line-height: 1.25; } .ok .by { margin: 2px 0 0; font-size: 13px; color: var(--soft); }
 .ok blockquote { margin: 9px 0 0; padding: 9px 12px; border-radius: 14px; background: var(--well); font-size: 14px; line-height: 1.4; }
 .ok .acts { display: flex; gap: 8px; margin-top: 11px; } .ok .acts .go { flex: 1; }
-.ok .mini { display: none; } .ok.min { padding: 6px 8px 6px 16px; } .ok.min .big { display: none; } .ok.min .mini { display: flex; align-items: center; gap: 8px; } .ok.min .mini span { flex: 1; font-weight: 700; font-size: 14px; line-height: 1.25; }
+.ok .mini { display: none; } .ok.min { padding: 6px 8px 6px 16px; } .ok.min .big { display: none; } .ok.min .mini { display: flex; align-items: center; gap: 8px; } .ok .mini span { flex: 1; font-weight: 700; font-size: 14px; line-height: 1.25; }
+/* folded to one line until someone looks, so the town stays in view */
+.oks:not(.open) .ok:not(:first-child) { display: none; } .oks:not(.open) .ok .big { display: none; } .oks:not(.open) .ok { padding: 6px 8px 6px 16px; } .oks:not(.open) .ok .mini { display: flex; align-items: center; gap: 8px; }
 
 /* chat */
 .ask { position: fixed; z-index: 5; left: var(--gap); bottom: calc(max(var(--gap), env(safe-area-inset-bottom)) + 6px); background: var(--coral); color: #fff; border-radius: 24px; min-height: 48px; padding: 0 20px 0 16px; box-shadow: var(--shadow); } .ask:hover { background: var(--coral-dark); }
@@ -129,7 +131,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
   .ask { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); left: auto; right: 10px; }
   .side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56dvh; z-index: 8; } .panel { border-radius: 24px 24px 0 0; max-height: 56dvh; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; } @keyframes sheet { from { transform: translateY(60%); } }
   .chat { left: 0; right: 0; bottom: 0; width: auto; height: min(62dvh, 520px); min-height: 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; z-index: 9; }
-  .oks { left: 8px; right: 8px; width: auto; top: calc(var(--head-h, 150px) + 16px); } .oks:not(.open) .ok:not(:first-child) { display: none; } .oks:not(.open) .ok .big { display: none; } .oks:not(.open) .ok { padding: 6px 8px 6px 16px; } .oks:not(.open) .ok .mini { display: flex; align-items: center; gap: 8px; } .ok .mini span { flex: 1; font-weight: 700; font-size: 14px; line-height: 1.25; }
+  .oks { left: 8px; right: 8px; width: auto; top: calc(var(--head-h, 150px) + 16px); max-height: calc(100dvh - var(--head-h, 150px) - 90px); }
   .bub { max-width: 172px; font-size: 13px; padding: 5px 10px 6px; }
   .p-body { padding-top: 11px; } .now p { font-size: 16px; }
   body.sheet .oks { display: none; } body.sheet .ask { display: none; }

@@ -1,6 +1,7 @@
 // Start-up, the frame loop, the camera and the pointer.
 const canvas = document.getElementById('view'), hello = document.getElementById('hello'), helloText = document.getElementById('hello-text');
 const mobile = matchMedia('(pointer: coarse)').matches || innerWidth <= 720, calm = matchMedia('(prefers-reduced-motion: reduce)');
+const HOME_DRIFT = 0.04;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function sorry(text) { helloText.textContent = text; document.getElementById('hello-bar').remove(); }
 
@@ -14,7 +15,7 @@ async function boot() {
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
   await new Promise((r) => setTimeout(r, 20));
   const world = createWorld(renderer, { mobile }), sim = createSim(world), people = sim.people;
-  const cam = createRig(THREE, world.camera);
+  const cam = createRig(THREE, world.camera, world.buildings);
   sim.warm(45);
 
   const app = {
@@ -26,37 +27,58 @@ async function boot() {
   };
   const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile });
   window.town = { sim, world, app, ui, cam }; app.setHour(app.hour);
+  const opening = () => { cam.home(); Object.assign(cam.now, cam.goal, { d: cam.goal.d * 1.18, pitch: cam.goal.pitch + 0.1 }); };
+  opening(); document.fonts?.ready.then(() => { if (cam.atHome) cam.home(); });
   try { window.claude?.use?.('sample')?.then?.((s) => { app.sample = s || null; }, () => {}); } catch { /* not on claude.ai */ }
 
-  function createRig(T3, camera) {
+  function createRig(T3, camera, shown) {
     const r = { goal: { x: 0, z: 6, yaw: 0, pitch: 0.74, d: 118 }, now: {}, follow: null, turnTo: null, byHand: false, idle: 0, off: { x: 0, y: 0 } }, look = new T3.Vector3();
     r.size = () => { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = w / h < 0.8 ? 40 : 32; };
-    r.home = () => { const port = innerWidth / innerHeight < 0.8; Object.assign(r.goal, port ? { x: 0, z: 9, d: 122, pitch: 0.86, yaw: 0 } : { x: 0, z: 5, d: innerWidth < 1000 ? 112 : 104, pitch: 0.7, yaw: 0 }); };
-    r.flyTo = (x, z, d) => { r.follow = null; r.goal.x = clamp(x, -52, 52); r.goal.z = clamp(z, -46, 58); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.goal.d = d; r.idle = 0; };
+    // The opening view is measured, not guessed: the closest view in which all nine houses are on screen and clear of the cards.
+    // A phone is too narrow for that with characters anyone can see, so it gets the middle of the town and can pinch out.
+    r.home = () => {
+      const port = innerWidth / innerHeight < 0.62, best = port ? null : fit();
+      Object.assign(r.goal, best || { x: 0, z: 2, d: port ? 150 : 150, pitch: port ? 0.94 : 0.8 }, { yaw: 0 }); r.atHome = true; r.follow = null; r.turnTo = null;
+    };
+    function fit() {
+      const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new T3.Vector3(); probe.clearViewOffset();
+      const cards = [...document.querySelectorAll('.head, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
+      const pts = []; for (const b of Object.values(shown)) { const s = Math.sin(b.ry), c = Math.cos(b.ry), at = (lx, y, lz) => pts.push([b.x + lx * c + lz * s, y, b.z - lx * s + lz * c]); for (const lx of [-b.w / 2, b.w / 2]) { at(lx, 0.6, 8); at(lx, b.h, -4.5); } at(0, b.h + (b.id === 'townhall' ? 6 : 3), -1); }
+      const ok = (x, z, d, pitch) => {
+        for (const yaw of [-HOME_DRIFT, HOME_DRIFT]) {
+          const cp = Math.cos(pitch); probe.position.set(x + Math.sin(yaw) * cp * d, 1.4 + Math.sin(pitch) * d, z + Math.cos(yaw) * cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();
+          for (const p of pts) { v.set(p[0], p[1], p[2]).project(probe); const X = (v.x + 1) / 2 * W, Y = (1 - v.y) / 2 * H; if (X < 4 || X > W - 4 || Y < 4 || Y > H - 4) return false; for (const q of cards) if (X > q[0] && X < q[2] && Y > q[1] && Y < q[3]) return false; }
+        }
+        return true;
+      };
+      for (let d = 100; d <= 320; d += 4) for (const pitch of [0.74, 0.82, 0.92]) for (const x of [0, -3, -6, -9, -12, 3]) for (let z = -12; z <= 24; z += 3) if (ok(x, z, d, pitch)) return { x, z, d, pitch };
+      return null;
+    }
+    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -52, 52); r.goal.z = clamp(z, -46, 58); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
     r.update = (dt) => {
       const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { const p = r.follow.pos; g.x = clamp(p.x, -60, 60); g.z = clamp(p.z, -52, 60); r.high = (r.high || 0) + (p.y * 0.92 - (r.high || 0)) * Math.min(1, dt * 4); } else r.high = (r.high || 0) * Math.max(0, 1 - dt * 3);
       // Turn so that whoever sits at a desk is seen from the front, unless the person is steering.
       if (r.follow && !r.byHand) { const b = r.follow.desk && world.buildings[r.follow.desk]; if (b) r.turnTo = b.ry * 0.62; }
       if (r.turnTo !== null && !r.byHand) { let q = r.turnTo - g.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); g.yaw += q * (1 - Math.exp(-dt * 2.2)); if (Math.abs(q) < 0.01) r.turnTo = null; }
-      g.d = clamp(g.d, 13, 150); g.pitch = clamp(g.pitch, 0.22, 1.42); const k = 1 - Math.exp(-dt * (r.follow ? 5 : 6.5)), k2 = 1 - Math.exp(-dt * 4.5);
+      g.d = clamp(g.d, 13, 340); g.pitch = clamp(g.pitch, 0.22, 1.42); const k = 1 - Math.exp(-dt * (r.follow ? 5 : 6.5)), k2 = 1 - Math.exp(-dt * 4.5);
       n.x += (g.x - n.x) * k; n.z += (g.z - n.z) * k; n.yaw += (g.yaw - n.yaw) * (1 - Math.exp(-dt * 9)); n.pitch += (g.pitch - n.pitch) * (1 - Math.exp(-dt * 9)); n.d += (g.d - n.d) * k2;
-      const drift = calm.matches || app?.paused ? 0 : clamp((r.idle - 6) / 6, 0, 1); r.dr = (r.dr || 0) + (drift - (r.dr || 0)) * Math.min(1, dt); r.ph = (r.ph || 0) + dt * r.dr * 0.12; const yaw = n.yaw + Math.sin(r.ph) * 0.16;
+      const drift = calm.matches || app?.paused ? 0 : clamp((r.idle - 6) / 6, 0, 1); r.dr = (r.dr || 0) + (drift - (r.dr || 0)) * Math.min(1, dt); r.ph = (r.ph || 0) + dt * r.dr * 0.12; const yaw = n.yaw + Math.sin(r.ph) * (r.atHome ? HOME_DRIFT : 0.16);
       const cp = Math.cos(n.pitch), y = 1.4 + r.high; camera.position.set(n.x + Math.sin(yaw) * cp * n.d, y + Math.sin(n.pitch) * n.d, n.z + Math.cos(yaw) * cp * n.d); camera.lookAt(look.set(n.x, y, n.z));
       const c = ui ? ui.centre() : { x: 0, y: 0 }; r.off.x += (c.x - r.off.x) * k2; r.off.y += (c.y - r.off.y) * k2; camera.setViewOffset(innerWidth, innerHeight, -r.off.x * innerWidth / 1, r.off.y * innerHeight, innerWidth, innerHeight); camera.updateMatrixWorld();
     };
-    r.size(); r.home(); Object.assign(r.now, r.goal, { d: r.goal.d * 1.35, pitch: r.goal.pitch + 0.12 }); return r;
+    r.size(); return r;
   }
 
   // ---- pointer, wheel, keys -----------------------------------------------------------------------------------
   const pts = new Map(); let moved = 0, downAt = 0, pinch = null, lastTap = 0, tapX = 0, tapY = 0;
   const ndc = (e) => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2], touched = (e) => e.pointerType === 'touch';
-  function pan(dx, dy) { const g = cam.goal, s = 2 * Math.tan(world.camera.fov * Math.PI / 360) * cam.now.d / innerHeight, c = Math.cos(cam.now.yaw), n = Math.sin(cam.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(cam.now.pitch)); cam.follow = null; g.x = clamp(g.x - dx * s * c - fy * n, -52, 52); g.z = clamp(g.z + dx * s * n - fy * c, -46, 58); cam.idle = 0; }
+  function pan(dx, dy) { const g = cam.goal, s = 2 * Math.tan(world.camera.fov * Math.PI / 360) * cam.now.d / innerHeight, c = Math.cos(cam.now.yaw), n = Math.sin(cam.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(cam.now.pitch)); cam.follow = null; cam.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -52, 52); g.z = clamp(g.z + dx * s * n - fy * c, -46, 58); cam.idle = 0; }
   const spread = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.button === 1 || e.shiftKey }); if (pts.size === 1) { moved = 0; downAt = performance.now(); } else { moved = 99; pinch = pts.size === 2 ? spread() : null; } cam.idle = 0; });
   canvas.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId); if (!p) { if (!touched(e)) hoverAt = e; return; } const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved < (touched(e) ? 9 : 5)) return; p.x = e.clientX; p.y = e.clientY; canvas.classList.add('drag'); if (p.turn) { cam.goal.yaw -= dx * 0.006; cam.goal.pitch += dy * 0.005; cam.idle = 0; cam.byHand = true; } else pan(dx, dy); }
-    else { p.x = e.clientX; p.y = e.clientY; if (pts.size === 2 && pinch) { const q = spread(); cam.goal.d *= pinch.d / q.d;  let t = q.a - pinch.a; t = Math.atan2(Math.sin(t), Math.cos(t)); cam.goal.yaw += t; cam.byHand = true; const f = cam.follow; pan(q.x - pinch.x, q.y - pinch.y); if (f && Math.hypot(q.x - pinch.x, q.y - pinch.y) < 3) cam.follow = f; pinch = q; } }
+    if (pts.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved < (touched(e) ? 9 : 5)) return; p.x = e.clientX; p.y = e.clientY; canvas.classList.add('drag'); if (p.turn) { cam.atHome = false; cam.goal.yaw -= dx * 0.006; cam.goal.pitch += dy * 0.005; cam.idle = 0; cam.byHand = true; } else pan(dx, dy); }
+    else { p.x = e.clientX; p.y = e.clientY; if (pts.size === 2 && pinch) { const q = spread(); cam.atHome = false; cam.goal.d *= pinch.d / q.d; let t = q.a - pinch.a; t = Math.atan2(Math.sin(t), Math.cos(t)); cam.goal.yaw += t; cam.byHand = true; const f = cam.follow; pan(q.x - pinch.x, q.y - pinch.y); if (f && Math.hypot(q.x - pinch.x, q.y - pinch.y) < 3) cam.follow = f; pinch = q; } }
   });
   const up = (e) => {
     const p = pts.get(e.pointerId); if (!p) return; pts.delete(e.pointerId); pinch = pts.size === 2 ? spread() : null; if (!pts.size) canvas.classList.remove('drag');
@@ -67,13 +89,13 @@ async function boot() {
     const b = world.pickBuilding(x, y); if (b) return ui.open('building', b); ui.close();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; if (e.ctrlKey || !e.shiftKey) cam.goal.d *= Math.exp(clamp(e.deltaY * k, -240, 240) * (e.ctrlKey ? 0.009 : 0.0013)); cam.idle = 0; }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; if (e.ctrlKey || !e.shiftKey) cam.atHome = false, cam.goal.d *= Math.exp(clamp(e.deltaY * k, -240, 240) * (e.ctrlKey ? 0.009 : 0.0013)); cam.idle = 0; }, { passive: false });
   canvas.addEventListener('pointerleave', () => { hoverAt = null; app.hover = null; });
   const keys = new Set(); canvas.addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (/^(arrow(up|down|left|right)|\+|=|-|q|e)$/.test(k)) { keys.add(k); e.preventDefault(); } else if (k === ' ') { app.setPaused(!app.paused); e.preventDefault(); } else if (k === 'home') { cam.follow = null; cam.home(); } });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => { keys.clear(); pts.clear(); });
   let hoverAt = null, hoverT = 0;
-  function handleKeys(dt) { if (!keys.size) return; const v = 520 * dt, g = cam.goal; if (keys.has('arrowleft')) pan(v, 0); if (keys.has('arrowright')) pan(-v, 0); if (keys.has('arrowup')) pan(0, v); if (keys.has('arrowdown')) pan(0, -v); if (keys.has('+') || keys.has('=')) g.d *= 1 - dt * 1.3; if (keys.has('-')) g.d *= 1 + dt * 1.3; if (keys.has('q') || keys.has('e')) cam.byHand = true; if (keys.has('q')) g.yaw += dt * 1.4; if (keys.has('e')) g.yaw -= dt * 1.4; cam.idle = 0; }
-  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); cam.size(); ui.measure(); });
+  function handleKeys(dt) { if (!keys.size) return; const v = 520 * dt, g = cam.goal; if (keys.has('arrowleft')) pan(v, 0); if (keys.has('arrowright')) pan(-v, 0); if (keys.has('arrowup')) pan(0, v); if (keys.has('arrowdown')) pan(0, -v); cam.atHome = false; if (keys.has('+') || keys.has('=')) g.d *= 1 - dt * 1.3; if (keys.has('-')) g.d *= 1 + dt * 1.3; if (keys.has('q') || keys.has('e')) cam.byHand = true; if (keys.has('q')) g.yaw += dt * 1.4; if (keys.has('e')) g.yaw -= dt * 1.4; cam.idle = 0; }
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); cam.size(); ui.measure(); if (cam.atHome) cam.home(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); app.setPaused(true); });
 
   // ---- the loop ---------------------------------------------------------------------------------------------------
