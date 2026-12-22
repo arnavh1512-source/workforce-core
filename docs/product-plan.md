@@ -16,6 +16,10 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 8. **Model tiers:** small work on Haiku 5.5, mid-level on Sonnet 5.6, the biggest judgements on Opus 5.6.
 9. **AI cost:** each company uses its own Anthropic API key and pays Anthropic directly. There is no fallback to our key or another company's. We charge a base fee plus a price per department's agent team.
 10. **Where it runs:** on the owner's machine during Phase 1. Other companies need secure hosting first.
+11. **Passwords and access:**
+    - If a company's only admin is locked out, the owner can issue a reset link. The company always sees a record of it, because it also gives the owner a way in.
+    - A company admin may reset a staff member's password. It is recorded, and the person is told at their next sign-in.
+    - Anyone who steals the site's database login could sign in as any user. Accepted while it runs only on the owner's machine; to be fixed before the pilot.
 
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
@@ -43,6 +47,7 @@ No company pays until every line is true and has been checked. The owner makes t
 | **Proof of value** | Before and after figures for each company: time per job, jobs done, mistakes found | Not built |
 | **Data separation** | A user or agent of one company can never reach another's data. Checked by someone who did not build it | In progress (step 1.0) |
 | **Security** | All high and medium findings fixed, then an outside security test | Fixes in progress; outside test not arranged |
+| **Sign-in** | Two-step sign-in, invites by email, and a stolen site login cannot open sessions | Not built (decision 11) |
 | **Limits** | Monthly AI cap per company that stops the work, not only a warning | Built, but only warns |
 | **Hosting** | Secure server, encrypted connections, monitoring that alerts the owner | Not built: runs on the owner's machine |
 | **Backups** | Daily encrypted backups, and a restore that has been practised | Not built |
