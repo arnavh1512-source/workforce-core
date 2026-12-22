@@ -113,18 +113,26 @@ describe("end to end with scripted fake agents (no model calls)", () => {
   it("fan-out runs the independent parts in parallel and the synthesis sees every part's output", async () => {
     const { orch, engine, objective, q } = setup({ concurrency: 3 });
     behaviors.set("planner", scriptedPlanner(fanOut(3)));
-    behaviors.set("worker", echoWorker({ delayMs: 250 }));
+    // Each part finishes only once all three are running: impossible one after
+    // another, and it does not depend on how fast the machine is.
+    let running = 0, met = 0;
+    behaviors.set("worker", async (t) => {
+      if (/^Summarise part/.test(t.input.task)) {
+        running++;
+        for (let i = 0; i < 500 && running < 3; i++) await sleep(10);
+        if (running >= 3) met++;
+      }
+      return echoWorker()(t);
+    });
     const o = await objective();
     await orch.plan(o);
     const e = engine();
-    const t0 = Date.now();
     e.start();
     const s = await orch.runUntilSettled(o);
-    const elapsed = Date.now() - t0;
     await e.stop();
     expect(s.status).toBe("COMPLETED");
     expect(e.maxObservedInFlight).toBe(3);
-    expect(elapsed).toBeLessThan(4 * 250 + 600); // parallel parts: ~2 x 250 ms, not 4 x 250 ms
+    expect(met).toBe(3);
     const synth = (await q.taskStatuses(o)).find((t) => t.key === "plan:synth")!;
     const out = (await q.latestOutput(synth.taskId))!.content as { result: string };
     for (let i = 0; i < 3; i++) expect(out.result).toContain(`<- done: Summarise part ${i}.`);
