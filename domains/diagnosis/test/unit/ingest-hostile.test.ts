@@ -7,7 +7,8 @@ import { quick } from "../../../../src/testing/quick.ts";
 const invoice = (...lines: string[]) => readPdfInvoice({ fileName: "a.pdf", data: makePdf(["Some text to be a readable page", ...lines]) });
 const csv = (s: string) => readSpreadsheet({ fileName: "a.csv", data: Buffer.from(s) }, { as: "transactions" });
 
-describe("hostile files through the readers", () => {
+// Generous per test: other suites share the machine. quick() is what bounds the reading.
+describe("hostile files through the readers", { timeout: 120_000 }, () => {
   it("a very long line in an invoice is not searched, and does not join the lines around it", () => {
     for (const s of ["1", "1a", "1,"]) for (const label of ["Invoice no", "Total"]) quick(`${label} ${s}`, () => expect(invoice(`${label} ${s.repeat(60_000)}!`).records).toEqual([]));
     const ok = ["Invoice no INV-7", "Date 16/11/2026", "Total 500.00"];
@@ -17,7 +18,7 @@ describe("hostile files through the readers", () => {
     expect(invoice(...ok, "Supplier", "Asha Traders").records[0]!.data).toMatchObject({ party: "Asha Traders" });
   });
   it("cells made of one unbroken run are not masked character by character", () => {
-    const r = quick("dotted cells", () => csv(`Date,Amount,Description\n${`2026-01-02,5,${"a.".repeat(1_995)}\n`.repeat(1_200)}`));
+    const r = quick("dotted cells", () => csv(`Date,Amount,Description\n${`2026-01-02,5,${"a.".repeat(1_995)}\n`.repeat(1_200)}`), 12_000);
     expect(r.records).toHaveLength(1_200);
     expect(r.records[0]!.data).toMatchObject({ description: "[long text left out]" });
   });

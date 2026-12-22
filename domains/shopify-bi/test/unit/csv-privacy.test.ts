@@ -52,7 +52,7 @@ describe("personal data in BI imports", () => {
     expect(JSON.stringify(done)).not.toMatch(RAW);
     expect(done.ignoredColumns).toEqual(["Contact XXXXXX3210"]);
   });
-  it("a file of bad rows, or of one long run, is answered quickly (H1)", () => {
+  it("a file of bad rows, or of one long run, is answered quickly (H1)", { timeout: 120_000 }, () => {
     quick("bad rows", () => expect(() => importOrders("demo", `${HEAD}\n${"a\n".repeat(150_000)}`)).toThrow(ImportError));
     // Good rows after many bad ones: each must not search every problem found so far.
     const good = Array.from({ length: 10_000 }, (_, i) => row({ name: `#${i}` })).join("\n");

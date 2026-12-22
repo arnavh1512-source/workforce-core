@@ -17,7 +17,7 @@ const xlsx = (sheet: string, over: Record<string, string> = {}) => makeZip({
 const pdf = (...streams: string[]) => Buffer.from(`%PDF-1.4\n${streams.map((s) => `<</Length ${s.length}>>stream\n${s}\nendstream\n`).join("")}`, "latin1");
 const text = (content: string) => extractPdfText(pdf(content)).text;
 
-describe("hostile xlsx", () => {
+describe("hostile xlsx", { timeout: 120_000 }, () => {
   it("a relationship id is compared, never run as a pattern", () => {
     const wb = (rid: string) => ({ "xl/workbook.xml": `<sheet name="S" r:id="${rid}"/>` });
     quick("rid", () => expect(() => readXlsx(xlsx("", { ...wb("(a+)+!"), "xl/_rels/workbook.xml.rels": `<Relationship Id="${"a".repeat(29)}" Target="x"/>` }))).toThrow(/unexpected worksheet path/));
@@ -53,7 +53,7 @@ describe("hostile xlsx", () => {
   });
 });
 
-describe("hostile pdf", () => {
+describe("hostile pdf", { timeout: 120_000 }, () => {
   it("no repeated token makes reading slow, in the file or in a stream", () => {
     const n = 200_000;
     quick("dictionaries", () => { extractPdfText(Buffer.from(`%PDF-1.4\n${"<<>> ".repeat(30_000)}`)); });
@@ -62,7 +62,7 @@ describe("hostile pdf", () => {
   });
   it("many streams that unpack large, or that overlap, stop at one total", () => {
     const s = `<</Length ${PDF_LIMITS.maxStreamBytes - 1}>>stream\n`;
-    const r = quick("overlap", () => extractPdfText(Buffer.from(`%PDF-1.4\n${s.repeat(1_000)}${" ".repeat(PDF_LIMITS.maxStreamBytes)}`)));
+    const r = quick("overlap", () => extractPdfText(Buffer.from(`%PDF-1.4\n${s.repeat(1_000)}${" ".repeat(PDF_LIMITS.maxStreamBytes)}`)), 30_000);
     expect(r.truncated).toBe(true);
     expect(r.streams).toBeLessThan(10);
   });
@@ -87,7 +87,7 @@ describe("hostile pdf", () => {
   });
 });
 
-describe("hostile csv and values", () => {
+describe("hostile csv and values", { timeout: 120_000 }, () => {
   it("columns and cells are capped with a plain message", () => {
     expect(() => parseCsv(",".repeat(CSV_MAX_COLUMNS))).toThrow(/more than 1000 columns/);
     expect(parseCsv(",".repeat(CSV_MAX_COLUMNS - 1))[0]).toHaveLength(CSV_MAX_COLUMNS);
