@@ -1,8 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { BadRequest, first, readForm, TooLarge } from "../console/body.ts";
+import { BadRequest, first, readForm, readMultipart, TooLarge, type Upload } from "../console/body.ts";
 import { html, maskPhones, type Safe } from "../console/html.ts";
+import { fileRoutes } from "./file-routes.ts";
+import { WorkspaceFiles } from "./files.ts";
 import { AttemptLimiter, Busy, Gate } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
@@ -21,6 +23,8 @@ export type WorkspaceOptions = {
   allowedHosts?: string[];
   secureCookies?: boolean;
   limiter?: AttemptLimiter;
+  /** The master key file for company files (ADR-0043). Without it the site has no file pages. */
+  masterKeyFile?: string;
 };
 
 const SECURITY_HEADERS = {
@@ -73,7 +77,11 @@ const same = (a: string | undefined, b: string | undefined) => {
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
-type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]> };
+type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"] };
+/** `upload`: the form is multipart with one file, and may be this many bytes. */
+type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | undefined };
+/** An upload is held in memory while it is read and encrypted, so only so many at once. */
+const UPLOADS_AT_ONCE = 8;
 
 export class WorkspaceServer {
   readonly server: Server;
@@ -85,7 +93,8 @@ export class WorkspaceServer {
   private base = "";
   private dummy: Promise<string> | null = null;
   private readonly open: Array<{ method: string; path: RegExp; handler: (c: Ctx) => Promise<void> }> = [];
-  private readonly signed: Array<{ method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void> }> = [];
+  private readonly signed: SignedRoute[] = [];
+  private uploads = 0;
 
   constructor(o: WorkspaceOptions) {
     this.o = o;
@@ -95,6 +104,7 @@ export class WorkspaceServer {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
     this.publicRoutes();
+    if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
     this.memberRoutes();
   }
 
@@ -179,12 +189,27 @@ export class WorkspaceServer {
       if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
       try {
         const me = await this.store.me(session);
-        let form = new Map<string, string[]>();
-        if (req.method === "POST") {
-          form = await readForm(req);
-          if (!same(first(form, "_csrf"), me.csrf)) return this.plain(res, 403, "Forbidden", "The form token is missing or wrong. Reload the page and try again.");
+        const ctx: SignedCtx = { req, res, url, params: m.slice(1), me, session, form: new Map() };
+        const forged = () => this.plain(res, 403, "Forbidden", "The form token is missing or wrong. Reload the page and try again.");
+        if (req.method !== "POST") return await r.handler(ctx);
+        if (r.upload === undefined) {
+          ctx.form = await readForm(req);
+          return same(first(ctx.form, "_csrf"), me.csrf) ? await r.handler(ctx) : forged();
         }
-        return await r.handler({ req, res, url, params: m.slice(1), me, session, form });
+        if (this.uploads >= UPLOADS_AT_ONCE) return this.plain(res, 503, "Busy", "Too many uploads at once. Try again in a moment.", { "Retry-After": "5" });
+        this.uploads++;
+        try {
+          const upload = await readMultipart(req, r.upload).catch((err) => {
+            if (err instanceof TooLarge) return null;
+            throw err;
+          });
+          if (!upload) return this.plain(res, 413, "Too large", "A file may be 20 MB at most.");
+          ctx.form = new Map([...upload.fields].map(([k, v]) => [k, [v]]));
+          ctx.file = upload.file;
+          return same(first(ctx.form, "_csrf"), me.csrf) ? await r.handler(ctx) : forged();
+        } finally {
+          this.uploads--;
+        }
       } catch (err) {
         if ((err as { code?: string }).code === "WF150") return signIn();
         throw err;
@@ -279,6 +304,20 @@ export class WorkspaceServer {
     this.limiter.forget(account);
     this.limiter.giveBack(address);
     this.redirect(c.res, "/", { "Set-Cookie": [this.cookie("wfw_session", session, 8 * 3600), this.cookie("wfw_form", "", 0)] });
+  }
+
+  private filePages(files: WorkspaceFiles): void {
+    fileRoutes({
+      files,
+      on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      bytes: (res, headers, data) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, ...headers, "Content-Length": String(data.length) });
+        res.end(data);
+      },
+      notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
+    });
   }
 
   // ---- signed in -----------------------------------------------------------------

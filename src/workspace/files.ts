@@ -1,0 +1,80 @@
+import { randomUUID } from "node:crypto";
+import type { Pool } from "pg";
+import { newDataKey, openBlob, readKeyRing, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
+import { fileKind, type Kind } from "./file-kind.ts";
+import { tokenHash, type Department } from "./store.ts";
+
+/**
+ * Company files (ADR-0043): the only place content is encrypted and opened.
+ * The pages use it, and later steps (File Sorter, Courier) can too. Every call
+ * takes the person's session token; the database decides what they may do.
+ */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_NAME = 200;
+
+export type FileInfo = { id: string; department: string; name: string; kind: Kind; size: number; addedBy: string; addedAt: string; state: "active" | "removed"; removeChange?: number | null };
+export type FilePage = { department: Department; files: FileInfo[]; more: boolean };
+export type FileState = { name?: string; department?: string; state?: string };
+export type FileChange = { id: number; at: string; action: string; by: string; before: FileState; after: FileState; undoes: number | null; undoneBy: number | null };
+
+export class FileTooLarge extends Error {}
+
+type KeyRow = { company: string; version: number; wrapped: Buffer; master_version: number };
+
+export class WorkspaceFiles {
+  private readonly pool: Pool;
+  private readonly keyFile: string;
+  constructor(pool: Pool, keyFile: string) {
+    this.pool = pool;
+    this.keyFile = keyFile;
+  }
+
+  private async call<T>(fn: string, ...args: unknown[]): Promise<T> {
+    const r = await this.pool.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
+    return r.rows[0]!.v as T;
+  }
+
+  list = (session: string, department: string, query: string | null = null, before: string | null = null) => this.call<FilePage>("ws_file_list", tokenHash(session), department, query, before);
+  bin = (session: string, department: string, before: string | null = null) => this.call<FilePage>("ws_file_bin", tokenHash(session), department, before);
+  info = (session: string, file: string) => this.call<FileInfo>("ws_file_info", tokenHash(session), file);
+  history = (session: string, file: string, before: number | null = null) => this.call<{ file: FileInfo; changes: FileChange[] }>("ws_file_history", tokenHash(session), file, before);
+  rename = (session: string, file: string, name: string) => this.call<string>("ws_file_rename", tokenHash(session), file, name);
+  move = (session: string, file: string, department: string) => this.call<string>("ws_file_move", tokenHash(session), file, department);
+  duplicate = (session: string, file: string) => this.call<string>("ws_file_duplicate", tokenHash(session), file);
+  remove = (session: string, file: string) => this.call<string>("ws_file_remove", tokenHash(session), file);
+  undo = (session: string, change: number) => this.call<string>("ws_file_undo", tokenHash(session), change);
+
+  /** The company's data key, made and stored (wrapped) the first time one is needed. */
+  private async dataKey(session: string): Promise<{ company: string; version: number; key: Buffer }> {
+    const ring = readKeyRing(this.keyFile); // read each time, so a rotation needs no restart
+    const hash = tokenHash(session);
+    let row = (await this.pool.query<KeyRow>(`SELECT * FROM wf.ws_file_key($1)`, [hash])).rows[0];
+    if (!row) {
+      const { company } = await this.call<{ company: string }>("ws_me", hash);
+      const made = wrapDataKey(ring, company, newDataKey());
+      // Two first uploads at once: the database keeps one key and hands that one to both.
+      row = (await this.pool.query<KeyRow>(`SELECT * FROM wf.ws_file_key_set($1, $2, $3)`, [hash, made.wrapped, made.masterVersion])).rows[0]!;
+    }
+    return { company: row.company, version: row.version, key: unwrapDataKey(ring, row.company, row.wrapped, row.master_version) };
+  }
+
+  /** Decides the kind from content and name, encrypts, and stores. Returns the file's id. */
+  async add(session: string, department: string, name: string, data: Buffer): Promise<string> {
+    if (data.length > MAX_FILE_BYTES) throw new FileTooLarge("a file is 20 MB at most");
+    const kind = fileKind(name, data);
+    const { company, version, key } = await this.dataKey(session);
+    const blob = randomUUID();
+    const sealed = sealBlob(key, company, blob, version, data);
+    return this.call<string>("ws_file_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content);
+  }
+
+  /** The content in the clear. For an admin from outside the department the database records this. */
+  async open(session: string, file: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
+    const r = (
+      await this.pool.query<{ company: string; blob_id: string; key_version: number; wrapped: Buffer; master_version: number; nonce: Buffer; content: Buffer; name: string; kind: Kind }>(
+        `SELECT * FROM wf.ws_file_content($1, $2)`, [tokenHash(session), file])
+    ).rows[0]!;
+    const key = unwrapDataKey(readKeyRing(this.keyFile), r.company, r.wrapped, r.master_version);
+    return { name: r.name, kind: r.kind, data: openBlob(key, r.company, r.blob_id, r.key_version, r.nonce, r.content) };
+  }
+}
