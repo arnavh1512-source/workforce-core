@@ -1,0 +1,362 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Pool } from "pg";
+import { BadRequest, first, readForm, TooLarge } from "../console/body.ts";
+import { html, maskPhones, type Safe } from "../console/html.ts";
+import { AttemptLimiter, Busy, Gate } from "./limits.ts";
+import * as view from "./pages.ts";
+import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
+
+/**
+ * The company users' site (ADR-0042): its own process, port and cookie, on a
+ * database login that can only call the wf.ws_* member functions. It has no
+ * route to the operator console. The database decides who may see what; this
+ * server only asks and shows the answer.
+ */
+export type WorkspaceOptions = {
+  pool: Pool;
+  passwords: Passwords;
+  /** Where the invite links point; defaults to the address the server listens on. */
+  publicUrl?: string;
+  allowedHosts?: string[];
+  secureCookies?: boolean;
+  limiter?: AttemptLimiter;
+};
+
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+  "Cache-Control": "no-store",
+  "Cross-Origin-Opener-Policy": "same-origin",
+};
+
+const ACCOUNT_LIMIT = 5;
+const ADDRESS_LIMIT = 20;
+const MIN_PASSWORD = 12;
+const MAX_PASSWORD = 1024;
+
+/** What the database refused, said to a person. */
+const REFUSED: Record<string, [status: number, title: string, text: string]> = {
+  WF151: [404, "Not found", "No such page."],
+  WF152: [403, "Not allowed", "Only a company admin may do this."],
+  WF153: [400, "Check what you entered", "Something is missing or not well formed (an email address, or a name of 1 to 100 characters)."],
+  WF154: [409, "Already there", "Someone with that email is already listed. Enable them, or make a new link."],
+  WF155: [409, "Not done", "The company must keep at least one active admin."],
+  WF156: [410, "Link not valid", "This link is unknown, already used, expired or replaced. Ask a company admin for a new one."],
+  WF157: [409, "Cannot undo", "Nothing was changed: the person has changed since, or this change was already undone or has no undo."],
+  WF158: [409, "Nothing done", "That is not possible as things stand now, or nothing would change. Reload the page."],
+  WF159: [409, "Not done", "The history cannot be changed."],
+};
+
+const isLoopback = (host: string) => {
+  if (host === "localhost" || host === "::1") return true;
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  return !!m && m.slice(1).every((x) => Number(x) <= 255);
+};
+
+function cookies(req: IncomingMessage): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of String(req.headers.cookie ?? "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq > 0) out.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
+  }
+  return out;
+}
+
+const same = (a: string | undefined, b: string | undefined) => {
+  if (!a || !b) return false;
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
+type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]> };
+
+export class WorkspaceServer {
+  readonly server: Server;
+  private readonly store: WorkspaceStore;
+  private readonly o: WorkspaceOptions;
+  private readonly limiter: AttemptLimiter;
+  private readonly gate = new Gate(2);
+  private hosts = new Set<string>();
+  private base = "";
+  private dummy: Promise<string> | null = null;
+  private readonly open: Array<{ method: string; path: RegExp; handler: (c: Ctx) => Promise<void> }> = [];
+  private readonly signed: Array<{ method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void> }> = [];
+
+  constructor(o: WorkspaceOptions) {
+    this.o = o;
+    this.store = new WorkspaceStore(o.pool);
+    this.limiter = o.limiter ?? new AttemptLimiter();
+    this.server = createServer((req, res) => {
+      this.handle(req, res).catch((err) => this.fail(res, err));
+    });
+    this.publicRoutes();
+    this.memberRoutes();
+  }
+
+  /** Loopback unless told otherwise, as the operator console does. */
+  listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
+    if (!isLoopback(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the workspace binds to a loopback address unless allowNonLoopback is set`);
+    return new Promise((resolve) =>
+      this.server.listen(port, host, () => {
+        const bound = (this.server.address() as { port: number }).port;
+        const name = host.includes(":") ? `[${host}]` : host;
+        const allowed = this.o.allowedHosts ?? [];
+        this.hosts = new Set([name, "localhost", ...allowed].map((n) => `${n.toLowerCase()}:${bound}`));
+        for (const n of allowed) this.hosts.add(n.toLowerCase());
+        this.base = (this.o.publicUrl ?? `http://${name}:${bound}`).replace(/\/+$/, "");
+        resolve(bound);
+      }),
+    );
+  }
+
+  close(): Promise<void> {
+    return new Promise((resolve) => {
+      this.server.close(() => resolve());
+      this.server.closeIdleConnections();
+    });
+  }
+
+  // ---- plumbing ------------------------------------------------------------------
+  private send(res: ServerResponse, status: number, body: string, headers: Record<string, string | string[]> = {}): void {
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...headers });
+    res.end(body);
+  }
+  private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
+    res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...headers });
+    res.end();
+  }
+  private plain(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
+    this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p>`), headers);
+  }
+  private show(c: SignedCtx, title: string, body: Safe, status = 200): void {
+    this.send(c.res, status, view.signedIn(c.me, title, body));
+  }
+  private cookie(name: string, value: string, maxAge: number): string {
+    return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+  }
+  private sameOrigin(req: IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    if (origin === undefined) return true; // non-browser clients; the form token still applies
+    return origin === `${this.o.secureCookies ? "https" : "http"}://${req.headers.host}`;
+  }
+
+  private fail(res: ServerResponse, err: unknown): void {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    if (err instanceof TooLarge) return this.plain(res, 413, "Too large", "That request is too large.");
+    if (err instanceof BadRequest) return this.plain(res, 400, "Bad request", "That request could not be read.");
+    if (err instanceof Busy) return this.plain(res, 503, "Busy", "Too many sign-ins at once. Try again in a moment.", { "Retry-After": "5" });
+    const code = (err as { code?: string })?.code ?? "";
+    if (code === "22021" || code === "22P05") return this.plain(res, 400, "Bad request", "That text holds characters that cannot be stored.");
+    const known = REFUSED[code];
+    if (known) return this.plain(res, known[0], known[1], known[2]);
+    // Never show internals: the details go to this process's log, the page only a reference.
+    const ref = randomBytes(4).toString("hex");
+    console.error(`workspace error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
+    this.plain(res, 500, "Error", `Something went wrong (reference ${ref}). The details are in the site's log.`);
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.plain(res, 421, "Wrong host", "This site is not served under that host name.");
+    const url = new URL(req.url ?? "/", "http://workspace.local");
+    for (const r of this.open) {
+      const m = r.method === req.method ? r.path.exec(url.pathname) : null;
+      if (m) return r.handler({ req, res, url, params: m.slice(1) });
+    }
+    for (const r of this.signed) {
+      const m = r.method === req.method ? r.path.exec(url.pathname) : null;
+      if (!m) continue;
+      const session = cookies(req).get("wfw_session") ?? "";
+      const signIn = () => (req.method === "GET" ? this.redirect(res, "/login") : this.plain(res, 401, "Sign in", "Sign in first."));
+      if (!session) return signIn();
+      if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
+      try {
+        const me = await this.store.me(session);
+        let form = new Map<string, string[]>();
+        if (req.method === "POST") {
+          form = await readForm(req);
+          if (!same(first(form, "_csrf"), me.csrf)) return this.plain(res, 403, "Forbidden", "The form token is missing or wrong. Reload the page and try again.");
+        }
+        return await r.handler({ req, res, url, params: m.slice(1), me, session, form });
+      } catch (err) {
+        if ((err as { code?: string }).code === "WF150") return signIn();
+        throw err;
+      }
+    }
+    this.plain(res, 404, "Not found", "No such page.");
+  }
+
+  // ---- before sign-in ------------------------------------------------------------
+  /** A page with a form for someone not signed in: a token in a cookie and in the form, against login CSRF. */
+  private formPage(res: ServerResponse, status: number, title: string, body: (token: string) => Safe, headers: Record<string, string> = {}): void {
+    const token = newToken();
+    this.send(res, status, view.signedOut(title, body(token)), { "Set-Cookie": this.cookie("wfw_form", token, 600), ...headers });
+  }
+  private async openForm(c: Ctx): Promise<Map<string, string[]> | null> {
+    const f = await readForm(c.req, 8 * 1024);
+    if (same(first(f, "form_token"), cookies(c.req).get("wfw_form")) && this.sameOrigin(c.req)) return f;
+    this.plain(c.res, 403, "Forbidden", "The form expired. Go back, reload the page and try again.");
+    return null;
+  }
+
+  private publicRoutes(): void {
+    const on = (method: string, path: RegExp, handler: (c: Ctx) => Promise<void>) => this.open.push({ method, path, handler });
+    on("GET", /^\/static\/console\.css$/, async ({ res }) => {
+      res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/css; charset=utf-8", "Cache-Control": "max-age=300" });
+      res.end(view.STYLE);
+    });
+    on("GET", /^\/login$/, async (c) => {
+      const done = c.url.searchParams.has("set") ? html`<p class="ok">Your password is saved. Sign in with it.</p>` : undefined;
+      this.formPage(c.res, 200, "Sign in", (t) => view.loginPage(t, done));
+    });
+    on("POST", /^\/login$/, (c) => this.login(c));
+
+    const link = /^\/invite\/([A-Za-z0-9_-]{43})$/;
+    on("GET", link, async (c) => {
+      const who = await this.store.invitePeek(c.params[0]!);
+      this.formPage(c.res, 200, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who));
+    });
+    on("POST", link, async (c) => {
+      const f = await this.openForm(c);
+      if (!f) return;
+      const who = await this.store.invitePeek(c.params[0]!); // a dead link costs no password hashing
+      const password = first(f, "password") ?? "";
+      const problem = this.passwordProblem(password, first(f, "again") ?? "");
+      if (problem) return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem));
+      const hash = await this.gate.run(() => this.o.passwords.hash(password));
+      await this.store.inviteAccept(c.params[0]!, hash);
+      this.redirect(c.res, "/login?set=1", { "Set-Cookie": this.cookie("wfw_form", "", 0) });
+    });
+  }
+
+  private passwordProblem(password: string, again: string): string | null {
+    if (password.length < MIN_PASSWORD) return `A password needs ${MIN_PASSWORD} characters or more.`;
+    if (password.length > MAX_PASSWORD) return `A password may have ${MAX_PASSWORD} characters at most.`;
+    return password === again ? null : "The two passwords are not the same.";
+  }
+
+  /** One answer for an unknown company, unknown email, wrong password and a disabled person. */
+  private async login(c: Ctx): Promise<void> {
+    const f = await this.openForm(c);
+    if (!f) return;
+    const company = (first(f, "company") ?? "").trim().toLowerCase().slice(0, 64);
+    const email = (first(f, "email") ?? "").trim().toLowerCase().slice(0, 300);
+    const password = (first(f, "password") ?? "").slice(0, MAX_PASSWORD + 1);
+    const address = `address ${c.req.socket.remoteAddress ?? "unknown"}`;
+    const account = `account ${JSON.stringify([company, email])}`;
+    const clean = (s: string) => s.replaceAll("\u0000", "");
+    if (!this.limiter.take([[address, ADDRESS_LIMIT], [account, ACCOUNT_LIMIT]])) {
+      await this.store.loginFailed(clean(company), "rate_limited");
+      return this.plain(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
+    }
+    this.dummy ??= this.o.passwords.hash(newToken());
+    const dummy = await this.dummy;
+    const session = newToken();
+    const signedIn = await this.gate.run(async () => {
+      const found = await this.store.loginLookup(clean(company), clean(email));
+      // The check always runs, against a stand-in when there is nobody, so the time taken says nothing.
+      const matches = await this.o.passwords.verify(password, found.passwordHash ?? dummy);
+      if (!matches || !found.userId || !found.passwordHash || password.length > MAX_PASSWORD) return false;
+      try {
+        await this.store.sessionCreate(found.userId, found.passwordHash, session, newToken());
+        return true;
+      } catch (err) {
+        if ((err as { code?: string }).code === "WF150") return false; // disabled or changed while we looked
+        throw err;
+      }
+    });
+    if (!signedIn) {
+      await this.store.loginFailed(clean(company), "wrong");
+      return this.formPage(c.res, 401, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Wrong company, email or password.</p>`));
+    }
+    this.limiter.forget(account);
+    this.limiter.giveBack(address);
+    this.redirect(c.res, "/", { "Set-Cookie": [this.cookie("wfw_session", session, 8 * 3600), this.cookie("wfw_form", "", 0)] });
+  }
+
+  // ---- signed in -----------------------------------------------------------------
+  private memberRoutes(): void {
+    const on = (method: string, path: RegExp, handler: (c: SignedCtx) => Promise<void>) => this.signed.push({ method, path, handler });
+    const gone = () => this.cookie("wfw_session", "", 0);
+
+    on("GET", /^\/$/, async (c) => this.show(c, "Home", view.homePage(c.me)));
+    on("GET", /^\/d\/([a-z][a-z0-9_]{1,30})$/, async (c) => {
+      const d = await this.store.department(c.session, c.params[0]!);
+      this.show(c, d.name, view.departmentPage(d));
+    });
+    on("GET", /^\/account$/, async (c) => {
+      const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
+      this.show(c, "My account", view.accountPage(c.me, done));
+    });
+    on("POST", /^\/logout$/, async (c) => {
+      await this.store.sessionEnd(c.session);
+      this.redirect(c.res, "/login", { "Set-Cookie": gone() });
+    });
+    on("POST", /^\/account\/sign-out-everywhere$/, async (c) => {
+      await this.store.sessionEndAll(c.session);
+      this.redirect(c.res, "/login", { "Set-Cookie": gone() });
+    });
+    on("POST", /^\/account\/password$/, async (c) => {
+      const refuse = (status: number, text: string) => this.show(c, "My account", view.accountPage(c.me, html`<p class="warn">${text}</p>`), status);
+      const password = first(c.form, "password") ?? "";
+      const problem = this.passwordProblem(password, first(c.form, "again") ?? "");
+      if (problem) return refuse(400, problem);
+      const key = `password ${c.me.userId}`;
+      if (!this.limiter.take([[key, ACCOUNT_LIMIT]])) return refuse(429, "Too many wrong tries. Wait 15 minutes.");
+      const old = await this.store.myPasswordHash(c.session);
+      const right = await this.gate.run(() => this.o.passwords.verify((first(c.form, "current") ?? "").slice(0, MAX_PASSWORD), old));
+      if (!right) return refuse(403, "The current password is wrong.");
+      this.limiter.forget(key);
+      const hash = await this.gate.run(() => this.o.passwords.hash(password));
+      await this.store.changePassword(c.session, old, hash);
+      this.redirect(c.res, "/account?changed=1");
+    });
+
+    const people = async (c: SignedCtx, notice?: Safe) => this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice));
+    on("GET", /^\/people$/, (c) => people(c));
+    on("POST", /^\/people\/invite$/, async (c) => {
+      const invite = newToken();
+      const email = first(c.form, "email") ?? "";
+      await this.store.inviteUser(c.session, email, first(c.form, "name") ?? "", c.form.get("department") ?? [], first(c.form, "admin") === "yes", invite);
+      await people(c, view.linkNotice(`${this.base}/invite/${invite}`, "invite", email.trim().toLowerCase()));
+    });
+    const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+    const person = (what: string, act: (c: SignedCtx, id: string) => Promise<unknown>) =>
+      on("POST", new RegExp(`^\\/people\\/${UUID}\\/${what}$`), async (c) => {
+        await act(c, c.params[0]!);
+        this.redirect(c.res, "/people");
+      });
+    person("departments", (c, id) => this.store.setDepartments(c.session, id, c.form.get("department") ?? []));
+    person("admin", (c, id) => {
+      const to = first(c.form, "admin");
+      if (to !== "yes" && to !== "no") throw new BadRequest("say admin or not");
+      return this.store.setAdmin(c.session, id, to === "yes");
+    });
+    person("rename", (c, id) => this.store.renameUser(c.session, id, first(c.form, "name") ?? ""));
+    person("disable", (c, id) => this.store.disableUser(c.session, id));
+    person("enable", (c, id) => this.store.enableUser(c.session, id));
+    on("POST", new RegExp(`^\\/people\\/${UUID}\\/link$`), async (c) => {
+      const invite = newToken();
+      const purpose = await this.store.newLink(c.session, c.params[0]!, invite);
+      const email = (await this.store.listUsers(c.session)).find((p) => p.id === c.params[0])?.email ?? "them";
+      await people(c, view.linkNotice(`${this.base}/invite/${invite}`, purpose, email));
+    });
+
+    on("GET", /^\/changes$/, async (c) => {
+      const before = c.url.searchParams.get("before");
+      const list = await this.store.listChanges(c.session, before && /^\d{1,15}$/.test(before) ? Number(before) : null);
+      this.show(c, "Changes", view.changesPage(c.me, list));
+    });
+    on("POST", /^\/changes\/(\d{1,15})\/undo$/, async (c) => {
+      await this.store.undo(c.session, Number(c.params[0]));
+      this.redirect(c.res, "/changes");
+    });
+  }
+}

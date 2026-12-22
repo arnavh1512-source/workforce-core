@@ -1,0 +1,38 @@
+import { platform } from "node:os";
+import { createPool } from "../src/db/pool.ts";
+import { WorkspaceServer } from "../src/workspace/server.ts";
+import { memberLoginProblems } from "../src/workspace/store.ts";
+import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
+
+/**
+ * Start the company users' site (ADR-0042). A process of its own, separate
+ * from the operator console. Settings come from the environment:
+ *   WF_WORKSPACE_PORT          default 4810
+ *   WF_WORKSPACE_HOST          default 127.78.0.1 on Linux (not the console's address, so their
+ *                              cookies stay apart), 127.0.0.1 elsewhere; a non-loopback address
+ *                              needs WF_WORKSPACE_ALLOW_NON_LOOPBACK=1
+ *   WF_WORKSPACE_URL           the address people use, for invite links (default: the one it listens on)
+ *   WF_WORKSPACE_ALLOWED_HOSTS extra host names it may be reached under, comma-separated
+ *   WF_WORKSPACE_SECURE_COOKIES=1 behind TLS
+ *   PG* / DATABASE_URL         a login from `pnpm workspace:login`; anything stronger is refused
+ */
+const pool = createPool({ statement_timeout: 10_000, idle_in_transaction_session_timeout: 15_000 });
+const problems = await memberLoginProblems(pool);
+if (problems.length) {
+  console.error(`the workspace will not start with this database login:\n- ${problems.join("\n- ")}`);
+  await pool.end();
+  process.exit(2);
+}
+const allowedHosts = (process.env.WF_WORKSPACE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const publicUrl = process.env.WF_WORKSPACE_URL;
+const server = new WorkspaceServer({ pool, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}) });
+const host = process.env.WF_WORKSPACE_HOST ?? (platform() === "linux" ? "127.78.0.1" : "127.0.0.1");
+const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" });
+console.log(`workspace on http://${host}:${port}`);
+const stop = async () => {
+  await server.close();
+  await pool.end();
+  process.exit(0);
+};
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

@@ -1,0 +1,111 @@
+import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
+import type { Change, Department, Me, Person, State } from "./store.ts";
+
+/** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
+export const STYLE = `${CSS}
+.cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
+fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}`;
+
+const PRODUCT = "Workforce";
+const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
+
+export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
+export const signedIn = (me: Me, title: string, body: Safe) => layout(title, body, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me) });
+
+const formField = (token: string) => html`<input type="hidden" name="form_token" value="${token}">`;
+
+export function loginPage(token: string, notice?: Safe): Safe {
+  return html`${notice ?? ""}<form method="post" action="/login">${formField(token)}
+    <label>Company id <input type="text" name="company" autocomplete="organization" required maxlength="41"></label>
+    <label>Email <input type="text" name="email" autocomplete="username" required maxlength="254"></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button></form>`;
+}
+
+export function setPasswordPage(action: string, token: string, who: { companyName: string; company: string; email: string; purpose: string }, problem?: string): Safe {
+  return html`${problem ? html`<p class="warn">${problem}</p>` : ""}
+    <p>${who.purpose === "reset" ? "Choose a new password" : "Welcome. Choose your password"} for <strong>${who.email}</strong> at <strong>${who.companyName}</strong>.</p>
+    <p>You sign in with the company id <code>${who.company}</code>, your email and this password.</p>
+    <form method="post" action="${action}">${formField(token)}
+      <label>New password (12 characters or more) <input type="password" name="password" autocomplete="new-password" required minlength="12"></label>
+      <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label><button>Save password</button></form>`;
+}
+
+export function homePage(me: Me): Safe {
+  return html`<p>Hello ${me.name}. You are signed in at ${me.companyName}.</p><h2>Your departments</h2>
+    ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
+}
+
+export const departmentPage = (d: Department): Safe => html`<p>This is the ${d.name} department. Files arrive here in the next step.</p><p><a href="/">Back to your departments</a></p>`;
+
+export function accountPage(me: Me, notice?: Safe): Safe {
+  return html`${notice ?? ""}<p>${me.name}, ${me.email}, at ${me.companyName}${me.isAdmin ? " (company admin)" : ""}.</p>
+    <h2>Change password</h2><form method="post" action="/account/password">${csrfField(me.csrf)}
+      <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+      <label>New password (12 characters or more) <input type="password" name="password" autocomplete="new-password" required minlength="12"></label>
+      <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label><button>Change password</button></form>
+    <h2>Sign out everywhere</h2><form method="post" action="/account/sign-out-everywhere">${csrfField(me.csrf)}<p>Ends every session of yours, this one too.</p><button>Sign out everywhere</button></form>`;
+}
+
+const boxes = (all: Department[], chosen: readonly string[]): Safe =>
+  html`<fieldset><legend>Departments</legend>${all.map((d) => html`<label><input type="checkbox" name="department" value="${d.slug}" ${chosen.includes(d.slug) ? html`checked` : ""}> ${d.name}</label>`)}</fieldset>`;
+
+/** An admin's departments are all of the company's, so `me.departments` is the full list here. */
+export function peoplePage(me: Me, people: Person[], notice?: Safe): Safe {
+  const post = (p: Person, what: string, inner: Safe) => html`<form class="inline" method="post" action="/people/${p.id}/${what}">${csrfField(me.csrf)}${inner}</form>`;
+  const rows = people.map((p) => [
+    html`${p.name}<br>${p.email}${post(p, "rename", html`<br><input type="text" name="name" value="${p.name}" maxlength="100" required><button>Rename</button>`)}`,
+    html`${p.status}${p.isAdmin ? ", admin" : ""}`,
+    post(p, "departments", html`${boxes(me.departments, p.departments)}<button>Save departments</button>`),
+    html`${post(p, "admin", html`<input type="hidden" name="admin" value="${p.isAdmin ? "no" : "yes"}"><button>${p.isAdmin ? "Remove admin" : "Make admin"}</button>`)}
+      ${p.status === "disabled" ? post(p, "enable", html`<button>Enable</button>`) : html`${post(p, "disable", html`<button>Disable</button>`)} ${post(p, "link", html`<button>${p.status === "invited" ? "New invite link" : "Password reset link"}</button>`)}`}`,
+  ]);
+  return html`${notice ?? ""}<p>There is no email sending: a link is shown to you once, and you pass it to the person yourself.</p>
+    ${table(["Person", "State", "Departments", "Actions"], rows)}
+    <h2>Invite someone</h2><form method="post" action="/people/invite">${csrfField(me.csrf)}
+      <label>Email <input type="text" name="email" required maxlength="254"></label>
+      <label>Name <input type="text" name="name" required maxlength="100"></label>
+      ${boxes(me.departments, [])}
+      <label><input type="checkbox" name="admin" value="yes"> Company admin (sees every department and manages people)</label>
+      <button>Invite</button></form>`;
+}
+
+export function linkNotice(link: string, purpose: "invite" | "reset", email: string): Safe {
+  return html`<div class="ok"><p>${purpose === "invite" ? "Invite link" : "Password reset link"} for ${email}. It is shown only this once: copy it now and send it to them yourself. No email is sent. It works one time and expires in ${purpose === "invite" ? "7 days" : "1 day"}.</p><pre>${link}</pre></div>`;
+}
+
+const WHAT: Record<string, string> = {
+  invited: "Invited", departments: "Changed departments", admin: "Changed admin rights", renamed: "Renamed", disabled: "Disabled", enabled: "Enabled", undo: "Undid a change",
+  signed_in: "Signed in", signed_out: "Signed out", signed_out_everywhere: "Signed out everywhere", password_changed: "Changed their password", password_reset: "Reset their password",
+  invite_accepted: "Accepted the invite", invite_link_made: "Made a new invite link", reset_link_made: "Made a password reset link", company_created: "Created the company",
+  company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
+};
+
+function words(s: State | null, names: Map<string, string>): string {
+  if (!s) return "-";
+  const out: string[] = [];
+  if (s.status !== undefined) out.push(s.status);
+  if (s.isAdmin !== undefined) out.push(s.isAdmin ? "admin" : "not admin");
+  if (s.name !== undefined) out.push(`named ${s.name}`);
+  if (s.departments !== undefined) out.push(`departments: ${s.departments.map((d) => names.get(d) ?? d).join(", ") || "none"}`);
+  return out.join("; ");
+}
+
+export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
+  const names = new Map(me.departments.map((d) => [d.slug, d.name]));
+  const rows = changes.map((c) => [
+    c.id,
+    new Date(c.at).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+    c.by ?? "The operator",
+    `${WHAT[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
+    c.target ?? me.companyName,
+    words(c.before, names),
+    words(c.after, names),
+    c.undoable
+      ? html`<form class="inline" method="post" action="/changes/${c.id}/undo">${csrfField(me.csrf)}<button>Undo</button></form>`
+      : c.undoneBy ? `Undone by change ${c.undoneBy}` : "No undo",
+  ]);
+  const last = changes.at(-1);
+  return html`${notice ?? ""}<p>Sign-ins, passwords and links are records of what happened: they have no undo.</p>
+    ${table(["No.", "When", "Who", "What", "To whom", "Before", "After", "Undo"], rows)}
+    ${changes.length === 100 && last ? html`<p><a href="/changes?before=${last.id}">Older changes</a></p>` : ""}`;
+}
