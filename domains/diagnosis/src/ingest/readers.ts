@@ -89,7 +89,8 @@ export function readReviews(u: Upload, opts: ReadOptions = {}): IngestResult {
     const list = Array.isArray(parsed) ? parsed : (parsed as { reviews?: unknown } | null)?.reviews;
     if (!Array.isArray(list)) throw new FileProblem("the JSON has no list of reviews");
     const s = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
-    const rows = list.map((r) => {
+    // One past the cap, so a longer list is still reported as cut short.
+    const rows = list.slice(0, cap + 1).map((r) => {
       const o = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
       // A review that is not one still takes its row, so it is reported and not lost.
       return [s(o.createTime ?? o.date) || "-", s(o.starRating ?? o.rating), s(o.comment ?? o.text)];

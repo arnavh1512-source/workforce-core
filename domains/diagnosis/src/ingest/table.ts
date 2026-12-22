@@ -1,5 +1,6 @@
 import { checkCsvFile, parseCsv } from "../../../../src/ingest/csv.ts";
 import { detectHeaderRow, mapRows, normHeader, suggestMapping } from "../../../../src/ingest/mapping.ts";
+import { dropLongRuns } from "../../../../src/ingest/values.ts";
 import { readXlsx } from "../../../../src/ingest/xlsx.ts";
 import type { NewRecord } from "../records.ts";
 import { CellProblem, FileProblem, finishRecord, quoted, SIZE_CAP_BYTES, type Ctx, type IngestResult, type ReadOptions, type Upload } from "./common.ts";
@@ -28,7 +29,7 @@ function headerRow(rows: string[][], k: Kind): number {
 }
 
 export function readTable(result: IngestResult, src: Rows, k: Kind, opts: ReadOptions, ctx: Ctx, rowCap: number, rowOffset = 0): void {
-  const rows = [...src.rows];
+  const rows = src.rows.map((r) => r.map(dropLongRuns));
   while (rows.length && rows.at(-1)!.every((c) => !c?.trim())) rows.pop();
   if (!rows.length) throw new FileProblem("the file has no rows");
   src.notes.forEach((n) => ctx.note(n));

@@ -4,6 +4,9 @@
  * unchanged; BI re-exports it.
  */
 export const IMPORT_LIMIT_BYTES = 2 * 1024 * 1024;
+/** A file past these is refused: a row costs time and memory for every column the header names. */
+export const CSV_MAX_COLUMNS = 1_000;
+export const CSV_MAX_CELLS = 2_000_000;
 
 export class ImportError extends Error {
   readonly problems: string[];
@@ -22,6 +25,13 @@ export function parseCsv(text: string, opts: { keepBlankRows?: boolean } = {}): 
   let row: string[] = [];
   let cell = "";
   let quoted = false;
+  let cells = 0;
+  const push = () => {
+    if (row.length >= CSV_MAX_COLUMNS) throw new ImportError([`a row has more than ${CSV_MAX_COLUMNS} columns`]);
+    if (++cells > CSV_MAX_CELLS) throw new ImportError([`the file has more than ${CSV_MAX_CELLS} cells`]);
+    row.push(cell);
+    cell = "";
+  };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quoted) {
@@ -31,20 +41,17 @@ export function parseCsv(text: string, opts: { keepBlankRows?: boolean } = {}): 
       } else if (ch === '"') quoted = false;
       else cell += ch;
     } else if (ch === '"' && cell === "") quoted = true;
-    else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n" || ch === "\r") {
+    else if (ch === ",") push();
+    else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
+      push();
       rows.push(row);
       row = [];
-      cell = "";
     } else cell += ch;
   }
   if (quoted) throw new ImportError(["a quoted cell is never closed"]);
   if (cell !== "" || row.length) {
-    row.push(cell);
+    push();
     rows.push(row);
   }
   // keepBlankRows: row i is the file's row i + 1, as a spreadsheet shows it (for provenance).

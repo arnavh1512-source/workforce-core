@@ -49,6 +49,8 @@ const validDay = (y: number, mo: number, d: number) => mo >= 1 && mo <= 12 && d 
  */
 export function parseDate(text: string, timeZone: string, order?: DateOrder): ParsedDate {
   const t = text.trim();
+  // No date is this long, and the patterns below take quadratic time on a long run of spaces.
+  if (t.length > 100) return { error: "is not a date and time" };
   // Date silently rolls impossible days into the next month. Check the source
   // calendar date before applying an offset that can legitimately change it.
   const calendar = /^(\d{4})-(\d{2})-(\d{2})[ T]/.exec(t);
@@ -93,6 +95,14 @@ export function parseDate(text: string, timeZone: string, order?: DateOrder): Pa
   }
   return { error: "is not a date and time" };
 }
+
+// ---- text ----------------------------------------------------------------------
+/**
+ * Replaces an unbroken run of more than 512 letters, digits, dots and dashes.
+ * No real word, number or address is that long, and masking takes quadratic
+ * time on one. Cut whole, never shortened: half a number would escape masking.
+ */
+export const dropLongRuns = (text: string): string => (text.length <= 512 ? text : text.replace(/[\w.-]+/g, (run) => (run.length > 512 ? "[long text left out]" : run)));
 
 // ---- phones --------------------------------------------------------------------
 /** Indian numbers to +91XXXXXXXXXX (mobile or landline with STD code); other "+" numbers kept as +<digits>. Null if not a phone number. */

@@ -11,6 +11,9 @@ import { CellProblem, day, FileProblem, finishRecord, plainMoney, type Ctx, type
 const AMOUNT = String.raw`((?:₹|rs\.?|inr)?\s*[-(]?\s*(?:₹|rs\.?|inr)?\s*\d[\d,]*(?:\.\d+)?\)?)\s*(?:\/-)?\s*(?:only)?`;
 const CURRENCY = String.raw`(?:\s*\((?:₹|rs\.?|inr)\))?`;
 
+/** Longer than any label and its value. The patterns below take quadratic time in the length of a line. */
+const MAX_LINE = 500;
+
 /** Every distinct value written after the label. */
 function valuesAfter(lines: string[], label: string, value: string): string[] {
   const same = new RegExp(`^(?:${label})${CURRENCY}\\s*(?:[:=#]|-\\s)?\\s*${value}$`, "i");
@@ -35,7 +38,9 @@ export function readPdfInvoiceInto(result: IngestResult, u: Upload, ctx: Ctx, di
   if (!/\.pdf$/i.test(u.fileName)) throw new FileProblem("the file name must end in .pdf");
   const { text, truncated } = extractPdfText(u.data);
   if (text.replace(/[^A-Za-z0-9]/g, "").length < 20) throw new FileProblem("little or no readable text: it may be a scanned page. Ask for a text PDF or type the invoice in");
-  const lines = text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const lines = text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean)
+    // Kept as a line that matches nothing, so the lines around it do not become neighbours.
+    .map((l) => (l.length > MAX_LINE ? "?" : l));
   result.rowsRead = 1;
   result.truncated = truncated;
 

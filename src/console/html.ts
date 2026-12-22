@@ -41,7 +41,8 @@ export function maskPhones(text: string): string {
   return text.replace(/(?<![\w/.#-])\+?\d[\d ()-]{7,}\d(?!\w|\.\d)/g, (m) => {
     const digits = m.replace(/\D/g, "");
     if (digits.length < 9) return m;
-    return m.replace(/\d/g, (d, i: number) => (m.slice(i).replace(/\D/g, "").length > 4 ? "x" : d));
+    let left = digits.length;
+    return m.replace(/\d/g, (d) => (left-- > 4 ? "x" : d));
   });
 }
 

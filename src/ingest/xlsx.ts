@@ -9,15 +9,72 @@ import { ZipError, zipEntries, zipRead } from "./zip.ts";
  */
 export const XLSX_MAX_ROWS = 50_000;
 export const XLSX_MAX_COLUMNS = 500;
+/** Whole-sheet limits: reading stops there and the result says it was cut short. */
+export const XLSX_MAX_CELLS = 2_000_000;
+export const XLSX_MAX_CHARS = 10_000_000;
+/** Excel's own limit for one cell. */
+export const XLSX_MAX_CELL_CHARS = 32_767;
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const xmlText = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENT[e] ?? m)));
-const textOf = (xml: string) => [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => xmlText(m[1]!)).join("");
+
+/**
+ * The elements of one name, in order, found with indexOf only: an uploaded
+ * file controls this text, so no pattern with a lazy or repeated part may run
+ * over it (security review H1). An element that is never closed ends the scan.
+ */
+function* elements(xml: string, name: string): Generator<{ attrs: string; body: string }> {
+  const open = `<${name}`;
+  const close = `</${name}>`;
+  for (let at = xml.indexOf(open); at >= 0; at = xml.indexOf(open, at)) {
+    const from = at + open.length;
+    if (!/[\s/>]/.test(xml[from] ?? "")) {
+      at = from; // a longer name, such as <rowBreaks>
+      continue;
+    }
+    const gt = xml.indexOf(">", from);
+    if (gt < 0) return;
+    if (xml[gt - 1] === "/") {
+      yield { attrs: xml.slice(from, gt - 1), body: "" };
+      at = gt + 1;
+      continue;
+    }
+    const end = xml.indexOf(close, gt + 1);
+    if (end < 0) return;
+    yield { attrs: xml.slice(from, gt), body: xml.slice(gt + 1, end) };
+    at = end + close.length;
+  }
+}
+/** The attributes of each start tag of one name, whether or not it is ever closed. */
+function* startTags(xml: string, name: string): Generator<string> {
+  const open = `<${name}`;
+  for (let at = xml.indexOf(open); at >= 0; at = xml.indexOf(open, at)) {
+    at += open.length;
+    if (!/[\s/>]/.test(xml[at] ?? "")) continue;
+    const gt = xml.indexOf(">", at);
+    if (gt < 0) return;
+    yield xml.slice(at, gt);
+    at = gt + 1;
+  }
+}
+/** An attribute's value by its exact name, as written. */
+function attr(attrs: string, name: string): string | undefined {
+  const key = `${name}="`;
+  for (let at = attrs.indexOf(key); at >= 0; at = attrs.indexOf(key, at + 1)) {
+    if (at > 0 && !/\s/.test(attrs[at - 1]!)) continue;
+    const end = attrs.indexOf('"', at + key.length);
+    return end < 0 ? undefined : attrs.slice(at + key.length, end);
+  }
+  return undefined;
+}
+const textOf = (xml: string) => [...elements(xml, "t")].map((e) => xmlText(e.body).slice(0, XLSX_MAX_CELL_CHARS)).join("").slice(0, XLSX_MAX_CELL_CHARS);
 
 const colIndex = (ref: string) => {
-  const letters = /^([A-Z]+)/.exec(ref)?.[1] ?? "A";
   let n = 0;
-  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+  for (const ch of ref) {
+    if (ch < "A" || ch > "Z") break;
+    n = n * 26 + (ch.charCodeAt(0) - 64);
+  }
   return n - 1;
 };
 
@@ -25,11 +82,15 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number }
   const entries = zipEntries(buf);
   const wb = zipRead(buf, "xl/workbook.xml", entries)?.toString("utf8");
   if (!wb) throw new ZipError("not an xlsx workbook");
-  const sheets = [...wb.matchAll(/<sheet\b[^>]*\bname="([^"]*)"[^>]*\br:id="([^"]+)"/g)].map((m) => ({ name: xmlText(m[1]!), rid: m[2]! }));
+  const sheets = [...startTags(wb, "sheet")].flatMap((a) => {
+    const name = attr(a, "name"), rid = attr(a, "r:id");
+    return name !== undefined && rid ? [{ name: xmlText(name), rid }] : [];
+  });
   const rels = zipRead(buf, "xl/_rels/workbook.xml.rels", entries)?.toString("utf8") ?? "";
+  // The id is the file's own text: compared exactly, never made into a pattern.
   const target = (rid: string) => {
-    const m = new RegExp(`<Relationship\\b[^>]*\\bId="${rid}"[^>]*\\bTarget="([^"]+)"`).exec(rels) ?? new RegExp(`<Relationship\\b[^>]*\\bTarget="([^"]+)"[^>]*\\bId="${rid}"`).exec(rels);
-    const t = m?.[1] ?? "";
+    let t = "";
+    for (const a of startTags(rels, "Relationship")) if (attr(a, "Id") === rid && (t = attr(a, "Target") ?? "")) break;
     return t.startsWith("/") ? t.slice(1) : `xl/${t.replace(/^\.\//, "")}`;
   };
   const pick = opts.sheet ? sheets.find((s) => s.name === opts.sheet) : sheets[0];
@@ -39,39 +100,48 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number }
   const sheetXml = zipRead(buf, path, entries)?.toString("utf8");
   if (!sheetXml) throw new ZipError("the worksheet is missing");
   const sst = zipRead(buf, "xl/sharedStrings.xml", entries)?.toString("utf8") ?? "";
-  const shared = [...sst.matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1]!));
+  const shared = [...elements(sst, "si")].map((e) => textOf(e.body));
   const maxRows = Math.min(opts.maxRows ?? XLSX_MAX_ROWS, XLSX_MAX_ROWS);
   const rows: string[][] = [];
+  let cellCount = 0;
+  let chars = 0;
   let truncated = false;
-  for (const r of sheetXml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+  for (const r of elements(sheetXml, "row")) {
     if (rows.length >= maxRows) {
       truncated = true;
       break;
     }
-    const rowNo = Number(/\br="(\d+)"/.exec(r[1]!)?.[1] ?? rows.length + 1);
+    const rowNo = Number(/^\d+$/.exec(attr(r.attrs, "r") ?? "")?.[0] ?? rows.length + 1);
     // A row number is the file's own claim: past the cap it is not filled in (a tiny file could ask for millions of rows).
     if (rowNo > maxRows) {
       truncated = true;
       break;
     }
-    while (rows.length < rowNo - 1) rows.push([]); // keep spreadsheet row numbers
     const cells: string[] = [];
-    for (const c of r[2]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = c[1]!;
-      const body = c[2] ?? "";
-      const ref = /\br="([A-Z]+\d+)"/.exec(attrs)?.[1];
-      const idx = ref ? colIndex(ref) : cells.length;
+    for (const c of elements(r.body, "c")) {
+      const ref = attr(c.attrs, "r");
+      const idx = ref && /^[A-Z]+\d+$/.test(ref) ? colIndex(ref) : cells.length;
       if (idx >= XLSX_MAX_COLUMNS) throw new ZipError(`a cell is beyond column ${XLSX_MAX_COLUMNS}`);
-      const t = /\bt="([a-zA-Z]+)"/.exec(attrs)?.[1] ?? "n";
-      const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+      const t = attr(c.attrs, "t") ?? "n";
+      const start = c.body.indexOf("<v>");
+      const end = start < 0 ? -1 : c.body.indexOf("</v>", start);
+      const v = end < 0 ? undefined : c.body.slice(start + 3, end);
       let value = "";
       if (t === "s") value = shared[Number(v)] ?? "";
-      else if (t === "inlineStr") value = textOf(body);
+      else if (t === "inlineStr") value = textOf(c.body);
       else if (t === "b") value = v === "1" ? "TRUE" : "FALSE";
-      else value = v !== undefined ? xmlText(v) : "";
+      else value = v !== undefined ? xmlText(v).slice(0, XLSX_MAX_CELL_CHARS) : "";
       while (cells.length < idx) cells.push("");
       cells[idx] = value;
+      chars += value.length;
     }
+    cellCount += cells.length;
+    // One shared string or one far column, repeated, makes a small file large in memory.
+    if (cellCount > XLSX_MAX_CELLS || chars > XLSX_MAX_CHARS) {
+      truncated = true;
+      break;
+    }
+    while (rows.length < rowNo - 1) rows.push([]); // keep spreadsheet row numbers
     rows.push(cells);
   }
   return { sheets: sheets.map((s) => s.name), rows, truncated };
