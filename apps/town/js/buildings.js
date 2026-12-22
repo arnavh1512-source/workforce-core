@@ -69,7 +69,7 @@ function helpers(k, rnd) {
       h.chair(x, c);
     },
     chair(x, c, s = 1) {
-      k.add(puck(0.42 * s, 0.14, 0.05, 14), c, { p: [x, 0.42, SEAT_Z - 0.02] }); k.add(cyl(0.06, 0.06, 0.36, 6), '#59607e', { p: [x, 0.24, SEAT_Z] }); k.add(puck(0.34, 0.07, 0.03, 12), '#59607e', { p: [x, 0.02, SEAT_Z] });
+      k.add(cyl(0.42 * s, 0.38 * s, 0.14, 12), c, { p: [x, 0.49, SEAT_Z - 0.02] }); k.add(cyl(0.06, 0.06, 0.36, 6), '#59607e', { p: [x, 0.24, SEAT_Z] }); k.add(cyl(0.2, 0.34, 0.07, 8), '#59607e', { p: [x, 0.055, SEAT_Z] });
       k.add(rbox(0.74 * s, 0.52 * s, 0.12, 0.06), c, { p: [x, 0.92 + (s - 1) * 0.3, SEAT_Z - 0.5], r: [-0.12, 0, 0] }); k.add(rbox(0.1, 0.4, 0.08, 0.03), '#59607e', { p: [x, 0.6, SEAT_Z - 0.46] });
     },
     parapet(w, d, y, c, t = 0.34, ht = 0.5, z = 0) { for (const s of [-1, 1]) { k.add(rbox(w + 0.3, ht, t, 0.1), c, { p: [0, y + ht / 2 - 0.05, z + s * (d / 2 - t / 2 + 0.12)] }); k.add(rbox(t, ht, d, 0.1), c, { p: [s * (w / 2 - t / 2 + 0.12), y + ht / 2 - 0.05, z] }); } },

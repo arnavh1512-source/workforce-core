@@ -1,6 +1,6 @@
 // Small round open cars: four kinds, any colour, two draw calls each.
 import * as THREE from 'three';
-import { Kit, toy, shadowRange, rbox, ball, cyl, torus, puck, capsule, dome } from './build.js';
+import { Kit, toy, shadowRange, lathe, cone, rbox, ball, cyl, torus, puck, capsule, dome } from './build.js';
 
 const PAINT = '#ffffff', WHEEL_R = 0.42;
 export const CAR_COLORS = ['#ff5f52', '#ffc42e', '#38b6ff', '#4cc98a', '#ff8fc0', '#ff9a3d', '#9b7be8', '#f7f3ea'];
@@ -28,7 +28,7 @@ function body(kind) {
   for (const s of [-1, 1]) {
     k.add(ball(10, 7), '#fff6cf', { p: [s * 0.68, 0.8, fz - 0.05], s: [0.22, 0.22, 0.13], glow: 1.6, gloss: 0.7 }); k.add(torus(0.22, 0.045, 5, 14), '#ffffff', { p: [s * 0.68, 0.8, fz - 0.03] });
     k.add(rbox(0.3, 0.16, 0.08, 0.03), '#ff4438', { p: [s * 0.76, 0.76, -fz - 0.01], glow: 1.1, gloss: 0.5 });
-    for (const z of [1.25, -1.25]) P(dome(14, 5, Math.PI / 2), { p: [s * 0.98, 0.42, z], s: [0.27, 0.58, 0.62] });
+    for (const z of [1.25, -1.25]) P(dome(12, 4, Math.PI / 2), { p: [s * 0.98, 0.42, z], s: [0.27, 0.58, 0.62] });
   }
   k.add(torus(0.3, 0.035, 5, 10, Math.PI * 0.7), '#4b5170', { p: [0, 0.78, fz + 0.02], r: [0, 0, Math.PI * 1.15] }); k.add(rbox(0.6, 0.18, 0.04, 0.02), '#ffffff', { p: [0, 0.5, -fz - 0.07] });
   k.minShadow = 0; const g = k.build(); g.userData.paint = paint; g.userData.kind = kind; return g;
@@ -36,8 +36,8 @@ function body(kind) {
 function wheels() {
   const k = new Kit();
   for (const s of [-1, 1]) {
-    k.add(puck(WHEEL_R, 0.3, 0.1, 16), '#33364d', { p: [s * 0.82, 0, 0], r: [0, 0, -s * Math.PI / 2] }); k.add(puck(0.23, 0.05, 0.02, 12), '#ffffff', { p: [s * 1.11, 0, 0], r: [0, 0, -s * Math.PI / 2] });
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; k.add(ball(5, 4), '#8a90ad', { p: [s * 1.16, Math.cos(a) * 0.13, Math.sin(a) * 0.13], s: 0.035 }); }
+    k.add(lathe([[0.18, 0], [0.36, 0], [WHEEL_R, 0.07], [WHEEL_R, 0.23], [0.34, 0.3], [0.001, 0.3]], 14), '#33364d', { p: [s * 0.82, 0, 0], r: [0, 0, -s * Math.PI / 2] }); k.add(cone(0.24, 0.06, 10), '#ffffff', { p: [s * 1.14, 0, 0], r: [0, 0, -s * Math.PI / 2] });
+    for (let i = 0; i < 3; i++) k.add(rbox(0.03, 0.4, 0.06, 0.01), '#aab0c8', { p: [s * 1.13, 0, 0], r: [i * Math.PI / 3, 0, 0] });
   }
   k.add(cyl(0.06, 0.06, 1.6, 6), '#33364d', { r: [0, 0, Math.PI / 2] });
   return k.build();

@@ -132,7 +132,7 @@ const POSE = {
     let air, land = 0, v;
     if (p.still > 0.35) { // nobody moves the root: hop on the spot
       const c = (t * 1.5) % 1; air = c < 0.68 ? sin(c / 0.68 * PI) : 0; land = c >= 0.68 ? sin((c - 0.68) / 0.32 * PI) : 0;
-      v = c < 0.68 ? cos(c / 0.68 * PI) : 0; o[HY] = air * 0.6 - land * 0.12; o[SQ] = 1 + abs(v) * 0.09 - land * 0.14;
+      v = c < 0.68 ? cos(c / 0.68 * PI) * smooth(0, 0.16, c) * (1 - smooth(0.54, 0.68, c)) : 0; o[HY] = air * 0.6 - land * 0.12; o[SQ] = 1 + abs(v) * 0.09 - land * 0.14;
     } else {
       v = clamp(p.vy / 6, -1, 1); air = clamp(p.root.position.y - p.groundY, 0, 1);
       land = clamp(1 - air * 6, 0, 1); o[SQ] = 1 + abs(v) * 0.1 - land * 0.12; o[HY] = -land * 0.1;
@@ -274,7 +274,7 @@ const LINES = {
   part: (a, m) => 0.9 + 0.36 * smooth(0.05, 0.85, m),
   zig: (a, m) => 1.02 + 0.2 * abs(((a * 1.9 + 100) % 1) - 0.5) * 2,
   up: (a, m) => 0.96 + 0.08 * m,
-  beard: (a, m) => 1.0 + 0.16 * smooth(0.1, 0.34, m) + 0.42 * smooth(0.5, 1.15, m) - 0.95 * smooth(1.35, 1.9, m),
+  beard: (a, m) => 1.1 + 0.2 * smooth(0.1, 0.34, m) + 0.32 * smooth(0.5, 1.15, m) - 1.05 * smooth(1.35, 1.9, m),
 };
 const shells = new Map();
 function shell(line) {
@@ -473,7 +473,7 @@ function bodyParts(k, o) {
     k.add(capsule(0.017, 0.12, 2, 5), gc, { p: [0, 1.82, 0.7], r: [0, 0, PI / 2], bone: B.head });
   }
   if (has('beard')) {
-    k.add(shell('beard'), mixc(o.hairColor, skin, 0.2), { p: [0, HEAD.cy, 0.0], r: [PI, 0, 0], s: [HEAD.x * 1.05, HEAD.y * 1.07, HEAD.z * 1.06], top: mixc(o.hairColor, skin, 0.1), bone: B.head });
+    k.add(shell('beard'), mixc(o.hairColor, skin, 0.34), { p: [0, HEAD.cy, 0.0], r: [PI, 0, 0], s: [HEAD.x * 1.05, HEAD.y * 1.07, HEAD.z * 1.06], top: mixc(o.hairColor, skin, 0.2), bone: B.head });
     for (const s of [-1, 1]) k.add(ball(7, 5), mixc(o.hairColor, skin, 0.15), { p: [s * 0.085, 1.668, 0.645], s: [0.11, 0.042, 0.04], r: [0, s * 0.25, s * -0.2], bone: B.head });
   }
   if (has('moustache') || boss) for (const s of [-1, 1]) k.add(ball(9, 6), boss ? mixc(o.hairColor, '#ffffff', 0.35) : dark(o.hairColor, 0.9), { p: [s * 0.1, 1.665, 0.66], s: [0.135, 0.062, 0.05], r: [0, s * 0.25, s * -0.22], bone: B.head });
@@ -552,13 +552,14 @@ function ik(up, lo, sx, sy, sz, tx, ty, tz, l1, l2, px, py, pz, maxS) {
   if (d > full) st = min(d / full, maxS);
   const a1 = l1 * st, a2 = l2 * st; const dd = clamp(d, abs(a1 - a2) + 0.03, (a1 + a2) * 0.9999);
   dx /= d; dy /= d; dz /= d;
-  const a = (a1 * a1 - a2 * a2 + dd * dd) / (2 * dd), h = Math.sqrt(max(0, a1 * a1 - a * a));
+  const a = (a1 * a1 - a2 * a2 + dd * dd) / (2 * dd), h0 = Math.sqrt(max(0, a1 * a1 - a * a));
   const pd = px * dx + py * dy + pz * dz; px -= pd * dx; py -= pd * dy; pz -= pd * dz;
   const pl = Math.sqrt(px * px + py * py + pz * pz) || 1; px /= pl; py /= pl; pz /= pl;
+  const h = h0 * smooth(0, 0.45, pl); // when the limb points along its bend direction the joint passes through the middle, never flips
   const ex = sx + dx * a + px * h, ey = sy + dy * a + py * h, ez = sz + dz * a + pz * h;
   const hx = sx + dx * dd, hy = sy + dy * dd, hz = sz + dz * dd;
-  up.position.set(sx, sy, sz); _v.set(ex - sx, ey - sy, ez - sz).normalize(); up.quaternion.setFromUnitVectors(DOWN, _v); up.scale.set(1, st, 1);
-  lo.position.set(ex, ey, ez); _v.set(hx - ex, hy - ey, hz - ez).normalize(); lo.quaternion.setFromUnitVectors(DOWN, _v); lo.scale.set(1, st, 1);
+  up.position.set(sx, sy, sz); _v.set(ex - sx, ey - sy, ez - sz); const u = _v.length() || 1e-4; _v.divideScalar(u); up.quaternion.setFromUnitVectors(DOWN, _v); up.scale.set(1, max(0.5, u / l1), 1);
+  lo.position.set(ex, ey, ez); _v.set(hx - ex, hy - ey, hz - ez); const w = _v.length() || 1e-4; _v.divideScalar(w); lo.quaternion.setFromUnitVectors(DOWN, _v); lo.scale.set(1, max(0.5, w / l2), 1);
 }
 const spring = (s, to, k, c, dt) => { s.v += ((to - s.x) * k - s.v * c) * dt; s.x += s.v * dt; return s.x; };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));

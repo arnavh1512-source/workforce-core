@@ -120,7 +120,7 @@ export function createEffects(scene, { mobile = false } = {}) {
         const y = pa.y + (pb.y - pa.y) * u + 0.85 + 4 * h * u * (1 - u) + Math.sin(u * 14 - time * 5) * 0.08, o = m * 16;
         M[o] = s; M[o + 5] = s; M[o + 10] = s; M[o + 15] = 1; M[o + 1] = M[o + 2] = M[o + 3] = M[o + 4] = M[o + 6] = M[o + 7] = M[o + 8] = M[o + 9] = M[o + 11] = 0;
         M[o + 12] = pa.x + (pb.x - pa.x) * u; M[o + 13] = y; M[o + 14] = pa.z + (pb.z - pa.z) * u;
-        const w = wave * 0.75, c = m * 3; IC[c] = l.col.r + (1 - l.col.r) * w; IC[c + 1] = l.col.g + (1 - l.col.g) * w; IC[c + 2] = l.col.b + (1 - l.col.b) * w; m++;
+        const w = wave * 0.45, c = m * 3; IC[c] = l.col.r + (1 - l.col.r) * w; IC[c + 1] = l.col.g + (1 - l.col.g) * w; IC[c + 2] = l.col.b + (1 - l.col.b) * w; m++;
       }
     }
     dots.count = m; dots.visible = m > 0; if (m) { dots.instanceMatrix.needsUpdate = true; dots.instanceColor.needsUpdate = true; }

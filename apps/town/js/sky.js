@@ -39,7 +39,7 @@ export function createSky(scene, camera, { mobile = false } = {}) {
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); gl_Position = p; }',
     fragmentShader: `varying vec3 vD; uniform vec3 top, hor, sunD, moonD, key; uniform float night, sunV;
       void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0); vec3 c = mix(hor, top, 1.0 - pow(1.0 - h, 3.2));
-      float s = max(dot(d, sunD), 0.0); c += key * sunV * (0.28 * pow(s, 10.0) + 0.35 * pow(s, 90.0)); c = mix(c, vec3(1.0, 0.96, 0.8), sunV * smoothstep(0.9972, 0.9979, s));
+      float s = max(dot(d, sunD), 0.0); c += key * sunV * (0.28 * pow(s, 10.0) + 0.35 * pow(s, 90.0)); c = mix(c, vec3(1.0, 0.96, 0.8), sunV * smoothstep(0.9981, 0.9986, s));
       float m = max(dot(d, moonD), 0.0); c += vec3(0.5, 0.6, 1.0) * night * (0.12 * pow(m, 24.0) + 0.2 * pow(m, 200.0));
       vec3 q = normalize(moonD + vec3(0.024, 0.012, 0.0)); float disc = smoothstep(0.9984, 0.9988, m); float cut = smoothstep(0.9984, 0.9989, dot(d, q));
       c = mix(c, vec3(1.0, 0.97, 0.86), night * disc * (1.0 - 0.9 * cut));
@@ -127,11 +127,11 @@ export function createSky(scene, camera, { mobile = false } = {}) {
     if (day) lightDir.set(Math.cos(sa) * 0.85, Math.max(0.24, Math.sin(sa) * 0.95), 0.5).normalize();
     else { const n = ((h < 12 ? h + 24 : h) - 19.3) / 10.3; lightDir.set(0.55 - n * 0.9, 0.9, 0.45).normalize(); }
     domeU.sunD.value.set(Math.cos(sa) * 0.95, Math.sin(sa) * 0.62 - 0.03, -0.75).normalize(); domeU.sunV.value = smooth(5.2, 5.9, h) * (1 - smooth(19, 19.6, h));
-    const mn = ((h < 12 ? h + 24 : h) - 18.5) / 12; domeU.moonD.value.set(0.75 - mn * 1.4, 0.18 + Math.sin(clamp(mn, 0, 1) * Math.PI) * 0.3, -0.85).normalize();
+    const mn = ((h < 12 ? h + 24 : h) - 18.5) / 12; domeU.moonD.value.set(0.75 - mn * 1.4, 0.14 + Math.sin(clamp(mn, 0, 1) * Math.PI) * 0.16, -0.85).normalize();
     hemi.color.copy(st.hs); hemi.groundColor.copy(st.hg); hemi.intensity = st.hI; sun.color.copy(st.key); sun.intensity = st.keyI;
     U.uNight.value = st.night; U.uSunC.value.copy(st.key).multiplyScalar(Math.min(1, st.keyI / 2.5)); U.uSkyC.value.copy(st.hs).lerp(st.top, 0.35).multiplyScalar(lerp(1, 0.55, st.night));
     scene.fog.color.copy(st.hor); starM.uniforms.a.value = st.stars; stars.visible = st.stars > 0.01;
-    cloudMat.color.setRGB(1, 1, 1).lerp(c1.copy(st.hor), 0.25 + st.night * 0.4);
+    cloudMat.color.setRGB(1, 1, 1).lerp(c1.copy(st.hor), 0.25 + st.night * 0.4); cloudMat.emissive.copy(st.hor).lerp(st.top, 0.3).multiplyScalar(0.1 + st.night * 0.25);
     birds.visible = st.night < 0.5; flies.visible = st.night > 0.05;
     return st.night;
   }
