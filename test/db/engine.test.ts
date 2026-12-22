@@ -60,13 +60,14 @@ beforeAll(async () => {
 afterAll(async () => db?.drop());
 
 let projectSeq = 0;
-function setup(opts: { concurrency?: number; leaseSeconds?: number; heartbeatMs?: number } = {}) {
+function setup(opts: { concurrency?: number; leaseSeconds?: number; heartbeatMs?: number; improvements?: boolean } = {}) {
   const q = queueFor(db);
   const project = `eng-${++projectSeq}`;
   const orch = new Orchestrator({ queue: q, definitions: defs, registry, providerFor, prices });
   const engine = (id = "engine-1") =>
     new WorkerEngine({
       queue: q, definitions: defs, registry, providerFor, prices, workerId: id, project,
+      ...(opts.improvements ? { improvements: true } : {}),
       concurrency: opts.concurrency ?? 4, leaseSeconds: opts.leaseSeconds ?? 2, heartbeatMs: opts.heartbeatMs ?? 200, pollMs: 15,
       runtime: { sleep: async () => {} }, // no real backoff waits in tests; backoff itself is unit-tested
       ...(process.env.DEBUG_ENGINE ? { onEvent: (e: unknown) => console.log("ENGINE", JSON.stringify(e)) } : {}),
@@ -294,6 +295,33 @@ describe("crash recovery with checkpoints and the idempotency ledger (in-process
     expect(op.rows).toEqual([{ status: "SUCCEEDED", attempts: 1 }]);
     const replayed = await db.pool.query(`SELECT count(*)::int AS n FROM wf.audit_log WHERE action = 'tool:ledger_replayed' AND subject = $1`, [(await q.taskStatuses(o))[0]!.taskId]);
     expect(replayed.rows[0].n).toBe(1);
+  });
+
+  it("guidance changed between a crash and the resume: the run keeps its prompt, and the versions recorded stay the ones it used (ADR-0037)", async () => {
+    const { orch, engine, objective, q } = setup({ leaseSeconds: 0.6, heartbeatMs: 150, improvements: true });
+    let version = 1;
+    q.activeImprovements = async () => [{ class: "prompt_wording", key: "tool-worker", version, content: `wording v${version}`, source_label: null }];
+    const prompts: string[] = [];
+    behaviors.set("planner", scriptedPlanner(toolPlan()));
+    behaviors.set("tool-worker", (t) => (prompts.push(t.request.system!), t.turn === 0 ? { call: [{ name: "record_note", input: { note: "v" } }] } : { hang: true }));
+    const o = await objective();
+    await orch.plan(o);
+    const a = engine("crashing-engine");
+    a.start();
+    while (prompts.length < 2) await sleep(10);
+    await a.kill();
+    version = 2;
+    behaviors.set("tool-worker", (t) => (prompts.push(t.request.system!), { submit: { status: "completed", result: "noted" } }));
+    await sleep(700); // lease expires
+    const b = engine("recovering-engine");
+    b.start();
+    expect((await orch.runUntilSettled(o)).status).toBe("COMPLETED");
+    await b.stop();
+    expect(prompts).toHaveLength(3);
+    expect(new Set(prompts).size).toBe(1);
+    expect(prompts[2]).toContain("wording v1");
+    const used = await db.pool.query(`SELECT v.versions FROM wf.task_run_versions v JOIN wf.tasks t ON t.id = v.task_id WHERE t.objective_id = $1 AND t.agent_definition_id = 'tool-worker'`, [o]);
+    expect(used.rows).toEqual([{ versions: { "prompt_wording:tool-worker": 1 } }]);
   });
 
   it("a crash during a non-idempotent effect: the outcome is in doubt, so the task stops and is escalated instead of retrying", async () => {

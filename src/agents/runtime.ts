@@ -189,6 +189,8 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     if (r) return finish(r);
   }
 
+  /** The last reply was cut off, so the next call needs its larger room. */
+  let justCutOff = false;
   for (;;) {
     if (signal.aborted) return finish(stopped());
     if (state.turns >= limits.maxTurns) return finish({ status: "failed", reason: "turn_limit", detail: `used all ${limits.maxTurns} turns without submitting`, retryable: true });
@@ -206,7 +208,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       // Every later turn resends the conversation; a single-turn agent would only pay for the write.
       ...(limits.maxTurns > 1 ? { cachePrompt: true } : {}),
     };
-    if (state.usage.inputTokens >= limits.maxInputTokens) {
+    if (promptTokens() >= limits.maxInputTokens) {
       return finish({ status: "failed", reason: "token_limit", detail: "input token budget used up", retryable: true });
     }
     // Add-on E: scan the whole prompt (and stop if a tool result already tripped) before the model sees it.
@@ -223,15 +225,32 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     const objectiveLeft = opts.remainingBudgetUsd ? await opts.remainingBudgetUsd() : Infinity;
     const left = Math.min(runLeft, objectiveLeft);
     let worst: number;
+    let inputBound = inputUpper;
     try {
       worst = opts.prices.worstCase(model.model, inputUpper, request.maxOutputTokens);
       // Bytes overstate tokens several times over. Before refusing on that
       // estimate, ask the provider for the real count (ADR-0037).
       if (worst > left && opts.provider.countTokens) {
-        const counted = await opts.provider.countTokens(request, { signal }).catch(() => NaN);
+        let counted = NaN;
+        try {
+          counted = await opts.provider.countTokens(request, { signal });
+        } catch (err) {
+          // A busy counter says nothing about the budget: try the task again later.
+          if (!signal.aborted && err instanceof ProviderError && err.retryable) return finish({ status: "failed", reason: "provider_error", detail: `the token counter failed (${err.kind}), and the byte estimate alone is over the budget`, retryable: true });
+        }
         if (signal.aborted) return finish(stopped());
         if (Number.isFinite(counted) && counted > 0) {
-          worst = opts.prices.worstCase(model.model, Math.min(inputUpper, Math.ceil(counted * COUNT_MARGIN) + REQUEST_OVERHEAD_TOKENS), request.maxOutputTokens);
+          inputBound = Math.min(inputUpper, Math.ceil(counted * COUNT_MARGIN) + REQUEST_OVERHEAD_TOKENS);
+          worst = opts.prices.worstCase(model.model, inputBound, request.maxOutputTokens);
+        }
+      }
+      // Room gained after an earlier cut-off must not end a run that fits with the normal room.
+      const normal = Math.min(def.model.maxOutputTokensPerCall, outputLeft);
+      if (worst > left && !justCutOff && request.maxOutputTokens > normal) {
+        const smaller = opts.prices.worstCase(model.model, inputBound, normal);
+        if (smaller <= left) {
+          worst = smaller;
+          request.maxOutputTokens = normal;
         }
       }
     } catch (err) {
@@ -303,6 +322,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     if (response.stopReason === "refusal") return finish({ status: "failed", reason: "refusal", detail: "the model declined the request", retryable: false });
     if (response.stopReason === "context_exceeded") return finish({ status: "failed", reason: "context_exceeded", detail: "the conversation outgrew the context window", retryable: false });
 
+    justCutOff = response.stopReason === "max_tokens";
     if (discarded) {
       if (discarded.stop) return finish(discarded.stop);
       continue;
@@ -312,13 +332,19 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     if (r) return finish(r);
   }
 
+  /** Everything the prompts used. Providers report cached tokens apart, and they are most of a long conversation. */
+  function promptTokens(): number {
+    return state.usage.inputTokens + state.usage.cacheReadTokens + state.usage.cacheWriteTokens;
+  }
+
   /** The reply was thrown away: send the same conversation again, within the bounded re-ask budget. */
   function askAgain(why: StopReason, allowed: number): { stop?: RunOutcome } {
     const cutOff = why === "max_tokens";
     const fail = (detail: string): { stop: RunOutcome } => ({ stop: { status: "failed", reason: cutOff ? "token_limit" : "schema_reasks_exhausted", detail, retryable: true } });
     if (cutOff) {
-      const grown = Math.min(allowed * 2, MAX_GROWN_OUTPUT_TOKENS);
-      if (grown <= allowed) return fail(`the reply was cut off at ${allowed} output tokens, the most one call may use`);
+      // Never pay for a second try with no more room than the one that was cut off.
+      const grown = Math.min(allowed * 2, MAX_GROWN_OUTPUT_TOKENS, limits.maxOutputTokens - state.usage.outputTokens);
+      if (grown <= allowed) return fail(`the reply was cut off at ${allowed} output tokens, and the next try could not have more room`);
       state.maxOutputTokensPerCall = grown;
     }
     const d = decideOnInvalidOutput({ schemaReasksUsed: state.schemaReasks, maxSchemaReasks: policy.maxSchemaReasks, providerAttempt: state.providerAttempts, maxProviderAttempts: policy.maxProviderAttempts });
@@ -387,7 +413,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   function budgetLine(): string {
     return (
       `Budget remaining: ${limits.maxTurns - state.turns} turns, ${Math.max(0, limits.maxToolCalls - state.toolCalls)} tool calls, ` +
-      `${Math.max(0, limits.maxInputTokens - state.usage.inputTokens)} input tokens, ${Math.max(0, limits.maxOutputTokens - state.usage.outputTokens)} output tokens, ` +
+      `${Math.max(0, limits.maxInputTokens - promptTokens())} input tokens, ${Math.max(0, limits.maxOutputTokens - state.usage.outputTokens)} output tokens, ` +
       `$${Math.max(0, limits.maxCostUsd - state.costUsd).toFixed(4)}.`
     );
   }

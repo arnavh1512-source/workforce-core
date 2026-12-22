@@ -9,7 +9,7 @@ import { AnthropicProvider, requestTimeoutMs, toAnthropicParams } from "../../sr
 import { requestFingerprint } from "../../src/providers/cassette.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../src/providers/pricing.ts";
 import { RecordingProvider } from "../../src/providers/replay.ts";
-import type { GenerateRequest, GenerateResponse, ModelProvider, StopReason } from "../../src/providers/types.ts";
+import { ProviderError, type GenerateRequest, type GenerateResponse, type ModelProvider, type StopReason } from "../../src/providers/types.ts";
 import { FAKE_MODEL, FAKE_PRICES } from "../../src/testing/fake-agents.ts";
 import { MemoryEventSink, ToolGateway } from "../../src/tools/gateway.ts";
 import { ToolRegistry } from "../../src/tools/registry.ts";
@@ -117,7 +117,7 @@ const w = defs.get("worker")!;
 const def: AgentDefinition = Object.freeze({ ...w, model: { ...w.model, tiers: { small: FAKE_MODEL }, defaultTier: "small" as const, maxOutputTokensPerCall: 1000 }, limits: { ...w.limits, maxOutputTokens: 100_000 }, tools: ["write_it"], resolvedTools: [write] as never });
 const input = { objective: "o", hardConstraints: ["c"], task: "t", acceptanceCriteria: [{ id: "c1", text: "x" }], inputs: [] };
 const submit = { name: "submit_result", input: { status: "completed", result: "fine" } };
-type Reply = { stop: StopReason; call?: { name: string; input: unknown }; out?: number };
+type Reply = { stop: StopReason; call?: { name: string; input: unknown }; out?: number; cached?: number };
 
 function run(replies: Reply[], over: Partial<RunOptions> & { count?: () => Promise<number> } = {}) {
   const requests: GenerateRequest[] = [];
@@ -128,7 +128,7 @@ function run(replies: Reply[], over: Partial<RunOptions> & { count?: () => Promi
     generate: async (r): Promise<GenerateResponse> => {
       requests.push(structuredClone(r));
       const s = replies[Math.min(requests.length, replies.length) - 1]!;
-      return { model: r.model, content: s.call ? [{ type: "tool_call", id: `c${requests.length}`, ...s.call }] : [], stopReason: s.stop, rawStopReason: null, usage: { inputTokens: 10, outputTokens: s.out ?? 10, cacheReadTokens: 0, cacheWriteTokens: 0 }, providerRequestId: null };
+      return { model: r.model, content: s.call ? [{ type: "tool_call", id: `c${requests.length}`, ...s.call }] : [], stopReason: s.stop, rawStopReason: null, usage: { inputTokens: 10, outputTokens: s.out ?? 10, cacheReadTokens: s.cached ?? 0, cacheWriteTokens: s.cached ?? 0 }, providerRequestId: null };
     },
     ...(count ? { countTokens: async () => (counted++, count()) } : {}),
   };
@@ -177,6 +177,31 @@ describe("runtime: replies that must not be acted on", () => {
     expect(b.requests).toHaveLength(1 + def.retryPolicy.maxSchemaReasks);
   });
 
+  it("never pays for another try that could not have more room, whatever is left of the run's total", async () => {
+    // per call, total, tokens each cut-off reply used -> the room actually sent
+    for (const [per, total, sent] of [[2048, 4000, [2048]], [2048, 8000, [2048, 4096]], [4000, 16_000, [4000, 8000]], [1024, 3000, [1024, 1976]], [4096, 4000, [4000]]] as const) {
+      const requests: number[] = [];
+      const d = { ...def, model: { ...def.model, maxOutputTokensPerCall: per }, limits: { ...def.limits, maxOutputTokens: total } } as AgentDefinition;
+      const session = new ToolGateway(registry, new MemoryEventSink()).openSession({ agentId: d.id, projectId: "p", objectiveId: "o", taskId: "t", grantedPermissions: new Set(), quarantined: false }, d.tools, d.outputSchema);
+      const provider: ModelProvider = { id: "s", live: false, generate: async (r) => (requests.push(r.maxOutputTokens), { model: r.model, content: [], stopReason: "max_tokens", rawStopReason: null, usage: { inputTokens: 1, outputTokens: r.maxOutputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 }, providerRequestId: null }) };
+      const r = await runAgent({ definition: d, input, provider, session, model: { provider: "fake", model: FAKE_MODEL, tier: "small", justification: null }, prices: FAKE_PRICES });
+      expect(r).toMatchObject({ status: "failed", reason: "token_limit", retryable: true });
+      expect(requests).toEqual(sent);
+    }
+  });
+
+  it("goes back to the normal room when only the larger one is over budget, but not right after a cut-off", async () => {
+    // 1,000 output tokens = $0.005; the ~3.5 KB prompt is under $0.007 in the worst case.
+    let left = 1;
+    const later = run([{ stop: "max_tokens" }, { stop: "tool_use", call: act }, { stop: "tool_use", call: submit }], { remainingBudgetUsd: () => left, onUsage: async (u) => { if (u.turn === 2) left = 0.0135; } });
+    expect((await later.p).status).toBe("submitted");
+    expect(later.requests.map((r) => r.maxOutputTokens)).toEqual([1000, 2000, 1000]);
+    left = 1;
+    const atOnce = run([{ stop: "max_tokens" }, { stop: "tool_use", call: submit }], { remainingBudgetUsd: () => left, onUsage: async () => { left = 0.0135; } });
+    expect((await atOnce.p).status).toBe("budget_exhausted");
+    expect(atOnce.requests).toHaveLength(1);
+  });
+
   it("keeps the larger room after a crash", async () => {
     let cp: RuntimeState | null = null;
     await run([{ stop: "max_tokens" }, { stop: "tool_use", call: submit }], { onCheckpoint: async (s) => void (cp ??= s) }).p;
@@ -203,6 +228,14 @@ describe("runtime: caching, stable prefix and budgets", () => {
     const one = run([{ stop: "tool_use", call: submit }], { definition: { ...def, limits: { ...def.limits, maxTurns: 1 } } as AgentDefinition });
     await one.p;
     expect(one.requests[0]!.cachePrompt).toBeUndefined();
+  });
+
+  it("cached prompt tokens count towards the input limit, and the agent is told what is really left", async () => {
+    const d = { ...def, limits: { ...def.limits, maxInputTokens: 5000 } } as AgentDefinition;
+    const r = run([{ stop: "tool_use", call: act, cached: 1500 }], { definition: d });
+    expect(await r.p).toMatchObject({ status: "failed", reason: "token_limit" });
+    expect(r.requests).toHaveLength(2); // 3,010 a turn: over 5,000 after two
+    expect(JSON.stringify(r.requests[1]!.messages)).toContain(", 1990 input tokens,");
   });
 
   it("a resumed run keeps the system prompt it started with, even if the guidance changed meanwhile", async () => {
@@ -232,6 +265,12 @@ describe("runtime: caching, stable prefix and budgets", () => {
       expect((await r.p).status).toBe("budget_exhausted");
       expect(r.requests).toHaveLength(0);
     }
+  });
+
+  it("a busy token counter is a reason to try later, not a spent budget", async () => {
+    const r = run([{ stop: "tool_use", call: submit }], { ...tight, count: async () => { throw new ProviderError("overloaded", "busy"); } });
+    expect(await r.p).toMatchObject({ status: "failed", reason: "provider_error", retryable: true });
+    expect(r.requests).toHaveLength(0);
   });
 
   it("scans for planted tokens before the prompt is sent to be counted", async () => {

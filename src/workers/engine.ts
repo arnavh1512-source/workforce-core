@@ -222,6 +222,7 @@ export class WorkerEngine {
       // Batch 4: the model is chosen by code from the step type, and fixed for the task.
       const model = routeModel(def, this.o.routing);
       let notes = this.o.clientNotes ? await this.o.clientNotes(ctx.projectId) : null;
+      const sameAgentCheckpoint = ctx.checkpoint && (ctx.checkpoint.state as RuntimeState | null)?.messages ? ctx.checkpoint : null;
       let addendum: string | null = null;
       if (this.o.improvements) {
         // Batch 6: active, versioned guidance for this client and agent; the versions are recorded with the task.
@@ -230,7 +231,8 @@ export class WorkerEngine {
         const memory = active.filter((a) => a.class === "client_note");
         addendum = wording.map((a) => a.content).join("\n") || null;
         if (memory.length) notes = [notes, ...memory.map((m) => m.content)].filter(Boolean).join("\n");
-        await queue.recordRunVersions(claim, workerId, Object.fromEntries([...wording, ...memory].map((a) => [`${a.class}:${a.key}`, a.version])));
+        // A resumed run keeps the prompt it started with (ADR-0037), so the versions recorded then stay true.
+        if (!(sameAgentCheckpoint?.state as RuntimeState | undefined)?.system) await queue.recordRunVersions(claim, workerId, Object.fromEntries([...wording, ...memory].map((a) => [`${a.class}:${a.key}`, a.version])));
       }
       let capAlerted = false;
       const capState: { last: { mode: "observe" | "enforce"; capLeft: number; objectiveLeft: number; detail: Record<string, unknown> } | null } = { last: null };
@@ -245,7 +247,6 @@ export class WorkerEngine {
         },
       };
       const guard = await this.honeytokens(); // throws if it cannot be loaded: the task does not run (fail closed)
-      const sameAgentCheckpoint = ctx.checkpoint && (ctx.checkpoint.state as RuntimeState | null)?.messages ? ctx.checkpoint : null;
       const session = this.gateway.openSession(
         { agentId: def.id, projectId: ctx.projectId, objectiveId: ctx.objectiveId, taskId: ctx.taskId, grantedPermissions: grantedPermissions(def.permissions, this.o.projectPermissions?.(ctx.projectId) ?? null), quarantined: def.quarantined },
         def.tools,
