@@ -128,6 +128,29 @@ describe("login, sessions, CSRF", () => {
     }
   });
 
+  it("logins sent together are counted one by one: no more than 5 passwords are checked (security review M1)", async () => {
+    const s = new ConsoleServer({ pool: db.pool, clients, clientsDir, operator, host, testRunner: runner, limiter: new LoginLimiter({ perKey: 5, windowMs: 60_000 }) });
+    const b = `http://127.0.0.1:${await s.listen(0)}`;
+    try {
+      const got = await Promise.all(Array.from({ length: 20 }, (_, i) => new ConsoleClient(b).login("owner", `nope-${i}-xxxxxxxx`)));
+      expect(got.filter((x) => x === 401)).toHaveLength(5);
+      expect(got.filter((x) => x === 429)).toHaveLength(15);
+      expect(await new ConsoleClient(b).login("owner", PW)).toBe(429);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("good logins never use up the limit, even many together", async () => {
+    const s = new ConsoleServer({ pool: db.pool, clients, clientsDir, operator, host, testRunner: runner, limiter: new LoginLimiter({ perKey: 2, global: 3, windowMs: 60_000 }) });
+    const b = `http://127.0.0.1:${await s.listen(0)}`;
+    try {
+      expect(await Promise.all(Array.from({ length: 6 }, () => new ConsoleClient(b).login("owner", PW)))).toEqual(Array(6).fill(303));
+    } finally {
+      await s.close();
+    }
+  });
+
   it("sessions expire after idle time", async () => {
     let now = Date.now();
     const s = new ConsoleServer({ pool: db.pool, clients, clientsDir, operator, host, testRunner: runner, sessions: new Sessions({ idleMs: 30 * 60_000, now: () => now }) });

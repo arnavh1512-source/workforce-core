@@ -246,6 +246,29 @@ export class ConsoleServer {
     return c.session!.username;
   }
 
+  /**
+   * One login check at a time, each counted before the next begins: checking a
+   * password takes a while, and requests sent together would otherwise all pass
+   * the limit before the first failure is counted (security review M1). Once
+   * the limit is reached the rest are refused without hashing.
+   */
+  private logins: Promise<unknown> = Promise.resolve();
+  private checkLogin(key: string, user: string, password: string): Promise<"blocked" | { ok: boolean; usernameMatched: boolean }> {
+    const mine = this.logins.then(async () => {
+      if (this.o.limiter.blocked(key)) return "blocked" as const;
+      // Review C11: the password check always runs, so timing does not reveal the
+      // username; the audit records only whether the username matched.
+      const usernameMatched = sameToken(user, this.o.operator.username);
+      const passwordOk = await verifyPassword(password, this.o.operator.passwordHash);
+      const ok = usernameMatched && passwordOk;
+      if (ok) this.o.limiter.succeed(key);
+      else this.o.limiter.fail(key);
+      return { ok, usernameMatched };
+    });
+    this.logins = mine.catch(() => {});
+    return mine;
+  }
+
   // ---- routes ---------------------------------------------------------------------
   private defineRoutes(): void {
     this.route("GET", /^\/static\/console\.css$/, async ({ res }) => {
@@ -269,22 +292,16 @@ export class ConsoleServer {
         await db.audit(this.o.pool, "-", "login_csrf_rejected", key);
         return this.send(c.res, 403, layout("Forbidden", html`<p class="warn">The login form expired. <a href="/login">Try again</a>.</p>`));
       }
-      if (this.o.limiter.blocked(key)) {
+      const user = first(f, "username") ?? "";
+      const login = await this.checkLogin(key, user, first(f, "password") ?? "");
+      if (login === "blocked") {
         await db.audit(this.o.pool, "-", "login_rate_limited", key);
         return this.send(c.res, 429, layout("Too many attempts", html`<p class="warn">Too many failed logins. Wait 15 minutes.</p>`), { "Retry-After": "900" });
       }
-      const user = first(f, "username") ?? "";
-      // Review C11: the password check always runs, so timing does not reveal the
-      // username; the audit records only whether the username matched.
-      const usernameMatched = sameToken(user, this.o.operator.username);
-      const passwordOk = await verifyPassword(first(f, "password") ?? "", this.o.operator.passwordHash);
-      const ok = usernameMatched && passwordOk;
-      if (!ok) {
-        this.o.limiter.fail(key);
-        await db.audit(this.o.pool, "-", "login_failed", key, { usernameMatched });
+      if (!login.ok) {
+        await db.audit(this.o.pool, "-", "login_failed", key, { usernameMatched: login.usernameMatched });
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
       }
-      this.o.limiter.succeed(key);
       const s = this.o.sessions.create(user);
       await db.audit(this.o.pool, user, "login", key);
       this.redirect(c.res, "/", { "Set-Cookie": [this.sessionCookie(s.id, 8 * 3600), "wfc_login=; Path=/login; Max-Age=0"] });
