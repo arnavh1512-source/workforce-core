@@ -40,7 +40,7 @@ export type DuplicateParams = { nearDays?: number };
 const NEAR_DAYS = 5, MAX_NEAR_DAYS = 6;
 /** How long after the copies a reversal of the same amount may correct them. */
 const REVERSAL_DAYS = 30;
-const LISTED = 20, INTAKE_LISTED = 50, CHANGES_LISTED = 40;
+const LISTED = 20, INTAKE_LISTED = 50, CHANGES_LISTED = 40, COPIES_LISTED = 10;
 const KIND: Record<DuplicateKind, string> = { sale_invoice: "sale invoice", purchase_invoice: "purchase invoice", payment_out: "payment out", payment_in: "payment in" };
 
 type Row = StoredRecord<"invoice"> | StoredRecord<"transaction">;
@@ -229,7 +229,7 @@ export function findDuplicates(records: readonly StoredRecord[], params: Duplica
   // The same amount the other way: a credit note, or money that came back.
   const sideOf = (d: Doc) => (d.kind.startsWith("payment") ? "payment" : d.kind);
   const back = new Map(group(docs, (d) => { const w = d.loose ?? d.said; return w === null ? null : k(sideOf(d), w, d.amount); }).map((g) => [k(sideOf(g[0]!), g[0]!.loose ?? g[0]!.said, g[0]!.amount), g]));
-  const isReversed = (g: readonly Doc[]) => g.some((d) => (back.get(k(sideOf(d), d.loose ?? d.said, -d.amount)) ?? []).some((x) => x.day >= g[0]!.day && x.day <= g.at(-1)!.day + REVERSAL_DAYS));
+  const isReversed = (g: readonly Doc[]) => [...new Set(g.map((d) => k(sideOf(d), d.loose ?? d.said, -d.amount)))].some((key) => (back.get(key) ?? []).some((x) => x.day >= g[0]!.day && x.day <= g.at(-1)!.day + REVERSAL_DAYS));
 
   const doubtsOf = (g: readonly Doc[]): string[] => {
     const fromOneFile = group(g.filter((d) => d.maybeLine), (d) => d.file).some((x) => x.length > 1);
@@ -364,7 +364,9 @@ export function figuresWithout(records: readonly StoredRecord[], extraIds: reado
   return out;
 }
 
-export type DuplicateSummary = { groups: number; atStake: number | null; /** Why it could not be worked out. */ unknown?: string; list: DuplicateGroup[]; changes: Change[]; moreChanges: number };
+/** A group as it is kept with the report: the first copies, and how many there are in all. */
+export type ListedGroup = Omit<DuplicateGroup, "recordIds" | "extraIds"> & { onFile: number };
+export type DuplicateSummary = { groups: number; atStake: number | null; /** Why it could not be worked out. */ unknown?: string; list: ListedGroup[]; changes: Change[]; moreChanges: number };
 export type IntakeDuplicates = { certain: DuplicateSummary; possible: DuplicateSummary; notes: string[] };
 /** What the owner is told about duplicates by code, whatever the agents write. */
 export function intakeDuplicates(records: readonly StoredRecord[], plan: readonly PlannedCompute[]): IntakeDuplicates {
@@ -372,7 +374,7 @@ export function intakeDuplicates(records: readonly StoredRecord[], plan: readonl
   const one = (tier: keyof typeof TIERS): DuplicateSummary => {
     const unknown = d.invalid ?? (d.comparable[tier].length ? null : TIERS[tier].missing), groups = d[tier];
     const changes = figuresWithout(records, groups.flatMap((g) => g.extraIds), plan);
-    return { groups: groups.length, atStake: unknown ? null : groups.reduce((s, g) => s + g.atStake, 0), ...(unknown ? { unknown } : {}), list: groups.slice(0, INTAKE_LISTED), changes: changes.slice(0, CHANGES_LISTED), moreChanges: Math.max(0, changes.length - CHANGES_LISTED) };
+    return { groups: groups.length, atStake: unknown ? null : groups.reduce((s, g) => s + g.atStake, 0), ...(unknown ? { unknown } : {}), list: groups.slice(0, INTAKE_LISTED).map(({ recordIds: _r, extraIds: _e, ...g }) => ({ ...g, onFile: g.copies.length, copies: g.copies.slice(0, COPIES_LISTED) })), changes: changes.slice(0, CHANGES_LISTED), moreChanges: Math.max(0, changes.length - CHANGES_LISTED) };
   };
   return { certain: one("certain"), possible: one("possible"), notes: d.notes };
 }

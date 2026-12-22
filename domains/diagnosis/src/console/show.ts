@@ -59,7 +59,6 @@ export function comparisons(client: string, v: unknown): Safe | string {
   })) : "";
 }
 
-const COPIES_SHOWN = 10;
 /** Entries on file more than once: which rows, how much, and why one is only possible. Information only: there is nothing to press. */
 export function duplicates(v: unknown): Safe {
   const d = obj(v);
@@ -70,9 +69,9 @@ export function duplicates(v: unknown): Safe {
     const more = Number(x.groups) - groups.length;
     return html`<h3>${title}: ${amount(x.groups, "count")}, extra copies worth ${amount(x.atStake)}</h3><p>${note}</p>
       ${table(["What", "Number", "Party", "Amount", "Extra copies", "Rows", "Why it is not certain"], groups.map((g) => {
-        const copies = list(g.copies).map(obj);
+        const copies = list(g.copies).map(obj), hidden = Number(g.onFile) - copies.length;
         return [String(g.kind ?? "").replaceAll("_", " "), g.number ? outside(g.number) : "-", g.party ? outside(g.party) : "-", amount(g.amount), amount(g.atStake),
-          items([...copies.slice(0, COPIES_SHOWN).map((c) => html`${outside(c.date)}: ${list(c.rows).map(obj).map((r, i) => html`${i ? ", " : ""}${outside(r.file)} row ${amount(r.row, "count")}`)}`), ...(copies.length > COPIES_SHOWN ? [`and ${copies.length - COPIES_SHOWN} more`] : [])]),
+          items([...copies.map((c) => html`${outside(c.date)}: ${list(c.rows).map(obj).map((r, i) => html`${i ? ", " : ""}${outside(r.file)} row ${amount(r.row, "count")}`)}`), ...(hidden > 0 ? [`and ${amount(hidden, "count")} more`] : [])]),
           list(g.why).length ? items(list(g.why).map(outside)) : "-"];
       }))}
       ${more > 0 ? html`<p>${amount(more, "count")} more are in the total but not listed.</p>` : ""}

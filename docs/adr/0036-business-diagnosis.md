@@ -15,7 +15,12 @@ Any small business (clinic, cafe, hotel, shop) should be able to hand in its own
 3. **Normalised records** (`src/records.ts`): transactions, invoices, items, customers, appointments, reviews. Money is integer paise. A missing value is null, never zero. Every record has its file and row.
 
 4. **Store** (migration 0030). One client, one project; another client's row is "not found" (WF130). Every table is append-only (WF131). The same file content twice is a no-op. Workers use fenced `wf.d_diag_*` functions; a person uploading in the console uses `wf.diag_import_by_person`.
-5. **Computation is code, not a model.** Eight pure tools. Each figure lists the records behind it and says "unknown" when it cannot be known. Forecasts use the client's own history and are refused when it is short.
+5. **Computation is code, not a model.** Ten pure tools. Each figure lists the records behind it and says "unknown" when it cannot be known. Forecasts use the client's own history and are refused when it is short.
+   **Duplicate records** (`src/compute/duplicates.ts`) are two of the ten, so certain and possible never mix:
+   - *Certain:* same document number, same named party, same amount, dates at most 5 days apart, and no sign of an instalment, a refund, a credit note, a reversal, a regular series or several lines of one invoice. For a payment the number is its own reference (UTR, cheque number, gateway id), not the bill it pays.
+   - *Possible:* same amount with something missing, different or explainable; the reason is given. This result is always low confidence, so the existing checks demand a caveat wherever it is used.
+   - Regular series (rent, subscriptions) are left alone, and so are the rows of one GST invoice. A number or party masked on ingest can never make a certain duplicate.
+   - **Nothing is removed or corrected.** Every figure still counts every row. The report lists the rows, the amount of the extra copies, and each figure that would differ without them, worked out by running the same code again. It is stored with the report's intake (no migration) and is not a gate.
 6. **The team** follows the owner's `agent-prompts.md`: analysts (one per area, at most 4 at once), consolidator, challenger, verifier, synthesiser. Changes made on purpose:
    - **Ingestion has no model.** The readers are deterministic, so a model adds nothing (the fold test, ADR-0028).
    - **`run_query` (free SQL) is replaced by `query_records`**: filter, group, count or add up, over this client's records only. There is no query language to abuse.
@@ -37,6 +42,7 @@ Any small business (clinic, cafe, hotel, shop) should be able to hand in its own
 - PDF text in fonts with custom encodings can come out garbled, and scanned PDFs give none.
 - A bare whole number of 9 or more digits in text is treated as an account number and masked. An amount that large, written without separators or decimals inside free text, would be masked too. Amount columns are parsed, not masked.
 - **A wrong check can be satisfied.** An agent can write the number a check wants. So the check code stays under the owner's control, and a person reads every report.
+- **Duplicate records:** wording such as "EMI" or "refund" is recognised in English only. Item lines (till and purchase lines) are not compared. A bill and its payment, or the same payment in the bank and in a settlement file under another name, are not matched. Two real purchases of one amount within 5 days are listed as possible. An invoice whose lines are repeated side by side in one file is read as lines. Credit notes left out on ingest cannot explain a duplicate. Money in with no payer is compared only by reference or running balance.
 - The checks are English word patterns. Numbers in a recommended action are checked in the report, not in the finding.
 - Customer references are hashes without a secret, so someone holding the database could test phone numbers against them. A per-client secret is on the M1 checklist.
 - The Tally, Zoho Books, Vyapar and Busy presets come from invented samples, not real exports.

@@ -10,7 +10,7 @@ Decision record: [ADR-0036](../adr/0036-business-diagnosis.md). Compliance: [com
 | 0 | Boundary test covers `domains/diagnosis`. `src/ingest` (ADR-0035) is reused, not extracted again; xlsx, PDF text and sensitive-number masking were added to it with Node's zlib only. |
 | 1 | Nine read-only file readers and tools. Synthetic fixtures. |
 | 2 | Migration 0030: sources, records, results, findings, challenges, verdicts, reports. Append-only, one client per project, duplicate files are a no-op. |
-| 3 | Eight deterministic computations with property tests. |
+| 3 | Eight deterministic computations with property tests. Added later: two that look for duplicate invoices and payments inside the data. |
 | 4 | The team from the owner's `agent-prompts.md`: analysts, consolidator, challenger, verifier, synthesiser. Four sector presets. Concurrency 6, at most 4 analysts at once, one owner per run. |
 | 5 | Five `diagnosis.*` checks, gates in observe. |
 | 6 | One-off and weekly reports in four sections, with "value found / cost of the run" in one line and a fixed notice that it is not accounting, tax, legal or medical advice. |
@@ -34,6 +34,7 @@ Final check on a clean checkout: typecheck clean, and the full suite passed on *
 | 4 and 6: team, pipeline, report (with most of batch 8's proofs) | 27 |
 | 5: checks | 174 |
 | 7: console | 11 |
+| Added later: duplicate records | 55 (52 unit, 3 database) |
 
 **One failure seen earlier.** In a check of batches 1 and 3, run while other test jobs shared the machine, "10 agents, urgent work queued after normal work still finishes first" (from add-on B) failed once in three unit runs. It has passed in every run since. It probably depends on timing under load; the cause was not investigated.
 
@@ -55,7 +56,7 @@ The owner's test plan, against this build with fakes:
 
 | Planted problem | Result |
 |---|---|
-| Duplicate invoice | **Partly.** Duplicate files are caught, and the same invoice in two files counts as an overlap. No computation yet looks for duplicate invoices inside the data. |
+| Duplicate invoice | Reported with its rows, the amount of the extra copies and the figures it changes. "Certain" needs the same number, party and amount; anything less is "possible", with the reason. Nothing is removed. Limits: ADR-0036. |
 | A missing month of expenses | Gap reported, no trend claimed |
 | One loss visible in both domains | One merged finding, counted once |
 | A finding with a wrong figure | Rejected |

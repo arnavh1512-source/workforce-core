@@ -48,6 +48,10 @@ describe("certain: same number, same party, same amount", () => {
     // Two payments against one bill quote the same bill number: that is not a payment reference.
     expect(find(pay("towards INV-7", "2026-06-01", -5_000, p), pay("towards INV-7", "2026-06-03", -5_000, p)).certain).toEqual([]);
   });
+  it("the earliest copy is the one kept, whatever order the files came in", () => {
+    const d = find(inv("INV-7", "2026-06-04", 100), inv("INV-7", "2026-06-02", 100, {}, "b.csv"));
+    expect([d.certain[0]!.extraIds, d.certain[0]!.copies[0]!.date]).toEqual([[1], "2026-06-02"]);
+  });
   it("three copies: two are extra, and only they are at stake", () => {
     const d = find(inv("INV-7", "2026-06-01", 118_000), other, inv("INV-7", "2026-06-01", 118_000), inv("INV-7", "2026-06-02", 118_000, {}, "b.csv"));
     expect(d.certain).toEqual([expect.objectContaining({ kind: "purchase_invoice", recordIds: [1, 3, 4], extraIds: [3, 4], amount: 118_000, atStake: 236_000, why: [] })]);
@@ -67,6 +71,7 @@ describe("not the same: never flagged", () => {
     ["two accounts", pay("Vendor A/C XXXXX1234", "2026-06-01", -100), pay("Vendor A/C XXXXX9999", "2026-06-01", -100)],
     ["takings that name no payer", pay("Card sales", "2026-06-01", 100), pay("Card sales", "2026-06-01", 100)],
     ["walk-in customers", inv("S-1", "2026-06-01", 100, { party: "Cash", direction: "sale" }), inv("S-2", "2026-06-01", 100, { party: "cash", direction: "sale" })],
+    ["bank lines with another running balance", pay("Card sales", "2026-06-01", 100, { balance: 900 }), pay("Card sales", "2026-06-01", 100, { balance: 1000 })],
     ["zero amounts", inv("INV-7", "2026-06-01", 0), inv("INV-7", "2026-06-01", 0, {}, "b.csv")],
   ])("%s", (_name, a, b) => expect(shape(find(a, b))).toEqual(none));
 });
@@ -157,7 +162,7 @@ describe("one GST invoice on several rows", () => {
     const beside = find(line("INV-7", 500), line("INV-7", 500), other);
     expect(shape(beside)).toEqual({ certain: [], possible: [[1, 2]] });
     expect(why(beside)).toMatch(/lines of one invoice/);
-    expect(shape(find(line("INV-7", 90, 90), other, line("INV-7", 90, 90)))).toEqual({ certain: [], possible: [[1, 3]] });
+    expect(shape(find(line("INV-7", 90, 90), line("INV-9", 7), line("INV-7", 90, 90)))).toEqual({ certain: [], possible: [[1, 3]] });
     const layout = find(line("INV-7", 90), line("INV-8", 45), line("INV-7", 90), line("INV-8", 45));
     expect(layout.certain).toEqual([]);
     expect(layout.possible).toHaveLength(2);
@@ -204,6 +209,11 @@ describe("the two results", () => {
     const i = intakeDuplicates(many, []);
     expect([i.certain.groups, i.certain.list.length, i.certain.atStake]).toEqual([60, 50, 60 * 100 + (59 * 60) / 2]);
   });
+  it("one entry on file many times: the report keeps the first ten rows and the real count", () => {
+    const i = intakeDuplicates(store(Array.from({ length: 14 }, (_, n) => inv("INV-7", "2026-06-01", 100, {}, `f${n}.csv`))), []);
+    expect(i.certain.list).toEqual([expect.objectContaining({ onFile: 14, atStake: 1300 })]);
+    expect(i.certain.list[0]!.copies).toHaveLength(10);
+  });
   it("properties: order never matters, ids are real, a possible group is never also certain, and extras are counted once", async () => {
     const day = fc.integer({ min: 1, max: 9 }).map((d) => `2026-06-0${d}`);
     const party = fc.constantFrom("Shah", "Asha", null, "XXXX1234");
@@ -235,7 +245,7 @@ describe("what would change", () => {
     const all = figuresWithout(rows, [2, 5], plan);
     expect(all).toContainEqual({ tool: "compute_expense_anomalies", key: "total_outgoing", label: "Total outgoing in 2026-11", unit: "paise", now: 110_000, without: 60_000 });
     expect(all).toContainEqual({ tool: "records", key: "total:purchase_invoice", label: "Total of purchase invoices on file", unit: "paise", now: 200, without: 100 });
-    expect(all.map((c) => c.label).join()).not.toMatch(/Power/);
+    expect(all.map((c) => c.label).join()).not.toMatch(/power/i);
     expect(figuresWithout(rows, [], plan)).toEqual([]);
     expect(rows).toEqual(before);
     const i = intakeDuplicates(rows, plan);
@@ -258,7 +268,7 @@ describe("from real file layouts, masked", () => {
   });
   it("no account, card or phone number leaves, even from a record stored unmasked", () => {
     const account = "123456789012", phone = "9876543210", card = "4111111111111111";
-    const rows = store([inv(account, "2026-06-01", 100, { party: `A/C ${account}` }, `bank ${account}.csv`), inv(account, "2026-06-01", 100, { party: `A/C ${account}` }, "b.csv"), pay(`UPI ${phone} card ${card}`, "2026-06-01", -100, { counterparty: `Ravi ${phone}` }), pay("UPI", "2026-06-02", -100, { counterparty: `Ravi ${phone}` })]);
+    const rows = store([inv(account, "2026-06-01", 100, { party: `A/C ${account}` }, `bank ${account}.csv`), inv(account, "2026-06-01", 100, { party: `A/C ${account}` }, "b.csv"), pay(`UPI ${phone} card ${card}`, "2026-06-01", -100, { counterparty: `Ravi ${phone}` }), pay("UPI", "2026-06-02", -100, { counterparty: `Ravi ${phone}` }), pay(`UTR ${account}`, "2026-06-01", -900, { counterparty: "Shah" }), pay(`UTR ${account}`, "2026-06-01", -900, { counterparty: "Shah" }, "b.csv")]);
     const out = JSON.stringify([findDuplicates(rows), computeDuplicateRecords(rows, {}), computePossibleDuplicates(rows, {}), intakeDuplicates(rows, [])]);
     for (const n of [account, phone, card]) expect(out).not.toContain(n);
     expect(out).toContain("9012");
