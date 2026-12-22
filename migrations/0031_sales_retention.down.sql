@@ -3,15 +3,15 @@
 -- records go with their tables: export them first if they are needed.
 -- Do-not-contact entries are never removed, including those of kind
 -- 'business'; 0027's functions ignore that kind until 0031 is applied again.
-DROP FUNCTION wf.sales_lead_erase(text, uuid, text, boolean, text, text);
+DROP FUNCTION wf.sales_lead_erase(text, uuid, text, text, text);
 DROP FUNCTION wf.sales_lead_erase_preview(text, uuid);
 DROP FUNCTION wf.sales_retention_run(text, timestamptz, text, text, text);
 DROP FUNCTION wf.sales_retention_preview(text, timestamptz);
 DROP FUNCTION wf.sales_retention_set(text, integer, integer, text, text);
 DROP FUNCTION wf._sales_who_and_why(text, text);
-DROP FUNCTION wf._sales_erase_checked(text, text, uuid[], timestamptz, timestamptz, text, text, text, boolean);
+DROP FUNCTION wf._sales_erase_checked(text, text, uuid[], timestamptz, timestamptz, text, text, text);
 DROP FUNCTION wf._sales_erase_lock(text, uuid[]);
-DROP FUNCTION wf._sales_erase(text, uuid[], timestamptz, text, boolean, boolean);
+DROP FUNCTION wf._sales_erase(text, uuid[], timestamptz, text, boolean);
 DROP FUNCTION wf._sales_erase_fingerprint(text, uuid[], timestamptz);
 DROP FUNCTION wf._sales_erase_counts(text, uuid[], timestamptz);
 DROP FUNCTION wf._sales_lists_before(text, timestamptz);

@@ -66,7 +66,7 @@ LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
 DECLARE stack text;
 BEGIN
   GET DIAGNOSTICS stack = PG_CONTEXT;
-  RETURN position('_sales_erase(text,uuid[],timestamp with time zone,text,boolean,boolean)' IN stack) > 0
+  RETURN position('_sales_erase(text,uuid[],timestamp with time zone,text,boolean)' IN stack) > 0
      AND EXISTS (SELECT 1 FROM wf.sales_erase_pass p WHERE p.xid = pg_current_xact_id() AND p.project_id = p_project);
 END $$;
 
@@ -188,8 +188,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
      AND a.last_at < p_as_of - make_interval(hours => 24 * CASE WHEN a.replied THEN s.replied_days ELSE s.no_reply_days END)
 $$;
 
--- Uploaded lists hold many leads and cannot be edited, so whole lists go. The shorter period
--- is used: a list is older than every lead that came from it, so no deleted lead stays in one.
+-- Uploaded lists hold many leads and cannot be edited, so whole lists go, by the shorter period. The list a deleted
+-- lead first came from is older than that lead, so it goes in the same run. A newer list naming it again stays until its own time.
 CREATE FUNCTION wf._sales_lists_before(p_project text, p_as_of timestamptz) RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
   SELECT p_as_of - make_interval(hours => 24 * LEAST(s.no_reply_days, s.replied_days)) FROM wf.sales_retention_settings s WHERE s.project_id = p_project
@@ -218,7 +218,7 @@ $$;
 
 -- ---- the one place that deletes ----
 -- p_said_no: treat every lead here as a no (a request to delete). Otherwise only leads already on the list are.
-CREATE FUNCTION wf._sales_erase(p_project text, p_leads uuid[], p_lists_before timestamptz, p_by text, p_said_no boolean, p_keep_domain boolean) RETURNS jsonb
+CREATE FUNCTION wf._sales_erase(p_project text, p_leads uuid[], p_lists_before timestamptz, p_by text, p_said_no boolean) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
 DECLARE l wf.sales_leads%ROWTYPE; n bigint; nos bigint; done jsonb; why text;
 BEGIN
@@ -227,8 +227,7 @@ BEGIN
   INSERT INTO wf.sales_do_not_contact (project_id, kind, value_norm, reason, added_by)
   SELECT p_project, k.kind, k.value, why, p_by
     FROM wf.sales_leads x
-   CROSS JOIN LATERAL (VALUES ('phone', x.phone_hash), ('email', x.email_hash), ('business', wf._sales_business_key(x.dedupe_key)),
-                              ('domain', CASE WHEN p_keep_domain THEN x.domain END)) k(kind, value)
+   CROSS JOIN LATERAL (VALUES ('phone', x.phone_hash), ('email', x.email_hash), ('business', wf._sales_business_key(x.dedupe_key))) k(kind, value)
    WHERE x.project_id = p_project AND x.id = ANY (p_leads) AND k.value IS NOT NULL
      AND (p_said_no OR x.status = 'do_not_contact' OR wf._sales_blocked(x))
   ON CONFLICT DO NOTHING;
@@ -272,7 +271,7 @@ END $$;
 
 -- The checks every deletion shares, and the log. Returns what was deleted.
 CREATE FUNCTION wf._sales_erase_checked(p_project text, p_kind text, p_leads uuid[], p_as_of timestamptz, p_lists_before timestamptz, p_fingerprint text,
-                                        p_operator text, p_reason text, p_keep_domain boolean) RETURNS jsonb
+                                        p_operator text, p_reason text) RETURNS jsonb
 LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
 DECLARE expected jsonb; done jsonb; s wf.sales_retention_settings%ROWTYPE;
 BEGIN
@@ -280,7 +279,7 @@ BEGIN
   IF wf._sales_erase_fingerprint(p_project, p_leads, p_lists_before) IS DISTINCT FROM p_fingerprint THEN
     RAISE EXCEPTION 'what would be deleted changed since you looked' USING ERRCODE = 'WF141';
   END IF;
-  done := wf._sales_erase(p_project, p_leads, p_lists_before, p_operator, p_kind = 'request', p_keep_domain);
+  done := wf._sales_erase(p_project, p_leads, p_lists_before, p_operator, p_kind = 'request');
   IF done->'deleted' IS DISTINCT FROM expected THEN
     RAISE EXCEPTION 'the deletion did not match its preview' USING ERRCODE = 'WF141';
   END IF;
@@ -351,7 +350,7 @@ BEGIN
   -- Read again under the locks: a lead that got a reply while we waited is no longer due.
   SELECT COALESCE(array_agg(d.id), '{}') INTO again FROM wf._sales_due(p_project, p_as_of) d WHERE NOT d.in_use AND d.id = ANY (ids);
   before := wf._sales_lists_before(p_project, p_as_of);
-  RETURN wf._sales_erase_checked(p_project, 'retention', again, p_as_of, before, p_fingerprint, p_operator, p_reason, false);
+  RETURN wf._sales_erase_checked(p_project, 'retention', again, p_as_of, before, p_fingerprint, p_operator, p_reason);
 END $$;
 
 -- What deleting one lead would remove. Uploaded lists cannot be searched for one person (they hold raw text), so all of the client's go.
@@ -369,20 +368,24 @@ BEGIN
 END $$;
 
 -- Delete one lead because the person asked. They also go on the do-not-contact list.
-CREATE FUNCTION wf.sales_lead_erase(p_project text, p_lead uuid, p_fingerprint text, p_keep_domain boolean, p_operator text, p_reason text) RETURNS jsonb
+CREATE FUNCTION wf.sales_lead_erase(p_project text, p_lead uuid, p_fingerprint text, p_operator text, p_reason text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
-DECLARE found_id uuid;
+DECLARE name text;
 BEGIN
   PERFORM wf._set_actor('sales_lead_erase', p_operator);
   PERFORM wf._sales_who_and_why(p_operator, p_reason);
   PERFORM pg_advisory_xact_lock(hashtext('wf.sales_send'), hashtext(p_project));
   PERFORM wf._sales_erase_lock(p_project, ARRAY[p_lead]);
-  SELECT id INTO found_id FROM wf.sales_leads WHERE id = p_lead AND project_id = p_project;
+  SELECT business_name INTO name FROM wf.sales_leads WHERE id = p_lead AND project_id = p_project;
   IF NOT FOUND THEN RAISE EXCEPTION 'no such lead' USING ERRCODE = 'WF120'; END IF;
+  -- The reason is kept forever, so it may not say who was deleted.
+  IF position(lower(trim(name)) IN lower(p_reason)) > 0 THEN
+    RAISE EXCEPTION 'the reason is kept, so it must not name the lead' USING ERRCODE = 'WF143';
+  END IF;
   IF wf._sales_in_use(p_project, p_lead) THEN
     RAISE EXCEPTION 'the pipeline is working on this lead right now' USING ERRCODE = 'WF142';
   END IF;
-  RETURN wf._sales_erase_checked(p_project, 'request', ARRAY[p_lead], clock_timestamp(), 'infinity', p_fingerprint, p_operator, p_reason, COALESCE(p_keep_domain, false));
+  RETURN wf._sales_erase_checked(p_project, 'request', ARRAY[p_lead], clock_timestamp(), 'infinity', p_fingerprint, p_operator, p_reason);
 END $$;
 
 REVOKE ALL ON wf.sales_retention_settings, wf.sales_deletions, wf.sales_sent_records, wf.sales_erase_pass FROM PUBLIC;
@@ -390,13 +393,13 @@ REVOKE ALL ON FUNCTION
   wf._sales_erasing(text), wf.project_documents_guard(), wf._sales_business_key(text), wf._sales_in_use(text, uuid),
   wf._sales_due(text, timestamptz), wf._sales_lists_before(text, timestamptz),
   wf._sales_erase_counts(text, uuid[], timestamptz), wf._sales_erase_fingerprint(text, uuid[], timestamptz),
-  wf._sales_erase(text, uuid[], timestamptz, text, boolean, boolean), wf._sales_erase_lock(text, uuid[]),
-  wf._sales_erase_checked(text, text, uuid[], timestamptz, timestamptz, text, text, text, boolean), wf._sales_who_and_why(text, text),
+  wf._sales_erase(text, uuid[], timestamptz, text, boolean), wf._sales_erase_lock(text, uuid[]),
+  wf._sales_erase_checked(text, text, uuid[], timestamptz, timestamptz, text, text, text), wf._sales_who_and_why(text, text),
   wf.sales_retention_set(text, integer, integer, text, text), wf.sales_retention_preview(text, timestamptz),
   wf.sales_retention_run(text, timestamptz, text, text, text), wf.sales_lead_erase_preview(text, uuid),
-  wf.sales_lead_erase(text, uuid, text, boolean, text, text) FROM PUBLIC;
+  wf.sales_lead_erase(text, uuid, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION
   wf.sales_retention_set(text, integer, integer, text, text), wf.sales_retention_preview(text, timestamptz),
   wf.sales_retention_run(text, timestamptz, text, text, text), wf.sales_lead_erase_preview(text, uuid),
-  wf.sales_lead_erase(text, uuid, text, boolean, text, text) TO wf_human;
+  wf.sales_lead_erase(text, uuid, text, text, text) TO wf_human;
 GRANT SELECT ON wf.sales_retention_settings, wf.sales_deletions, wf.sales_sent_records TO wf_human;
