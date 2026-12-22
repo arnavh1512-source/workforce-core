@@ -16,7 +16,9 @@ export const XLSX_MAX_CHARS = 10_000_000;
 export const XLSX_MAX_CELL_CHARS = 32_767;
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const xmlText = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (ENT[e] ?? m)));
+/** A character by its number; one that does not exist is left as written (fromCodePoint would throw). */
+const charOf = (n: number, raw: string) => (n <= 0x10ffff ? String.fromCodePoint(n) : raw);
+const xmlText = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => (e[0] === "#" ? charOf(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1)), m) : (ENT[e] ?? m)));
 
 /**
  * The elements of one name, in order, found with indexOf only: an uploaded

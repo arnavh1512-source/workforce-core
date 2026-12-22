@@ -36,6 +36,12 @@ describe("hostile xlsx", { timeout: 120_000 }, () => {
     quick("workbook", () => expect(() => readXlsx(xlsx("", { "xl/workbook.xml": `<sheet ${' name=""'.repeat(30_000)}>` }))).toThrow(/no sheets/));
     quick("rels", () => expect(() => readXlsx(xlsx("", { "xl/_rels/workbook.xml.rels": '<Relationship Id="rId1" '.repeat(1_200) }))).toThrow(/unexpected/));
   });
+  it("a character number that does not exist is left as written, never an error", () => {
+    const cell = (v: string) => readXlsx(xlsx(`<row><c t="inlineStr"><is><t>${v}</t></is></c></row>`)).rows[0]![0];
+    expect(cell("a&#99999999;b")).toBe("a&#99999999;b");
+    expect(cell("&#x110000;")).toBe("&#x110000;");
+    expect(cell("&#x10FFFF;&#8377;")).toBe("\u{10FFFF}\u20B9");
+  });
   it("cells and text are capped for the whole sheet, and the result says so", () => {
     const wide = readXlsx(xlsx(Array.from({ length: 6_000 }, (_, i) => `<row r="${i + 1}"><c r="SF${i + 1}"><v>1</v></c></row>`).join("")));
     expect(wide.truncated).toBe(true);
