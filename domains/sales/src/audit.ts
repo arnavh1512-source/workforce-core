@@ -1,4 +1,4 @@
-import { maskContacts } from "./contact.ts";
+import { maskContacts, maskLink } from "./contact.ts";
 import type { FetchedPage } from "./web.ts";
 
 /**
@@ -34,8 +34,12 @@ const QUOTE = 120;
 function quoteAround(text: string, re: RegExp): string | null {
   const m = re.exec(text);
   if (!m) return null;
-  const start = Math.max(0, m.index - 40);
-  return maskContacts(text.slice(start, Math.min(text.length, m.index + m[0].length + 60)).replace(/\s+/g, " ").trim()).slice(0, QUOTE);
+  const start = Math.max(0, m.index - 40), end = Math.min(text.length, m.index + m[0].length + 60);
+  // A cut can fall inside a number or an email, which the mask would then not know: drop what the cut touches.
+  let before = text.slice(start, m.index), after = text.slice(m.index + m[0].length, end);
+  if (start > 0) before = before.replace(/^\S*/, "").replace(/^[\p{N}\s()+.-]+/u, "");
+  if (end < text.length) after = after.replace(/(?<!\S)\S*$/, "").replace(/(?<![\p{N}\s()+.-])[\p{N}\s()+.-]+$/u, "");
+  return maskContacts(`${before}${m[0]}${after}`.replace(/\s+/g, " ").trim()).slice(0, QUOTE);
 }
 const ev = (p: FetchedPage, quote: string): Evidence => ({ url: p.url, fetchedAt: p.fetchedAt, quote: maskContacts(quote).slice(0, QUOTE) });
 
@@ -86,12 +90,12 @@ export function auditSite(pages: readonly FetchedPage[], now: Date): SiteAudit {
   const bookText = findIn(new RegExp(`(?<!\\b(no|not|without)\\s)${BOOKING_TEXT.source}`, "i"));
   const bookLink = linkIn(BOOKING_LINK);
   const callOnly = findIn(/\b(call|phone|whatsapp)\b[^.\n]{0,30}\bto book\b|\bno online booking\b/i);
-  if (bookText || bookLink) checks.push({ id: "online_booking", result: "pass", evidence: [bookText ? ev(bookText.page, bookText.quote) : ev(bookLink!.page, `link: ${bookLink!.link}`)], note: "" });
+  if (bookText || bookLink) checks.push({ id: "online_booking", result: "pass", evidence: [bookText ? ev(bookText.page, bookText.quote) : ev(bookLink!.page, `link: ${maskLink(bookLink!.link)}`)], note: "" });
   else if (callOnly) checks.push({ id: "online_booking", result: "fail", evidence: [ev(callOnly.page, callOnly.quote)], note: "bookings by phone only" });
   else checks.push({ id: "online_booking", result: "fail", evidence: pages.map((p) => ev(p, "no booking link or form on this page")), note: "" });
 
   const wa = linkIn(/^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//i);
-  checks.push(wa ? { id: "whatsapp_link", result: "pass", evidence: [ev(wa.page, `link: ${wa.link.replace(/\d{4,}/g, (d) => `…${d.slice(-4)}`)}`)], note: "" } : { id: "whatsapp_link", result: "fail", evidence: pages.map((p) => ev(p, "no WhatsApp link on this page")), note: "" });
+  checks.push(wa ? { id: "whatsapp_link", result: "pass", evidence: [ev(wa.page, `link: ${maskLink(wa.link)}`)], note: "" } : { id: "whatsapp_link", result: "fail", evidence: pages.map((p) => ev(p, "no WhatsApp link on this page")), note: "" });
 
   const hours = findIn(HOURS);
   checks.push(hours ? { id: "hours_listed", result: "pass", evidence: [ev(hours.page, hours.quote)], note: "" } : { id: "hours_listed", result: "fail", evidence: pages.map((p) => ev(p, "no opening hours found on this page")), note: "" });

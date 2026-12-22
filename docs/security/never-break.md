@@ -89,7 +89,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | A do-not-contact lead gets no draft, approval or recorded send | `wf._sales_blocked` in the Sales functions (WF117) | `store.test.ts`, `send-gate.test.ts`, `drafts.test.ts` |
 | Approval is bound to the exact text the person saw | content hash (WF118) | `store.test.ts`; `apps/test/db/sales-console.test.ts` |
 | A client's leads are never reachable from another client's task | `wf.d_sales_*` take the client from the task (WF120) | `store.test.ts`; `pipeline.test.ts` |
-| Full phone numbers and emails are never stored or shown | hashes in `contact.ts`; facts masked before storing; console masking | `contact.test.ts`; `pipeline.test.ts`; `apps/test/db/sales-board.test.ts` |
+| Phone numbers and emails found on pages, in listings or in the owner's CSV are never kept in full in a lead, fact, event or audit, and never shown to a model. The uploaded CSV itself (document `sales_import`) does hold them | hashes and `maskContacts`, `maskLink` in `contact.ts`; every tool result and fact masked; console masking | `masking.test.ts`; `contact.test.ts`; `pipeline.test.ts`; `apps/test/db/sales-board.test.ts` |
 | No Google Maps, no logins, robots.txt honoured | `domains/sales/src/web.ts` | `domains/sales/test/unit/web.test.ts` |
 | Facts need a source URL and fetch time, and only pages actually fetched count | constraint (migration 0027); `pipeline.ts` | `store.test.ts`; `pipeline.test.ts` |
 | Pipeline events, facts and do-not-contact entries are append-only; events and facts go only inside a person's deletion (ADR-0040) | triggers (WF115), `wf._sales_erasing` | `store.test.ts`; `retention.test.ts` |

@@ -55,14 +55,35 @@ export function leadContact(raw: { phone?: string | null; email?: string | null;
   };
 }
 
-/** Phone numbers and emails masked in any text shown or logged (last 4 digits kept). */
+// Digits as Indian sites write them: also Devanagari, Gujarati and full-width.
+const D = "[\\d०-९૦-૯０-９]";
+const GAP = "[\\s.()\\-\\u2010-\\u2015\\p{Cf}]{0,3}";
+/** An Indian mobile, whatever is around it or between its digits; and any number written with a plus. */
+const MOBILE = new RegExp(`(?<!${D})(?:(?:00)?91${GAP}|0${GAP})?[6-9६-९૬-૯６-９](?:${GAP}${D}){9}(?!${D})|\\+${D}(?:${GAP}${D}){7,14}(?!${D})`, "gu");
+/** Any other run of 8 or more digits with spaces, dashes and brackets. */
+const NUMBER = new RegExp(`(?<![\\w०-९૦-૯０-９])\\+?${D}[\\d०-९૦-૯０-９ ()-]{7,}${D}(?![\\w०-९૦-૯０-９])`, "gu");
+const EMAIL = /(?<![a-z0-9._%+-])[a-z0-9._%+-]+@([a-z0-9-]+(\.[a-z0-9-]+)+)/gi;
+const ISO_DATE = /((?<!\d)(?:19|20)\d{2}-[01]\d-[0-3]\d(?!\d))/;
+const lastDigits = (m: string) => {
+  const digits = m.match(new RegExp(D, "gu")) ?? [];
+  return digits.length < 8 ? m : `…${digits.slice(-4).join("")}`;
+};
+
+/** Phone numbers and emails masked in any text shown, stored or logged (last 4 digits kept). ISO dates are left alone. */
 export function maskContacts(text: string): string {
-  return text
-    .replace(/(?<![\w/])\+?\d[\d ()-]{7,}\d(?!\w)/g, (m) => {
-      const digits = m.replace(/\D/g, "");
-      return digits.length < 8 ? m : `…${digits.slice(-4)}`;
-    })
-    .replace(/[a-z0-9._%+-]+@([a-z0-9-]+(\.[a-z0-9-]+)+)/gi, "…@$1");
+  return text.split(ISO_DATE).map((t, i) => (i % 2 ? t : t.replace(MOBILE, lastDigits).replace(NUMBER, lastDigits))).join("").replace(EMAIL, "…@$1");
+}
+
+/** A link for show or store: a number or address in it is masked, also when percent-encoded. Any other link is unchanged. */
+export function maskLink(link: string): string {
+  let d = link;
+  for (let i = 0; i < 3; i++) d = d.replace(/%([2-7][0-9a-f])/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+  const scheme = /^\s*(tel|sms|smsto|callto|fax|whatsapp|mailto):/i.exec(d)?.[1]?.toLowerCase();
+  if (scheme === "mailto") return `mailto:…@${/@([a-z0-9.-]+)/i.exec(d)?.[1] ?? ""}`;
+  if (scheme) return `${scheme}:…${(d.match(/\d/g) ?? []).slice(-4).join("")}`;
+  let m = maskContacts(d);
+  if (/(^|[/.])(wa\.me|whatsapp\.com)\//i.test(d)) m = m.replace(/\d{5,}/g, (n) => `…${n.slice(-4)}`);
+  return m === d ? link : m;
 }
 
 /** The lead's identity within a client: same name and city means the same business. */

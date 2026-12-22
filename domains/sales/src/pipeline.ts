@@ -161,7 +161,8 @@ export class SalesPipeline {
         const at = this.d.fetcher.fetched.get(f.sourceUrl);
         if (!at) continue; // a page nobody fetched: not a fact
         // Never store a full phone number or email, whatever the agent wrote.
-        await dom.call("d_sales_fact_add", [leadId, f.kind, maskContacts(f.value), f.sourceUrl, at], { untrusted: true });
+        const kind = maskContacts(f.kind) === f.kind ? f.kind : "fact";
+        await dom.call("d_sales_fact_add", [leadId, kind, maskContacts(f.value), f.sourceUrl, at], { untrusted: true });
         kept++;
       }
       await dom.call("d_sales_event", [leadId, "researched", { facts: kept, dropped: facts.length - kept }], { untrusted: true });
@@ -233,7 +234,7 @@ export class SalesPipeline {
         if (!p.followUpOn) out.push({ leadId, planned: null, why: "planner proposed none" });
         else if (p.followUpOn < earliest.toISOString().slice(0, 10) || p.followUpOn < today) out.push({ leadId, planned: null, why: `too soon: not before ${earliest.toISOString().slice(0, 10)}` });
         else {
-          await dom.call("d_sales_event", [leadId, "followup_planned", { on: p.followUpOn, note: p.note.slice(0, 300) }], { untrusted: true });
+          await dom.call("d_sales_event", [leadId, "followup_planned", { on: p.followUpOn, note: maskContacts(p.note).slice(0, 300) }], { untrusted: true });
           out.push({ leadId, planned: p.followUpOn, why: "planned" });
         }
       } finally {

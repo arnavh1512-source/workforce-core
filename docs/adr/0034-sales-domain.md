@@ -49,7 +49,8 @@ The risks:
    - page text is **untrusted** (ADR-0007), and contacts in it are masked before an agent sees it.
 5. **Contacts are never stored in full.**
    - Phones and emails are kept as hashes (for do-not-contact matching), plus the last 4 digits or the domain (for display).
-   - Facts are masked before they are stored, whatever an agent wrote.
+   - Facts are masked before they are stored, whatever an agent wrote. So are business names, cities and audit evidence; and every string a page wrote (text, title, links, description) is masked before a model sees it, also in `tel:`, `mailto:` and WhatsApp links and percent-encoded.
+   - One gap: the owner's own CSV, kept as the project document `sales_import`, still holds the raw numbers until it is deleted.
    - Do-not-contact works by phone, email or domain. It is append-only and per client, and it marks matching leads at once.
 6. **The store** (migration 0027) follows ADR-0013 and ADR-0024:
    - Workers reach it only through `wf.d_sales_*` functions.

@@ -166,11 +166,12 @@ describe("the sales pipeline", () => {
     const site = (await db.pool.query(`SELECT domain FROM wf.sales_leads WHERE id = $1`, [id])).rows[0].domain;
     const leaky: FakeBehavior = (t) => {
       if (t.turn === 0) return { call: [{ name: "fetch_public_page", input: { url: `https://${site}/` } }] };
-      return { submit: { facts: [{ kind: "owner_contact", value: "Owner Dr. Shah: +91 98765 43210, shah@example.in", sourceUrl: `https://${site}/` }] } };
+      return { submit: { facts: [{ kind: "owner_contact", value: "Owner Dr. Shah: +91 98765 43210, shah@example.in", sourceUrl: `https://${site}/` }, { kind: "p9876543210", value: "phone", sourceUrl: `https://${site}/` }] } };
     };
     await (await pipeline("sp-c", "worker-1", { ...careful, researcher: leaky })).run([id!]);
     const stored = (await db.pool.query(`SELECT value FROM wf.sales_lead_facts WHERE lead_id = $1 AND kind = 'owner_contact'`, [id])).rows;
     expect(stored).toHaveLength(1);
+    expect((await db.pool.query(`SELECT kind FROM wf.sales_lead_facts WHERE lead_id = $1 AND value = 'phone'`, [id])).rows).toEqual([{ kind: "fact" }]);
     expect(stored[0].value).not.toMatch(/98765 ?43210|shah@/);
     expect(stored[0].value).toContain("…3210");
     // A raw value that reached the store some other way is still masked when an agent reads the lead.

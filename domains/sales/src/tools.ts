@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ToolAdapter, ToolContext } from "../../../src/tools/types.ts";
-import { dedupeKey, leadContact, maskContacts } from "./contact.ts";
+import { dedupeKey, leadContact, maskContacts, maskLink } from "./contact.ts";
 import { CATEGORIES, readLeads, type LeadField } from "./import.ts";
 import { auditSite } from "./audit.ts";
 import { latestAudit, latestScore, readLead } from "./record.ts";
@@ -32,8 +32,10 @@ export type LeadSummary = { leadId: string; name: string; category: string; city
 async function addLead(ctx: ToolContext, l: { name: string; category: string; city: string; website?: string | null; phone?: string | null; email?: string | null }, source: "search" | "import", untrusted: boolean): Promise<LeadSummary> {
   const c = leadContact({ phone: l.phone ?? null, email: l.email ?? null, website: l.website ?? null });
   const category = (CATEGORIES as readonly string[]).includes(l.category) ? l.category : "other";
-  const leadId = await domainOf(ctx).call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey(l.name, l.city, c.domain), business_name: l.name.slice(0, 200), category, city: l.city.slice(0, 100), source, ...c }], { untrusted });
-  return { leadId, name: maskContacts(l.name), category, city: l.city, website: c.domain, phoneLast4: c.phone_last4, emailDomain: c.email_domain };
+  // A number written into the name or city would be stored with it.
+  const name = maskContacts(l.name).slice(0, 200), city = maskContacts(l.city).slice(0, 100);
+  const leadId = await domainOf(ctx).call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey(name, city, c.domain), business_name: name, category, city, source, ...c }], { untrusted });
+  return { leadId, name, category, city, website: c.domain, phoneLast4: c.phone_last4, emailDomain: c.email_domain };
 }
 
 export function salesReadTools(deps: { fetcher: PoliteFetcher; directory: BusinessDirectory }): ToolAdapter[] {
@@ -44,7 +46,11 @@ export function salesReadTools(deps: { fetcher: PoliteFetcher; directory: Busine
     execute: async (i, ctx) => {
       const r = await deps.fetcher.fetch(i.url, ctx.identity.agentId, ctx.signal);
       if ("refused" in r) return r;
-      return { ...r, text: maskContacts(r.text), title: maskContacts(r.title) };
+      // Every string the page wrote is masked: text, title, links, description.
+      return {
+        url: r.url, fetchedAt: r.fetchedAt, title: maskContacts(r.title), text: maskContacts(r.text), truncated: r.truncated, links: r.links.map(maskLink),
+        meta: { viewport: r.meta.viewport, description: r.meta.description && maskContacts(r.meta.description), structuredData: r.meta.structuredData },
+      };
     },
   };
 
@@ -55,7 +61,7 @@ export function salesReadTools(deps: { fetcher: PoliteFetcher; directory: Busine
     execute: async (i, ctx) => {
       const found = await deps.directory.search({ category: i.category, city: i.city, limit: i.limit }, ctx.signal);
       const leads: Array<LeadSummary & { sourceUrl: string }> = [];
-      for (const e of found.slice(0, i.limit)) leads.push({ ...(await addLead(ctx, e, "search", true)), sourceUrl: e.sourceUrl });
+      for (const e of found.slice(0, i.limit)) leads.push({ ...(await addLead(ctx, e, "search", true)), sourceUrl: maskLink(e.sourceUrl) });
       return { leads };
     },
   };
@@ -140,10 +146,10 @@ export function salesLeadTools(): ToolAdapter[] {
       const v = await readLead(domainOf(ctx), i.leadId);
       const audit = latestAudit(v);
       return {
-        lead: { id: v.lead.id, name: maskContacts(v.lead.business_name), category: v.lead.category, city: v.lead.city, website: v.lead.domain, status: v.lead.status, phoneLast4: v.lead.phone_last4 },
+        lead: { id: v.lead.id, name: maskContacts(v.lead.business_name), category: v.lead.category, city: maskContacts(v.lead.city), website: v.lead.domain, status: v.lead.status, phoneLast4: v.lead.phone_last4 },
         blocked: v.blocked,
-        facts: v.facts.filter((f) => !f.kind.startsWith("audit_")).map((f) => ({ id: f.id, kind: f.kind, value: maskContacts(f.value), sourceUrl: f.sourceUrl })),
-        failedChecks: (audit?.checks ?? []).filter((c) => c.result === "fail").map((c) => ({ check: c.id, note: c.note, evidence: c.evidence.slice(0, 1) })),
+        facts: v.facts.filter((f) => !f.kind.startsWith("audit_")).map((f) => ({ id: f.id, kind: f.kind, value: maskContacts(f.value), sourceUrl: maskLink(f.sourceUrl) })),
+        failedChecks: (audit?.checks ?? []).filter((c) => c.result === "fail").map((c) => ({ check: c.id, note: maskContacts(c.note), evidence: c.evidence.slice(0, 1).map((e) => ({ url: maskLink(e.url), fetchedAt: e.fetchedAt, quote: maskContacts(e.quote) })) })),
         unknownChecks: (audit?.checks ?? []).filter((c) => c.result === "unknown").map((c) => c.id),
         score: latestScore(v)?.score ?? null,
         history: v.events.map((e) => ({ kind: e.kind, at: e.at })),
