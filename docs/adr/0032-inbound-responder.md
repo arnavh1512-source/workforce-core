@@ -26,8 +26,8 @@ Small businesses (clinics, cafes) get the same questions all day: hours, prices,
    - No prices, times, contacts or sample dialogue. The facts come only from the tools.
    - `staticPromptProblems` checks this.
 5. **The order of steps is code, not prompt:**
-   1. Take ownership of the conversation (ADR-0028). If another owner holds it, answer "busy".
-   2. **Consent.** STOP (and Gujarati or Hindi equivalents) opts the customer out at once: one confirmation, then silence until START.
+   1. **Consent.** STOP (and common phrasings in English, Hindi and Gujarati) opts the customer out at once: one confirmation, then silence until START. It is recorded before ownership is taken, so it counts even while another message is being answered, and it is read again just before every delivery. If a hold was already placed when the customer opted out, a person is told. A sentence that only contains the word ("please stop by tomorrow", "don't stop") opts nobody out.
+   2. Take ownership of the conversation (ADR-0028). If another owner holds it, answer "busy".
    3. **Urgent symptoms** go straight to a person, with no model call. The customer gets a fixed reply with the business's emergency line. The patterns cover pain, bleeding, swelling, breathing, fainting, accidents and fever, in English and transliterated Hindi and Gujarati.
    4. The agent drafts a reply.
    5. The checks run on the draft:
@@ -55,6 +55,7 @@ Small businesses (clinics, cafes) get the same questions all day: hours, prices,
 - **No real channel, calendar or model.** WhatsApp Business API, a web chat widget and a booking system are all M1 work, behind the existing interfaces.
 - **The fake agent is scripted.** It shows the flow and the checks work; it says nothing about a real model's answers. Real-model quality on the golden set is on the M1 checklist.
 - **The checks are pattern-based.** A reply that invents a fact in words ("we are the cheapest in town") can pass `answers_from_kb`, unless it is a known promise word. If a reply cites two entries, the check cannot tell which price belongs to which service. Ambiguous cases go to a person.
+- **Opt-out phrasings are fixed lists.** One they do not know goes to the responder like any other message. Have speakers of each language review the lists before real use.
 - **Compliance (consent, data kept, WhatsApp policy) is assumed and flagged, not legal advice.** See `docs/compliance-assumptions.md`.
 
 ## Tests
@@ -72,6 +73,7 @@ Small businesses (clinics, cafes) get the same questions all day: hours, prices,
   - the weekly summary;
   - the golden set (3 runs, all pass).
 - `domains/inbound/test/unit/reply-facts.test.ts`: prices in words and other digits, payment instructions, links, UPI IDs, phones and emails.
+- `domains/inbound/test/unit/consent.test.ts`: opt-out phrasings, sentences that are not opt-outs, and STOP during the model's turn, in the send lane and after a hold.
 - `domains/inbound/test/unit/prompts.test.ts`: static checks, staging, promote only after passing, re-staging after an edit, rollback and persistence.
 - `domains/inbound/test/unit/safety-checks.test.ts` and `test/unit/boundaries.test.ts`.
 - Mutation results are in `docs/milestones/addon-report.md`.

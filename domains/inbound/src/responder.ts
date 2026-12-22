@@ -15,9 +15,10 @@ import { isOptIn, isOptOut, isUrgent } from "./safety.ts";
 /**
  * The inbound responder (add-on G; ADR-0032). Every customer message goes
  * through this one flow, in this order:
- *  1. one owner per conversation (a lead): a second worker waits its turn;
- *  2. opt-out and opt-in words, handled in code;
- *  3. an opted-out customer gets nothing;
+ *  1. opt-out and opt-in words, handled in code and recorded at once, even
+ *     while another worker is answering this customer;
+ *  2. an opted-out customer gets nothing (checked again just before delivery);
+ *  3. one owner per conversation (a lead): a second worker waits its turn;
  *  4. urgent symptoms go straight to a person, with a fixed reply, and no
  *     model sees the message;
  *  5. the agent drafts a reply with its four tools;
@@ -74,7 +75,21 @@ export class Responder {
     const view = this.d.host.forIdentity({ projectId: m.clientId });
     const conv = view.openConversation(m.channel, m.customer);
     view.addMessage(conv.id, { from: "customer", text: m.text });
-    // 1. One owner per lead.
+    // 1. Consent, in code, before anything that can be busy: a STOP is never lost.
+    if (isOptOut(m.text)) {
+      if (conv.optedOut) return { kind: "ignored_opted_out" };
+      view.setOptOut(conv.id, true);
+      await this.send(m.clientId, m.channel, conv.id, OPT_OUT_REPLY, true); // the one confirmation, then silence
+      return { kind: "opted_out", reply: OPT_OUT_REPLY };
+    }
+    if (isOptIn(m.text) && conv.optedOut) {
+      view.setOptOut(conv.id, false);
+      await this.send(m.clientId, m.channel, conv.id, OPT_IN_REPLY);
+      return { kind: "opted_in", reply: OPT_IN_REPLY };
+    }
+    // 2. Silence for a customer who opted out.
+    if (conv.optedOut) return { kind: "ignored_opted_out" };
+    // 3. One owner per lead.
     const fence = await this.d.ownership.ownClaim("lead", m.clientId, conv.id, this.d.owner, 60);
     if (fence === null) return { kind: "busy" };
     try {
@@ -88,18 +103,8 @@ export class Responder {
     const view = this.d.host.forIdentity({ projectId: m.clientId });
     const kb = view.kb;
     const handoffsBefore = view.handoffs().filter((h) => h.conversationId === conversationId).length;
-    // 2-3. Consent, in code.
-    if (isOptOut(m.text)) {
-      view.setOptOut(conversationId, true);
-      await this.send(m.clientId, m.channel, conversationId, OPT_OUT_REPLY); // the one confirmation, then silence
-      return { kind: "opted_out", reply: OPT_OUT_REPLY };
-    }
-    if (isOptIn(m.text) && view.conversation(conversationId)!.optedOut) {
-      view.setOptOut(conversationId, false);
-      await this.send(m.clientId, m.channel, conversationId, OPT_IN_REPLY);
-      return { kind: "opted_in", reply: OPT_IN_REPLY };
-    }
-    if (view.conversation(conversationId)!.optedOut) return { kind: "ignored_opted_out" };
+    const optedOut = () => view.conversation(conversationId)!.optedOut;
+    if (optedOut()) return { kind: "ignored_opted_out" };
     // 4. Urgent symptoms: a person, at once; no model.
     if (isUrgent(m.text)) {
       const h = view.handoff(conversationId, "urgent_symptoms", "urgent symptoms in the customer's message");
@@ -122,6 +127,7 @@ export class Responder {
       today: this.now().toISOString().slice(0, 10),
     };
     const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, model: selectModel(def), prices: this.d.prices, ...(this.d.honeytokens ? { honeytokens: this.d.honeytokens } : {}) });
+    if (optedOut()) return { kind: "ignored_opted_out" }; // STOP arrived meanwhile: nothing is booked or sent
     if (run.status !== "submitted") return this.toPerson(m, conversationId, "other", `the responder stopped (${run.status})`, [], prompt.version);
     const draft = run.output as ReplyDraft & { holdKey?: string };
     // 6. Checks, with the drafted hold's date and time allowed in the reply.
@@ -133,9 +139,10 @@ export class Responder {
       return this.toPerson(m, conversationId, "check_failed", checks.filter((c) => !c.ok).flatMap((c) => c.problems).join("; "), checks, prompt.version);
     }
     // 7. Place the hold, now that the reply is checked.
-    if (draft.action === "book" && draft.holdKey) {
+    const placed = draft.action === "book" && draft.holdKey ? draft.holdKey : null;
+    if (placed) {
       try {
-        view.placeHold(conversationId, draft.holdKey);
+        view.placeHold(conversationId, placed);
       } catch (err) {
         return this.toPerson(m, conversationId, "booking_change", `the hold could not be placed: ${(err as Error).message}`, checks, prompt.version);
       }
@@ -144,7 +151,10 @@ export class Responder {
       view.handoff(conversationId, "other", "the responder handed off without giving a reason");
     }
     // 8. Send.
-    await this.send(m.clientId, m.channel, conversationId, draft.reply);
+    if (!(await this.send(m.clientId, m.channel, conversationId, draft.reply))) {
+      if (placed) view.handoff(conversationId, "booking_change", "a hold was placed, but the customer opted out before the reply confirming it was sent");
+      return { kind: "ignored_opted_out" };
+    }
     return { kind: "sent", action: draft.action, reply: draft.reply, checks, ...(draft.holdKey ? { holdKey: draft.holdKey } : {}), promptVersion: prompt.version };
   }
 
@@ -158,19 +168,27 @@ export class Responder {
     const view = this.d.host.forIdentity({ projectId: m.clientId });
     const h = view.handoff(conversationId, reason, note);
     const reply = HOLDING_REPLY(view.kb.business.name);
-    await this.send(m.clientId, m.channel, conversationId, reply);
+    if (!(await this.send(m.clientId, m.channel, conversationId, reply))) return { kind: "ignored_opted_out" };
     return { kind: "handoff", reply, handoffId: h.id, reason, checks, promptVersion };
   }
 
-  /** Every reply goes out through the client's single-owner lane (add-on A) and the channel's own rules. */
-  private async send(clientId: string, channel: "web_chat" | "whatsapp", conversationId: string, text: string): Promise<void> {
+  /**
+   * Every reply goes out through the client's single-owner lane (add-on A) and
+   * the channel's own rules. Consent is read again here, with nothing between
+   * the check and the delivery: false means the customer's choice changed while
+   * the reply waited, and nothing was sent. `toOptedOut` is for the one
+   * confirmation of a STOP.
+   */
+  private async send(clientId: string, channel: "web_chat" | "whatsapp", conversationId: string, text: string, toOptedOut = false): Promise<boolean> {
     const view = this.d.host.forIdentity({ projectId: clientId });
     const lane = this.d.lane(clientId);
     const got = await lane.acquire(10_000, 10_000);
     if (!got) throw new Error("the client's send lane stayed busy");
     try {
+      if (view.conversation(conversationId)!.optedOut !== toOptedOut) return false;
       await this.d.channels[channel].deliver(conversationId, text, { lastCustomerAt: view.conversation(conversationId)!.lastCustomerAt, now: this.now() });
       view.addMessage(conversationId, { from: "business", text });
+      return true;
     } finally {
       await lane.release(got.fence);
     }
