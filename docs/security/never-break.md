@@ -90,7 +90,10 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Full phone numbers and emails are never stored or shown | hashes in `contact.ts`; facts masked before storing; console masking | `contact.test.ts`; `pipeline.test.ts`; `apps/test/db/sales-board.test.ts` |
 | No Google Maps, no logins, robots.txt honoured | `domains/sales/src/web.ts` | `domains/sales/test/unit/web.test.ts` |
 | Facts need a source URL and fetch time, and only pages actually fetched count | constraint (migration 0027); `pipeline.ts` | `store.test.ts`; `pipeline.test.ts` |
-| Pipeline events, facts and do-not-contact entries are append-only | triggers (WF115) | `store.test.ts` |
+| Pipeline events, facts and do-not-contact entries are append-only; events and facts go only inside a person's deletion (ADR-0040) | triggers (WF115), `wf._sales_erasing` | `store.test.ts`; `retention.test.ts` |
+| Only a person deletes leads, after seeing exactly what goes; with no period chosen, nothing is deleted | `wf_human`-only functions, preview fingerprint (WF140, WF141) | `domains/sales/test/db/retention.test.ts` |
+| Do-not-contact entries survive every deletion, and a deleted "no" stays a "no" after a new import | `wf._sales_erase`, `wf._sales_blocked`, trigger (WF115) | `retention.test.ts` |
+| A deletion touches one client only, and its log never says who was deleted | `wf._sales_erase`, `wf.sales_deletions` (WF143) | `retention.test.ts`; `apps/test/db/sales-retention-console.test.ts` |
 | Sales and BI never import each other; only `apps/` wires domains together | `test/unit/boundaries.test.ts` | itself |
 
 ## Business diagnosis (ADR-0036)

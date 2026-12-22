@@ -191,6 +191,25 @@ describe("Sales retention", () => {
     expect(await exists(id)).toBe(true);
   });
 
+  it("a lead the pipeline takes while the run waits is not deleted", async () => {
+    const id = await seed("ret-take", "Taken Cafe", { days: 31 });
+    await periods("ret-take", 30, 30);
+    const v = await preview("ret-take");
+    const c = await db.pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(`SELECT 1 FROM wf.sales_leads WHERE id = $1 FOR UPDATE`, [id]);
+      const running = pgCode(run("ret-take", v));
+      await expect.poll(async () => (await one(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).n).toBeGreaterThan(0);
+      await queueFor(db).ownClaim("sales_lead", "ret-take", id, "w", 60);
+      await c.query("COMMIT");
+      expect(await running).toBe("WF141");
+    } finally {
+      c.release();
+    }
+    expect(await exists(id)).toBe(true);
+  });
+
   it("a lead the pipeline is working on is skipped and counted", async () => {
     const id = await seed("ret-busy", "Busy Cafe", { days: 31 });
     await periods("ret-busy", 30, 30);

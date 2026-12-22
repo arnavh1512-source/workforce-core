@@ -36,7 +36,14 @@ All channels in this repository are fakes. Nothing is sent to a real person.
 - **Masked:** phone numbers and emails in notes, summaries and logs.
 - **Separate:** each business's data is separate (ADR-0024 and ADR-0032). No business, and no model working for one, can read another's.
 - **Flagged:**
-  - **Retention period.** It is not set; the fakes keep data in memory only. Before real use, the owner must choose one (for example 90 days for conversations, longer for bookings if the clinic's records rules require it) and a deletion job must be built.
+  - **Retention.** Nothing is stored yet: conversations, handoffs and holds live in memory and a restart clears them. So there is nothing to delete, and no deletion job was built. **Before a real store is added,** all of this must exist with it:
+    - a period per client, chosen by a person, with no default: one for conversations, one for bookings (a clinic's records rules may require longer);
+    - deletion of a conversation's messages **and** its copies: every handoff holds the full transcript and a note, and a hold names its conversation;
+    - a preview, then a run by a person only, with a log of who, why, when and how many (the Sales pattern, ADR-0040);
+    - deletion of one customer's data on request, found by the customer hash;
+    - the opt-out kept after deletion, as the hash and channel only. Today the opt-out is a field of the conversation, so deleting the conversation would lose it;
+    - a rule for open handoffs and future bookings: they must not be deleted while someone still needs them;
+    - a check of agent task records, the channel provider's copy and backups, which this would not reach.
   - **Customer data requests.** Access, correction and erasure under DPDP need a process. There is none yet.
   - **Notice.** The business must tell customers that replies may come from an automated assistant and how their data is used. The wording is the business's decision.
   - **Health data.** A clinic's customers may mention symptoms. These are treated as sensitive: urgent ones go straight to a person, and no medical advice is given. Whether more is needed (consent for health data, how long it is kept) is a question for a lawyer.
@@ -73,15 +80,19 @@ The owner contacts local businesses (clinics, cafes, restaurants, hotels) about 
   - phone and email only as one-way hashes, plus the last 4 digits or the email domain;
   - facts from public pages, each with its page and fetch time;
   - the pipeline history;
-  - the do-not-contact list, as hashes or domains.
-- **Not kept:** full phone numbers or emails. Facts are masked before they are stored, and the console never shows a full number.
+  - the do-not-contact list, as hashes or domains;
+  - uploaded lead lists, as uploaded, **with full phone numbers and emails**, until deleted (ADR-0040);
+  - after a deletion: a log (who, why, when, how many) and one record per send (when, how, by whom, not to whom).
+- **Not kept:** full phone numbers or emails in lead records. Facts are masked before they are stored, and the console never shows a full number.
 - **Opt-out:**
   - A business that says no is put on the do-not-contact list at once, by phone, email or domain.
   - That blocks new drafts, approval and recording a send.
   - The list is append-only, so a "no" cannot be undone by mistake.
 - **Flagged:**
-  - **Retention:** none is set yet. Before real use, choose one (for example, delete leads with no reply after 6 months, but keep the do-not-contact hash) and build the deletion job.
-  - **Data requests:** access and erasure requests need a process. Erasure must keep the do-not-contact hash, or the person could be contacted again.
+  - **Retention:** the periods are the owner's choice, per client, on the console's Retention page. There is no default: until one is chosen, nothing is ever deleted. Then a person must look and run it; nothing runs by itself. How long is right is a question for a lawyer.
+  - **Erasure requests:** a person can delete one lead's data on request. Hashes of its phone, email and identity stay on the do-not-contact list, so that it is not contacted again. Keeping them after an erasure request is an assumption to check with a lawyer. A person must check who is asking; the code cannot.
+  - **Not reached by a deletion:** database backups, exports, engine task records if the pipeline runs as engine tasks, and free text typed in do-not-contact reasons and settings notes (ADR-0040). Do not write names there, and set a lifetime for backups.
+  - **Access and correction requests** still need a process.
   - **Notice:** a first message should say who is writing and how the contact was found (the public website). The drafts' opt-out line covers the way to say no.
 
 ### WhatsApp Business policy

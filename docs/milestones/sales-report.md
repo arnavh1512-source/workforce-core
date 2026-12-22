@@ -84,6 +84,7 @@ Each rule was switched off in turn, the Sales tests (and the migration, app and 
 | 6 | 15 | 14 | wrapping quiet hours; the approve form after approval | the column default for "enabled" (rows are always written explicitly) |
 | 7 | 9 | 9 | business names on the board not escaped | none |
 | 8 | 12 | 12 | read_lead masking; facts stored unmasked (a real gap, fixed) | none |
+| Retention (ADR-0040) | 29 | 29 | a lead the pipeline takes while a run waits (two mutants) | none |
 
 **Real defects the tests found and fixed:**
 - "No online booking" was read as booking.
@@ -134,6 +135,7 @@ These come from the owner's GitHub stars guide. Each is listed with the interfac
 - **Real websites:** robots.txt files, page structures, how often the audit's patterns misread a real site, and whether the per-host rate is polite enough.
 - **A real business directory** and its terms of use.
 - **The owner's real offer and prices:** `config/offer.json` holds EXAMPLE values.
-- **The legal assumptions:** TRAI DND rules, whether the owner needs telemarketer registration, DPDP retention and data requests, WhatsApp opt-in.
+- **The legal assumptions:** TRAI DND rules, whether the owner needs telemarketer registration, how long to keep leads, keeping hashes after an erasure request, WhatsApp opt-in.
+- **What a deletion does not reach:** backups, exports, and engine task records if the pipeline runs as engine tasks (ADR-0040).
 - **Real operator use of the console** over weeks: whether the digest and board are what the owner needs.
 - **Deployment:** the migrations were applied only to throwaway test databases in this session's container, never to a database the owner keeps.

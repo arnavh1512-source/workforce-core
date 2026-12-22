@@ -98,7 +98,7 @@ Measurements that need a real model:
 - [ ] **Inbound quality:** run the inbound golden set (`pnpm inbound:evals`) with a real model instead of the scripted careful agent. Measure invented facts caught, false handoffs, and clarify rate.
 - [ ] **Inbound urgent patterns:** review the urgent-symptom list with a clinic, in the languages its customers use.
 - [ ] **Inbound channels:** WhatsApp Business API and a web chat widget behind `ReplyChannel`, with WhatsApp templates for replies outside the 24-hour window, if wanted. Confirm the compliance assumptions with a lawyer first (`docs/compliance-assumptions.md`).
-- [ ] **Inbound retention:** choose a retention period and build the deletion job before real conversations are stored.
+- [ ] **Inbound retention:** nothing to delete today, because conversations live in memory only. Blocker for any real store: build the deletion with it, as listed in `docs/compliance-assumptions.md` (Inbound, Retention).
 - [ ] **Fold test:** run it on real models before adding any sub-agent.
 
 ## Sales: what needs a real model, source or person (ADR-0034)
@@ -106,7 +106,9 @@ Measurements that need a real model:
 - [ ] **Real adapters** behind `PageSource` and `BusinessDirectory` (see the reference tools in `docs/milestones/sales-report.md`); keep the PoliteFetcher rules in front of them.
 - [ ] **Drafts with a real model:** how often each `sales.*` check fires and how often the owner edits a draft; then decide whether to promote any gate.
 - [ ] **Compliance review** of `docs/compliance-assumptions.md` (TRAI DND checks, DPDP retention and requests, WhatsApp opt-in) with a lawyer before the first real outreach.
-- [ ] **Retention job** for leads and facts, keeping do-not-contact hashes.
+- [x] **Retention job** for leads and facts, keeping do-not-contact hashes (ADR-0040; a person runs it).
+- [ ] **Retention choices:** set each client's two periods, decide who runs it and how often, and set a lifetime for database backups.
+- [ ] **Engine records:** if the Sales pipeline runs as engine tasks, add a deletion step for their checkpoints, outputs and messages first.
 - [ ] **Send limits:** choose the daily cap and quiet hours, then decide whether to enforce `sales_send_limits`.
 
 ## Business diagnosis: what needs a real model, file or person (ADR-0036)

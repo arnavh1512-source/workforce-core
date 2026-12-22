@@ -345,9 +345,9 @@ BEGIN
   IF s.no_reply_days IS NULL AND s.replied_days IS NULL THEN
     RAISE EXCEPTION 'no retention period is chosen for this client, so nothing is deleted' USING ERRCODE = 'WF140';
   END IF;
-  SELECT COALESCE(array_agg(d.id), '{}') INTO ids FROM wf._sales_due(p_project, p_as_of) d WHERE NOT d.in_use;
+  SELECT COALESCE(array_agg(d.id), '{}') INTO ids FROM wf._sales_due(p_project, p_as_of) d;
   PERFORM wf._sales_erase_lock(p_project, ids);
-  -- Read again under the locks: a lead that got a reply while we waited is no longer due.
+  -- Read again under the locks: a lead that got a reply, or that the pipeline took, while we waited is not deleted.
   SELECT COALESCE(array_agg(d.id), '{}') INTO again FROM wf._sales_due(p_project, p_as_of) d WHERE NOT d.in_use AND d.id = ANY (ids);
   before := wf._sales_lists_before(p_project, p_as_of);
   RETURN wf._sales_erase_checked(p_project, 'retention', again, p_as_of, before, p_fingerprint, p_operator, p_reason);
