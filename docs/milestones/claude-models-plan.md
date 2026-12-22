@@ -51,7 +51,7 @@ As found before the change:
 ## Order of work
 1. Done: items 1 to 8 above, built and tested with fakes. The per-call limits in the definitions were not raised; a cut-off reply is asked for again with more room instead.
 2. The owner lifts the M1 hold, sets a spending limit, and adds a key through the secure form.
-3. Run the 12 golden diagnosis businesses 3 times each: all Haiku, then the mix above, then all Opus. Record pass rate and **cost per finished report**.
+3. Run the 12 golden diagnosis businesses 3 times each: all Haiku, then the mix above, then all Opus. Record pass rate and **cost per finished report**. The runner is built and tested with fakes, and also covers all Sonnet: see [model-comparison.md](../quality/model-comparison.md). Expect about $90 for all four, and a higher cost cap per agent for Opus.
 4. Keep the mix only if it beats every single-model option.
 
 ## Sources

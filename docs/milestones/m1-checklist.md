@@ -118,7 +118,7 @@ Measurements that need a real model:
   - [ ] when the pipeline is first run as a queued task, check again whether client content reaches checkpoints or outputs.
 - [ ] **Sandbox** (ADR-0027) before any real client file. Blocker.
 - [ ] **Real exports** from Tally, Zoho Books, Vyapar, Busy, Petpooja, Razorpay and three banks: the presets come from invented samples.
-- [ ] **Model tiers:** price and verify a larger model for the challenger, verifier and synthesiser, then compare it with the small tier.
+- [ ] **Model tiers:** price and verify a larger model for the challenger, verifier and synthesiser, then compare it with the small tier. The prices are in, and the comparison is built with fakes: follow [model-comparison.md](../quality/model-comparison.md).
 - [ ] **The owner's test plan** in agent-prompts.md with a real model: at least 3 runs each for analysts on both tiers.
 - [ ] **False alarms** of the five checks on real drafts, before any gate is enforced.
 - [ ] **A per-client secret** for customer hashes.

@@ -193,6 +193,9 @@ describe("the total spend cap", () => {
     expect(l.reserve(0.01)).toBe(false);
     l.stop("a"); l.stop("b");
     expect(l.stopped).toBe("a");
+    const roomy = new SpendLedger(10);
+    roomy.stop("a");
+    expect(roomy.reserve(0.01)).toBe(false);
     for (const bad of [0, -1, NaN]) expect(() => new SpendLedger(bad)).toThrow();
   });
 
@@ -219,11 +222,11 @@ describe("the total spend cap", () => {
     }
   });
   it("a refused account stops everything: later calls never reach the provider", async () => {
-    let n = 0;
-    const m = meter(async () => { n++; throw new ProviderError("auth", "no"); });
+    let n = 0, counted = 0;
+    const m = meter(async () => { n++; throw new ProviderError("auth", "no"); }, 10, async () => ++counted);
     await expect(m.p.generate(q)).rejects.toThrow("no");
     await expect(m.p.generate(q)).rejects.toThrow(/refused the account/);
-    expect(n).toBe(1);
+    expect([n, counted]).toEqual([1, 0]);
   });
   it("asks for the real token count before stopping on the byte estimate", async () => {
     let n = 0;
