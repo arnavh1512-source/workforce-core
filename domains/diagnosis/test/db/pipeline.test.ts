@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateHoneytokens, HoneytokenGuard } from "../../../../src/core/honeytokens.ts";
+import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
 import type { Queue } from "../../../../src/queue/queue.ts";
 import { FakeAgentProvider, type FakeBehavior } from "../../../../src/testing/fake-agents.ts";
 import type { TaskServices } from "../../../../src/tools/types.ts";
@@ -31,7 +32,7 @@ async function diagnose(spec: ClientSpec, team: Team = {}, at?: { project: strin
   const c = at ?? (await client());
   const calls: Partial<Record<Role, number>> = {};
   const p = new DiagnosisPipeline({
-    ...c, ownership: q, owner: "w1",
+    honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, owner: "w1",
     providerFor: (role) => { calls[role] = (calls[role] ?? 0) + 1; return new FakeAgentProvider((team[role] ?? carefulTeam[role])()); },
   });
   const out = await p.run({ sector: spec.sector, kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient(spec) });
@@ -183,7 +184,7 @@ describe("the diagnosis team", () => {
     const plain = done((await diagnose(spec)).out);
     expect(plain.intake.duplicates).toMatchObject({ certain: { groups: 0, list: [], changes: [] }, possible: { groups: 0, atStake: 0 } });
     const c = await client();
-    const p = new DiagnosisPipeline({ ...c, ownership: q, owner: "w1", providerFor: (role) => new FakeAgentProvider(carefulTeam[role]()) });
+    const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, owner: "w1", providerFor: (role) => new FakeAgentProvider(carefulTeam[role]()) });
     const o = done(await p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: [...syntheticClient(spec), extra("ledger.csv", "a", ["2026-11-10"]), extra("ledger-2.csv", "b", ["2026-11-11"])] }));
     const d = o.intake.duplicates!;
     expect(d.certain).toMatchObject({ groups: 1, atStake: 900_000, list: [{ kind: "payment_out", party: "Shah Traders", why: [], copies: [{ date: "2026-11-10", rows: [{ file: "ledger.csv", row: 2 }] }, { date: "2026-11-11", rows: [{ file: "ledger-2.csv", row: 2 }] }] }] });
@@ -217,19 +218,28 @@ describe("the diagnosis team", () => {
     const files = syntheticClient({ sector: "cafe", plants: ["loss_item"] });
     const row = files[1]!.records.find((r) => r.type === "item" && r.data.name === "Combo offer")! as { data: { name: string } };
     row.data.name = tokens[0]!.token;
-    const seen: string[][] = [], calls: string[] = [];
-    const p = new DiagnosisPipeline({ ...c, ownership: q, owner: "w1", honeytokens: new HoneytokenGuard(tokens), onHoneytoken: async (...x) => void seen.push(x), providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
+    const seen: string[][] = [], calls: string[] = [], audit = new MemoryEventSink();
+    const p = new DiagnosisPipeline({ ...c, ownership: q, owner: "w1", honeytokens: new HoneytokenGuard(tokens), audit, onHoneytoken: async (...x) => void seen.push(x), providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
     await expect(p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files })).rejects.toThrow();
     expect(seen.length).toBeGreaterThan(0);
+    expect(audit.events.filter((e) => e.type === "honeytoken_tripped").length).toBeGreaterThan(0);
+    expect(JSON.stringify(audit.events)).not.toContain(tokens[0]!.token);
     expect(JSON.stringify(seen)).not.toContain(tokens[0]!.token);
     expect(calls).not.toContain("synthesiser");
     expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.diag_reports WHERE project_id = $1`, [c.project])).rows[0].n).toBe(0);
   });
 
+  it("does not exist without a honeytoken scanner and an audit sink", async () => {
+    const c = await client();
+    const d = { ...c, ownership: q, owner: "w1", providerFor: (r: Role) => new FakeAgentProvider(carefulTeam[r]()), honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink() };
+    expect(() => new DiagnosisPipeline({ ...d, honeytokens: undefined as never })).toThrow(/honeytoken scanner/);
+    expect(() => new DiagnosisPipeline({ ...d, audit: undefined as never })).toThrow(/audit/);
+  });
+
   it("no files and no records: says so, and calls no model", async () => {
     const c = await client();
     const calls: string[] = [];
-    const p = new DiagnosisPipeline({ ...c, ownership: q, owner: "w1", providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
+    const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, owner: "w1", providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
     expect(await p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: [] })).toMatchObject({ status: "no_data" });
     expect(calls).toEqual([]);
   });

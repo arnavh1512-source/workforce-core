@@ -5,6 +5,9 @@ import { MIN_RUNS, runEval, type EvalReport } from "../../../src/quality/evals.t
 import { loadGolden } from "../../../src/quality/golden.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
 import { FakeAgentProvider, type FakeBehavior } from "../../../src/testing/fake-agents.ts";
+import { HoneytokenGuard } from "../../../src/core/honeytokens.ts";
+import { MemoryEventSink } from "../../../src/tools/gateway.ts";
+import type { GatewayEventSink } from "../../../src/tools/types.ts";
 import { MemoryLanes } from "../../../src/tools/lane.ts";
 import { ToolRegistry } from "../../../src/tools/registry.ts";
 import { FakeWebChat, FakeWhatsApp } from "./channels.ts";
@@ -34,7 +37,7 @@ export function fixtureHost(now: () => Date): InboundHost {
 }
 
 /** A responder wired with fakes: fake channels, in-memory ownership and lanes, a scripted model. */
-export async function fakeResponder(opts: { behaviour: FakeBehavior; now: () => Date; prompt?: (clientId: string) => { version: string; text: string }; host?: InboundHost }) {
+export async function fakeResponder(opts: { behaviour: FakeBehavior; now: () => Date; prompt?: (clientId: string) => { version: string; text: string }; host?: InboundHost; honeytokens?: HoneytokenGuard; audit?: GatewayEventSink }) {
   const host = opts.host ?? fixtureHost(opts.now);
   const { registry, definition } = await inboundRuntime(host);
   const channels = { web_chat: new FakeWebChat(), whatsapp: new FakeWhatsApp() };
@@ -47,6 +50,9 @@ export async function fakeResponder(opts: { behaviour: FakeBehavior; now: () => 
     ownership: new MemoryOwnership(),
     lane: (c) => lanes.for(c),
     owner: "responder-1",
+    // Fakes: nothing is planted and nothing is kept. A real run loads the scanner and writes to wf.audit_log.
+    honeytokens: opts.honeytokens ?? new HoneytokenGuard([]),
+    audit: opts.audit ?? new MemoryEventSink(),
     now: opts.now,
   };
   return { responder: new Responder(deps), host, channels, lanes, modelCalls: () => modelCalls };

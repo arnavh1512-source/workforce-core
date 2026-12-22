@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { carefulAgent } from "../../src/fakes/careful-agent.ts";
-import { OPT_IN_REPLY, OPT_OUT_REPLY } from "../../src/responder.ts";
-import { fakeResponder } from "../../src/runtime.ts";
+import { generateHoneytokens, HoneytokenGuard } from "../../../../src/core/honeytokens.ts";
+import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
+import { OPT_IN_REPLY, OPT_OUT_REPLY, Responder, type ResponderDeps } from "../../src/responder.ts";
+import { fakeResponder, fixtureHost } from "../../src/runtime.ts";
 import { isOptOut } from "../../src/safety.ts";
 
 /** Security review M3: STOP is never lost, and ordinary sentences with "stop" in them opt nobody out. */
@@ -115,5 +117,34 @@ describe("STOP while another message is being answered", () => {
     r.channels.web_chat.deliver = async () => { throw new Error("channel down"); };
     await expect(say("STOP")).rejects.toThrow(/channel down/);
     expect(conv().optedOut).toBe(true);
+  });
+});
+
+/** Security review M8: the responder cannot run unwatched. */
+describe("the honeytoken scanner and the audit sink", () => {
+  it("are required", async () => {
+    const r = await fakeResponder({ behaviour: carefulAgent, now });
+    const deps = (r.responder as unknown as { d: ResponderDeps }).d;
+    expect(() => new Responder({ ...deps, honeytokens: undefined as never })).toThrow(/honeytoken scanner/);
+    expect(() => new Responder({ ...deps, audit: undefined as never })).toThrow(/audit/);
+  });
+  it("a planted token in the knowledge base stops the run: a person, no model reply, audited by hint only", async () => {
+    const tokens = generateHoneytokens("smile-dental"), audit = new MemoryEventSink();
+    const host = fixtureHost(now);
+    const r = await fakeResponder({ behaviour: carefulAgent, now, host, honeytokens: new HoneytokenGuard(tokens), audit });
+    const view = host.forIdentity({ projectId: "smile-dental" });
+    view.kb.facts.push({ id: "planted", topic: "opening hours", text: tokens[0]!.token });
+    const out = await r.responder.handle({ clientId: "smile-dental", channel: "web_chat", customer: "h1", text: "What are your opening hours?" });
+    expect(out).toMatchObject({ kind: "handoff" });
+    expect(audit.events.filter((e) => e.type === "honeytoken_tripped")).toHaveLength(1);
+    expect(JSON.stringify([audit.events, view.handoffs(), r.channels.web_chat.delivered])).not.toContain(tokens[0]!.token);
+    expect(view.handoffs()[0]!.note).toMatch(/honeytoken/);
+  });
+  it("a token in the customer's own message never reaches the model, and that is audited", async () => {
+    const tokens = generateHoneytokens("smile-dental"), audit = new MemoryEventSink();
+    const r = await fakeResponder({ behaviour: carefulAgent, now, honeytokens: new HoneytokenGuard(tokens), audit });
+    expect(await r.responder.handle({ clientId: "smile-dental", channel: "web_chat", customer: "h2", text: `hours? ${tokens[0]!.token}` })).toMatchObject({ kind: "handoff" });
+    expect(r.modelCalls()).toBe(0);
+    expect(audit.events.map((e) => [e.type, e.detail?.where])).toEqual([["honeytoken_tripped", "prompt"]]);
   });
 });

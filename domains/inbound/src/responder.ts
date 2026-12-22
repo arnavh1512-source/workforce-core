@@ -1,10 +1,12 @@
 import type { AgentDefinition } from "../../../src/agents/loader.ts";
 import { selectModel } from "../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../src/agents/runtime.ts";
-import type { HoneytokenGuard } from "../../../src/core/honeytokens.ts";
+import { trippedWhere, type HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import type { PriceTable } from "../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../src/providers/types.ts";
-import { MemoryEventSink, ToolGateway } from "../../../src/tools/gateway.ts";
+import { recordPromptTrip } from "../../../src/tools/audit-sink.ts";
+import { ToolGateway } from "../../../src/tools/gateway.ts";
+import type { GatewayEventSink } from "../../../src/tools/types.ts";
 import type { ToolRegistry } from "../../../src/tools/registry.ts";
 import type { TaskServices } from "../../../src/tools/types.ts";
 import type { ReplyChannel } from "./channels.ts";
@@ -46,7 +48,10 @@ export type ResponderDeps = {
   channels: Record<"web_chat" | "whatsapp", ReplyChannel>;
   ownership: Ownership;
   lane: (clientId: string) => Lane;
-  honeytokens?: HoneytokenGuard;
+  /** ADR-0031. No scanner, no run: load it from the database (guardLoader). */
+  honeytokens: HoneytokenGuard;
+  /** Every tool call, refusal and trip. In a real run this is AuditSink over the queue (wf.audit_log). */
+  audit: GatewayEventSink;
   owner: string;
   now?: () => Date;
 };
@@ -67,6 +72,8 @@ export class Responder {
   private readonly d: ResponderDeps;
   private readonly now: () => Date;
   constructor(d: ResponderDeps) {
+    if (!d.honeytokens) throw new Error("the responder does not run without a honeytoken scanner");
+    if (!d.audit) throw new Error("the responder does not run without an audit sink");
     this.d = d;
     this.now = d.now ?? (() => new Date());
   }
@@ -115,9 +122,9 @@ export class Responder {
     // 5. The agent drafts a reply.
     const prompt = this.d.prompt(m.clientId);
     const def: AgentDefinition = { ...this.d.definition, instructions: prompt.text };
-    const session = new ToolGateway(this.d.registry, new MemoryEventSink()).openSession(
+    const session = new ToolGateway(this.d.registry, this.d.audit).openSession(
       { agentId: def.id, projectId: m.clientId, objectiveId: `inbound:${m.clientId}`, taskId: `inbound:${conversationId}`, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
-      def.tools, def.outputSchema, { ...(this.d.honeytokens ? { honeytokens: this.d.honeytokens } : {}) },
+      def.tools, def.outputSchema, { honeytokens: this.d.honeytokens },
     );
     const conv = view.conversation(conversationId)!;
     const input = {
@@ -126,7 +133,11 @@ export class Responder {
       channel: m.channel,
       today: this.now().toISOString().slice(0, 10),
     };
-    const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, model: selectModel(def), prices: this.d.prices, ...(this.d.honeytokens ? { honeytokens: this.d.honeytokens } : {}) });
+    const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, model: selectModel(def), prices: this.d.prices, honeytokens: this.d.honeytokens });
+    // A trip goes to a person whatever else happened, and is written down even if the customer has opted out.
+    const trip = session.honeytoken;
+    if (trip && trippedWhere("detail" in run ? String(run.detail) : "") === "prompt") await recordPromptTrip(this.d.audit, session, trip);
+    if (trip) return this.toPerson(m, conversationId, "other", `the responder stopped: it reached a honeytoken (${trip.hint})`, [], prompt.version);
     if (optedOut()) return { kind: "ignored_opted_out" }; // STOP arrived meanwhile: nothing is booked or sent
     if (run.status !== "submitted") return this.toPerson(m, conversationId, "other", `the responder stopped (${run.status})`, [], prompt.version);
     const draft = run.output as ReplyDraft & { holdKey?: string };

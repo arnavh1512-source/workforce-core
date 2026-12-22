@@ -68,6 +68,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | An agent with more than 30 tools does not load | `src/tools/registry.ts` | `test/unit/agents.loader.test.ts` |
 | A rule needs 2+ pieces of evidence and a person to apply it; active rule lines are capped; rules expire unless re-justified | migration 0023 (WF108 to WF110) | `test/db/rule-hygiene.test.ts` |
 | A honeytoken in a prompt or tool result stops the run and cancels the objective; the token is never logged in full; no scanner means no run | `src/core/honeytokens.ts`, gateway, runtime, migration 0025 | `test/unit/honeytokens.test.ts`; `test/db/honeytokens.test.ts` |
+| The Sales, Diagnosis and Inbound pipelines cannot be built without a honeytoken scanner and an audit sink; a trip is written to the audit log by hint. In Sales and Diagnosis it stops the run; in Inbound the conversation goes to a person. It does not cancel an objective or raise a console alert unless the caller does so. The fakes and the golden eval pass an empty scanner and a memory sink, on purpose | the constructors in each `pipeline.ts` and `responder.ts`; `src/tools/audit-sink.ts` | `domains/sales/test/db/pipeline.test.ts`; `domains/diagnosis/test/db/pipeline.test.ts`; `domains/inbound/test/unit/consent.test.ts` |
 | Golden sets have 10+ examples and are read-only to agents in memory | `src/quality/golden.ts` | `test/unit/evals.test.ts` |
 
 ## Inbound responder (ADR-0032)

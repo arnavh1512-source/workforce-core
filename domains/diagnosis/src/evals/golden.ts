@@ -1,3 +1,5 @@
+import { HoneytokenGuard } from "../../../../src/core/honeytokens.ts";
+import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
 import { MIN_RUNS, runEval, type EvalReport } from "../../../../src/quality/evals.ts";
 import { loadGolden } from "../../../../src/quality/golden.ts";
 import { FakeAgentProvider } from "../../../../src/testing/fake-agents.ts";
@@ -20,7 +22,7 @@ export async function runExample(e: Example, team: Team = carefulTeam, using: Pa
   const services = memoryServices();
   const own = new MemoryOwnership();
   let modelRuns = 0;
-  const p = new DiagnosisPipeline({ project: "golden", services, owner: "w1", ownership: { ownClaim: own.ownClaim.bind(own), ownRelease: own.ownRelease.bind(own), ownRenew: async () => true }, providerFor: (r) => (modelRuns++, using.providerFor?.(r) ?? new FakeAgentProvider(team[r]())), ...(using.models ? { models: using.models } : {}) });
+  const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), /* invented data, no database: nothing planted, nothing to keep */ project: "golden", services, owner: "w1", ownership: { ownClaim: own.ownClaim.bind(own), ownRelease: own.ownRelease.bind(own), ownRenew: async () => true }, providerFor: (r) => (modelRuns++, using.providerFor?.(r) ?? new FakeAgentProvider(team[r]())), ...(using.models ? { models: using.models } : {}) });
   const out = await p.run({ sector: e.sector, kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: e.sector, plants: e.plants }) });
   const problems: string[] = [];
   if (out.status !== "done") return { ok: false, problems: [`the run ended ${out.status}`], out, modelRuns, costUsd: p.costUsd, agentRuns: p.agentRuns };

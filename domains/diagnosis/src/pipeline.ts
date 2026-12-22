@@ -7,9 +7,10 @@ import { runAgent, type RunOptions, type RuntimeState } from "../../../src/agent
 import { HoneytokenTripped, trippedWhere, type HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
 import type { Effort, ModelProvider } from "../../../src/providers/types.ts";
-import { MemoryEventSink, ToolGateway } from "../../../src/tools/gateway.ts";
+import { recordPromptTrip } from "../../../src/tools/audit-sink.ts";
+import { ToolGateway } from "../../../src/tools/gateway.ts";
 import { ToolRegistry } from "../../../src/tools/registry.ts";
-import type { TaskServices } from "../../../src/tools/types.ts";
+import type { GatewayEventSink, TaskServices } from "../../../src/tools/types.ts";
 import { intakeDuplicates, type IntakeDuplicates } from "./compute/duplicates.ts";
 import { COMPUTES } from "./compute/index.ts";
 import type { IngestResult } from "./ingest/readers.ts";
@@ -55,7 +56,9 @@ export type DiagnosisDeps = {
   concurrency?: number;
   allocator?: NonNullable<RunOptions["allocator"]>;
   /** ADR-0033. A trip stops the whole run; onHoneytoken lets the caller cancel the objective and alert a person. */
-  honeytokens?: HoneytokenGuard;
+  honeytokens: HoneytokenGuard;
+  /** Every tool call, refusal and trip. In a real run this is AuditSink over the queue (wf.audit_log). */
+  audit: GatewayEventSink;
   onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
 };
 /** What each agent run used and how it ended. */
@@ -104,6 +107,8 @@ export class DiagnosisPipeline {
   private readonly prices = new PriceTable(ANTHROPIC_PRICES);
   constructor(d: DiagnosisDeps) {
     if (!Number.isInteger(d.concurrency ?? MAX_CONCURRENCY) || (d.concurrency ?? MAX_CONCURRENCY) < 1 || (d.concurrency ?? 1) > MAX_CONCURRENCY) throw new Error(`diagnosis concurrency must be 1 to ${MAX_CONCURRENCY}`);
+    if (!d.honeytokens) throw new Error("the diagnosis pipeline does not run without a honeytoken scanner");
+    if (!d.audit) throw new Error("the diagnosis pipeline does not run without an audit sink");
     this.d = d;
   }
 
@@ -253,8 +258,8 @@ export class DiagnosisPipeline {
   private agent<R extends Role>(role: R, defs: Record<Role, AgentDefinition>, registry: ToolRegistry, input: object): Promise<{ ok: true; output: Output<R> } | { ok: false; detail: string }> {
     return this.slot(async () => {
       const def = defs[role];
-      const guard = this.d.honeytokens ? { honeytokens: this.d.honeytokens } : {};
-      const session = new ToolGateway(registry, new MemoryEventSink()).openSession(
+      const guard = { honeytokens: this.d.honeytokens };
+      const session = new ToolGateway(registry, this.d.audit).openSession(
         { agentId: def.id, projectId: this.d.project, objectiveId: `diagnosis:${this.d.project}`, taskId: `diagnosis:${role}`, grantedPermissions: new Set(def.permissions), quarantined: false },
         def.tools, def.outputSchema, { services: this.d.services, ...guard },
       );
@@ -267,6 +272,7 @@ export class DiagnosisPipeline {
       this.agentRuns.push({ role, model: r.model, effort: override?.effort ?? def.effort ?? null, status: r.status, reason: r.status === "failed" ? r.reason : null, usage: r.state.usage, costUsd: r.state.costUsd, durationMs: r.durationMs });
       if (session.honeytoken && r.status === "failed") {
         const where = trippedWhere(r.detail);
+        if (where === "prompt") await recordPromptTrip(this.d.audit, session, session.honeytoken);
         await this.d.onHoneytoken?.(session.honeytoken.area, session.honeytoken.hint, where);
         throw new HoneytokenTripped(session.honeytoken, where);
       }

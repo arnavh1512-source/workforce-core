@@ -95,6 +95,7 @@ Measurements that need a real model:
 - [ ] **ADR-0037 on the real API:** cache reads appear in `usage`; a resumed run is accepted; how often replies are cut off; whether the token count, 10% margin and timeouts hold.
 - [ ] **Shared limits:** replace `DEFAULT_SHARED_LIMITS` with the provider's real limits, and check the limit-hit rate in `pnpm allocator:sim` against real 429s.
 - [ ] **Honeytoken plants:** plant the tokens in real places (a real secrets store entry, a DNS name that resolves to nothing, an internal service name, an unshared directory on the deployment) and connect an alert channel beyond the console.
+- [ ] **Pipeline wiring:** where Sales, Diagnosis and Inbound are started for real, pass `guardLoader(queue)`, `AuditSink(queue, ...)` and an `onHoneytoken` that alerts a person. Inbound has no claimed task, so it needs a new database function to raise a console alert (ADR-0031).
 - [ ] **Inbound quality:** run the inbound golden set (`pnpm inbound:evals`) with a real model instead of the scripted careful agent. Measure invented facts caught, false handoffs, and clarify rate.
 - [ ] **Inbound urgent patterns:** review the urgent-symptom list with a clinic, in the languages its customers use.
 - [ ] **Inbound channels:** WhatsApp Business API and a web chat widget behind `ReplyChannel`, with WhatsApp templates for replies outside the 24-hour window, if wanted. Confirm the compliance assumptions with a lawyer first (`docs/compliance-assumptions.md`).

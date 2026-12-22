@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { generateHoneytokens, HoneytokenGuard, HoneytokenTripped } from "../../../../src/core/honeytokens.ts";
+import { AuditSink } from "../../../../src/tools/audit-sink.ts";
+import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
 import { FakeAgentProvider, type FakeBehavior } from "../../../../src/testing/fake-agents.ts";
 import type { TaskServices } from "../../../../src/tools/types.ts";
 import type { Queue } from "../../../../src/queue/queue.ts";
@@ -10,7 +13,7 @@ import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 import { fakeWeb } from "../../src/fakes.ts";
 import { carefulDrafter, carefulPlanner, carefulResearcher, carefulReviewer } from "../../src/fakes/agents.ts";
 import { loadOffer } from "../../src/offer.ts";
-import { MAX_CONCURRENCY, ROLES, SalesPipeline, salesDefinitions, salesRegistry, type Role } from "../../src/pipeline.ts";
+import { MAX_CONCURRENCY, ROLES, SalesPipeline, salesDefinitions, salesRegistry, type PipelineDeps, type Role } from "../../src/pipeline.ts";
 
 /** Sales batch 5: six roles, concurrency 6, one owner per lead, isolation. Fakes only. */
 const NOW = new Date("2026-12-10T10:00:00Z");
@@ -19,12 +22,12 @@ let db: TestDb, q: Queue, svc: Record<string, TaskServices> = {};
 const slow = (b: FakeBehavior, ms = 15): FakeBehavior => async (t) => ({ delayMs: ms, then: await b(t) });
 const careful: Record<string, FakeBehavior> = { researcher: slow(carefulResearcher), drafter: slow(carefulDrafter()), reviewer: carefulReviewer, "followup-planner": carefulPlanner };
 let modelCalls: Record<string, number> = {};
-async function pipeline(project: string, owner: string, behaviours: Record<string, FakeBehavior> = careful, extra: { concurrency?: number } = {}) {
+async function pipeline(project: string, owner: string, behaviours: Record<string, FakeBehavior> = careful, extra: Partial<PipelineDeps> = {}) {
   const w = fakeWeb(() => NOW);
   const registry = salesRegistry({ ...w, now: () => NOW });
   const definitions = await salesDefinitions(registry);
   return new SalesPipeline({
-    project, services: svc[project]!, registry, definitions, fetcher: w.fetcher, offer, now: () => NOW, owner, ownership: q,
+    project, services: svc[project]!, registry, definitions, honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), fetcher: w.fetcher, offer, now: () => NOW, owner, ownership: q,
     providerFor: (role: Role) => new FakeAgentProvider((t) => ((modelCalls[role] = (modelCalls[role] ?? 0) + 1), behaviours[role]!(t))),
     ...extra,
   });
@@ -45,7 +48,7 @@ const addLeads = async (project: string, n: number) => {
 beforeAll(async () => {
   db = await freshDb();
   q = queueFor(db);
-  for (const p of ["sp-a", "sp-b", "sp-c"]) {
+  for (const p of ["sp-a", "sp-b", "sp-c", "sp-h"]) {
     await objectiveFor(q, p, chainPlan([{ key: "t1" }]));
     svc[p] = (await claimServices(q, p, `w-${p}`)).services;
   }
@@ -53,6 +56,33 @@ beforeAll(async () => {
 afterAll(async () => db?.drop());
 
 describe("the sales pipeline", () => {
+  it("does not exist without a honeytoken scanner and an audit sink", async () => {
+    await expect(pipeline("sp-h", "w", careful, { honeytokens: undefined as never })).rejects.toThrow(/honeytoken scanner/);
+    await expect(pipeline("sp-h", "w", careful, { audit: undefined as never })).rejects.toThrow(/audit/);
+  });
+
+  it("a honeytoken in what an agent reads stops the whole run; the trip and the tool calls reach wf.audit_log, by hint only", async () => {
+    const tokens = generateHoneytokens("sp-h");
+    const before = seq;
+    const ids = await addLeads("sp-h", 3);
+    seq = before; // the other tests pick their sites by this counter
+    await db.pool.query(`UPDATE wf.sales_leads SET business_name = $1 WHERE id = $2`, [tokens[0]!.token, ids[0]]);
+    const failures: string[] = [], seen: string[][] = [];
+    modelCalls = {};
+    const p = await pipeline("sp-h", "w", careful, { concurrency: 1, honeytokens: new HoneytokenGuard(tokens), audit: new AuditSink(q, (m) => failures.push(m)), onHoneytoken: async (...x) => void seen.push(x) });
+    await expect(p.run(ids)).rejects.toThrow(HoneytokenTripped);
+    await expect(p.run([ids[1]!])).rejects.toThrow(HoneytokenTripped); // stays stopped
+    await db.pool.query(`UPDATE wf.sales_leads SET status = 'sent_manually' WHERE id = $1`, [ids[2]]);
+    await expect(p.planFollowUps([ids[2]!], "2026-12-10")).rejects.toThrow(HoneytokenTripped); // no agent runs again
+    expect(modelCalls.drafter).toBeUndefined();
+    expect(seen).toEqual([[expect.any(String), expect.stringContaining("…"), "tool_result"]]);
+    expect(failures).toEqual([]);
+    const log = (await db.pool.query(`SELECT action, subject, detail FROM wf.audit_log WHERE detail->>'project' = 'sp-h' ORDER BY id`)).rows;
+    expect(log.map((r) => r.action)).toEqual(expect.arrayContaining(["tool:tool_started", "tool:honeytoken_tripped"]));
+    expect(log.find((r) => r.action === "tool:honeytoken_tripped").subject).toBe(`sales:researcher:${ids[0]}`);
+    expect(JSON.stringify([log, seen])).not.toContain(tokens[0]!.token);
+  });
+
   it("six roles with the fewest tools; none can send, approve or mark sent; deterministic roles use no model", async () => {
     const w = fakeWeb();
     const defs = await salesDefinitions(salesRegistry(w));

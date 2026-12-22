@@ -7,9 +7,10 @@ import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../qu
 import { ToolGateway, untrustedWithWrites } from "../tools/gateway.ts";
 import { ConfigError } from "../core/errors.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
-import type { GatewayEvent, GatewayEventSink, OperationLedger, TaskServices } from "../tools/types.ts";
+import type { OperationLedger, TaskServices } from "../tools/types.ts";
 import { composeFeedback } from "../quality/findings.ts";
 import { databaseLane } from "../tools/lane.ts";
+import { AuditSink } from "../tools/audit-sink.ts";
 import { guardLoader, trippedWhere, type HoneytokenGuard } from "../core/honeytokens.ts";
 
 export type WorkerEngineOptions = {
@@ -536,21 +537,6 @@ export function initialTaint(ctx: TaskContext, checkpoint: { taint: { tainted: b
 export function envelopeTrust(ctx: TaskContext): "trusted" | "untrusted" {
   const untrusted = ctx.inputs.some((i) => i.trust === "untrusted") || (ctx.messages ?? []).some((m) => m.from.startsWith("task:"));
   return untrusted ? "untrusted" : "trusted";
-}
-
-/** Every gateway event goes to the audit log; a failed audit write is reported, never hidden. */
-class AuditSink implements GatewayEventSink {
-  private readonly queue: Queue;
-  private readonly onFailure: (message: string) => void;
-  constructor(queue: Queue, onFailure: (message: string) => void) {
-    this.queue = queue;
-    this.onFailure = onFailure;
-  }
-  async record(e: GatewayEvent): Promise<void> {
-    await this.queue.audit(`tool:${e.type}`, e.taskId, { agent: e.agentId, tool: e.tool, ...(e.detail ?? {}) }).catch((err: Error) =>
-      this.onFailure(`audit write failed for tool:${e.type} on ${e.taskId}: ${err.message}`),
-    );
-  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

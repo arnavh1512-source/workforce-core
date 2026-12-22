@@ -1,3 +1,5 @@
+import { HoneytokenGuard } from "../../../../src/core/honeytokens.ts";
+import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -148,7 +150,7 @@ describe("consent", () => {
   it("a run with a live provider: observed in the intake and the stored report; refused once enforced, before any model call", async () => {
     let calls = 0;
     // A fake that says it is live. No real provider is built.
-    const run = async (p: string, services: TaskServices, live: boolean) => new DiagnosisPipeline({ project: p, services, ownership: q, owner: "w1", providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live, generate: (x, o) => { calls++; return f.generate(x, o); } }; } })
+    const run = async (p: string, services: TaskServices, live: boolean) => new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), project: p, services, ownership: q, owner: "w1", providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live, generate: (x, o) => { calls++; return f.generate(x, o); } }; } })
       .run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: "cafe", plants: [] }) });
     const p = project(), { services } = await worker(p);
     await grant(p, { ai: false });
@@ -173,6 +175,7 @@ describe("consent", () => {
     await grant(p, { days: 0 });
     const sonnet = { model: "claude-sonnet-5-6", tier: "medium" as const, justification: "comparison" };
     const run = (models?: Partial<Record<Role, typeof sonnet>>) => new DiagnosisPipeline({
+      honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(),
       project: p, services, ownership: q, owner: "w1",
       ...(models ? { models } : {}),
       providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live: true, generate: (x, o) => f.generate(x, o) }; },

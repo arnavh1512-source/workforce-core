@@ -29,6 +29,8 @@ Least privilege and the sandbox (ADR-0027) limit what an agent can reach. They d
    - The worker reports it (`wf.honeytoken_tripped`, fenced), which cancels the whole objective, including the parent and sibling tasks, and raises a security alert. The orchestrator path does the same for objective-level trips.
 5. **Never logged in full.** Alerts and audit entries carry only a hint: the area and the first 4 characters. The database rejects a report that carries more.
 6. **Fail closed.** If the scanner cannot load, the task fails. It does not run unscanned.
+**Domain pipelines** (added after the security review). The Sales, Diagnosis and Inbound pipelines do not go through the worker engine, so each takes a `HoneytokenGuard` and an audit sink as required dependencies and throws without them. In a real run these are `guardLoader(queue)` and `AuditSink` over the queue (`wf.audit_event`, so the entries are in `wf.audit_log`). A trip is recorded by hint. Sales and Diagnosis stop the run and call `onHoneytoken`; Inbound hands the conversation to a person. Cancelling the objective and raising an alert needs `wf.honeytoken_tripped`, which needs a claimed task: a caller that has one does it in `onHoneytoken`. There is no function a worker may call to raise a security alert without a task, so an Inbound trip is in the audit log only.
+
 7. **This is one layer, not a replacement.** Honeytokens only detect, and only when a token is touched. They do not replace:
    - the sandbox and network allowlist (ADR-0027);
    - least-privilege tools and roles (ADR-0013 and ADR-0023);

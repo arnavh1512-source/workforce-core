@@ -5,10 +5,12 @@ import { selectModel } from "../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../src/agents/runtime.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../src/providers/types.ts";
-import { MemoryEventSink, ToolGateway, type ToolSession } from "../../../src/tools/gateway.ts";
+import { ToolGateway, type ToolSession } from "../../../src/tools/gateway.ts";
+import { HoneytokenTripped, trippedWhere, type HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import { ToolRegistry } from "../../../src/tools/registry.ts";
-import type { TaskServices } from "../../../src/tools/types.ts";
+import type { GatewayEventSink, TaskServices } from "../../../src/tools/types.ts";
 import type { SiteAudit } from "./audit.ts";
+import { recordPromptTrip } from "../../../src/tools/audit-sink.ts";
 import { maskContacts, type ContactSecret } from "./contact.ts";
 import { storeDraft } from "./drafts.ts";
 import type { Offer } from "./offer.ts";
@@ -74,6 +76,12 @@ export type PipelineDeps = {
   concurrency?: number;
   scoreThreshold?: number;
   maxDraftAttempts?: number;
+  /** ADR-0031. No scanner, no run: load it from the database (guardLoader). A trip stops the whole run. */
+  honeytokens: HoneytokenGuard;
+  /** Every tool call, refusal and trip. In a real run this is AuditSink over the queue (wf.audit_log). */
+  audit: GatewayEventSink;
+  /** So the caller can alert a person and cancel the objective. */
+  onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
 };
 
 export type LeadOutcome =
@@ -86,32 +94,52 @@ export class SalesPipeline {
   private readonly d: PipelineDeps;
   private active = 0;
   maxActive = 0;
+  /** Set by the first trip; nothing runs after it. */
+  private tripped: HoneytokenTripped | null = null;
   readonly prices = new PriceTable(ANTHROPIC_PRICES);
   constructor(d: PipelineDeps) {
     if ((d.concurrency ?? MAX_CONCURRENCY) > MAX_CONCURRENCY || (d.concurrency ?? 1) < 1) throw new Error(`sales concurrency must be 1 to ${MAX_CONCURRENCY}`);
     for (const r of ROLES) if (!d.definitions[r]) throw new Error(`missing role ${r}`);
+    if (!d.honeytokens) throw new Error("the sales pipeline does not run without a honeytoken scanner");
+    if (!d.audit) throw new Error("the sales pipeline does not run without an audit sink");
     this.d = d;
+  }
+
+  /** After a run or call: a planted token stops everything. A trip in a prompt leaves no gateway event, so it is written here. */
+  private async stopIfTripped(session: ToolSession, detail: string): Promise<void> {
+    const m = session.honeytoken;
+    if (!m) return;
+    const where = trippedWhere(detail);
+    this.tripped ??= new HoneytokenTripped(m, where);
+    if (where === "prompt") await recordPromptTrip(this.d.audit, session, m);
+    await this.d.onHoneytoken?.(m.area, m.hint, where);
+    throw this.tripped;
   }
 
   private session(role: Role, leadId: string): ToolSession {
     const def = this.d.definitions[role];
-    return new ToolGateway(this.d.registry, new MemoryEventSink()).openSession(
+    if (this.tripped) throw this.tripped;
+    return new ToolGateway(this.d.registry, this.d.audit).openSession(
       { agentId: def.id, projectId: this.d.project, objectiveId: `sales:${this.d.project}`, taskId: `sales:${role}:${leadId}`, grantedPermissions: new Set(def.permissions), quarantined: false },
-      def.tools, def.outputSchema, { services: this.d.services },
+      def.tools, def.outputSchema, { services: this.d.services, honeytokens: this.d.honeytokens },
     );
   }
 
   /** A model role: run the agent; its output is untrusted whenever it read untrusted content. */
   private async agent(role: Role, leadId: string, input: unknown): Promise<{ ok: true; output: unknown } | { ok: false; detail: string }> {
     const def = this.d.definitions[role];
-    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session: this.session(role, leadId), model: selectModel(def), prices: this.prices });
+    const session = this.session(role, leadId);
+    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session, model: selectModel(def), prices: this.prices, honeytokens: this.d.honeytokens });
+    await this.stopIfTripped(session, "detail" in r ? String(r.detail) : "");
     return r.status === "submitted" ? { ok: true, output: r.output } : { ok: false, detail: `${r.status}${"detail" in r ? `: ${r.detail}` : ""}` };
   }
 
   /** A deterministic role: its one tool, under its own identity and permissions, without a model. */
   private async tool<T>(role: Role, leadId: string): Promise<T | { refused: string }> {
     const def = this.d.definitions[role];
-    const r = await this.session(role, leadId).invoke(def.tools[0]!, { leadId });
+    const session = this.session(role, leadId);
+    const r = await session.invoke(def.tools[0]!, { leadId });
+    await this.stopIfTripped(session, "tool results");
     if (r.status !== "ok") throw new Error(`${def.tools[0]} ${r.status}: ${"refusal" in r ? r.refusal.message : "message" in r ? r.message : ""}`);
     return r.data as T | { refused: string };
   }
@@ -121,7 +149,7 @@ export class SalesPipeline {
     const out: LeadOutcome[] = new Array(leadIds.length);
     let next = 0;
     const worker = async () => {
-      while (next < leadIds.length) {
+      while (next < leadIds.length && !this.tripped) {
         const i = next++;
         this.active++;
         this.maxActive = Math.max(this.maxActive, this.active);
@@ -132,7 +160,12 @@ export class SalesPipeline {
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(limit, leadIds.length) }, worker));
+    if (this.tripped) throw this.tripped;
+    // Every worker is let finish, so no lead is left owned when the caller hears of a failure.
+    const ended = await Promise.allSettled(Array.from({ length: Math.min(limit, leadIds.length) }, worker));
+    if (this.tripped) throw this.tripped;
+    const failure = ended.find((e) => e.status === "rejected");
+    if (failure) throw failure.reason;
     return out;
   }
 
