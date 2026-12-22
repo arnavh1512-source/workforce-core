@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ImportError } from "../../../../src/ingest/csv.ts";
 import type { RowError } from "../../../../src/ingest/mapping.ts";
 import { PdfError } from "../../../../src/ingest/pdf.ts";
-import { foldText, mask as last4, maskPlain, maskSensitive, maskSplit } from "../../../../src/ingest/sensitive.ts";
+import { foldText, mask as last4, maskMore, maskPlain, maskSplit } from "../../../../src/ingest/sensitive.ts";
 import { localDayOf, toZonedIso } from "../../../../src/ingest/time.ts";
 import { normalisePhone, parseAmount, parseDate, type DateOrder } from "../../../../src/ingest/values.ts";
 import { excelSerialDate } from "../../../../src/ingest/xlsx.ts";
@@ -75,7 +75,7 @@ export function clean(raw: string): string {
   // Longer than any field keeps. A word cut in two is dropped, so no half number is left bare.
   if (t.length > 4000) t = t.slice(0, 4000).replace(/ [^ ]*$/, "");
   const plain = maskPlain(maskShapes(t)), folded = foldText(plain);
-  const masked = maskSensitive(folded === plain ? plain : maskPlain(maskShapes(folded)));
+  const masked = maskMore(folded === plain ? plain : maskPlain(maskShapes(folded)));
   return masked === folded ? plain : masked;
 }
 /** A value quoted in an error: masked first, then shortened, so a cut never leaves half a number bare. */

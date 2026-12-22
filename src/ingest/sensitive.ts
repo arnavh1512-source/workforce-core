@@ -114,6 +114,8 @@ const MOBILE: Record<"space" | "dash" | "dot" | "glued", ReadonlySet<string>> = 
   dot: new Set(["55", "334", "433", "343", "244", "442", "22222"]),
   glued: new Set(["55", "334", "433"]),
 };
+/** What stands before a number that is a document's, not a phone's. */
+const DOCUMENT = /(?:inv(?:oice)?|bill|order|p\.?o|grn|challan|vou?ch(?:er)?|hsn|sac)[ .:#/_-]{0,3}(?:no[ .:#-]{0,2})?$/i;
 /** `before` is the text in front of the first group; `seps` the separators between the groups. */
 function looksPersonal(g: string[], seps: string[], before: string): boolean {
   const d = g.join(""), n = d.length, between = seps.join("");
@@ -128,10 +130,10 @@ function looksPersonal(g: string[], seps: string[], before: string): boolean {
   if (g.length >= 3 && g.length <= 4 && g.every((x) => x.length === 4) && !(isYear(g[0]) && /^[_.]*$/.test(between)) && (isCard(d) || (!spread && (g.length === 3 ? /^[2-9]/.test(d) : !only(/^[ -]*$/))))) return true;
   // Landlines with the city code in brackets or before a dot.
   if (!joined && /^0[1-9]\d{1,3}$/.test(g[0]!) && n >= 10 && n <= 11 && g.length <= 3 && g.slice(1).every((x) => x.length >= 3) && only(/^[ .()-]*$/)) return true;
-  if (isMobile(d) && !between.includes("/") && !joined && !/(?:inv(?:oice)?|bill|order|p\.?o|grn|challan|vou?ch(?:er)?)[ .:#/_-]{0,3}(?:no[ .:#-]{0,2})?$/i.test(before)) {
+  if (isMobile(d) && !between.includes("/") && !joined && !DOCUMENT.test(before)) {
     const rest = /^(?:0{0,2}91|0)$/.test(g[0]!) ? g.slice(1) : g;
     const kind = /[A-Za-z]$/.test(before) ? "glued" : only(/^ *$|^(?: - )+$/) ? "space" : only(/^[^.]*$/) ? "dash" : "dot";
-    if (MOBILE[kind].has(rest.map((x) => x.length).join("")) && !(kind === "space" && areRound(g))) return true;
+    if (MOBILE[kind].has(rest.map((x) => x.length).join("")) && !((kind === "space" || kind === "dash") && areRound(g))) return true;
   }
   // Other card layouts. Between spaces only the usual ones: any three amounts pass the check digit one time in ten.
   if (new Set(seps).size > 1 || / \S|\S /.test(seps[0]!) || !isCard(d)) return false;
@@ -156,18 +158,22 @@ function maskChain(chain: string, before: string): string {
 /** A number that says what it is: "a/c 12345678", "Aadhaar 234123 412346", "mobile 98 765 43210". */
 const LABEL = String.raw`(?<![\p{L}])(a[/.\\]c|acc(?:oun)?t|acc|ac(?= ?(?:no|num|[:#_]|\d{8}))|खाता|aa?dh?aa?r|uid(?:ai)?|card|mob(?:ile)?|ph(?:one)?|tel(?:ephone)?|landline|whats ?app|contact)(\.?(?: ?(?:number|num|nos?|संख्या)(?![\p{L}]))?(?: is)?[ .:#=_()/-]{0,4}[*x]{0,12})`;
 const LABELLED = new RegExp(`${LABEL}(${CHAIN})`, "giu"), LABELLED_END = new RegExp(`${LABEL}$`, "iu");
-function maskLabelled(label: string, gap: string, chain: string): string | null {
+function maskLabelled(label: string, gap: string, chain: string, after: string): string | null {
   const { g, s } = groupsOf(chain);
+  // The number ends before an amount with paise (the last dot of "5010.0123.45" is not one).
+  const paise = g.findIndex((_x, i) => s[i] === "." && s[i - 1] !== "." && g[i + 1]!.length <= 2 && s[i + 1] !== ".");
+  const whole = paise < 0 ? g.length : paise;
   // How many groups from the left belong to the number. 0: none.
   const first = (ok: (d: string, k: number) => boolean) => {
-    for (let k = 1, d = ""; k <= Math.min(g.length, 10); k++) if (ok((d += g[k - 1]!), k)) return k;
+    for (let k = 1, d = ""; k <= Math.min(whole, 10); k++) if (ok((d += g[k - 1]!), k)) return k;
     return 0;
   };
   const l = label.toLowerCase();
   let k = 0;
   if (/^a.?c|^खाता/.test(l)) {
-    let end = g.length;
-    if (end > 1 && s[end - 2] === "." && g[end - 1]!.length <= 2 && s[end - 3] !== ".") end -= 2; // an amount with paise
+    // The number ends before a time, an amount with paise, or a spaced dash or slash.
+    let end = Math.min(whole, /^:\d/.test(after) ? g.length - 1 : g.length);
+    for (let i = 1; i < end; i++) if (/ [/-] /.test(s[i - 1]!)) end = i;
     const min = /n(?:o|um)|संख्या/i.test(gap) ? 5 : 8;
     while (k < end && size(g.slice(0, k + 1)) <= 18 && (k === 0 || g[0]!.length < 9) && !(size(g.slice(0, k)) >= min && areRound([g[k]!]))) k++;
     if (size(g.slice(0, k)) < min || (k > 1 && areRound(g.slice(0, k)))) k = 0;
@@ -185,7 +191,8 @@ function maskLabelled(label: string, gap: string, chain: string): string | null 
 const AMOUNT = String.raw`(?<![\d,])\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?(?![\d,])`;
 const DONE = String.raw`X{4,}[0-9A-Za-z]{4}(?!\d)`;
 const NUMBERS = new RegExp(`(${DONE}|${AMOUNT}|${DATE})|(${CHAIN})`, "g");
-const STARTS_WITH_DATE = new RegExp(`^${DATE}`);
+/** Also a date written with spaces ("06 04 2021"): after a label it is still a date. */
+const STARTS_WITH_DATE = new RegExp(`^(?:${DATE}|(?:0?[1-9]|[12]\\d|3[01]) (?:0?[1-9]|1[0-2]) (?:19|20)\\d\\d(?!\\d))`);
 
 const BANK = "(?:ok|wa|pt|rm)?(?:axis|sbi|hdfc|icici|yes|idfc|kotak|baroda|federal|indus|rbl|au|hsbc|citi|union)(?:bank|b|pay)?|ybl|ibl|axl|paytm|upi|apl|yapl|fbl|pnb|cnrb|boi|jupiteraxis|freecharge|airtel|ikwik|barodampay|naviaxis|slice|jio|postbank";
 const SPACED_UPI = new RegExp(`(?<![A-Za-z0-9._-])([A-Za-z0-9._-]{2,64}) ?(?:@|[([]at[)\\]]) ?(${BANK})(?![A-Za-z0-9])`, "gi");
@@ -195,7 +202,7 @@ const APP_HANDLE = /^(?:(?:ok|wa|pt|rm).+|ybl|ibl|axl|paytm|apl|yapl|fbl|.+bank)
 const MONEY_WORD = /(?:neft|imps|rtgs|upi|trf|tfr|inb|acct?|account|acno|(?:^|[^a-z])ac)$/i;
 
 /** Runs after maskPlain and works only on what that left. Every pattern takes time in proportion to the text. */
-function maskMore(text: string): string {
+export function maskMore(text: string): string {
   return text
     // GSTIN and PAN stuck to a word or written in pieces.
     .replace(/\d{2}[ ._/-]{0,3}(?!X{4})[A-Z]{5}[ ._/-]{0,3}\d{4}[ ._/-]{0,3}[A-Z][ ._/-]{0,3}[0-9A-Z]Z[0-9A-Z](?![0-9A-Z])/gi, (m) => mask(m))
@@ -207,10 +214,11 @@ function maskMore(text: string): string {
     // An account number that a spreadsheet turned into a number: 5.0100123456789E13 and 501001234567.0
     .replace(/(?<![\d.,])\d\.\d{7,17}E\+?\d{2}(?!\d)/gi, (m) => mask(m.replace(/E.*$/i, "")))
     .replace(/(?<![\d.,]|(?:₹|\brs\.?|\binr) ?)\d{9,12}\.0(?!\d)/gi, (m) => mask(m.slice(0, -2)))
-    .replace(LABELLED, (m, label: string, gap: string, chain: string) => (STARTS_WITH_DATE.test(chain) ? m : maskLabelled(label, gap, chain) ?? m))
+    .replace(LABELLED, (m, label: string, gap: string, chain: string, at: number, all: string) => (STARTS_WITH_DATE.test(chain) ? m : maskLabelled(label, gap, chain, all.slice(at + m.length, at + m.length + 2)) ?? m))
     // 13 digits in a row are never an amount, 9 are never a part of one after a comma, nor are 9 decimals. A short number with a long tail (0.30000000000000004) is a sum.
-    .replace(/(?<![\d.])\d{3,}\.\d{9,}|(?<=\d,)\d{9,}|(?<!\d|(?<!\d)\d{1,2}\.)\d{13,}/g, (m) => mask(m))
-    .replace(/(?<=[A-Za-z])20\d{7,10}(?!\d)/g, (m, at: number, all: string) => (/^20[1-3]/.test(m) && !MONEY_WORD.test(all.slice(Math.max(0, at - 8), at)) ? m : mask(m)))
+    .replace(/(?<![\d.])\d{3,}\.\d{9,}|(?<=\d,)\d{9,}|(?<![A-Za-z\d]|(?<!\d)\d{1,2}\.)\d{13,}/g, (m) => mask(m))
+    // Stuck to a word. A document number that starts with a year (INV2026111600042) stays, unless a payment word comes before it.
+    .replace(/(?<=[A-Za-z])(?:20\d{7,}|\d{13,})/g, (m, at: number, all: string) => (/^20[1-3]/.test(m) && !MONEY_WORD.test(all.slice(Math.max(0, at - 8), at)) ? m : mask(m)))
     .replace(/(?<=^|[^\d.,])[6-9]([ .-])\d(?:\1\d){8}(?!\d)/g, (m) => mask(m))
     .replace(/(?<![\d,])\d{4}(?: ?[,|:*~] ?\d{4}){3}(?![\d,])/g, (m) => (isCard(m.replace(/\D/g, "")) ? mask(m) : m))
     .replace(NUMBERS, (m, done: string | undefined, _chain: unknown, at: number, all: string) => (done ? m : maskChain(m, all.slice(Math.max(0, at - 24), at))));
@@ -226,7 +234,9 @@ export function maskSplit(left: string, right: string): [string, string] | null 
   if (/X{4}[0-9A-Za-z]{0,3}$/.test(front) || n + m < 9 || n > 15 || hasSensitive(tail) || hasSensitive(head)) return null;
   const spaced = `${context.replace(LABELLED_END, "")}${tail} ${head}`, joined = `${context}${digits(tail)}${digits(head)}`;
   const labelled = LABELLED_END.test(context) && m >= (n < 8 ? 3 : 5) && hasSensitive(joined);
-  return labelled || hasSensitive(spaced) ? [`${front}XXXX`, `XXXX${digits(head).slice(-4)}${b.slice(head.length)}`] : null;
+  // Without a label, a round second number is an amount ("Advance 90000" beside "60000"), and a number after "Invoice" or "HSN" is that.
+  const ordinary = head.endsWith("000") || DOCUMENT.test(context);
+  return labelled || (!ordinary && hasSensitive(spaced)) ? [`${front}XXXX`, `XXXX${digits(head).slice(-4)}${b.slice(head.length)}`] : null;
 }
 
 /** True if text still holds something that looks like an unmasked account, card or ID number. */
