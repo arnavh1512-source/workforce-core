@@ -12,7 +12,7 @@ This answers step 3 of [claude-models-plan.md](../milestones/claude-models-plan.
 | `all-opus` | Opus 5.6, medium | Opus 5.6, medium |
 | `all-sonnet` | Sonnet 5.6, medium | Sonnet 5.6, medium |
 
-They are data, in `domains/diagnosis/src/evals/mixes.ts`. A mix applies to one run. The agent definitions stay on Haiku.
+They are data, in `domains/diagnosis/src/evals/mixes.ts`. A mix applies to one run. The definitions themselves use the owner's choice ([costs.md](../costs.md)): analysts and consolidator on Sonnet 5.6, challenger, verifier and synthesiser on Opus 5.6. `plan-mix`, with Haiku reading, is kept as a cheaper option to test against it.
 
 ## Free commands (no network, no key)
 ```bash
@@ -24,28 +24,28 @@ pnpm diagnosis:compare -- --write                 # also save the report here, a
 Dry-run reports say "fakes: not a benchmark" and never name a winner. The scripted agents answer the same way whatever model they are given.
 
 ## What a real run would cost
-Estimated on 2026-12-22 for 36 business runs per mix, with `--agent-cap-usd 0.45`:
+Estimated on 2026-12-22 for 36 business runs per mix, with `--agent-cap-usd 0.60`:
 
 | Mix | Expected per business | Expected total | Worst case |
 |---|---|---|---|
-| `all-haiku` | $0.03 | $1.25 | $162 |
-| `plan-mix` | $0.43 | $15.38 | $162 |
-| `all-opus` | $1.36 | $48.81 | $162 |
-| `all-sonnet` | $0.68 | $24.41 | $162 |
-| **All four** | | **$89.85** | **$648** |
+| `all-haiku` | $0.04 | $1.27 | $216 |
+| `plan-mix` | $0.43 | $15.60 | $216 |
+| `all-opus` | $1.38 | $49.84 | $216 |
+| `all-sonnet` | $0.69 | $24.92 | $216 |
+| **All four** | | **$91.64** | **$864** |
 
 - **Expected** is a guess, not a measurement. The prompt sizes are real, but thinking, extra turns, bytes per token and retries are assumed. The list is in `ASSUMPTIONS` in `evals/estimate.ts` and is printed with every estimate.
 - **Worst case** is every possible agent run using its whole cost cap. The total cap stops the comparison long before that.
 
-**Why the cap per agent must go up.** Each definition lets one agent run spend at most $0.25. That suits Haiku. On Opus, analysts and synthesisers would be stopped before they finish, which would look like a bad model. So `--agent-cap-usd` sets a higher cap for every mix, for the comparison only.
+**The cap per agent.** Each definition's cap now suits its own model ($0.60 to $1.00), which is enough for every mix. `--agent-cap-usd` gives every mix the same cap, which makes the comparison fair. Below about $0.50, Opus analysts would be stopped before they finish, which would look like a bad model.
 
 ## A real run (owner only, after the M1 hold is lifted)
 1. Connect the real provider in a reviewed change: `LIVE_PROVIDER` in `domains/diagnosis/src/cli/compare.ts`, and the tests that check it is off. The key goes in through the secure form, never in code or chat.
 2. Start with `--mixes all-haiku` (about $1.25). Compare its tokens and cost with the estimate, and correct the assumptions.
 3. Then run the full comparison:
 ```bash
-pnpm diagnosis:compare -- --live --cap-usd 100 --agent-cap-usd 0.45 \
-  --owner-confirmation 'I, the owner, approve up to $100.00 for 144 runs, with up to $0.45 for one agent'
+pnpm diagnosis:compare -- --live --cap-usd 100 --agent-cap-usd 0.60 \
+  --owner-confirmation 'I, the owner, approve up to $100.00 for 144 runs, with up to $0.60 for one agent'
 ```
 Use single quotes, or the shell changes the `$` amounts. The owner types the confirmation; an agent must not. It names both caps and the number of runs (mixes x businesses x runs), so a bigger run needs new words.
 

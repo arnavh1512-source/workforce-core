@@ -1,0 +1,89 @@
+# What the AI costs
+
+**Every cost on this page is an estimate.** No real model has been called yet and there is no API key. Only the prices are facts (read from Anthropic on 2026-12-22). Measure the first real runs and replace the guesses.
+
+## Who pays (decided, not built yet)
+- **Each company uses its own Anthropic API key and pays Anthropic directly** for what its own agents do.
+- **You charge the company for the software only.** AI use is not on your bill.
+- **You still pay, with your key,** for your own testing and for agents only you use.
+- **This is not built.** There is no place to store a company's key and the code that calls Anthropic is unchanged. Until it is built, do not put a company's work on real models.
+- **Caps still matter.** They now protect the company's bill, and a surprise bill there is your problem too.
+- **Opus 5.6 needs 30-day data retention** on the account that pays, so on **the company's own Anthropic account**. A company that does not allow that cannot use the Opus agents. In the business diagnosis, its consent form must also allow 30 days.
+
+## The three tiers
+| Tier | Model | For | Agents |
+|---|---|---|---|
+| Small | Haiku 5.5 | Short, frequent work that is easy to check | sales auditor, scorer and researcher; inbound responder; BI alert, quality, publish and test-report agents |
+| Medium | Sonnet 5.6, `medium` effort | Everyday work that needs judgement | worker; diagnosis analysts and consolidator; sales drafter, reviewer and follow-up planner; BI report and review-pack agents |
+| Large | Opus 5.6, `medium` effort | Few calls where a wrong answer costs the most | planner; verifier; diagnosis challenger, verifier and synthesiser |
+
+Each agent's file names one model only, so the code cannot move it to a dearer one by itself. `test/unit/model-tiers.test.ts` fails if an agent is added without a tier, or sits on a dearer model than this table.
+
+**One step is left for you:** the core verifier's file is protected, so it is still on Haiku until you change it.
+
+## Price per million tokens (US dollars)
+A token is roughly three quarters of a word. Output includes the model's thinking.
+
+| Model | Input | Output | Read from cache | Write to cache |
+|---|---|---|---|---|
+| Haiku 5.5 (prompt up to 100K) | 0.10 | 0.50 | 0.01 | 0.125 |
+| Haiku 5.5 (longer prompt) | 0.50 | 2.50 | 0.05 | 0.625 |
+| Sonnet 5.6 | 2 | 10 | 0.10 | 2.50 |
+| Opus 5.6 | 4 | 20 | 0.20 | 5 |
+
+## Estimated cost per typical job
+| Job | Estimate |
+|---|---|
+| One inbound message answered | $0.003 |
+| One sales lead, researched to a reviewed draft and follow-up | $0.17 |
+| One weekly BI report (draft, quality note, publish) | $0.24 |
+| One monthly review pack | $0.28 |
+| One general task (plan, do, verify) | $0.34 |
+| One business diagnosis | $1.00 to $1.75 |
+
+The diagnosis is a range because it depends on how many areas and second passes a business needs.
+
+## An example company month
+| Work | Count | Estimate |
+|---|---|---|
+| Sales leads | 100 | $17.40 |
+| General tasks | 20 | $6.75 |
+| Business diagnosis | 1 | $1.72 |
+| Inbound messages | 500 | $1.58 |
+| Weekly BI reports | 4 | $0.95 |
+| Monthly review pack | 1 | $0.28 |
+| **Total** | | **about $29** |
+
+Treat it as **$15 to $60**, mostly moving with the number of leads and tasks. A company with real, large files could cost more.
+
+## How caps work
+| Cap | What it stops | Today |
+|---|---|---|
+| Per call | One reply longer than 1,024 to 8,000 tokens. A cut-off reply is asked for once more with up to double the room, only if the run's totals allow it | Enforced |
+| Per agent run | `maxCostUsd` and `maxOutputTokens` in the agent's file. A call is refused if its worst case could pass them | Enforced |
+| Per objective | A budget given with each orchestrated job (BI: "spend cap per report", $1 by default) | Enforced where there is an objective. The sales, inbound and diagnosis pipelines run without one |
+| Per task | 4 times the agent's `normalRunUsd` | **Not connected** (below) |
+| Per client per month | A monthly limit for one company | **Not connected**, and no amount is set |
+
+The last two are built into the engine, behind the `spend_caps` gate. That gate only observes (records an alert) until a person enforces it. **No running program passes these caps to the engine today**, so they do nothing yet, even if the gate is enforced. Connect them, and set a monthly amount for each company, before real use. Also set a spending limit in each Anthropic account: it is the one barrier outside this software.
+
+### Caps per agent run
+| Agent | Normal run | Hard cap | Output tokens: per call / per run |
+|---|---|---|---|
+| planner | $0.12 | $0.75 | 8,000 / 32,000 |
+| verifier (your change) | $0.10 | $0.75 | 8,000 / 32,000 |
+| worker | $0.15 | $0.75 | 8,000 / 32,000 |
+| diagnosis analyst | $0.18 | $0.60 | 8,000 / 32,000 |
+| diagnosis consolidator | $0.12 | $0.60 | 8,000 / 32,000 |
+| diagnosis challenger | $0.20 | $1.00 | 8,000 / 32,000 |
+| diagnosis verifier | $0.25 | $1.00 | 8,000 / 32,000 |
+| diagnosis synthesiser | $0.30 | $1.00 | 8,000 / 32,000 |
+| sales drafter | $0.08 | $0.30 | 4,000 / 16,000 |
+| sales reviewer, follow-up planner | $0.05 | $0.25 | 4,000 / 16,000 |
+| BI report agent | $0.25 | $1.00 | 8,000 / 40,000 |
+| BI review-pack agent | $0.30 | $1.00 | 8,000 / 40,000 |
+
+The hard cap is higher than a normal run on purpose: the code reserves the worst case of each call before making it, and a cut-off reply may be asked for again. A run that goes wrong still stops at the hard cap.
+
+## Where the estimates come from
+`src/quality/cost-estimate.ts` holds a guess for each agent: how many model calls, how big the prompt is, how much it writes. It assumes 1,000 thinking tokens a call and adds 25% for retries. The diagnosis also has a better estimate from the real size of its prompts (`pnpm diagnosis:compare -- --estimate`).

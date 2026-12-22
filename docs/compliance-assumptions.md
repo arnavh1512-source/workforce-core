@@ -128,7 +128,7 @@ The client hands over its own files (bank, sales, invoices, appointments, review
 - **Flagged:**
   - **Enforce that gate before the first real file.** Until then the system only warns.
   - **The system records what the operator typed.** It cannot tell whether the consent is genuine or legally enough. The wording of the letter needs a lawyer.
-  - **Opus 5.6 needs 30 days of retention at the provider.** The owner must have agreed to that, or use Sonnet 5.6 or Haiku 5.5.
+  - **Opus 5.6 needs 30 days of retention at the provider.** The owner must have agreed to that, or use Sonnet 5.6 or Haiku 5.5. The diagnosis challenger, verifier and synthesiser are on Opus 5.6 since 2026-12-22, so consent for a diagnosis must allow 30 days, and the account that pays (the company's own, see [costs.md](costs.md)) must have 30-day retention.
 
 ### Retention
 - **Code** (ADR-0041): each client has its own two periods, for records and for reports. There is no default. A person opens the deletion page, sees what is due, and deletes it with a reason. A person can also erase everything Diagnosis holds for one client. Each deletion is logged without client content.

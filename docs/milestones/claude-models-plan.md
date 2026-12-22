@@ -1,6 +1,6 @@
 # Using Claude Opus 5.6 and the current models here
 
-**Status:** the code changes are built with fakes only ([ADR-0037](../adr/0037-current-claude-models.md)). No agent has changed model, nothing here has been run against a real model, and M1 (the first real calls) is still on hold. Read on 2026-12-22 from platform.claude.com and claude.dev; links at the end.
+**Status:** the code changes are built with fakes only ([ADR-0037](../adr/0037-current-claude-models.md)). The owner has since chosen a model for each agent (the table below, and [costs.md](../costs.md) for prices, caps and who pays). Nothing here has been run against a real model, and M1 (the first real calls) is still on hold. Read on 2026-12-22 from platform.claude.com and claude.dev; links at the end.
 
 ## Models and prices (US dollars per million tokens)
 | Model | Input | Output | Cache read | 5-minute cache write | Batch in / out |
@@ -13,14 +13,16 @@
 Opus 5.6 costs **40 times** as much per token as Haiku 5.5 on short prompts. So use it where a wrong judgement is expensive, not everywhere.
 
 ## Which agent should use which model
-Every agent is on Haiku today. These are starting points to test, not measured results.
+The owner's choice (2026-12-22). It is not measured: the comparison below still has to show it is worth the money.
 
-| Work | Start with | Why |
+| Work | Model | Why |
 |---|---|---|
 | Reading files, masking, arithmetic, the checks | No model | Code already does it exactly |
-| Sales researcher, inbound responder, BI alert and quality agents | Haiku 5.5, `medium` | Short, high volume, easy to check |
-| Diagnosis analysts and consolidator, sales drafter, BI report agent | Haiku 5.5 `high`, compared with Sonnet 5.6 `medium` | More judgement, still checked by code |
-| Diagnosis challenger, verifier and synthesiser; core planner and verifier | **Opus 5.6, `medium`** | Few calls, and a wrong verdict or plan costs the most |
+| Sales auditor, scorer and researcher; inbound responder; BI alert, quality, publish and test-report agents | Haiku 5.5 | Short, high volume, easy to check |
+| Core worker; diagnosis analysts and consolidator; sales drafter, reviewer and follow-up planner; BI report and review-pack agents | Sonnet 5.6, `medium` | Mid-level work, still checked by code |
+| Core planner and verifier; diagnosis challenger, verifier and synthesiser | **Opus 5.6, `medium`** | Few calls, and a wrong verdict or plan costs the most |
+
+The core verifier's definition is owner-protected and stays on Haiku until the owner changes it.
 
 Change effort before changing model. Retest effort for each model, because the levels do not carry over.
 
@@ -49,9 +51,9 @@ As found before the change:
 **Opus 5.6 needs 30-day data retention at Anthropic.** Sonnet 5.6 does not. For bank and customer files, the owner's consent must say this, or the diagnosis judges should use Sonnet 5.6.
 
 ## Order of work
-1. Done: items 1 to 8 above, built and tested with fakes. The per-call limits in the definitions were not raised; a cut-off reply is asked for again with more room instead.
+1. Done: items 1 to 8 above, built and tested with fakes. The per-call limits were raised later, for the Sonnet and Opus agents only ([costs.md](../costs.md)); a cut-off reply is also asked for again with more room.
 2. The owner lifts the M1 hold, sets a spending limit, and adds a key through the secure form.
-3. Run the 12 golden diagnosis businesses 3 times each: all Haiku, then the mix above, then all Opus. Record pass rate and **cost per finished report**. The runner is built and tested with fakes, and also covers all Sonnet: see [model-comparison.md](../quality/model-comparison.md). Expect about $90 for all four, and a higher cost cap per agent for Opus.
+3. Run the 12 golden diagnosis businesses 3 times each: all Haiku, then the mix above, then all Opus. Record pass rate and **cost per finished report**. The runner is built and tested with fakes, and also covers all Sonnet: see [model-comparison.md](../quality/model-comparison.md). Expect about $90 for all four (an estimate).
 4. Keep the mix only if it beats every single-model option.
 
 ## Sources
