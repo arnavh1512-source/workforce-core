@@ -24,7 +24,15 @@ export class PriceTable {
   constructor(entries: PriceEntry[]) {
     for (const e of entries) {
       if (!e.tiers.length || e.tiers.at(-1)!.maxPromptTokens !== null) throw new ConfigError(`price entry ${e.model} needs a final unbounded tier`);
-      this.entries.set(e.model, e);
+      if (this.entries.has(e.model)) throw new ConfigError(`duplicate price entry ${e.model}`);
+      let previous = 0;
+      for (const [i, t] of e.tiers.entries()) {
+        const limit = t.maxPromptTokens;
+        if (limit === null ? i !== e.tiers.length - 1 : !Number.isSafeInteger(limit) || limit <= previous) throw new ConfigError(`invalid tier order for ${e.model}`);
+        if ([t.input, t.output, t.cacheRead, t.cacheWrite].some((rate) => !Number.isFinite(rate) || rate < 0)) throw new ConfigError(`invalid price for ${e.model}`);
+        previous = limit ?? previous;
+      }
+      this.entries.set(e.model, structuredClone(e));
     }
   }
 
@@ -32,10 +40,14 @@ export class PriceTable {
     return this.entries.has(model);
   }
 
-  private tier(model: string, promptTokens: number): PriceTier {
+  private entry(model: string): PriceEntry {
     const e = this.entries.get(model);
     if (!e) throw new UnknownModelPriceError(`no verified price for model "${model}"; refusing to run without a cost cap`);
-    return e.tiers.find((t) => t.maxPromptTokens === null || promptTokens <= t.maxPromptTokens)!;
+    return e;
+  }
+
+  private tier(model: string, promptTokens: number): PriceTier {
+    return this.entry(model).tiers.find((t) => t.maxPromptTokens === null || promptTokens <= t.maxPromptTokens)!;
   }
 
   cost(model: string, u: Usage): number {
@@ -46,8 +58,14 @@ export class PriceTable {
 
   /** Upper bound on what one call can cost: the whole prompt may be written to the cache, which costs more than plain input. */
   worstCase(model: string, inputTokensUpperBound: number, maxOutputTokens: number): number {
-    const t = this.tier(model, inputTokensUpperBound);
-    return (inputTokensUpperBound * Math.max(t.input, t.cacheWrite, t.cacheRead) + maxOutputTokens * t.output) / 1_000_000;
+    // The real prompt may be shorter than the bound and fall in a lower, dearer tier: price every tier it can reach.
+    let bound = 0;
+    for (const t of this.entry(model).tiers) {
+      const tokens = Math.min(inputTokensUpperBound, t.maxPromptTokens ?? inputTokensUpperBound);
+      bound = Math.max(bound, tokens * Math.max(t.input, t.cacheWrite, t.cacheRead) + maxOutputTokens * t.output);
+      if (tokens === inputTokensUpperBound) break;
+    }
+    return bound / 1_000_000;
   }
 }
 
