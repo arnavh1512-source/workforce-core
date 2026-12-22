@@ -103,7 +103,7 @@ In `.github/CODEOWNERS`:
 The lines in the add-on and Sales reports are still to be added too.
 
 ## Migration number
-Migration 0030 is the next free number on `main`. Pull request #7 also uses 0030 and 0031, and numbers must run without gaps. Whichever lands second has to be renumbered; nothing has been applied to a database anyone keeps, so that is safe.
+Migration 0030 is the next free number on `main`. Pull request #7 also uses 0030 and 0031, and numbers must run without gaps. Whichever lands second has to be renumbered; nothing has been applied to a database anyone keeps, so that is safe. Done: the parts of #7 that were kept use 0031 and 0032 (ADR-0038).
 
 ## Could not verify
 - **A real model:** whether it follows the prompts, how often each check raises a false alarm, cost and time.
