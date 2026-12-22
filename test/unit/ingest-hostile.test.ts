@@ -43,6 +43,9 @@ describe("hostile xlsx", () => {
     expect(big.truncated).toBe(true);
     expect(big.rows[0]![0]!.length).toBe(XLSX_MAX_CELL_CHARS);
     expect(big.rows.reduce((s, r) => s + r[0]!.length, 0)).toBeLessThanOrEqual(XLSX_MAX_CHARS);
+    // The limit is on the whole cell, however many runs its text comes in.
+    const runs = readXlsx(xlsx('<row><c t="s"><v>0</v></c></row>', { "xl/sharedStrings.xml": `<si>${`<t>${"x".repeat(20_000)}</t>`.repeat(3)}</si>` }));
+    expect(runs.rows[0]![0]!.length).toBe(XLSX_MAX_CELL_CHARS);
   });
   it("an empty row or string written as <row/> or <si/> does not swallow the next one", () => {
     expect(readXlsx(xlsx('<row r="1"/><row r="2"><c t="s"><v>1</v></c></row>', { "xl/sharedStrings.xml": "<sst><si/><si><r><t>a</t></r><r><t xml:space=\"preserve\"> b</t></r></si></sst>" })).rows).toEqual([[], ["a b"]]);
