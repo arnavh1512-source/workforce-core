@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDefinition, type AgentDefinition } from "../../../src/agents/loader.ts";
-import { selectModel } from "../../../src/agents/model-selector.ts";
-import { runAgent, type RunOptions } from "../../../src/agents/runtime.ts";
+import { selectModel, type ModelChoice, type ModelOverride } from "../../../src/agents/model-selector.ts";
+import { runAgent, type RunOptions, type RuntimeState } from "../../../src/agents/runtime.ts";
 import { HoneytokenTripped, trippedWhere, type HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
-import type { ModelProvider } from "../../../src/providers/types.ts";
+import type { Effort, ModelProvider } from "../../../src/providers/types.ts";
 import { MemoryEventSink, ToolGateway } from "../../../src/tools/gateway.ts";
 import { ToolRegistry } from "../../../src/tools/registry.ts";
 import type { TaskServices } from "../../../src/tools/types.ts";
@@ -48,6 +48,8 @@ export type DiagnosisDeps = {
   project: string;
   services: TaskServices;
   providerFor: (role: Role) => ModelProvider;
+  /** A model and effort per role for this run only (the model comparison). A role left out uses its definition. */
+  models?: Partial<Record<Role, ModelOverride>>;
   ownership: Ownership;
   owner: string;
   concurrency?: number;
@@ -56,6 +58,8 @@ export type DiagnosisDeps = {
   honeytokens?: HoneytokenGuard;
   onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
 };
+/** What each agent run used and how it ended. */
+export type AgentRun = { role: Role; model: ModelChoice; effort: Effort | null; status: string; reason: string | null; usage: RuntimeState["usage"]; costUsd: number; durationMs: number };
 export type DiagnosisRequest = { sector: Sector; kind: "one_off" | "weekly"; asOf: string; openingBalance: number | null; files: readonly IngestResult[] };
 export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates; /** What the client's consent does not cover (ADR-0041). */ consent: string[] };
 export type DiagnosisOutcome =
@@ -96,6 +100,7 @@ export class DiagnosisPipeline {
   /** Asked once per run, before the first live model reads anything. */
   private aiConsent: () => Promise<void> = async () => {};
   costUsd = 0;
+  readonly agentRuns: AgentRun[] = [];
   private readonly prices = new PriceTable(ANTHROPIC_PRICES);
   constructor(d: DiagnosisDeps) {
     if (!Number.isInteger(d.concurrency ?? MAX_CONCURRENCY) || (d.concurrency ?? MAX_CONCURRENCY) < 1 || (d.concurrency ?? 1) > MAX_CONCURRENCY) throw new Error(`diagnosis concurrency must be 1 to ${MAX_CONCURRENCY}`);
@@ -255,8 +260,10 @@ export class DiagnosisPipeline {
       );
       const provider = this.d.providerFor(role);
       if (provider.live) await this.aiConsent();
-      const r = await runAgent({ definition: def, input, provider, session, model: selectModel(def), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
+      const override = this.d.models?.[role];
+      const r = await runAgent({ definition: def, input, provider, session, model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
       this.costUsd += r.state.costUsd;
+      this.agentRuns.push({ role, model: r.model, effort: override?.effort ?? def.effort ?? null, status: r.status, reason: r.status === "failed" ? r.reason : null, usage: r.state.usage, costUsd: r.state.costUsd, durationMs: r.durationMs });
       if (session.honeytoken && r.status === "failed") {
         const where = trippedWhere(r.detail);
         await this.d.onHoneytoken?.(session.honeytoken.area, session.honeytoken.hint, where);

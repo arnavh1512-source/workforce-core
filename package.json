@@ -26,7 +26,8 @@
     "evals:run": "node --experimental-strip-types --no-warnings src/cli/evals.ts",
     "bi:evals": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/evals.ts",
     "inbound:evals": "node --experimental-strip-types --no-warnings domains/inbound/src/cli/evals.ts",
-    "diagnosis:evals": "node --experimental-strip-types --no-warnings domains/diagnosis/src/cli/evals.ts"
+    "diagnosis:evals": "node --experimental-strip-types --no-warnings domains/diagnosis/src/cli/evals.ts",
+    "diagnosis:compare": "node --experimental-strip-types --no-warnings domains/diagnosis/src/cli/compare.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.24.0",

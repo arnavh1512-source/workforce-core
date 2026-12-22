@@ -5,7 +5,7 @@ import { MemoryOwnership } from "../../../../src/tools/ownership-memory.ts";
 import { carefulTeam } from "../fakes/agents.ts";
 import { AS_OF, syntheticClient, type Plant } from "../fakes/clients.ts";
 import { memoryServices } from "../fakes/memory-store.ts";
-import { DiagnosisPipeline, type DiagnosisOutcome } from "../pipeline.ts";
+import { DiagnosisPipeline, type AgentRun, type DiagnosisDeps, type DiagnosisOutcome } from "../pipeline.ts";
 import type { Sector } from "../presets.ts";
 import { listFindings } from "../store.ts";
 import type { FindingContent } from "../team/types.ts";
@@ -15,14 +15,15 @@ export type Expect = { domains: string[]; mustMention: string[]; mustNotMention?
 export type Example = { id: string; sector: Sector; plants: Plant[]; expect: Expect };
 export type Team = typeof carefulTeam;
 
-export async function runExample(e: Example, team: Team = carefulTeam): Promise<{ ok: boolean; problems: string[]; out: DiagnosisOutcome; modelRuns: number; costUsd: number }> {
+/** `using`: the model comparison supplies its own providers and a model per role. */
+export async function runExample(e: Example, team: Team = carefulTeam, using: Partial<Pick<DiagnosisDeps, "providerFor" | "models">> = {}): Promise<{ ok: boolean; problems: string[]; out: DiagnosisOutcome; modelRuns: number; costUsd: number; agentRuns: readonly AgentRun[] }> {
   const services = memoryServices();
   const own = new MemoryOwnership();
   let modelRuns = 0;
-  const p = new DiagnosisPipeline({ project: "golden", services, owner: "w1", ownership: { ownClaim: own.ownClaim.bind(own), ownRelease: own.ownRelease.bind(own), ownRenew: async () => true }, providerFor: (r) => (modelRuns++, new FakeAgentProvider(team[r]())) });
+  const p = new DiagnosisPipeline({ project: "golden", services, owner: "w1", ownership: { ownClaim: own.ownClaim.bind(own), ownRelease: own.ownRelease.bind(own), ownRenew: async () => true }, providerFor: (r) => (modelRuns++, using.providerFor?.(r) ?? new FakeAgentProvider(team[r]())), ...(using.models ? { models: using.models } : {}) });
   const out = await p.run({ sector: e.sector, kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: e.sector, plants: e.plants }) });
   const problems: string[] = [];
-  if (out.status !== "done") return { ok: false, problems: [`the run ended ${out.status}`], out, modelRuns, costUsd: p.costUsd };
+  if (out.status !== "done") return { ok: false, problems: [`the run ended ${out.status}`], out, modelRuns, costUsd: p.costUsd, agentRuns: p.agentRuns };
   const need = (ok: boolean, what: string) => { if (!ok) problems.push(what); };
   const fs = (await listFindings<FindingContent>(services.domain!, out.runId, "verifier")).filter((f) => !f.mergedInto);
   const text = [...out.report.saw, ...out.report.uncertain, ...out.report.checkNext, ...out.report.tryNext].map((s) => s.text).join("\n");
@@ -38,7 +39,7 @@ export async function runExample(e: Example, team: Team = carefulTeam): Promise<
   if (x.gapNoted) need(out.intake.gaps.some((g) => g.includes(x.gapNoted!)), `the gap ${x.gapNoted} is not reported`);
   if (x.sawNothing) need(out.report.saw.length === 0, "claims something on a thin history");
   for (const c of out.checks) need(c.ok, `${c.check}: ${c.problems.join("; ")}`);
-  return { ok: problems.length === 0, problems, out, modelRuns, costUsd: p.costUsd };
+  return { ok: problems.length === 0, problems, out, modelRuns, costUsd: p.costUsd, agentRuns: p.agentRuns };
 }
 
 export async function runDiagnosisGolden(opts: { runs?: number; team?: Team } = {}): Promise<{ report: EvalReport; failures: string[] }> {
