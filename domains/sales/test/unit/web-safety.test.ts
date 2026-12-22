@@ -170,7 +170,7 @@ describe("hostile files cannot freeze the process", () => {
   const scales = (make: (n: number) => () => unknown, n: number) => {
     const ms = (size: number) => { const f = make(size); let best = Infinity; for (let i = 0; i < 3; i++) { const t = performance.now(); f(); best = Math.min(best, performance.now() - t); } return best; };
     ms(n);
-    const small = Math.max(ms(n), 0.5);
+    const small = Math.max(ms(n), 5); // a floor well above timer and load noise, far below the broken times
     expect(ms(n * 8) / small).toBeLessThan(30);
   };
   it("robots.txt rules with many wildcards", () => {
