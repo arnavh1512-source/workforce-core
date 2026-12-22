@@ -38,7 +38,7 @@ beforeAll(async () => {
 afterAll(async () => db?.drop());
 
 let seq = 0;
-async function runOnce(opts: { notes?: string } = {}) {
+async function runOnce(opts: { notes?: string; noCaps?: boolean } = {}) {
   const q = queueFor(db);
   const project = `cap-${++seq}`;
   const orch = new Orchestrator({ queue: q, definitions: defs, registry, providerFor, prices, defaultTaskAgent: "looker" });
@@ -52,7 +52,7 @@ async function runOnce(opts: { notes?: string } = {}) {
   const engine = new WorkerEngine({
     queue: q, definitions: defs, registry, providerFor, prices, workerId: `w-${seq}`, project, concurrency: 1, leaseSeconds: 5, heartbeatMs: 200, pollMs: 15,
     runtime: { sleep: async () => {} }, onEvent: (e) => events.push(e),
-    spendCaps: { projectMonthCapUsd: () => null }, // task cap: 4 x the definition's normal run
+    ...(opts.noCaps ? {} : { spendCaps: { projectMonthCapUsd: () => null } }), // task cap: 4 x the definition's normal run
     ...(opts.notes ? { clientNotes: () => opts.notes! } : {}),
   });
   const o = await orch.submit({ projectId: project, statement: "Find facts.", hardConstraints: [], maxCostUsd: 1 });
@@ -70,6 +70,12 @@ describe("spend caps (gate spend_caps)", () => {
     expect(s.status).toBe("COMPLETED");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ mode: "observe", agent: "looker", taskCapUsd: 0.000004, stopped: false });
+  });
+
+  it("an engine that is given no caps still applies the default task cap", async () => {
+    const { alerts } = await runOnce({ noCaps: true });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ agent: "looker", taskCapUsd: 0.000004 });
   });
 
   it("enforce (after a person promotes it): a hard stop at the cap", async () => {

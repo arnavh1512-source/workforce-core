@@ -43,7 +43,10 @@ export type WorkerEngineOptions = {
   projectPermissions?: (projectId: string) => ReadonlySet<string> | null;
   /** Batch 4: model routing by step type (decided by code). Default DEFAULT_ROUTING. */
   routing?: RoutingConfig;
-  /** Batch 4: per-task and per-client spend caps (gate "spend_caps": observe alerts, enforce stops). */
+  /**
+   * Batch 4: overrides for the spend caps (gate "spend_caps": observe alerts, enforce stops).
+   * Without it the task cap is defaultTaskCap; the client's monthly cap is in the database (ADR-0045).
+   */
   spendCaps?: SpendCaps;
   /** Batch 6: use the improvement loop's active artifacts (prompt and template wording, client notes) and record their versions. */
   improvements?: boolean;
@@ -275,11 +278,12 @@ export class WorkerEngine {
           try {
             const b = await queue.objectiveBudget(ctx.objectiveId, "worker");
             let left = b.capUsd - b.spentUsd;
-            const caps = this.o.spendCaps;
-            if (caps) {
+            // The task cap applies in every program that starts an engine: no option switches it on.
+            const caps = this.o.spendCaps ?? {};
+            const taskCap = caps.taskCapUsd ? caps.taskCapUsd(def.id, def) : defaultTaskCap(def);
+            const projectCap = caps.projectMonthCapUsd?.(ctx.projectId) ?? null;
+            if (taskCap !== null || projectCap !== null) {
               const s = await queue.spendTotals(ctx.taskId, "worker");
-              const taskCap = caps.taskCapUsd ? caps.taskCapUsd(def.id, def) : defaultTaskCap(def);
-              const projectCap = caps.projectMonthCapUsd?.(ctx.projectId) ?? null;
               const taskLeft = taskCap === null ? Infinity : taskCap - s.taskUsd;
               const projectLeft = projectCap === null ? Infinity : projectCap - s.projectMonthUsd;
               const capLeft = Math.min(taskLeft, projectLeft);
