@@ -117,7 +117,7 @@ CREATE TABLE wf.ws_changes (
 CREATE INDEX ws_changes_company ON wf.ws_changes (company, id);
 
 -- Append-only. The one thing that may happen to a row is being marked as undone, once.
-CREATE FUNCTION wf.ws_changes_append_only() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+CREATE FUNCTION wf.ws_changes_append_only() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.undone_by IS NULL AND NEW.undone_by IS NOT NULL
      AND to_jsonb(NEW) - 'undone_by' = to_jsonb(OLD) - 'undone_by' THEN
@@ -130,7 +130,7 @@ CREATE TRIGGER ws_changes_append_only BEFORE UPDATE OR DELETE ON wf.ws_changes F
 -- ---- identity: every later step reuses these ----
 -- Who holds this session. One refusal for unknown, expired, revoked and disabled. Refreshes last_seen.
 CREATE FUNCTION wf._ws_me(p_token_hash text) RETURNS wf.ws_users
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users;
 BEGIN
   UPDATE wf.ws_sessions s SET last_seen = clock_timestamp()
@@ -146,14 +146,14 @@ END $$;
 
 -- Member of the department, or admin of the company. A department of another company is never one.
 CREATE FUNCTION wf._ws_in_department(me wf.ws_users, p_slug text) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM wf.ws_departments d WHERE d.company = (me).company AND d.slug = p_slug
     AND ((me).is_admin OR EXISTS (SELECT 1 FROM wf.ws_memberships m WHERE m.user_id = (me).id AND m.department = d.slug)))
 $$;
 
 -- The same, as a guard: a department that is not mine is "not found".
 CREATE FUNCTION wf._ws_require_department(me wf.ws_users, p_slug text) RETURNS wf.ws_departments
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE d wf.ws_departments;
 BEGIN
   IF wf._ws_in_department(me, p_slug) THEN
@@ -168,7 +168,7 @@ END $$;
 -- department's content calls this after its department check. Takes only its own lock, so it
 -- is safe to call from any function.
 CREATE FUNCTION wf._ws_note_admin_view(me wf.ws_users, p_slug text) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF me.is_admin IS NOT TRUE
      OR NOT EXISTS (SELECT 1 FROM wf.ws_departments d WHERE d.company = me.company AND d.slug = p_slug)
@@ -186,7 +186,7 @@ END $$;
 -- deadlocks and no races), then asks who is calling, so it sees what the lock waited for.
 -- NO KEY UPDATE: these serialise with each other without blocking inserts that only refer to the company.
 CREATE FUNCTION wf._ws_lock(p_token_hash text) RETURNS wf.ws_users
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   PERFORM 1 FROM wf.ws_companies c
     WHERE c.project_id = (SELECT u.company FROM wf.ws_sessions s JOIN wf.ws_users u ON u.id = s.user_id WHERE s.token_hash = p_token_hash)
@@ -195,14 +195,14 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_admin(me wf.ws_users) RETURNS void
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF me.is_admin IS NOT TRUE THEN RAISE EXCEPTION 'only a company admin may do this' USING ERRCODE = 'WF152'; END IF;
 END $$;
 
 -- A person of my company; anyone else is "not found".
 CREATE FUNCTION wf._ws_user(me wf.ws_users, p_user uuid) RETURNS wf.ws_users
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE u wf.ws_users;
 BEGIN
   SELECT * INTO u FROM wf.ws_users x WHERE x.id = p_user AND x.company = me.company;
@@ -212,7 +212,7 @@ END $$;
 
 -- ---- small helpers ----
 CREATE FUNCTION wf._ws_email(p_email text) RETURNS text
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE e text := lower(btrim(COALESCE(p_email, '')));
 BEGIN
   IF length(e) > 254 OR e !~ '^[^@[:space:][:cntrl:]]+@[^@[:space:][:cntrl:]]+\.[^@[:space:][:cntrl:]]+$' THEN
@@ -222,7 +222,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_name(p_name text) RETURNS text
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE n text := btrim(COALESCE(p_name, ''));
 BEGIN
   IF length(n) NOT BETWEEN 1 AND 100 OR n ~ '[[:cntrl:]]' THEN
@@ -233,25 +233,25 @@ END $$;
 
 -- Shape checks, so that a raw token or password can never be stored (and never appears in an error).
 CREATE FUNCTION wf._ws_token(p_hash text) RETURNS void
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF COALESCE(p_hash ~ '^[0-9a-f]{64}$', false) IS NOT TRUE THEN RAISE EXCEPTION 'a token hash is expected' USING ERRCODE = 'WF153'; END IF;
 END $$;
 CREATE FUNCTION wf._ws_password(p_hash text) RETURNS void
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF COALESCE(p_hash LIKE 'scrypt$%' AND length(p_hash) <= 300, false) IS NOT TRUE THEN RAISE EXCEPTION 'a password hash is expected' USING ERRCODE = 'WF153'; END IF;
 END $$;
 
 -- Ids only: no names, no email addresses, no departments go into the audit log.
 CREATE FUNCTION wf._ws_audit(p_action text, p_company text, p_detail jsonb) RETURNS void
-LANGUAGE sql SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql SET search_path = pg_catalog, wf, pg_temp AS $$
   INSERT INTO wf.audit_log (actor, action, subject, detail) VALUES (session_user, p_action, p_company, p_detail)
 $$;
 
 -- A line in the history that has no undo (sign-ins, passwords, links, the operator's acts).
 CREATE FUNCTION wf._ws_event(p_company text, p_who uuid, p_operator text, p_action text, p_target uuid) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE v_id bigint;
 BEGIN
   INSERT INTO wf.ws_changes (company, who, operator, action, target) VALUES (p_company, p_who, p_operator, p_action, p_target) RETURNING ws_changes.id INTO v_id;
@@ -259,13 +259,13 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_departments_of(p_user uuid) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE(jsonb_agg(m.department ORDER BY m.department), '[]') FROM wf.ws_memberships m WHERE m.user_id = p_user
 $$;
 
 -- The named parts of a person's state, as the history keeps them.
 CREATE FUNCTION wf._ws_state(p_user uuid, p_keys text[]) RETURNS jsonb
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE(jsonb_object_agg(k.key, k.value), '{}')
     FROM wf.ws_users u,
          jsonb_each(jsonb_build_object('status', u.status, 'isAdmin', u.is_admin, 'name', u.display_name, 'departments', wf._ws_departments_of(u.id))) k
@@ -273,20 +273,20 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
 $$;
 
 CREATE FUNCTION wf._ws_cut_off(p_user uuid) RETURNS void
-LANGUAGE sql SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql SET search_path = pg_catalog, wf, pg_temp AS $$
   UPDATE wf.ws_sessions SET revoked_at = clock_timestamp() WHERE user_id = p_user AND revoked_at IS NULL;
   UPDATE wf.ws_invites SET revoked_at = clock_timestamp() WHERE (user_id = p_user OR created_by = p_user) AND used_at IS NULL AND revoked_at IS NULL
 $$;
 
 CREATE FUNCTION wf._ws_admins(p_company text) RETURNS integer
-LANGUAGE sql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT count(*)::integer FROM wf.ws_users WHERE company = p_company AND is_admin AND status = 'active'
 $$;
 
 -- The only writer of a person's state after they exist: admins' changes and undo both come here.
 -- The caller holds the company lock.
 CREATE FUNCTION wf._ws_change(me wf.ws_users, p_action text, p_target uuid, p_state jsonb, p_undoes bigint) RETURNS bigint
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE
   keys text[] := ARRAY(SELECT jsonb_object_keys(p_state));
   v_before jsonb := wf._ws_state(p_target, keys);
@@ -324,7 +324,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_link(p_user uuid, p_purpose text, p_hash text, p_by uuid) RETURNS void
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   PERFORM wf._ws_token(p_hash);
   -- One live link per person.
@@ -334,7 +334,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_live_invite(p_hash text) RETURNS wf.ws_invites
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE i wf.ws_invites;
 BEGIN
   SELECT x.* INTO i FROM wf.ws_invites x JOIN wf.ws_users u ON u.id = x.user_id JOIN wf.ws_companies c ON c.project_id = u.company
@@ -347,7 +347,7 @@ END $$;
 -- ---- before there is a session ----
 -- Always exactly one row; NULLs for an unknown company or email, a disabled or not yet active person.
 CREATE FUNCTION wf.ws_login_lookup(p_company text, p_email text) RETURNS TABLE (user_id uuid, password_hash text)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT f.id, f.password_hash FROM (SELECT 1) one LEFT JOIN LATERAL (
     SELECT u.id, u.password_hash FROM wf.ws_users u JOIN wf.ws_companies c ON c.project_id = u.company
      WHERE u.company = p_company AND u.email = lower(btrim(p_email)) AND u.status = 'active' AND c.disabled_at IS NULL) f ON true
@@ -355,7 +355,7 @@ $$;
 
 -- The typed company is recorded only if it exists; the typed email never.
 CREATE FUNCTION wf.ws_login_failed(p_company text, p_why text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF p_why NOT IN ('wrong', 'rate_limited') THEN RAISE EXCEPTION 'unknown reason' USING ERRCODE = 'WF153'; END IF;
   PERFORM wf._ws_audit('workspace_login_failed',
@@ -365,7 +365,7 @@ END $$;
 -- Call only after the password was checked against what ws_login_lookup returned.
 -- The hash must still be the current one, so a password changed meanwhile refuses.
 CREATE FUNCTION wf.ws_session_create(p_user uuid, p_password_hash text, p_token_hash text, p_csrf text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE u wf.ws_users;
 BEGIN
   PERFORM wf._ws_token(p_token_hash);
@@ -379,7 +379,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_invite_peek(p_invite_hash text) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE i wf.ws_invites := wf._ws_live_invite(p_invite_hash);
 BEGIN
   RETURN (SELECT jsonb_build_object('company', u.company, 'companyName', c.name, 'email', u.email, 'purpose', i.purpose)
@@ -387,7 +387,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_invite_accept(p_invite_hash text, p_password_hash text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE i wf.ws_invites; u wf.ws_users;
 BEGIN
   PERFORM wf._ws_password(p_password_hash);
@@ -403,7 +403,7 @@ END $$;
 
 -- ---- signed in ----
 CREATE FUNCTION wf.ws_me(p_token_hash text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
 BEGIN
   RETURN jsonb_build_object('userId', me.id, 'company', me.company, 'email', me.email, 'name', me.display_name, 'isAdmin', me.is_admin,
@@ -414,7 +414,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_department(p_token_hash text, p_slug text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); d wf.ws_departments;
 BEGIN
   d := wf._ws_require_department(me, p_slug);
@@ -423,7 +423,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_session_end(p_token_hash text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash);
 BEGIN
   UPDATE wf.ws_sessions SET revoked_at = clock_timestamp() WHERE token_hash = p_token_hash;
@@ -431,7 +431,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_session_end_all(p_token_hash text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash);
 BEGIN
   UPDATE wf.ws_sessions SET revoked_at = clock_timestamp() WHERE user_id = me.id AND revoked_at IS NULL;
@@ -440,14 +440,14 @@ END $$;
 
 -- My own hash only, so the app can check the old password before changing it.
 CREATE FUNCTION wf.ws_my_password_hash(p_token_hash text) RETURNS text
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
 BEGIN
   RETURN me.password_hash;
 END $$;
 
 CREATE FUNCTION wf.ws_change_password(p_token_hash text, p_old_hash text, p_new_hash text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash);
 BEGIN
   PERFORM wf._ws_password(p_new_hash);
@@ -461,7 +461,7 @@ END $$;
 
 -- ---- company admins ----
 CREATE FUNCTION wf.ws_list_users(p_token_hash text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -471,7 +471,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf._ws_slugs(p_company text, p_departments text[]) RETURNS text[]
-LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF p_departments IS NULL THEN RAISE EXCEPTION 'say which departments (it may be none)' USING ERRCODE = 'WF153'; END IF;
   IF EXISTS (SELECT 1 FROM unnest(p_departments) x(slug)
@@ -482,7 +482,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_invite_user(p_token_hash text, p_email text, p_name text, p_departments text[], p_admin boolean, p_invite_hash text) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); v_slugs text[]; v_email text; v_id uuid; v_change bigint;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -507,7 +507,7 @@ END $$;
 
 -- A new invite for someone not yet in, or a password reset for someone who is.
 CREATE FUNCTION wf.ws_new_link(p_token_hash text, p_user uuid, p_invite_hash text) RETURNS text
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); u wf.ws_users; v_purpose text;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -521,7 +521,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_set_departments(p_token_hash text, p_user uuid, p_departments text[]) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); u wf.ws_users;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -530,7 +530,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_set_admin(p_token_hash text, p_user uuid, p_admin boolean) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); u wf.ws_users;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -540,7 +540,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_rename_user(p_token_hash text, p_user uuid, p_name text) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); u wf.ws_users;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -549,7 +549,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_disable_user(p_token_hash text, p_user uuid) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); u wf.ws_users;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -558,7 +558,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_enable_user(p_token_hash text, p_user uuid) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); u wf.ws_users;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -569,7 +569,7 @@ END $$;
 
 -- The newest 100 lines of this company's history, older than p_before if given.
 CREATE FUNCTION wf.ws_list_changes(p_token_hash text, p_before bigint) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -583,7 +583,7 @@ END $$;
 
 -- Puts back the exact earlier state, only if the person is still as that change left them.
 CREATE FUNCTION wf.ws_undo(p_token_hash text, p_change bigint) RETURNS bigint
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); c wf.ws_changes; v_id bigint;
 BEGIN
   PERFORM wf._ws_admin(me);
@@ -601,13 +601,13 @@ END $$;
 
 -- ---- the operator (wf_human) ----
 CREATE FUNCTION wf._ws_operator(p_operator text) RETURNS void
-LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   IF COALESCE(length(btrim(p_operator)), 0) NOT BETWEEN 1 AND 200 THEN RAISE EXCEPTION 'who does this is required' USING ERRCODE = 'WF153'; END IF;
 END $$;
 
 CREATE FUNCTION wf._ws_company(p_company text) RETURNS wf.ws_companies
-LANGUAGE plpgsql SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE c wf.ws_companies;
 BEGIN
   SELECT * INTO c FROM wf.ws_companies x WHERE x.project_id = p_company FOR NO KEY UPDATE;
@@ -616,7 +616,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_owner_create_company(p_operator text, p_company text, p_name text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
   PERFORM wf._ws_operator(p_operator);
   IF COALESCE(p_company ~ '^[a-z][a-z0-9-]{1,40}$', false) IS NOT TRUE THEN
@@ -635,7 +635,7 @@ END $$;
 
 -- Only while the company has no active admin, so the operator cannot later let themselves in.
 CREATE FUNCTION wf.ws_owner_invite_admin(p_operator text, p_company text, p_email text, p_name text, p_invite_hash text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE c wf.ws_companies; v_email text; v_name text; u wf.ws_users;
 BEGIN
   PERFORM wf._ws_operator(p_operator);
@@ -666,7 +666,7 @@ END $$;
 
 -- The undo of the invite above. Only for an invite the operator made that was not accepted.
 CREATE FUNCTION wf.ws_owner_cancel_invite(p_operator text, p_company text, p_email text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE u wf.ws_users;
 BEGIN
   PERFORM wf._ws_operator(p_operator);
@@ -681,7 +681,7 @@ END $$;
 
 -- Disabling ends every session and link of the company. Enabling brings back neither.
 CREATE FUNCTION wf.ws_owner_disable_company(p_operator text, p_company text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE c wf.ws_companies;
 BEGIN
   PERFORM wf._ws_operator(p_operator);
@@ -694,7 +694,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.ws_owner_enable_company(p_operator text, p_company text) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE c wf.ws_companies;
 BEGIN
   PERFORM wf._ws_operator(p_operator);
@@ -707,7 +707,7 @@ END $$;
 
 -- Counts, and only the admins the operator invited.
 CREATE FUNCTION wf.ws_owner_companies() RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.project_id, 'name', c.name, 'createdAt', c.created_at, 'disabled', c.disabled_at IS NOT NULL,
     'departments', (SELECT count(*) FROM wf.ws_departments d WHERE d.company = c.project_id),
     'active', (SELECT count(*) FROM wf.ws_users u WHERE u.company = c.project_id AND u.status = 'active'),

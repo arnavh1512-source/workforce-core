@@ -1,6 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
+import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { calls, fakePassword, newHash } from "./workspace-helpers.ts";
 
@@ -655,6 +655,28 @@ describe("what is written down", () => {
       const err = await call().then(() => null, (e: Record<string, unknown>) => e);
       expect(err).not.toBeNull();
       expect(JSON.stringify([err!.message, err!.detail, err!.where])).not.toContain(secret);
+    }
+  });
+});
+
+describe("search_path", () => {
+  // A temporary schema that is not listed is searched first, so a caller could shadow a table or type.
+  const unsafe = async (pool: pg.Pool) =>
+    (await pool.query(`SELECT p.oid::regprocedure::text AS fn, p.proconfig FROM pg_proc p WHERE p.pronamespace = 'wf'::regnamespace ORDER BY 1`)).rows
+      .filter((r: { proconfig: string[] | null }) => (r.proconfig ?? []).find((c) => c.startsWith("search_path="))?.split("=")[1]!.split(",").at(-1)!.trim() !== "pg_temp")
+      .map((r: { fn: string }) => r.fn);
+
+  it("every wf function added from the workspace migration on lists pg_temp last", async () => {
+    // Older functions are fixed by a separate migration; they are read from the database as it was before this one.
+    const first = (await loadMigrations(MIGRATIONS)).find((m) => m.name === "workspace_foundation")!.version;
+    const before = await freshDb({ fromTemplate: false });
+    try {
+      await migrateUp(before.pool, MIGRATIONS, first - 1);
+      const older = new Set(await unsafe(before.pool));
+      expect((await unsafe(db.pool)).filter((fn) => !older.has(fn))).toEqual([]);
+      expect([...older].filter((fn) => /ws_/.test(fn))).toEqual([]);
+    } finally {
+      await before.drop();
     }
   });
 });
