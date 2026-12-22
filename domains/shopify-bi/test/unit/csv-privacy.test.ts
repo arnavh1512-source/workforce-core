@@ -54,6 +54,9 @@ describe("personal data in BI imports", () => {
   });
   it("a file of bad rows, or of one long run, is answered quickly (H1)", () => {
     quick("bad rows", () => expect(() => importOrders("demo", `${HEAD}\n${"a\n".repeat(150_000)}`)).toThrow(ImportError));
+    // Good rows after many bad ones: each must not search every problem found so far.
+    const good = Array.from({ length: 10_000 }, (_, i) => row({ name: `#${i}` })).join("\n");
+    quick("good rows after bad", () => expect(() => importOrders("demo", `${HEAD}\n${"a\n".repeat(60_000)}${good}\n`)).toThrow(ImportError));
     quick("dotted notes", () => { importOrders("demo", `${HEAD}\n${Array.from({ length: 500 }, (_, i) => row({ name: `#${i}`, note: "a.".repeat(1_950) })).join("\n")}\n`); });
   });
 });
