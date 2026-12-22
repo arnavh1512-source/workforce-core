@@ -652,13 +652,42 @@ export class ConsoleServer {
     this.route("GET", /^\/costs$/, async (c) => {
       const sum = costSummary(await db.costRows(this.o.pool), (id) => this.o.clients.get(id)?.billing?.monthlyFeeUsd);
       const line = (r: (typeof sum.reports)[number]) => [r.project_id, r.run ?? untrusted(r.statement.slice(0, 80)), formatUsd(r.model), formatUsd(r.tool), formatUsd(r.total)];
-      this.page(c, "Costs", html`<p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per client on the Clients page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
+      const spend = await db.spendMonth(this.o.pool, this.o.clients.all().map((cl) => cl.id));
+      const usd = (x: string) => "$" + Number(x).toFixed(2);
+      const capForm = (project: string | null) => html`<form method="post" action="/costs/cap">${csrfField(c.session!.csrf)}${project === null ? html`<input type="text" name="project" placeholder="company id" required>` : html`<input type="hidden" name="project" value="${project}">`}<input type="text" name="cap" placeholder="USD per month" required><input type="text" name="reason" placeholder="why (required)" maxlength="500" required><button>Set cap</button></form>`;
+      const what: Record<string, string> = { month_cap_warning: "80% of the cap reached", month_cap_would_stop: "would have been stopped (observe)", month_cap_stopped: "stopped" };
+      const spendRows = spend.rows.map((r) => {
+        const part = Number(r.cap_usd) > 0 ? (Number(r.used_usd) + Number(r.reserved_usd)) / Number(r.cap_usd) : 1;
+        const percent = (part * 100).toFixed(0) + "%";
+        return [r.project_id, usd(r.used_usd), usd(r.reserved_usd), usd(r.cap_usd), part >= 0.8 ? html`<span class="warn">${percent}</span>` : percent,
+          r.set_by === null ? "default (a proposal)" : untrusted(r.set_by + ": " + (r.reason ?? "")), capForm(r.project_id)];
+      });
+      this.page(c, "Costs", html`<h2>AI spend this month against each company's cap</h2>
+        <p>Every model call counts (calendar month, UTC). Gate spend_caps is in <strong>${spend.mode}</strong> mode: ${spend.mode === "enforce" ? "a call that would pass the cap is refused and the work waits for you." : "nothing is stopped; what would have been is recorded."}</p>
+        ${table(["Company", "Used (USD)", "Held for calls in progress", "Cap (USD)", "Used of cap", "Set by", "Change the cap"], spendRows)}
+        <p>Another company:</p>${capForm(null)}
+        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [new Date(e.at).toISOString(), e.project_id, what[e.action] ?? e.action, e.detail.agent ?? "-", String(e.detail.usedUsd ?? "-") + " / " + String(e.detail.capUsd ?? "-")]))}
+        <p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per client on the Clients page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
         <h2>Per report</h2>${table(["Client", "Report", "Model", "Tools", "Total"], sum.reports.map(line))}
         <h2>Per week (reports)</h2>${table(["Client", "Week", "Cost"], sum.weeks.map(([client, week, v]) => [client, week, formatUsd(v)]))}
         <h2>Test runs</h2>${table(["Client", "Test run", "Model", "Tools", "Total"], sum.testRuns.map(line))}
         <h2>Per month, against your fee</h2>${table(["Client", "Month", "Reports", "Test runs", "Monthly fee", "Margin"], sum.months.map((m) =>
           m.fee === null ? [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), "not entered", "margin unavailable: enter a fee"] : [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), formatUsd(m.fee), formatUsd(m.margin!)],
         ))}`);
+    });
+
+    this.route("POST", /^\/costs\/cap$/, async (c) => {
+      const f = await this.form(c);
+      if (!f) return;
+      const project = (first(f, "project") ?? "").trim();
+      const cap = (first(f, "cap") ?? "").trim();
+      const reason = (first(f, "reason") ?? "").trim().slice(0, 500);
+      if (!/^[a-z0-9][a-z0-9_-]{0,199}$/.test(project) || !/^\d{1,7}(\.\d{1,2})?$/.test(cap) || Number(cap) > 1_000_000 || !reason) {
+        return this.page(c, "Costs", html`<p class="warn">Not saved: give a company id, a cap in USD (0 to 1000000, at most two decimals) and a reason.</p><p><a href="/costs">Back</a></p>`, 400);
+      }
+      const released = await db.setSpendCap(this.o.pool, project, cap, reason, this.op(c));
+      await db.audit(this.o.pool, this.op(c), "spend_cap_set", project, { capUsd: Number(cap), released });
+      this.redirect(c.res, "/costs");
     });
 
     // ---- 6. alerts ----

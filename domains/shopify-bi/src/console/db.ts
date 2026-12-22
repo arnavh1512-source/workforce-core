@@ -436,6 +436,22 @@ export async function lastReports(pool: Pool): Promise<Map<string, { key: string
   });
 }
 
+/** ADR-0045: each company's AI spend this month against its cap (every model call, every program). */
+export type SpendRow = { project_id: string; used_usd: string; reserved_usd: string; cap_usd: string; set_by: string | null; reason: string | null };
+export type SpendEvent = { action: string; project_id: string; detail: { usedUsd?: number; capUsd?: number; agent?: string }; at: Date };
+export async function spendMonth(pool: Pool, clients: string[]) {
+  return asRole(pool, "wf_human", true, async (c) => ({
+    rows: (await c.query(`SELECT * FROM wf.spend_month_overview($1)`, [clients])).rows as SpendRow[],
+    mode: ((await c.query(`SELECT mode FROM wf.gates WHERE id = 'spend_caps'`)).rows[0]?.mode ?? "enforce") as string,
+    events: (await c.query(`SELECT action, project_id, detail, at FROM wf.spend_month_events ORDER BY id DESC LIMIT 20`)).rows as SpendEvent[],
+  }));
+}
+
+/** A person sets a company's monthly cap, with a reason; returns how many stopped tasks go on. */
+export async function setSpendCap(pool: Pool, project: string, capUsd: string, reason: string, operator: string): Promise<number> {
+  return asRole(pool, "wf_human", false, async (c) => (await c.query(`SELECT wf.set_project_spend_cap($1, $2, $3, $4) AS n`, [project, capUsd, reason, operator])).rows[0].n as number);
+}
+
 /** Add-on E: a person acknowledges a security alert, with a note. */
 export async function acknowledgeAlert(pool: Pool, id: number, operator: string, note: string): Promise<void> {
   await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.acknowledge_alert($1, $2, $3)`, [id, operator, note]));
