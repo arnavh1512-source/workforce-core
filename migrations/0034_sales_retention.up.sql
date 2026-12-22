@@ -1,4 +1,4 @@
--- 0031: deleting Sales leads (retention, and one lead on request). ADR-0040.
+-- 0034: deleting Sales leads (retention, and one lead on request). ADR-0040.
 --   * Periods are per client and chosen by a person. No row, or an empty
 --     period, means nothing of that kind is ever deleted. There is no default.
 --   * Two periods: leads with no reply, and leads with a reply, a win or a
@@ -15,7 +15,7 @@
 --     (kind 'business') are added first, so an import cannot bring it back
 --     as a business that may be contacted.
 --   * A send leaves a record with no lead in it, so the daily cap still counts it.
--- Rollback: 0031_sales_retention.down.sql.
+-- Rollback: 0034_sales_retention.down.sql.
 
 CREATE TABLE wf.sales_retention_settings (
   project_id    text PRIMARY KEY CHECK (length(project_id) BETWEEN 1 AND 200),

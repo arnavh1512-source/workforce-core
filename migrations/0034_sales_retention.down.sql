@@ -1,8 +1,8 @@
--- Rollback of 0031. The functions and guards of 0027 and 0029 come back as they were.
+-- Rollback of 0034. The functions and guards of 0027 and 0029 come back as they were.
 -- Deleted leads do not come back. The deletion log, the periods and the send
 -- records go with their tables: export them first if they are needed.
 -- Do-not-contact entries are never removed, including those of kind
--- 'business'; 0027's functions ignore that kind until 0031 is applied again.
+-- 'business'; 0027's functions ignore that kind until 0034 is applied again.
 DROP FUNCTION wf.sales_lead_erase(text, uuid, text, text, text);
 DROP FUNCTION wf.sales_lead_erase_preview(text, uuid);
 DROP FUNCTION wf.sales_retention_run(text, timestamptz, text, text, text);

@@ -1,6 +1,6 @@
 # ADR-0040: Deleting Sales leads
 
-**Status:** Accepted. Built and tested with synthetic leads only. Migration `0031_sales_retention`. Pages: `/sales/retention/<client>` and `/sales/leads/<id>/erase`. The law is **assumed and flagged, not legal advice**.
+**Status:** Accepted. Built and tested with synthetic leads only. Migration `0034_sales_retention`. Pages: `/sales/retention/<client>` and `/sales/leads/<id>/erase`. The law is **assumed and flagged, not legal advice**.
 
 ## Context
 Sales leads were kept forever, and their history, facts and drafts could not be deleted at all. Two needs pull against each other:

@@ -385,7 +385,7 @@ describe("Sales retention", () => {
   });
 });
 
-describe("migration 0031, down and up again", () => {
+describe("migration 0034, down and up again", () => {
   it("rolls back with do-not-contact entries kept and the old guards on; applied again, the entries still block", async () => {
     const d = await freshDb();
     const main = db;
