@@ -8,6 +8,9 @@ import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
 import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
+import { seedDemoFiles } from "../src/workspace/demo-files.ts";
+import { createKeyFile } from "../src/workspace/file-crypto.ts";
+import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
 import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
@@ -105,7 +108,12 @@ async function demo(name: string): Promise<void> {
     const consolePool = poolFor(logins(name).console, passwords.console);
 
     const bind = platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
-    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword } });
+    // A key of its own, thrown away when the demo stops: never the real one.
+    const keyDir = await mkdtemp(join(tmpdir(), "wf-demo-key-"));
+    cleanups.push(() => rm(keyDir, { recursive: true, force: true }));
+    const masterKeyFile = join(keyDir, "master.key");
+    createKeyFile(masterKeyFile);
+    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile });
     const workspaceUrl = `http://${bind.workspace}:${await listening(workspace, () => workspace.listen(Number(process.env.WF_DEMO_PORT ?? 4810), bind.workspace))}`;
     cleanups.push(() => workspace.close());
 
@@ -142,6 +150,7 @@ async function demo(name: string): Promise<void> {
       await store.inviteUser(session, email, person, [...departments], false, token);
       people.push({ email, name: person, departments: [...departments], link: `${workspaceUrl}/invite/${token}` });
     }
+    const seeded = await seedDemoFiles(new WorkspaceFiles(memberPool, masterKeyFile), session);
     const reset = newToken();
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
@@ -149,6 +158,7 @@ async function demo(name: string): Promise<void> {
     console.log(`
 Workspace (company users):  ${workspaceUrl}
 Company id:                 ${company}
+Sample files:               ${seeded} made-up files, spread over the departments
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
   Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)

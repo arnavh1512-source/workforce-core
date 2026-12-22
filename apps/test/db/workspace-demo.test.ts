@@ -84,6 +84,13 @@ describe("the workspace demo", () => {
     const sara = await useLink(link("sara@demo.example"), "demo-co", "sara@demo.example");
     expect([(await sara("/d/sales")).status, (await sara("/d/finance")).status, (await sara("/people")).status]).toEqual([200, 404, 403]);
 
+    // The made-up files are there, open and download, and only in one's own department.
+    const sales = (await sara("/d/sales")).text;
+    const id = /href="\/files\/([0-9a-f-]{36})"><bdi>Price list\.csv/.exec(sales)![1]!;
+    expect((await sara(`/files/${id}/download`)).text).toContain("Starter pack,999");
+    expect((await sara(`/files/${id}`)).text).toContain("Starter pack");
+    expect((await admin("/d/marketing")).text).toContain("Logo sample.png");
+
     const operator = new ConsoleClient(/Operator console: +(http:\S+)/.exec(text)![1]!);
     expect(await operator.login("operator", /username operator +password (\S+)/.exec(text)![1]!)).toBe(303);
     expect((await operator.get("/companies")).text).toContain("Demo Company");
