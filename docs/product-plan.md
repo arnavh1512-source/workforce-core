@@ -6,6 +6,7 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 ## Decisions
 1. **Who makes the agents:** we do. Companies choose ready-made agents, switch them on per department and train them. Letting companies build their own comes later, so nothing we build now should rule it out.
+   - **Custom agents:** a company can ask the owner to build one for it. It is private to that company, follows the same permissions, log and undo as every other agent, and is tested before it is switched on. It is paid for as separate work.
 2. **Companies** are today's clients: a company id is the existing `project_id`. Each company's data is separate from every other's.
 3. **Departments:** HR, Finance, Sales, Customer Support, Legal/Compliance, IT, Procurement, Marketing, Invoices, Reports, Front Desk. A user sees only their own. A company admin sees every department of their own company, and those views are logged. The database enforces this.
 4. **Every change an agent makes** to files, tools or workflows needs a person's permission, a log entry and an undo.
@@ -27,7 +28,7 @@ Each step stops for the owner to test before the next begins.
 | 1.3 | File Sorter and Guide |
 | 1B | Department dashboards and the Courier |
 | 1.4 | Each company's own API key. Needed before any real model is used |
-| 2 | Agent catalogue, Connector, daily brief, Competitor Analyst, Marketing, entry-level roles, question inbox |
+| 2 | Agent catalogue (ready-made agents, plus custom ones that only their own company sees, and a "request an agent" form), Connector, daily brief, Competitor Analyst, Marketing, entry-level roles, question inbox |
 | 3 | Training agent, learning log, Automation Builder, Advisor |
 | 4 | Feedback, owner dashboard, pricing |
 
