@@ -39,7 +39,7 @@ A token is roughly three quarters of a word. Output includes the model's thinkin
 | One weekly BI report (draft, quality note, publish) | $0.24 |
 | One monthly review pack | $0.28 |
 | One general task (plan, do, verify) | $0.34 |
-| One business diagnosis | $1.00 to $1.75 |
+| One business diagnosis | $0.90 to $1.75 |
 
 The diagnosis is a range because it depends on how many areas and second passes a business needs.
 
