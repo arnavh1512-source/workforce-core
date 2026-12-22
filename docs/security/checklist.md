@@ -17,7 +17,7 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 |---|---|---|---|---|
 | S1 | A task cannot read or write another company's documents, leads or diagnosis data; the company is never a parameter | fenced `wf.d_*` functions, project-scoped documents (0011, 0027, 0030) | `report-tools.test.ts` "one client's task cannot read..."; sales `store.test.ts` and diagnosis `store.test.ts` "client isolation" | met |
 | S2 | Shared files and messages stay inside one job | `wf.artifact_read`, `wf._post_message` (0009) | `m4-artifacts-messages.test.ts` "readers need a grant" | partly: the recipient-in-same-job check has code but I found no test named for it |
-| S3 | The database itself stops one company's login reading another's rows | none: no row-level security; `wf_worker` can select every row of `wf.tasks`, `wf_human` reads everything | none | gap |
+| S3 | The database itself stops one company's login, or a taken-over worker, reaching another's rows or more rights | roles and grants only: no row-level security; `wf_worker` can select every row of `wf.tasks`; functions do not pin `pg_temp` | `privileges.test.ts` checks that `search_path` is set, not that it is safe | gap: see N1 |
 | S4 | A console user sees only their own company and department | one operator sees all companies | none | not built |
 | S5 | An admin's view of another department is logged | none | none | not built |
 | S6 | No reply or prompt carries another company's data | inbound `checks.ts` `no_other_client`, `host.ts` `forIdentity` | `responder.test.ts` | partly: the reply check knows only other companies' names and addresses |
@@ -28,7 +28,7 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 |---|---|---|---|---|
 | A1 | Every page and action needs a session, except sign-in and the stylesheet | `console/server.ts` `handle` | `console.test.ts` "no page and no action without login"; `diagnosis-console.test.ts` "every page needs a login" | met |
 | A2 | Passwords are stored only as a slow salted hash, outside the repository | `console/auth.ts`, `cli/console-passwd.ts` | `console-units.test.ts` "scrypt hashes verify only..." | met |
-| A3 | Guessing passwords is rate limited, also with many requests at once | `LoginLimiter` | `console.test.ts` "login is rate limited" (one at a time only) | partly: see section 12 |
+| A3 | Guessing passwords is rate limited, also with many requests at once | `LoginLimiter` | `console.test.ts` "login is rate limited" (one at a time only) | gap: M1 |
 | A4 | Session cookie is HttpOnly, SameSite=Strict, and Secure under TLS | `server.ts` `sessionCookie` | `console.test.ts` "wrong password is refused..." | partly: Secure is a setting, off by default, and not tested |
 | A5 | Sessions end after 30 minutes idle and 8 hours in all; sign-out ends them | `Sessions` | `console.test.ts` "sessions expire after idle time" | partly: the 8-hour limit and sign-out have no test I read |
 | A6 | A second factor for admins and the owner | none | none | not built |
@@ -50,7 +50,7 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 | # | Must be true | Enforced by | Proved by | Status |
 |---|---|---|---|---|
 | F1 | Uploaded bytes are never written to disk or run; names are never paths | `body.ts`, diagnosis `upload.ts` | `diagnosis-console.test.ts` "a preview stores nothing" | met |
-| F2 | A hostile file cannot stall or exhaust the server | size and entry caps in `src/ingest/zip.ts`, `xlsx.ts`, `pdf.ts` | `ingest-files.test.ts` (bombs only) | gap: see section 12 |
+| F2 | A hostile file cannot stall or exhaust the server | size and entry caps in `src/ingest/zip.ts`, `xlsx.ts`, `pdf.ts` | `ingest-files.test.ts` (bombs only) | gap: H1 |
 | F3 | Original files are encrypted, with a separate key per company | originals are not stored yet | none | not built |
 | F4 | A file link or preview cannot be used by another company or department | none | none | not built |
 | F5 | Uploaded files are checked for malware before anyone opens them | none | none | not built |
@@ -67,8 +67,10 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 | G6 | Text in documents never becomes an instruction | taint, read-only tools | diagnosis `pipeline.test.ts` | partly: the limits above hold by code; model behaviour is untested (stand-ins) |
 | G7 | Stored memory and learned rules are changed only by a person or within fixed limits | `src/improve/policy.ts`, migrations 0020, 0023 | `improve-policy.test.ts`; `rule-hygiene.test.ts` | met for today's notes and rules; agent training (step 3) is not built |
 | G8 | Agents run isolated from the server's files, secrets and network | `WF_SANDBOX` attestation only; gate in observe | `review-separation.test.ts` | gap: one process holds agents, tools and credentials |
-| G9 | A probe of a forbidden place stops the job | `src/core/honeytokens.ts`, migration 0025 | `honeytokens.test.ts` (unit and db) | met |
+| G9 | A probe of a forbidden place stops the job | `src/core/honeytokens.ts`, migration 0025 | `honeytokens.test.ts` (unit and db) | partly: met for the task engine; the Sales, Diagnosis and Inbound pipelines can run without a scanner or database audit (M8) |
 | G10 | Web fetching cannot reach internal services | `domains/sales/src/web.ts` `urlRefusal` | `web.test.ts` "refuses ... internal addresses" | partly: no real fetcher yet; it must also check the resolved address and every redirect |
+| G11 | A reply sent to a customer without a person states only cited facts and no payment details or links | inbound `checks.ts` | `responder.test.ts` | gap: M2 |
+| G12 | A customer's STOP is always honoured | `responder.ts`, `safety.ts` | `responder.test.ts` | gap: M3 |
 
 ## 6. Each company's own API key (step 1.4)
 | # | Must be true | Status |
@@ -93,7 +95,7 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 |---|---|---|---|---|
 | P1 | Logs never hold passwords, tokens or keys | `console/db.ts` `audit`, `server.ts` | `console.test.ts` (password not in audit) | partly |
 | P2 | Logs never hold personal data in clear | phone masking on console errors | none | partly: emails and names are not masked; tool error text goes to the audit log as is |
-| P3 | Account, card, ID and phone numbers are masked before storage and before a model sees them | `src/ingest/sensitive.ts`, diagnosis `common.ts`, sales `contact.ts` | `ingest-files.test.ts`, `ingest.test.ts`, `contact.test.ts` | partly: fixes in progress for shapes that slip through |
+| P3 | Account, card, ID and phone numbers are masked before storage and before a model sees them | `src/ingest/sensitive.ts`, diagnosis `common.ts`, sales `contact.ts` | `ingest-files.test.ts`, `ingest.test.ts`, `contact.test.ts` | gap: H2, M4, M6, M7 |
 | P4 | Shop customer data sent to a model is the minimum needed | BI read tools | `read-tools.test.ts` | partly: not re-checked in this review |
 | P5 | The audit log cannot be changed or deleted by the app's roles | grants and triggers | `privileges.test.ts` | partly: no off-machine copy; the database owner can change it |
 | P6 | Someone is told about security alerts | `wf.security_alerts`, console | `honeytokens.test.ts` | partly: console only, no message to anyone |
@@ -113,7 +115,7 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 | R1 | Exact versions with checksums | `package.json`, `pnpm-lock.yaml`; three runtime dependencies | none | partly: nothing checks that installs use `--frozen-lockfile` |
 | R2 | Known vulnerabilities in dependencies are checked | none | none | gap |
 | R3 | Tests run on every change outside the developer's machine | no CI workflow; `scripts/stop-check.sh` runs unit tests only | `dev-setup.test.ts` | gap |
-| R4 | Changes to judges, schema and sign-in need the owner's review | `.github/CODEOWNERS`, `.claude/settings.json` | `dev-setup.test.ts` | partly: needs branch protection on GitHub (not checked) |
+| R4 | Changes to judges, schema and sign-in need the owner's review | `.github/CODEOWNERS`, `.claude/settings.json` | `dev-setup.test.ts` | partly: newer judge and sign-in files are not listed (M9); branch protection not checked |
 | R5 | Secrets are not in the repository | `.gitignore` for `.env*` | none | partly: no secret scanning |
 | R6 | Database upgrades can be rolled back and are checked first | migrate CLI, down files | `migrations.test.ts` | partly: not re-read here |
 
@@ -130,7 +132,22 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 | H8 | An outside security test before the first paying company | not arranged |
 
 ## 12. Gaps found by the review of this list
-To be filled by the second review.
+Numbers H, M and L are from the first security review; N is new in the second. "Fix on a branch" means not yet on `main`; the statuses above describe `main`.
+
+| Rank | Gap | Where | Fix | State |
+|---|---|---|---|---|
+| High | N1. Anyone with SQL as `wf_worker` (or `wf_human`, `wf_orchestrator`, the console login) can run code as the database owner: a temporary type shadows `text` inside `SECURITY DEFINER` functions | every such function (119), all migrations | `SET search_path = pg_catalog, wf, pg_temp` on all; `REVOKE TEMPORARY ON DATABASE ... FROM PUBLIC`; a test for both | no fix on any branch. Reproduced for `wf_worker` with `wf.audit_event` and `wf.heartbeat` |
+| High | H1. Small hostile files freeze the console | `src/ingest/xlsx.ts`, `pdf.ts` | linear parsing, caps | fix on `work/sec-parse` |
+| High | H2. Numbers slip past masking | `sensitive.ts`, diagnosis `common.ts` | normalise, wider shapes | fix on `work/sec-mask` |
+| Medium | M1. Login limit bypassed by parallel tries | `console/server.ts` | count before the next check | fix on `work/sec-parse` |
+| Medium | M2, M3. Inbound reply checks and STOP | `inbound/src` | - | fix on `work/sec-reach` |
+| Medium | M4, M5, M7. Sales contacts, web fetching, phone hashes | `sales/src` | - | fix on `work/sec-reach` |
+| Medium | M6. BI imports store personal data | `csv-import.ts` | - | fix on `work/sec-parse`; its new customer reference is an unkeyed hash, so a phone used as customer ID can still be guessed (N2) |
+| Medium | M8. Domain pipelines without scanner or audit | pipelines | - | fix on `work/sec-reach` |
+| Medium | M9. Owner protection misses newer files; no CI | `CODEOWNERS`, `.claude/settings.json` | owner's change | open |
+| Low | N3. Refused sign-ins each add an audit row that can never be deleted, without any login | `console/server.ts` | count and summarise | open |
+
+Gaps no review finding covers, in order: a monthly cost cap that stops (L3); removing a leaving company completely (D2); agents not isolated (G8); no dependency check or CI (R2, R3); separation not checked by an outsider (S7).
 
 ## For later steps (check before each is called done)
 **Files (1.1).** Every read and write checks company and department in the database. File ids cannot be guessed into access. Names cannot escape folders. Originals encrypted per company, keys outside the database. Downloads are sent as attachments with `nosniff`, never shown as pages (HTML, SVG, PDF). Move, duplicate and undo cannot cross departments. Size and storage quotas. Deleting removes copies, previews and keys.
