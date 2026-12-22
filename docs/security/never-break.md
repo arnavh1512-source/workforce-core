@@ -74,7 +74,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Rule | Enforced by | Test |
 |---|---|---|
 | A message with urgent symptoms goes to a person with no model call | `domains/inbound/src/responder.ts`, `safety.ts` | `domains/inbound/test/unit/responder.test.ts`; `safety-checks.test.ts` |
-| No reply with a price, time or promise that is not in a cited knowledge-base entry, and no medical advice, is ever sent | `domains/inbound/src/checks.ts` | `domains/inbound/test/unit/responder.test.ts` |
+| No reply is sent with a number (in digits or English words), known promise word, payment detail, link, UPI ID, phone number or email that no cited knowledge-base entry states, or with known medical advice. These are patterns: a wrong price that another cited entry states, or a promise in other words, can pass | `domains/inbound/src/checks.ts`, `reply-facts.ts` | `domains/inbound/test/unit/reply-facts.test.ts`; `responder.test.ts` |
 | A customer who said STOP gets nothing more until START | `domains/inbound/src/responder.ts` | `domains/inbound/test/unit/responder.test.ts` |
 | One business's data never reaches another's customer: tools are scoped by the task's identity, and replies naming another business are stopped | `domains/inbound/src/host.ts`, `checks.ts` | `domains/inbound/test/unit/responder.test.ts` |
 | A booking hold is placed only after its reply passes the checks | `domains/inbound/src/responder.ts` | `domains/inbound/test/unit/responder.test.ts` |

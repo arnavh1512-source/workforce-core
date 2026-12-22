@@ -31,7 +31,7 @@ Small businesses (clinics, cafes) get the same questions all day: hours, prices,
    3. **Urgent symptoms** go straight to a person, with no model call. The customer gets a fixed reply with the business's emergency line. The patterns cover pain, bleeding, swelling, breathing, fainting, accidents and fever, in English and transliterated Hindi and Gujarati.
    4. The agent drafts a reply.
    5. The checks run on the draft:
-      - `inbound.answers_from_kb`: every number and promise must be in a cited knowledge-base entry or the drafted hold, and citations must exist;
+      - `inbound.answers_from_kb`: every number (in digits or English words), promise, payment detail, link, UPI ID, phone number and email must be in a cited knowledge-base entry or the drafted hold, and citations must exist. An amount of money the check cannot read (for example in Hindi words) fails;
       - `inbound.no_medical_advice`;
       - `inbound.urgent_handed_off`;
       - `inbound.no_other_client`;
@@ -54,7 +54,7 @@ Small businesses (clinics, cafes) get the same questions all day: hours, prices,
 ## Not done, deliberately
 - **No real channel, calendar or model.** WhatsApp Business API, a web chat widget and a booking system are all M1 work, behind the existing interfaces.
 - **The fake agent is scripted.** It shows the flow and the checks work; it says nothing about a real model's answers. Real-model quality on the golden set is on the M1 checklist.
-- **The checks are pattern-based.** A reply that invents a fact in words ("we are the cheapest in town") can pass `answers_from_kb`, unless it is a known promise word. Ambiguous cases go to a person.
+- **The checks are pattern-based.** A reply that invents a fact in words ("we are the cheapest in town") can pass `answers_from_kb`, unless it is a known promise word. If a reply cites two entries, the check cannot tell which price belongs to which service. Ambiguous cases go to a person.
 - **Compliance (consent, data kept, WhatsApp policy) is assumed and flagged, not legal advice.** See `docs/compliance-assumptions.md`.
 
 ## Tests
@@ -71,6 +71,7 @@ Small businesses (clinics, cafes) get the same questions all day: hours, prices,
   - the lane serialising sends;
   - the weekly summary;
   - the golden set (3 runs, all pass).
+- `domains/inbound/test/unit/reply-facts.test.ts`: prices in words and other digits, payment instructions, links, UPI IDs, phones and emails.
 - `domains/inbound/test/unit/prompts.test.ts`: static checks, staging, promote only after passing, re-staging after an edit, rollback and persistence.
 - `domains/inbound/test/unit/safety-checks.test.ts` and `test/unit/boundaries.test.ts`.
 - Mutation results are in `docs/milestones/addon-report.md`.
