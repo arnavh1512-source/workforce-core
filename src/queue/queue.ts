@@ -493,7 +493,7 @@ export class Queue {
 
   async tasksInReview(objectiveId?: string): Promise<Array<{ taskId: string; objectiveId: string; projectId: string; method: VerificationMethod }>> {
     const r = await this.o((x) =>
-      x.query(`SELECT id, objective_id, project_id, verification_method FROM wf.tasks WHERE status = 'REVIEW' AND ($1::uuid IS NULL OR objective_id = $1) ORDER BY updated_at, id`, [objectiveId ?? null]),
+      x.query(`SELECT id, objective_id, project_id, verification_method FROM wf.tasks WHERE status = 'REVIEW' AND ($1::uuid IS NULL OR objective_id = $1) AND NOT wf.spend_review_held(id) ORDER BY updated_at, id`, [objectiveId ?? null]),
     );
     return r.rows.map((x) => ({ taskId: x.id, objectiveId: x.objective_id, projectId: x.project_id, method: x.verification_method }));
   }
@@ -761,10 +761,6 @@ export class Queue {
   }
   async spendReviewHold(taskId: string, detail: string): Promise<void> {
     await this.o((x) => x.query(`SELECT wf.spend_review_hold($1, $2)`, [taskId, detail]));
-  }
-  async spendReviewHeld(taskId: string): Promise<boolean> {
-    const r = await this.o((x) => x.query(`SELECT wf.spend_review_held($1) AS h`, [taskId]));
-    return r.rows[0].h;
   }
   async spendHeldReviews(objectiveId: string): Promise<number> {
     const r = await this.o((x) => x.query(`SELECT wf.spend_held_reviews($1) AS n`, [objectiveId]));

@@ -1,3 +1,4 @@
+import { spendMeter, type SpendStore } from "../../../src/quality/spend.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,6 +58,11 @@ export type DiagnosisDeps = {
   allocator?: NonNullable<RunOptions["allocator"]>;
   /** ADR-0033. A trip stops the whole run; onHoneytoken lets the caller cancel the objective and alert a person. */
   honeytokens: HoneytokenGuard;
+  /**
+   * ADR-0045: every model call is checked against the client's monthly cap and
+   * recorded as it is settled. In a real run this is the Queue. No store, no run.
+   */
+  spend: SpendStore;
   /** Every tool call, refusal and trip. In a real run this is AuditSink over the queue (wf.audit_log). */
   audit: GatewayEventSink;
   onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
@@ -109,6 +115,7 @@ export class DiagnosisPipeline {
     if (!Number.isInteger(d.concurrency ?? MAX_CONCURRENCY) || (d.concurrency ?? MAX_CONCURRENCY) < 1 || (d.concurrency ?? 1) > MAX_CONCURRENCY) throw new Error(`diagnosis concurrency must be 1 to ${MAX_CONCURRENCY}`);
     if (!d.honeytokens) throw new Error("the diagnosis pipeline does not run without a honeytoken scanner");
     if (!d.audit) throw new Error("the diagnosis pipeline does not run without an audit sink");
+    if (!d.spend) throw new Error("the diagnosis pipeline does not run without the spending cap");
     this.d = d;
   }
 
@@ -267,7 +274,7 @@ export class DiagnosisPipeline {
       if (provider.live) await this.aiConsent();
       const override = this.d.models?.[role];
       const definition = override?.maxCostUsd === undefined ? def : { ...def, limits: { ...def.limits, maxCostUsd: override.maxCostUsd } };
-      const r = await runAgent({ definition, input, provider, session, model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
+      const r = await runAgent({ definition, input, provider, session, model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, meter: spendMeter(this.d.spend, { projectId: this.d.project, agent: def.id, correlation: `diagnosis:${role}:${randomUUID()}` }), ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
       this.costUsd += r.state.costUsd;
       this.agentRuns.push({ role, model: r.model, effort: override?.effort ?? def.effort ?? null, status: r.status, reason: r.status === "failed" ? r.reason : null, usage: r.state.usage, costUsd: r.state.costUsd, durationMs: r.durationMs });
       if (session.honeytoken && r.status === "failed") {

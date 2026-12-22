@@ -248,13 +248,12 @@ export class Orchestrator {
    * the task goes to a person instead. Observer gates are only recorded.
    */
   async reviewPending(objectiveId?: string): Promise<number> {
+    // tasksInReview leaves out a review the spending cap stopped, until the cap is raised (ADR-0045).
     const { queue } = this.o;
     let n = 0;
     for (const t of await queue.tasksInReview(objectiveId)) {
       let version: number | null = null;
       try {
-        // ADR-0045: a review the cap stopped waits, untouched, until the cap is raised.
-        if (await queue.spendReviewHeld(t.taskId)) continue;
         const d = await queue.deliverable(t.taskId);
         if (!d) continue;
         version = d.version;

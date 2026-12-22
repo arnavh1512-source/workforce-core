@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { AgentDefinition } from "../../../src/agents/loader.ts";
 import { selectModel } from "../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../src/agents/runtime.ts";
+import { spendMeter, type SpendStore } from "../../../src/quality/spend.ts";
 import { trippedWhere, type HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import type { PriceTable } from "../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../src/providers/types.ts";
@@ -50,6 +52,11 @@ export type ResponderDeps = {
   lane: (clientId: string) => Lane;
   /** ADR-0031. No scanner, no run: load it from the database (guardLoader). */
   honeytokens: HoneytokenGuard;
+  /**
+   * ADR-0045: every model call is checked against the client's monthly cap and
+   * recorded as it is settled. In a real run this is the Queue. No store, no run.
+   */
+  spend: SpendStore;
   /** Every tool call, refusal and trip. In a real run this is AuditSink over the queue (wf.audit_log). */
   audit: GatewayEventSink;
   owner: string;
@@ -74,6 +81,7 @@ export class Responder {
   constructor(d: ResponderDeps) {
     if (!d.honeytokens) throw new Error("the responder does not run without a honeytoken scanner");
     if (!d.audit) throw new Error("the responder does not run without an audit sink");
+    if (!d.spend) throw new Error("the responder does not run without the spending cap");
     this.d = d;
     this.now = d.now ?? (() => new Date());
   }
@@ -133,12 +141,14 @@ export class Responder {
       channel: m.channel,
       today: this.now().toISOString().slice(0, 10),
     };
-    const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, model: selectModel(def), prices: this.d.prices, honeytokens: this.d.honeytokens });
+    const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, model: selectModel(def), prices: this.d.prices, honeytokens: this.d.honeytokens, meter: spendMeter(this.d.spend, { projectId: m.clientId, agent: def.id, correlation: `inbound:${conversationId}:${randomUUID()}` }) });
     // A trip goes to a person whatever else happened, and is written down even if the customer has opted out.
     const trip = session.honeytoken;
     if (trip && trippedWhere("detail" in run ? String(run.detail) : "") === "prompt") await recordPromptTrip(this.d.audit, session, trip);
     if (trip) return this.toPerson(m, conversationId, "other", `the responder stopped: it reached a honeytoken (${trip.hint})`, [], prompt.version);
     if (optedOut()) return { kind: "ignored_opted_out" }; // STOP arrived meanwhile: nothing is booked or sent
+    // ADR-0045: the person is told why, so they can raise the cap.
+    if (run.status === "spend_cap") return this.toPerson(m, conversationId, "other", `the responder stopped: ${run.detail}`, [], prompt.version);
     if (run.status !== "submitted") return this.toPerson(m, conversationId, "other", `the responder stopped (${run.status})`, [], prompt.version);
     const draft = run.output as ReplyDraft & { holdKey?: string };
     // 6. Checks, with the drafted hold's date and time allowed in the reply.

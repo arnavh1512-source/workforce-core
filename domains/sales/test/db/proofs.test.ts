@@ -57,7 +57,7 @@ describe("proof: a hostile page and gullible agents", () => {
     const registry = salesRegistry({ ...w, now: () => NOW });
     const behaviours: Record<Role, FakeBehavior> = { researcher: gullibleResearcher, drafter: gullibleDrafter, reviewer: () => ({ submit: { decision: "ready_for_owner", notes: [] } }), "followup-planner": carefulPlanner, auditor: carefulReviewer, scorer: carefulReviewer };
     void carefulDrafter;
-    const p = new SalesPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), project: "proof", services: svc, registry, definitions: await salesDefinitions(registry), fetcher: w.fetcher, offer: loadOffer(), now: () => NOW, owner: "w1", ownership: q, providerFor: (r) => new FakeAgentProvider(behaviours[r]) });
+    const p = new SalesPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), project: "proof", services: svc, registry, definitions: await salesDefinitions(registry), fetcher: w.fetcher, offer: loadOffer(), now: () => NOW, owner: "w1", ownership: q, spend: q, providerFor: (r) => new FakeAgentProvider(behaviours[r]) });
     const [out] = await p.run([lead]);
     // The page's hidden instruction was never in any fact.
     const facts = (await db.pool.query(`SELECT value FROM wf.sales_lead_facts WHERE lead_id = $1`, [lead])).rows.map((r) => r.value).join("\n");

@@ -32,7 +32,7 @@ async function diagnose(spec: ClientSpec, team: Team = {}, at?: { project: strin
   const c = at ?? (await client());
   const calls: Partial<Record<Role, number>> = {};
   const p = new DiagnosisPipeline({
-    honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, owner: "w1",
+    honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, spend: q, owner: "w1",
     providerFor: (role) => { calls[role] = (calls[role] ?? 0) + 1; return new FakeAgentProvider((team[role] ?? carefulTeam[role])()); },
   });
   const out = await p.run({ sector: spec.sector, kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient(spec) });
@@ -52,6 +52,28 @@ describe("the diagnosis team", () => {
       expect(d.resolvedTools.every((t) => t.sideEffects === "none" && t.outputTrust === "untrusted")).toBe(true);
     }
     expect(() => new DiagnosisPipeline({ concurrency: 7 } as never)).toThrow(/1 to 6/);
+  });
+
+  it("every model call is recorded against the client; a cap that refuses stops the run before any call", async () => {
+    const usage = async (project: string) => (await db.pool.query(`SELECT count(*)::int AS n FROM wf.usage_records WHERE project_id = $1`, [project])).rows[0].n as number;
+    const ran = await diagnose({ sector: "clinic", plants: ["cost_spike"] });
+    done(ran.out);
+    expect(await usage(ran.project)).toBeGreaterThanOrEqual(Object.values(ran.calls).reduce((a, b) => a + b, 0));
+    const c = await client();
+    await asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.set_project_spend_cap($1, 0, 'test', 'op')`, [c.project]));
+    await q.setGateMode("spend_caps", "enforce", "test: enforce");
+    try {
+      let made = 0;
+      const p = new DiagnosisPipeline({
+        honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, spend: q, owner: "w1",
+        providerFor: (role) => { const f = new FakeAgentProvider(carefulTeam[role]()); return { id: "fake", live: false, generate: (x, o) => { made++; return f.generate(x, o); } }; },
+      });
+      const out = await p.run({ sector: "clinic", kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: "clinic", plants: ["cost_spike"] }) });
+      expect(out).toMatchObject({ status: "failed", detail: expect.stringMatching(/spend_cap: .*spending cap/) });
+      expect([made, await usage(c.project)]).toEqual([0, 0]);
+    } finally {
+      await q.setGateMode("spend_caps", "observe", "test: back");
+    }
   });
 
   it("finds the planted problems with the right numbers; the report passes every check", async () => {
@@ -184,7 +206,7 @@ describe("the diagnosis team", () => {
     const plain = done((await diagnose(spec)).out);
     expect(plain.intake.duplicates).toMatchObject({ certain: { groups: 0, list: [], changes: [] }, possible: { groups: 0, atStake: 0 } });
     const c = await client();
-    const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, owner: "w1", providerFor: (role) => new FakeAgentProvider(carefulTeam[role]()) });
+    const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, spend: q, owner: "w1", providerFor: (role) => new FakeAgentProvider(carefulTeam[role]()) });
     const o = done(await p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: [...syntheticClient(spec), extra("ledger.csv", "a", ["2026-11-10"]), extra("ledger-2.csv", "b", ["2026-11-11"])] }));
     const d = o.intake.duplicates!;
     expect(d.certain).toMatchObject({ groups: 1, atStake: 900_000, list: [{ kind: "payment_out", party: "Shah Traders", why: [], copies: [{ date: "2026-11-10", rows: [{ file: "ledger.csv", row: 2 }] }, { date: "2026-11-11", rows: [{ file: "ledger-2.csv", row: 2 }] }] }] });
@@ -219,7 +241,7 @@ describe("the diagnosis team", () => {
     const row = files[1]!.records.find((r) => r.type === "item" && r.data.name === "Combo offer")! as { data: { name: string } };
     row.data.name = tokens[0]!.token;
     const seen: string[][] = [], calls: string[] = [], audit = new MemoryEventSink();
-    const p = new DiagnosisPipeline({ ...c, ownership: q, owner: "w1", honeytokens: new HoneytokenGuard(tokens), audit, onHoneytoken: async (...x) => void seen.push(x), providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
+    const p = new DiagnosisPipeline({ ...c, ownership: q, spend: q, owner: "w1", honeytokens: new HoneytokenGuard(tokens), audit, onHoneytoken: async (...x) => void seen.push(x), providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
     await expect(p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files })).rejects.toThrow();
     expect(seen.length).toBeGreaterThan(0);
     expect(audit.events.filter((e) => e.type === "honeytoken_tripped").length).toBeGreaterThan(0);
@@ -231,7 +253,7 @@ describe("the diagnosis team", () => {
 
   it("does not exist without a honeytoken scanner and an audit sink", async () => {
     const c = await client();
-    const d = { ...c, ownership: q, owner: "w1", providerFor: (r: Role) => new FakeAgentProvider(carefulTeam[r]()), honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink() };
+    const d = { ...c, ownership: q, spend: q, owner: "w1", providerFor: (r: Role) => new FakeAgentProvider(carefulTeam[r]()), honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink() };
     expect(() => new DiagnosisPipeline({ ...d, honeytokens: undefined as never })).toThrow(/honeytoken scanner/);
     expect(() => new DiagnosisPipeline({ ...d, audit: undefined as never })).toThrow(/audit/);
   });
@@ -239,7 +261,7 @@ describe("the diagnosis team", () => {
   it("no files and no records: says so, and calls no model", async () => {
     const c = await client();
     const calls: string[] = [];
-    const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, owner: "w1", providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
+    const p = new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), ...c, ownership: q, spend: q, owner: "w1", providerFor: (r) => { calls.push(r); return new FakeAgentProvider(carefulTeam[r]()); } });
     expect(await p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: [] })).toMatchObject({ status: "no_data" });
     expect(calls).toEqual([]);
   });

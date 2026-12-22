@@ -8,6 +8,7 @@ import { FakeAgentProvider, type FakeBehavior } from "../../../src/testing/fake-
 import { HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import { MemoryEventSink } from "../../../src/tools/gateway.ts";
 import type { GatewayEventSink } from "../../../src/tools/types.ts";
+import { MemorySpend, type SpendStore } from "../../../src/quality/spend.ts";
 import { MemoryLanes } from "../../../src/tools/lane.ts";
 import { ToolRegistry } from "../../../src/tools/registry.ts";
 import { FakeWebChat, FakeWhatsApp } from "./channels.ts";
@@ -37,7 +38,7 @@ export function fixtureHost(now: () => Date): InboundHost {
 }
 
 /** A responder wired with fakes: fake channels, in-memory ownership and lanes, a scripted model. */
-export async function fakeResponder(opts: { behaviour: FakeBehavior; now: () => Date; prompt?: (clientId: string) => { version: string; text: string }; host?: InboundHost; honeytokens?: HoneytokenGuard; audit?: GatewayEventSink }) {
+export async function fakeResponder(opts: { behaviour: FakeBehavior; now: () => Date; prompt?: (clientId: string) => { version: string; text: string }; host?: InboundHost; honeytokens?: HoneytokenGuard; audit?: GatewayEventSink; spend?: SpendStore }) {
   const host = opts.host ?? fixtureHost(opts.now);
   const { registry, definition } = await inboundRuntime(host);
   const channels = { web_chat: new FakeWebChat(), whatsapp: new FakeWhatsApp() };
@@ -53,6 +54,7 @@ export async function fakeResponder(opts: { behaviour: FakeBehavior; now: () => 
     // Fakes: nothing is planted and nothing is kept. A real run loads the scanner and writes to wf.audit_log.
     honeytokens: opts.honeytokens ?? new HoneytokenGuard([]),
     audit: opts.audit ?? new MemoryEventSink(),
+    spend: opts.spend ?? new MemorySpend(),
     now: opts.now,
   };
   return { responder: new Responder(deps), host, channels, lanes, modelCalls: () => modelCalls };

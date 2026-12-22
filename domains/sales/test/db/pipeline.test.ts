@@ -27,7 +27,7 @@ async function pipeline(project: string, owner: string, behaviours: Record<strin
   const registry = salesRegistry({ ...w, now: () => NOW });
   const definitions = await salesDefinitions(registry);
   return new SalesPipeline({
-    project, services: svc[project]!, registry, definitions, honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), fetcher: w.fetcher, offer, now: () => NOW, owner, ownership: q,
+    project, services: svc[project]!, registry, definitions, spend: q, honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), fetcher: w.fetcher, offer, now: () => NOW, owner, ownership: q,
     providerFor: (role: Role) => new FakeAgentProvider((t) => ((modelCalls[role] = (modelCalls[role] ?? 0) + 1), behaviours[role]!(t))),
     ...extra,
   });
@@ -48,7 +48,7 @@ const addLeads = async (project: string, n: number) => {
 beforeAll(async () => {
   db = await freshDb();
   q = queueFor(db);
-  for (const p of ["sp-a", "sp-b", "sp-c", "sp-h"]) {
+  for (const p of ["sp-a", "sp-b", "sp-c", "sp-h", "sp-s"]) {
     await objectiveFor(q, p, chainPlan([{ key: "t1" }]));
     svc[p] = (await claimServices(q, p, `w-${p}`)).services;
   }
@@ -59,6 +59,33 @@ describe("the sales pipeline", () => {
   it("does not exist without a honeytoken scanner and an audit sink", async () => {
     await expect(pipeline("sp-h", "w", careful, { honeytokens: undefined as never })).rejects.toThrow(/honeytoken scanner/);
     await expect(pipeline("sp-h", "w", careful, { audit: undefined as never })).rejects.toThrow(/audit/);
+    await expect(pipeline("sp-h", "w", careful, { spend: undefined as never })).rejects.toThrow(/spending cap/);
+  });
+
+  it("every model call is recorded against the client; a cap that refuses stops the run without a further call", async () => {
+    const usage = async () => (await db.pool.query(`SELECT count(*)::int AS n FROM wf.usage_records WHERE project_id = 'sp-s' AND cost_usd > 0`)).rows[0].n as number;
+    const cap = (usd: number) => asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.set_project_spend_cap('sp-s', $1, 'test', 'op')`, [usd]));
+    const before = seq;
+    const ids = await addLeads("sp-s", 2);
+    seq = before;
+    await cap(0);
+    await q.setGateMode("spend_caps", "enforce", "test: enforce");
+    try {
+      modelCalls = {};
+      const p = await pipeline("sp-s", "w", careful, { concurrency: 1 });
+      const out = await p.run(ids);
+      expect(out.map((o) => o.outcome)).toEqual(["spend_cap", "spend_cap"]);
+      expect(modelCalls).toEqual({});
+      await cap(100);
+      const again = await p.run(ids);
+      expect(again.map((o) => o.outcome)).not.toContain("spend_cap");
+      const made = Object.values(modelCalls).reduce((a, b) => a + b, 0);
+      expect(made).toBeGreaterThan(0);
+      expect(await usage()).toBe(made);
+      expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.spend_reservations`)).rows[0].n).toBe(0);
+    } finally {
+      await q.setGateMode("spend_caps", "observe", "test: back");
+    }
   });
 
   it("a honeytoken in what an agent reads stops the whole run; the trip and the tool calls reach wf.audit_log, by hint only", async () => {

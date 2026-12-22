@@ -4,6 +4,7 @@ import { generateHoneytokens, HoneytokenGuard } from "../../../../src/core/honey
 import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
 import { OPT_IN_REPLY, OPT_OUT_REPLY, Responder, type ResponderDeps } from "../../src/responder.ts";
 import { fakeResponder, fixtureHost } from "../../src/runtime.ts";
+import { MemorySpend } from "../../../../src/quality/spend.ts";
 import { isOptOut } from "../../src/safety.ts";
 
 /** Security review M3: STOP is never lost, and ordinary sentences with "stop" in them opt nobody out. */
@@ -127,6 +128,20 @@ describe("the honeytoken scanner and the audit sink", () => {
     const deps = (r.responder as unknown as { d: ResponderDeps }).d;
     expect(() => new Responder({ ...deps, honeytokens: undefined as never })).toThrow(/honeytoken scanner/);
     expect(() => new Responder({ ...deps, audit: undefined as never })).toThrow(/audit/);
+    expect(() => new Responder({ ...deps, spend: undefined as never })).toThrow(/spending cap/);
+  });
+  it("every model call is recorded against the client; past the cap a person gets the conversation, with the reason", async () => {
+    const paid = new MemorySpend();
+    const ok = await fakeResponder({ behaviour: carefulAgent, now, spend: paid });
+    await ok.responder.handle({ clientId: "smile-dental", channel: "web_chat", customer: "c1", text: "What are your opening hours?" });
+    expect(ok.modelCalls()).toBeGreaterThan(0);
+    expect(paid.settled.map((s) => [s.projectId, s.objectiveId])).toEqual(Array.from({ length: ok.modelCalls() }, () => ["smile-dental", null]));
+    expect(paid.openReservations).toBe(0);
+    const none = await fakeResponder({ behaviour: carefulAgent, now, spend: new MemorySpend(0) });
+    const out = await none.responder.handle({ clientId: "smile-dental", channel: "web_chat", customer: "c2", text: "What are your opening hours?" });
+    expect(out).toMatchObject({ kind: "handoff" });
+    expect(none.modelCalls()).toBe(0);
+    expect(none.host.forIdentity({ projectId: "smile-dental" }).handoffs()[0]!.note).toMatch(/spending cap/);
   });
   it("a planted token in the knowledge base stops the run: a person, no model reply, audited by hint only", async () => {
     const tokens = generateHoneytokens("smile-dental"), audit = new MemoryEventSink();

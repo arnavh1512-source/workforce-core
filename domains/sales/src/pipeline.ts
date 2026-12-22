@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { buildDefinition, type AgentDefinition } from "../../../src/agents/loader.ts";
 import { selectModel } from "../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../src/agents/runtime.ts";
+import { spendMeter, type SpendStore } from "../../../src/quality/spend.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../src/providers/types.ts";
 import { ToolGateway, type ToolSession } from "../../../src/tools/gateway.ts";
@@ -78,6 +80,11 @@ export type PipelineDeps = {
   maxDraftAttempts?: number;
   /** ADR-0031. No scanner, no run: load it from the database (guardLoader). A trip stops the whole run. */
   honeytokens: HoneytokenGuard;
+  /**
+   * ADR-0045: every model call is checked against the client's monthly cap and
+   * recorded as it is settled. In a real run this is the Queue. No store, no run.
+   */
+  spend: SpendStore;
   /** Every tool call, refusal and trip. In a real run this is AuditSink over the queue (wf.audit_log). */
   audit: GatewayEventSink;
   /** So the caller can alert a person and cancel the objective. */
@@ -86,6 +93,8 @@ export type PipelineDeps = {
 
 export type LeadOutcome =
   | { leadId: string; outcome: "busy" | "blocked" }
+  /** The monthly cap refused a call; the lead is left as it was for a person to run again. */
+  | { leadId: string; outcome: "spend_cap"; detail: string }
   | { leadId: string; outcome: "scored_low"; score: number }
   | { leadId: string; outcome: "drafted" | "needs_owner"; score: number; drafts: Array<{ id: string; version: number; checks: CheckResult[] }>; review: string[] }
   | { leadId: string; outcome: "failed"; step: Role; detail: string };
@@ -96,12 +105,15 @@ export class SalesPipeline {
   maxActive = 0;
   /** Set by the first trip; nothing runs after it. */
   private tripped: HoneytokenTripped | null = null;
+  /** Set when the monthly cap refuses a call: no further call is tried in this run. */
+  private capped: string | null = null;
   readonly prices = new PriceTable(ANTHROPIC_PRICES);
   constructor(d: PipelineDeps) {
     if ((d.concurrency ?? MAX_CONCURRENCY) > MAX_CONCURRENCY || (d.concurrency ?? 1) < 1) throw new Error(`sales concurrency must be 1 to ${MAX_CONCURRENCY}`);
     for (const r of ROLES) if (!d.definitions[r]) throw new Error(`missing role ${r}`);
     if (!d.honeytokens) throw new Error("the sales pipeline does not run without a honeytoken scanner");
     if (!d.audit) throw new Error("the sales pipeline does not run without an audit sink");
+    if (!d.spend) throw new Error("the sales pipeline does not run without the spending cap");
     this.d = d;
   }
 
@@ -129,7 +141,8 @@ export class SalesPipeline {
   private async agent(role: Role, leadId: string, input: unknown): Promise<{ ok: true; output: unknown } | { ok: false; detail: string }> {
     const def = this.d.definitions[role];
     const session = this.session(role, leadId);
-    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session, model: selectModel(def), prices: this.prices, honeytokens: this.d.honeytokens });
+    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session, model: selectModel(def), prices: this.prices, honeytokens: this.d.honeytokens, meter: spendMeter(this.d.spend, { projectId: this.d.project, agent: def.id, correlation: `sales:${role}:${leadId}:${randomUUID()}` }) });
+    if (r.status === "spend_cap") this.capped = r.detail;
     await this.stopIfTripped(session, "detail" in r ? String(r.detail) : "");
     return r.status === "submitted" ? { ok: true, output: r.output } : { ok: false, detail: `${r.status}${"detail" in r ? `: ${r.detail}` : ""}` };
   }
@@ -161,6 +174,7 @@ export class SalesPipeline {
       }
     };
     if (this.tripped) throw this.tripped;
+    this.capped = null;
     // Every worker is let finish, so no lead is left owned when the caller hears of a failure.
     const ended = await Promise.allSettled(Array.from({ length: Math.min(limit, leadIds.length) }, worker));
     if (this.tripped) throw this.tripped;
@@ -174,7 +188,9 @@ export class SalesPipeline {
     const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, 300);
     if (fence === null) return { leadId, outcome: "busy" };
     try {
-      return await this.process(leadId);
+      if (this.capped) return { leadId, outcome: "spend_cap", detail: this.capped };
+      const out = await this.process(leadId);
+      return out.outcome === "failed" && this.capped ? { leadId, outcome: "spend_cap", detail: this.capped } : out;
     } finally {
       await this.d.ownership.ownRelease(LEAD_SCOPE, this.d.project, leadId, this.d.owner, fence);
     }
@@ -238,7 +254,12 @@ export class SalesPipeline {
   async planFollowUps(leadIds: readonly string[], today: string): Promise<Array<{ leadId: string; planned: string | null; why: string }>> {
     const dom = this.d.services.domain!;
     const out: Array<{ leadId: string; planned: string | null; why: string }> = [];
+    this.capped = null;
     for (const leadId of leadIds) {
+      if (this.capped) {
+        out.push({ leadId, planned: null, why: this.capped });
+        continue;
+      }
       const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, 120);
       if (fence === null) {
         out.push({ leadId, planned: null, why: "busy" });
