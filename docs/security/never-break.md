@@ -118,6 +118,20 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | A client with work in progress is not deleted | ownership and task leases (WF138) | `consent-deletion.test.ts` |
 | Text in a file is never an instruction | taint rule, read-only tools, order-like text reported by code | `pipeline.test.ts` |
 
+## Workspace: company staff (ADR-0042)
+| Rule | Enforced by | Test |
+|---|---|---|
+| The company site's login can call its functions and touch no table; it will not start with anything stronger | grants to `wf_member` in migration 0035; `memberLoginProblems` | `test/db/workspace.test.ts`; `apps/test/db/workspace-http.test.ts` |
+| Who is asking comes only from the session token; no company or user id is trusted | `wf._ws_me` | `test/db/workspace.test.ts` |
+| Another company's or department's thing is "not found" | `wf._ws_user`, `wf._ws_require_department`, company filters, composite keys | both files above |
+| Unknown, expired, revoked and disabled sessions are refused alike, at once | `wf._ws_me` (WF150) | `test/db/workspace.test.ts` |
+| A company keeps at least one active admin, also under simultaneous changes | company lock and `wf._ws_change` (WF155) | `test/db/workspace.test.ts`: "the last admin" |
+| An admin opening a department they are not in is recorded | `wf._ws_note_admin_view` | `test/db/workspace.test.ts` |
+| The history is append-only; undo restores only an unchanged state | trigger (WF159); `wf.ws_undo` (WF157) | `test/db/workspace.test.ts` |
+| Raw tokens and passwords never reach the database | shape checks; hashing in the app | both files above |
+| The operator sees counts and their own invites, not a company's people | no table grants; `wf.ws_owner_*` | `test/db/workspace.test.ts`; `apps/test/db/workspace-operator.test.ts` |
+| Parallel sign-in attempts cannot pass the limit | `src/workspace/limits.ts`: counted before the check | `apps/test/db/workspace-http.test.ts` |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|
