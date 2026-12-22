@@ -55,7 +55,8 @@ export class WorkspaceFiles {
       // Two first uploads at once: the database keeps one key and hands that one to both.
       row = (await this.pool.query<KeyRow>(`SELECT * FROM wf.ws_file_key_set($1, $2, $3)`, [hash, made.wrapped, made.masterVersion])).rows[0]!;
     }
-    return { company: row.company, version: row.version, key: unwrapDataKey(ring, row.company, row.wrapped, row.master_version) };
+    // Read again: if the key file changed while we were busy, fail now rather than store content under a lost key.
+    return { company: row.company, version: row.version, key: unwrapDataKey(readKeyRing(this.keyFile), row.company, row.wrapped, row.master_version) };
   }
 
   /** Decides the kind from content and name, encrypts, and stores. Returns the file's id. */
