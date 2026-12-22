@@ -70,7 +70,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
         const r = (people[i].person || people[i]).root; if (!r || !r.visible) continue;
         r.getWorldPosition(a); b.copy(a); b.y += 2.6; a.y += 0.3; a.project(camera); b.project(camera); if (b.z > 1 || b.z < -1) continue;
         const ax = a.x * W, ay = a.y * H, bx = b.x * W, by = b.y * H, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
-        const d = Math.hypot(px - ax - dx * t, py - ay - dy * t), body = Math.sqrt(l2) * 0.3, reach = Math.max(touch ? 34 : 20, body + 6);
+        const d = Math.hypot(px - ax - dx * t, py - ay - dy * t), body = Math.sqrt(l2) * 0.3, reach = Math.max(touch ? 38 : 30, body + 10);
         if (d < reach) { const score = Math.max(0, d - body) + b.z * 4; if (score < bd) { bd = score; best = i; } }
       }
       return best;
