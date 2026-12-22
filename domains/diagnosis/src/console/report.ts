@@ -3,7 +3,7 @@ import { humanRead } from "../../../../src/console/db.ts";
 import { html, table, type Safe } from "../../../../src/console/html.ts";
 import type { DomainRoute, PageContext } from "../../../../src/console/pages.ts";
 import { GATE_IDS } from "../verification/checks.ts";
-import { amount, comparisons, evidenceLink, fields, findingLink, items, list, notFound, obj, outside, PROJECT, UUID, when, type Clients } from "./show.ts";
+import { amount, comparisons, duplicates, evidenceLink, fields, findingLink, items, list, notFound, obj, outside, PROJECT, UUID, when, type Clients } from "./show.ts";
 
 /** The report, the findings of a run and the evidence behind a figure. Read only: no form on these pages. */
 const MAX_RECORDS = 100;
@@ -49,6 +49,7 @@ async function reportPage(pool: Pool, clients: Clients, c: PageContext): Promise
     ${section("saw")}${section("uncertain")}${section("checkNext")}${section("tryNext")}
     <h2>Checks</h2>${checksTable(r.checks, gates)}
     <h2>Files this run was given</h2>${table(["File", "Records added", "Rows with errors", "Notes"], files.map((f) => [outside(f.name), amount(f.records, "count"), amount(f.errors, "count"), `${f.duplicate ? "already imported before " : ""}${f.truncated ? "cut at the row limit" : ""}` || "-"]))}
+    <h2>Entries on file more than once</h2>${intake.duplicates ? duplicates(intake.duplicates) : html`<p class="empty">Not checked in this report.</p>`}
     ${suspicious.length ? html`<p class="warn">Some rows hold text that reads like an instruction to a machine. It was treated as data only:</p>${items(suspicious.map((s) => html`${outside(s.file)} row ${amount(s.row, "count")}`))}` : ""}`);
 }
 

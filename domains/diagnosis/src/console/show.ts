@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { humanRead } from "../../../../src/console/db.ts";
-import { html, untrusted, type Safe } from "../../../../src/console/html.ts";
+import { html, table, untrusted, type Safe } from "../../../../src/console/html.ts";
 import type { PageContext } from "../../../../src/console/pages.ts";
 import type { Unit } from "../compute/result.ts";
 import { clean } from "../ingest/common.ts";
@@ -57,6 +57,32 @@ export function comparisons(client: string, v: unknown): Safe | string {
     const b = obj(x.basis);
     return html`Comparison: ${outside(x.text)} (${b.resultId ? evidenceLink(client, b) : html`source: ${outside(`${String(b.title ?? "not given")} ${String(b.url ?? "")}`)}`})`;
   })) : "";
+}
+
+const COPIES_SHOWN = 10;
+/** Entries on file more than once: which rows, how much, and why one is only possible. Information only: there is nothing to press. */
+export function duplicates(v: unknown): Safe {
+  const d = obj(v);
+  const part = (title: string, x: Obj, note: string): Safe => {
+    const groups = list(x.list).map(obj), changes = list(x.changes).map(obj);
+    if (x.unknown) return html`<h3>${title}</h3><p>Not worked out: ${outside(x.unknown)}.</p>`;
+    if (!groups.length) return html`<h3>${title}</h3><p class="empty">None found.</p>`;
+    const more = Number(x.groups) - groups.length;
+    return html`<h3>${title}: ${amount(x.groups, "count")}, extra copies worth ${amount(x.atStake)}</h3><p>${note}</p>
+      ${table(["What", "Number", "Party", "Amount", "Extra copies", "Rows", "Why it is not certain"], groups.map((g) => {
+        const copies = list(g.copies).map(obj);
+        return [String(g.kind ?? "").replaceAll("_", " "), g.number ? outside(g.number) : "-", g.party ? outside(g.party) : "-", amount(g.amount), amount(g.atStake),
+          items([...copies.slice(0, COPIES_SHOWN).map((c) => html`${outside(c.date)}: ${list(c.rows).map(obj).map((r, i) => html`${i ? ", " : ""}${outside(r.file)} row ${amount(r.row, "count")}`)}`), ...(copies.length > COPIES_SHOWN ? [`and ${copies.length - COPIES_SHOWN} more`] : [])]),
+          list(g.why).length ? items(list(g.why).map(outside)) : "-"];
+      }))}
+      ${more > 0 ? html`<p>${amount(more, "count")} more are in the total but not listed.</p>` : ""}
+      ${changes.length ? html`<p>Figures that would be different without the extra copies:</p>${table(["Figure", "Now", "Without them"], changes.map((c) => [outside(c.label), amount(c.now, c.unit), amount(c.without, c.unit)]))}` : ""}
+      ${Number(x.moreChanges) > 0 ? html`<p>${amount(x.moreChanges, "count")} more figures would change.</p>` : ""}`;
+  };
+  return html`<p>Nothing was removed or corrected: every figure still counts every row. The first copy is taken as the real one only to work out these amounts.</p>
+    ${part("Certain duplicates", obj(d.certain), "The same number, party and amount. This says the entry is on file more than once, not that money was paid twice.")}
+    ${part("Possible duplicates", obj(d.possible), "A question for you, not a fact: two real entries can look like this.")}
+    ${list(d.notes).length ? items(list(d.notes).map(outside)) : ""}`;
 }
 
 export type Clients = () => Promise<string[]>;

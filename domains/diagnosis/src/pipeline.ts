@@ -10,6 +10,7 @@ import type { ModelProvider } from "../../../src/providers/types.ts";
 import { MemoryEventSink, ToolGateway } from "../../../src/tools/gateway.ts";
 import { ToolRegistry } from "../../../src/tools/registry.ts";
 import type { TaskServices } from "../../../src/tools/types.ts";
+import { intakeDuplicates, type IntakeDuplicates } from "./compute/duplicates.ts";
 import { COMPUTES } from "./compute/index.ts";
 import type { IngestResult } from "./ingest/readers.ts";
 import { PRESETS, type Preset, type Sector, type ToolName } from "./presets.ts";
@@ -56,7 +57,7 @@ export type DiagnosisDeps = {
   onHoneytoken?: (area: string, hint: string, where: "prompt" | "tool_result") => Promise<void>;
 };
 export type DiagnosisRequest = { sector: Sector; kind: "one_off" | "weekly"; asOf: string; openingBalance: number | null; files: readonly IngestResult[] };
-export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[] };
+export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates };
 export type DiagnosisOutcome =
   | { status: "busy" }
   | { status: "no_data"; intake: Intake }
@@ -82,6 +83,7 @@ export function plannedComputes(p: Preset, o: { asOf: string; openingBalance: nu
     compute_expense_anomalies: { month: addDays(`${o.asOf.slice(0, 7)}-01`, -1).slice(0, 7) },
     compute_dead_stock_wastage: { asOf: o.asOf, deadAfterDays: p.deadStockDays }, compute_review_themes: { from, to: o.asOf },
     compute_seasonality_forecast: { asOf: o.asOf, horizonWeeks: 4, series: "sales" },
+    compute_duplicate_records: {}, compute_possible_duplicates: {},
   };
   return p.areas.flatMap((a) => a.tools).map((tool) => ({ tool, params: params[tool] }));
 }
@@ -139,6 +141,8 @@ export class DiagnosisPipeline {
     for (const c of plannedComputes(preset, q)) s.compute(c.tool, c.params);
     // A month with no data is told to the owner by code, whatever the agents write.
     intake.gaps = [...new Set(s.results.entries().flatMap(([, r]) => r.notes.filter((n) => /\bgap\b|no transactions on file|no usable data/i.test(n))))];
+    // So is an entry that is on file twice, and which figures it changes. Nothing is removed: every figure still counts every row.
+    intake.duplicates = intakeDuplicates(records, plannedComputes(preset, q).filter((c) => !/duplicate/.test(c.tool)).map((c) => ({ ...c, compute: COMPUTES[c.tool]! })));
     const registry = new ToolRegistry();
     for (const t of teamTools(s, (id) => id.replace(/^diagnosis-/, ""))) registry.register(t);
     const defs = await loadDefinitions(registry);

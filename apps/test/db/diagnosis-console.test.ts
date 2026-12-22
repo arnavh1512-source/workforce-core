@@ -67,7 +67,10 @@ beforeAll(async () => {
   report = (await addReport(a, run, "one_off", {
     report: { kind: "one_off", title: "November", asOf: "2026-12-01", saw: [line(`Costs were ₹2,50,000.00. ${HOSTILE} ${PHONE} MOB${PHONE}`, merged, [ref])], uncertain: [line("The opening balance is not known")], checkNext: [line("Ask for the lease")], tryNext: [line("Talk to the landlord", merged)] },
     summary: "Value found: ₹0.00 a year in confirmed findings. Cost of this run: $0.1200.", valueFound: 0, costUsd: 0.12, sector: "cafe",
-    intake: { files: [{ name: "bank.csv", duplicate: false, records: 2, errors: 1, truncated: false }], suspicious: [{ file: "bank.csv", row: 2 }] },
+    intake: { files: [{ name: "bank.csv", duplicate: false, records: 2, errors: 1, truncated: false }], suspicious: [{ file: "bank.csv", row: 2 }], duplicates: {
+      certain: { groups: 1, atStake: 11_800_000, list: [{ kind: "purchase_invoice", number: "25-26/014", party: `Shah ${PHONE} ${HOSTILE}`, amount: 11_800_000, atStake: 11_800_000, why: [], copies: [{ date: "2026-06-01", rows: [{ file: `tally ${ACCOUNT}.csv`, row: 2 }] }, { date: "2026-06-01", rows: [{ file: "zoho.csv", row: 7 }] }] }], changes: [{ label: "Total outgoing in 2026-11", unit: "paise", now: 23_600_000, without: null }], moreChanges: 3 },
+      possible: { groups: 0, atStake: null, unknown: "No row has a number, a party or a balance to compare", list: [], changes: [], moreChanges: 0 }, notes: [],
+    } },
   }, checks, [merged])).id;
   const f = await addFinding(b, otherRun, "analyst", finding("Secret of client B", { resultId: otherResult, key: KEY }));
   await addVerdict(b, f, "verifier", "confirmed", "standard", "recomputed");
@@ -217,6 +220,26 @@ describe("Diagnosis console", () => {
     noNumbers(p.text);
     noScript(p.text);
     expect(p.text.match(/<form /g)).toHaveLength(1); // only "Log out": nothing to send, pay or approve
+  });
+
+  it("the report lists entries on file more than once, masked, with rows and changed figures; an old report says it was not checked", async () => {
+    const c = await login();
+    const p = (await c.get(`/diagnosis/reports/${report}`)).text;
+    for (const t of ["Certain duplicates: 1, extra copies worth ₹1,18,000.00", "Nothing was removed or corrected", "zoho.csv</span> row 7", "₹2,36,000.00</td><td>unknown", "3 more figures would change", "Not worked out"]) expect(p).toContain(t);
+    noNumbers(p);
+    noScript(p);
+    expect((await c.get(`/diagnosis/reports/${otherReport}?client=diag-b`)).text).toContain("Not checked in this report");
+  });
+
+  it("the upload preview points at entries repeated in the file, and storing keeps every row", async () => {
+    const c = await login();
+    const file = (name: string, second: string) => csv(name, ["Invoice No,Date,Vendor,Total", "INV-7,05/11/2026,Shah Traders,500.00", "INV-8,06/11/2026,Asha,70.00", second]);
+    const fields = { tool: "read_spreadsheet", as: "invoices", direction: "purchase" };
+    const p = await upload(c, "diag-new", file("bills.csv", "INV-7,05/11/2026,Shah Traders,500.00"), fields);
+    for (const t of ["Entries that may be in this file more than once", "Certain duplicates: 1, extra copies worth ₹500.00", "bills.csv</span> row 4"]) expect(p.text).toContain(t);
+    expect((await c.post(`/diagnosis/confirm/${p.token}`, { client: "diag-new" })).status).toBe(303);
+    expect((await db.pool.query(`SELECT count(*)::int AS n FROM wf.diag_records r JOIN wf.diag_sources s ON s.id = r.source_id WHERE s.file_name = 'bills.csv'`)).rows[0].n).toBe(3);
+    expect((await upload(c, "diag-new", file("clean.csv", "INV-9,07/11/2026,Asha,90.00"), fields)).text).not.toContain("more than once");
   });
 
   it("the findings of a run: verdict, reason, challenge, merges and figures in one form", async () => {

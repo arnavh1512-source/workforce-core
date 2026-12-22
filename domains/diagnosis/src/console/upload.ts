@@ -4,13 +4,15 @@ import { BadRequest } from "../../../../src/console/body.ts";
 import { humanAct } from "../../../../src/console/db.ts";
 import { csrfField, html, table, type Safe } from "../../../../src/console/html.ts";
 import type { DomainRoute, PageContext } from "../../../../src/console/pages.ts";
+import { intakeDuplicates } from "../compute/duplicates.ts";
 import { accounting, APPOINTMENTS, CUSTOMERS, invoices, items as itemLines, REVIEWS, SETTLEMENTS, TRANSACTIONS } from "../ingest/kinds.ts";
 import {
   PRESETS, readAccountingExport, readAppointments, readBankStatement, readPaymentSettlements, readPdfInvoice, readPosExport, readReviews, readSpreadsheet, SIZE_CAP_BYTES, TABLE_KINDS,
   type Direction, type IngestResult, type ItemKind, type Preset, type TableKind, type Upload,
 } from "../ingest/readers.ts";
+import type { StoredRecord } from "../records.ts";
 import type { SourceInput } from "../store.ts";
-import { amount, fields, items, notFound, outside, PROJECT, wellFormed, type Clients } from "./show.ts";
+import { amount, duplicates, fields, items, notFound, outside, PROJECT, wellFormed, type Clients } from "./show.ts";
 
 /**
  * Upload, preview, confirm. The file is read in memory and shown first;
@@ -104,6 +106,8 @@ function preview(c: PageContext, token: string | null, p: Omit<Pending, "at">, n
   const hidden = html`${csrfField(c.csrf)}<input type="hidden" name="client" value="${p.client}">`;
   const byType = new Map<string, number>();
   for (const x of r.records) byType.set(x.type, (byType.get(x.type) ?? 0) + 1);
+  // Numbered here only for the comparison: these rows are not stored yet.
+  const repeats = intakeDuplicates(r.records.map((x, i) => ({ ...x, id: i + 1 }) as StoredRecord), []);
   const known = READERS[p.tool]!.fields(p.choices);
   const form = token === null ? "" : p.remap
     ? html`<h2>Which column is which?</h2><p>The choices already made are suggestions from the column names. Check each one: nothing is used until you press a button.</p>
@@ -120,6 +124,7 @@ function preview(c: PageContext, token: string | null, p: Omit<Pending, "at">, n
     ${token !== null ? html`<p>Read the preview before you store. A stored file cannot be changed, and the same file cannot be imported again. This preview is kept for 15 minutes.</p>` : html`<p class="warn">Nothing in this file can be used, so there is nothing to store.</p>`}
     ${form}
     ${r.errors.length ? html`<h2>Rows that cannot be used</h2><p>They are left out; the other rows are used.${r.errors.length > STORED_ERRORS ? ` The first ${STORED_ERRORS} are kept with the file.` : ""}</p>${table(["Row", "Column", "Problem"], r.errors.map((e) => [e.row === 0 ? "whole file" : e.row, e.column === null ? "-" : outside(e.column), outside(e.problem)]))}` : ""}
+    ${repeats.certain.groups + repeats.possible.groups ? html`<h2>Entries that may be in this file more than once</h2><p>Only this file is compared here; a report compares all files. Storing keeps every row.</p>${duplicates(repeats)}` : ""}
     ${r.records.length ? html`<h2>First ${Math.min(PREVIEW_ROWS, r.records.length)} records</h2>${table(["Row", "Kind", "Record"], r.records.slice(0, PREVIEW_ROWS).map((x) => [x.source.row, x.type, fields(x.data)]))}` : ""}
     <p><a href="/diagnosis/upload/${p.client}">Upload another file instead</a></p>`);
 }

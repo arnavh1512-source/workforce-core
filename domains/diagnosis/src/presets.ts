@@ -6,7 +6,7 @@ import type { DOMAINS } from "./team/types.ts";
  * preset holds an outside benchmark, and none gives medical or legal advice.
  */
 export type Sector = "clinic" | "cafe" | "hotel" | "retail";
-export type ToolName = "compute_cash_runway" | "compute_margin_by_item" | "compute_repeat_rate" | "compute_noshow_rate" | "compute_expense_anomalies" | "compute_dead_stock_wastage" | "compute_review_themes" | "compute_seasonality_forecast";
+export type ToolName = "compute_cash_runway" | "compute_margin_by_item" | "compute_repeat_rate" | "compute_noshow_rate" | "compute_expense_anomalies" | "compute_dead_stock_wastage" | "compute_review_themes" | "compute_seasonality_forecast" | "compute_duplicate_records" | "compute_possible_duplicates";
 export type AreaId = "money" | "sales" | "customers" | "operations";
 export type Preset = {
   sector: Sector;
@@ -17,7 +17,7 @@ export type Preset = {
   challengeAbove: number;
   askOwner: string[];
 };
-const MONEY = { id: "money" as const, domains: ["finance", "cash_flow"] as Preset["areas"][number]["domains"], tools: ["compute_cash_runway", "compute_expense_anomalies"] as ToolName[] };
+const MONEY = { id: "money" as const, domains: ["finance", "cash_flow"] as Preset["areas"][number]["domains"], tools: ["compute_cash_runway", "compute_expense_anomalies", "compute_duplicate_records", "compute_possible_duplicates"] as ToolName[] };
 const area = (id: AreaId, domains: Preset["areas"][number]["domains"], tools: ToolName[]) => ({ id, domains, tools });
 
 export const PRESETS: Record<Sector, Preset> = {

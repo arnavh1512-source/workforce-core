@@ -9,6 +9,7 @@ import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import { carefulAnalyst, carefulTeam, results } from "../../src/fakes/agents.ts";
 import { AS_OF, syntheticClient, type ClientSpec } from "../../src/fakes/clients.ts";
 import { DiagnosisPipeline, loadDefinitions, MAX_ANALYSTS, type DiagnosisOutcome } from "../../src/pipeline.ts";
+import type { IngestResult } from "../../src/ingest/readers.ts";
 import { listFindings, loadRecords } from "../../src/store.ts";
 import type { Role } from "../../src/team/outputs.ts";
 import { RunState, teamTools } from "../../src/team/run-state.ts";
@@ -171,6 +172,27 @@ describe("the diagnosis team", () => {
     const thin = done((await diagnose({ sector: "clinic", plants: ["thin", "cost_spike", "no_shows"] })).out);
     expect(thin.report.saw).toEqual([]);
     expect(failed(thin)).toEqual([]);
+  });
+
+  it("a bill in two files is reported with its rows and what it changes; the figures still count every row", async () => {
+    const extra = (name: string, sha: string, at: string[]): IngestResult => ({
+      tool: "read_accounting_export", file: { name, sha256: sha.repeat(64), bytes: 9 }, errors: [], rowsRead: at.length, truncated: false, notes: [],
+      records: at.map((date, i) => ({ type: "transaction", source: { file: name, row: i + 2 }, data: { date, amount: -900_000, description: "Cheque no 004512", category: "Stock", counterparty: "Shah Traders", balance: null, fee: null } })),
+    });
+    const spec: ClientSpec = { sector: "cafe", plants: [] };
+    const plain = done((await diagnose(spec)).out);
+    expect(plain.intake.duplicates).toMatchObject({ certain: { groups: 0, list: [], changes: [] }, possible: { groups: 0, atStake: 0 } });
+    const c = await client();
+    const p = new DiagnosisPipeline({ ...c, ownership: q, owner: "w1", providerFor: (role) => new FakeAgentProvider(carefulTeam[role]()) });
+    const o = done(await p.run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: [...syntheticClient(spec), extra("ledger.csv", "a", ["2026-11-10"]), extra("ledger-2.csv", "b", ["2026-11-11"])] }));
+    const d = o.intake.duplicates!;
+    expect(d.certain).toMatchObject({ groups: 1, atStake: 900_000, list: [{ kind: "payment_out", party: "Shah Traders", why: [], copies: [{ date: "2026-11-10", rows: [{ file: "ledger.csv", row: 2 }] }, { date: "2026-11-11", rows: [{ file: "ledger-2.csv", row: 2 }] }] }] });
+    expect(d.possible.groups).toBe(0);
+    const spend = d.certain.changes.find((x) => x.key === "category:stock:spend")!;
+    expect([spend.now, spend.without]).toEqual([1_800_000, 900_000]);
+    expect(await loadRecords(c.services.domain!)).toHaveLength(syntheticClient(spec).reduce((s, f) => s + f.records.length, 2)); // both rows are still there
+    const kept = (await db.pool.query(`SELECT content->'intake'->'duplicates' AS d FROM wf.diag_reports WHERE id = $1`, [o.reportId])).rows[0].d;
+    expect(kept).toEqual(JSON.parse(JSON.stringify(d)));
   });
 
   it("one owner per client run; another client's records never enter this run", async () => {
