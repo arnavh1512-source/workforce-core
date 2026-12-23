@@ -127,6 +127,22 @@ BEGIN
 END $$;
 CREATE TRIGGER ws_changes_append_only BEFORE UPDATE OR DELETE ON wf.ws_changes FOR EACH ROW EXECUTE FUNCTION wf.ws_changes_append_only();
 
+-- A message to one person, shown on every page until they dismiss it. Only database functions
+-- write one (wf._ws_notify). "security": a password set by a reset link shows it again.
+CREATE TABLE wf.ws_notices (
+  id            bigserial PRIMARY KEY,
+  company       text NOT NULL,
+  user_id       uuid NOT NULL,
+  kind          text NOT NULL CHECK (kind ~ '^[a-z][a-z_]{1,40}$'),
+  body          text NOT NULL CHECK (length(body) BETWEEN 1 AND 2000),
+  security      boolean NOT NULL DEFAULT false,
+  link          text REFERENCES wf.ws_invites (token_hash), -- the reset link it is about
+  created_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
+  dismissed_at  timestamptz,
+  FOREIGN KEY (user_id, company) REFERENCES wf.ws_users (id, company)
+);
+CREATE INDEX ws_notices_user ON wf.ws_notices (user_id, id);
+
 -- ---- identity: every later step reuses these ----
 -- Who holds this session. One refusal for unknown, expired, revoked and disabled. Refreshes last_seen.
 CREATE FUNCTION wf._ws_me(p_token_hash text) RETURNS wf.ws_users
@@ -323,6 +339,24 @@ BEGIN
   RETURN v_id;
 END $$;
 
+CREATE FUNCTION wf._ws_time(p_at timestamptz) RETURNS text
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
+  SELECT to_char(p_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"')
+$$;
+
+-- A person as a notice names them: email first (a name can say anything), without characters that reorder or hide text.
+CREATE FUNCTION wf._ws_label(p_user uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
+  SELECT regexp_replace(u.email || ', ' || u.display_name, '[\u200B-\u200F\u202A-\u202E\u2066-\u2069]', '', 'g') FROM wf.ws_users u WHERE u.id = p_user
+$$;
+
+-- The only writer of notices. Later steps call it for their own kinds.
+CREATE FUNCTION wf._ws_notify(p_user uuid, p_kind text, p_body text, p_security boolean DEFAULT false, p_link text DEFAULT NULL) RETURNS bigint
+LANGUAGE sql SET search_path = pg_catalog, wf, pg_temp AS $$
+  INSERT INTO wf.ws_notices (company, user_id, kind, body, security, link)
+  VALUES ((SELECT u.company FROM wf.ws_users u WHERE u.id = p_user), p_user, p_kind, p_body, p_security, p_link) RETURNING id
+$$;
+
 CREATE FUNCTION wf._ws_link(p_user uuid, p_purpose text, p_hash text, p_by uuid) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 BEGIN
@@ -331,6 +365,12 @@ BEGIN
   UPDATE wf.ws_invites SET revoked_at = clock_timestamp() WHERE user_id = p_user AND used_at IS NULL AND revoked_at IS NULL;
   INSERT INTO wf.ws_invites (token_hash, user_id, purpose, created_by, expires_at)
   VALUES (p_hash, p_user, p_purpose, p_by, clock_timestamp() + CASE p_purpose WHEN 'invite' THEN interval '7 days' ELSE interval '1 day' END);
+  -- The person is told of every reset link, whoever made it (NULL: the operator).
+  IF p_purpose = 'reset' THEN
+    PERFORM wf._ws_notify(p_user, 'password_reset',
+      CASE WHEN p_by IS NULL THEN 'The app''s owner' ELSE 'A company admin (' || wf._ws_label(p_by) || ')' END
+        || ' made a password reset link for your account on ' || wf._ws_time(clock_timestamp()) || '.', true, p_hash);
+  END IF;
 END $$;
 
 CREATE FUNCTION wf._ws_live_invite(p_hash text) RETURNS wf.ws_invites
@@ -397,6 +437,11 @@ BEGIN
   UPDATE wf.ws_invites SET used_at = clock_timestamp() WHERE token_hash = i.token_hash;
   UPDATE wf.ws_users SET password_hash = p_password_hash, status = 'active' WHERE id = i.user_id RETURNING * INTO u;
   UPDATE wf.ws_sessions SET revoked_at = clock_timestamp() WHERE user_id = u.id AND revoked_at IS NULL;
+  -- Whoever used an earlier link may have signed in and dismissed the notice about it. The person can
+  -- only get back in through another reset, so that shows the security notices again.
+  IF i.purpose = 'reset' THEN
+    UPDATE wf.ws_notices SET dismissed_at = NULL WHERE user_id = u.id AND security;
+  END IF;
   PERFORM wf._ws_event(u.company, u.id, NULL, CASE i.purpose WHEN 'invite' THEN 'invite_accepted' ELSE 'password_reset' END, u.id);
   PERFORM wf._ws_audit('workspace_invite_accepted', u.company, jsonb_build_object('user', u.id, 'purpose', i.purpose));
 END $$;
@@ -457,6 +502,37 @@ BEGIN
   UPDATE wf.ws_invites SET revoked_at = clock_timestamp() WHERE user_id = me.id AND used_at IS NULL AND revoked_at IS NULL;
   PERFORM wf._ws_event(me.company, me.id, NULL, 'password_changed', me.id);
   PERFORM wf._ws_audit('workspace_password_changed', me.company, jsonb_build_object('user', me.id));
+END $$;
+
+-- ---- notices ----
+-- Mine that are not dismissed, oldest first. What became of a reset link is said as of now.
+CREATE FUNCTION wf.ws_my_notices(p_token_hash text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
+BEGIN
+  RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', n.id, 'at', n.created_at, 'kind', n.kind, 'text', n.body || CASE
+            WHEN n.link IS NULL THEN ''
+            WHEN i.used_at IS NOT NULL THEN ' The link was used on ' || wf._ws_time(i.used_at) || ' to set a new password.'
+            WHEN i.revoked_at IS NOT NULL THEN ' The link was cancelled before anyone used it.'
+            WHEN i.expires_at <= clock_timestamp() THEN ' The link expired without being used.'
+            ELSE ' The link has not been used. It works until ' || wf._ws_time(i.expires_at) || '.' END) ORDER BY n.id), '[]')
+            FROM (SELECT * FROM wf.ws_notices x WHERE x.user_id = me.id AND x.dismissed_at IS NULL ORDER BY x.id LIMIT 100) n
+            LEFT JOIN wf.ws_invites i ON i.token_hash = n.link);
+END $$;
+
+-- Only the person themselves. Dismissing a security notice is written in the company's history.
+CREATE FUNCTION wf.ws_dismiss_notice(p_token_hash text, p_notice bigint) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); n wf.ws_notices;
+BEGIN
+  SELECT * INTO n FROM wf.ws_notices x WHERE x.id = p_notice AND x.user_id = me.id;
+  IF n.id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
+  IF n.dismissed_at IS NOT NULL THEN RAISE EXCEPTION 'nothing would change' USING ERRCODE = 'WF158'; END IF;
+  UPDATE wf.ws_notices SET dismissed_at = clock_timestamp() WHERE id = n.id;
+  IF n.security THEN
+    INSERT INTO wf.ws_changes (company, who, action, target, after)
+    VALUES (me.company, me.id, 'notice_dismissed', me.id, jsonb_build_object('notice', n.id, 'kind', n.kind));
+  END IF;
 END $$;
 
 -- ---- company admins ----

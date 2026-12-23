@@ -59,14 +59,18 @@ const SIGNED: Record<string, Signed> = {
   ws_file_remove: { args: () => [bFile.id], cross: () => [bFile.id] },
   ws_file_history: { args: () => [bFile.id, null], cross: () => [bFile.id, null] },
   ws_file_undo: { args: () => [1], cross: () => [bFile.change] },
+  ws_my_notices: { args: () => [] },
+  ws_dismiss_notice: { args: () => [1], cross: () => [bNotice] },
 };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_file_totals"];
 let bChange: number;
+let bNotice: number;
 const bFile = { id: "", change: 0 };
 beforeAll(async () => {
   bFile.id = await files(api).add(b.token, "sales", "beta.txt");
   bFile.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_file_changes WHERE company = 'beta'`))[0].id);
+  bNotice = Number((await rows(`SELECT wf._ws_notify($1, 'file_arrived', 'for sid') AS id`, [bSales.id]))[0].id);
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
 });
@@ -106,7 +110,7 @@ describe("which role can call what", () => {
 
   it("the other roles have no access to the workspace tables (the operator sees counts only)", async () => {
     for (const role of ["wf_human", "wf_worker", "wf_orchestrator", "wf_verifier"]) {
-      for (const t of ["ws_companies", "ws_departments", "ws_users", "ws_memberships", "ws_invites", "ws_sessions", "ws_changes"]) {
+      for (const t of ["ws_companies", "ws_departments", "ws_users", "ws_memberships", "ws_invites", "ws_sessions", "ws_changes", "ws_notices"]) {
         expect(await asRole(db.pool, role, (c) => code(c.query(`SELECT * FROM wf.${t}`))), `${role} ${t}`).toBe("42501");
       }
     }
