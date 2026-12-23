@@ -8,7 +8,7 @@ const SHARED = "What you write here is shared with the maker of the app. Do not 
 /** The company's departments: an admin's list is all of them. */
 type Departments = Me["departments"];
 const nameIn = (all: Departments) => (slug: string) => all.find((d) => d.slug === slug)?.name ?? slug;
-const post = (me: Me, path: string, inner: Safe) => html`<form method="post" action="/agents/${path}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, path: string, inner: Safe) => html`<form method="post" action="/maker/${path}">${csrfField(me.csrf)}${inner}</form>`;
 const boxes = (name: string, legend: string, items: Array<[string, string]>, chosen: readonly string[]) =>
   html`<fieldset><legend>${legend}</legend>${items.map(([v, l]) => html`<label><input type="checkbox" name="${name}" value="${v}" ${chosen.includes(v) ? html`checked` : ""}> ${l}</label>`)}</fieldset>`;
 const select = (name: string, label: string, items: Record<string, string>, value = "") =>
@@ -34,9 +34,9 @@ export function requestForm(me: Me, departments: Departments, action: string, bu
 
 export function listPage(me: Me, requests: AgentRequestRow[], agents: MadeAgent[], departments: Departments, notice?: Safe): Safe {
   return html`${notice ?? ""}<p>Ask the Agent Maker for an agent made for your company. It is quoted first, and nothing is made until it is paid.</p>
-    <p><a href="/agents/new">${me.isAdmin ? "Ask for a new agent" : "Propose an agent to your admin"}</a></p>
+    <p><a href="/maker/new">${me.isAdmin ? "Ask for a new agent" : "Propose an agent to your admin"}</a></p>
     <h2>At work in your departments</h2>${table(["Agent", "Department", "State", ""], agents.map((a) => [a.name, nameIn(departments)(a.department ?? ""), a.state, a.suggestOnly ? "Suggestions only" : ""]))}
-    <h2>${me.isAdmin ? "Requests" : "Your proposals"}</h2>${table(["Date", "Agent", "Where it stands"], requests.map((r) => [r.date, html`<a href="/agents/r/${r.id}">${r.name}</a>`, r.stage]))}`;
+    <h2>${me.isAdmin ? "Requests" : "Your proposals"}</h2>${table(["Date", "Agent", "Where it stands"], requests.map((r) => [r.date, html`<a href="/maker/r/${r.id}">${r.name}</a>`, r.stage]))}`;
 }
 
 function quoteBlock(me: Me, r: AgentRequest): Safe | string {
@@ -78,7 +78,7 @@ export function requestPage(me: Me, departments: Departments, r: AgentRequest, n
   const editing = r.state === "draft" || r.state === "proposed";
   const ask = questions(r);
   const summary = html`<h2>This is what I understood</h2><ul>${understood(r, nameIn(departments)).map((l) => html`<li><bdi>${l}</bdi></li>`)}</ul>`;
-  return html`${notice ?? ""}<p><a href="/agents">Back to our agents</a> · <strong>${r.stage}</strong></p>
+  return html`${notice ?? ""}<p><a href="/maker">Back to our agents</a> · <strong>${r.stage}</strong></p>
     ${editing && ask.length ? html`<div class="note"><p><strong>The Agent Maker asks:</strong></p><ol>${ask.map((q) => html`<li>${q}</li>`)}</ol></div>` : ""}
     ${summary}
     ${editing && me.isAdmin

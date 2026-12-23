@@ -201,6 +201,7 @@ describe("departments on the site", () => {
 });
 
 describe("every signed-in page and action, against other companies and other people", () => {
+  const NONE = "00000000-0000-0000-0000-000000000000";
   // One entry per route of the server. `deny` says what a non-admin and another company's admin get.
   const routes = (): Record<string, { path: string; fields?: Array<[string, string]>; adminOnly?: boolean; foreign?: string }> => ({
     "GET ^\\/$": { path: "/" },
@@ -227,6 +228,18 @@ describe("every signed-in page and action, against other companies and other peo
     preview_answer: { path: "/feedback/1/answer" },
     answer: { path: "/feedback/1/answer-send", fields: [["text", "x"]], foreign: "/feedback/BETA/answer-send" },
     withdraw: { path: "/feedback/1/withdraw", foreign: "/feedback/BETA/withdraw" },
+    // The Agent Maker (ADR-0052); other companies' things are tried in workspace-maker-http.test.ts.
+    "GET ^/maker$": { path: "/maker" },
+    "GET ^/maker/new$": { path: "/maker/new" },
+    "GET maker request": { path: `/maker/r/${NONE}` },
+    maker_create: { path: "/maker/create", adminOnly: true },
+    maker_propose: { path: "/maker/propose" },
+    maker_save: { path: `/maker/r/${NONE}/save`, adminOnly: true },
+    maker_confirm: { path: `/maker/r/${NONE}/confirm` },
+    maker_cancel: { path: `/maker/r/${NONE}/cancel` },
+    maker_quote: { path: `/maker/quote/${NONE}/accept`, adminOnly: true },
+    maker_switch: { path: `/maker/a/${NONE}/switch`, adminOnly: true },
+    maker_act: { path: `/maker/a/${NONE}/pause`, adminOnly: true },
   });
   const method = (k: string, path: string) => (k.startsWith("GET") || path === "/changes" || path === "/people" ? "GET" : "POST");
 

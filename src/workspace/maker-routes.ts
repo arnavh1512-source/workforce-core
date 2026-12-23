@@ -31,7 +31,7 @@ export function makerRoutes(site: MakerSite): void {
       } catch (err) {
         const refused = REFUSED[(err as { code?: string }).code ?? ""];
         if (!refused) throw err;
-        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/agents">Back to our agents</a></p>`, refused[0]);
+        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/maker">Back to our agents</a></p>`, refused[0]);
       }
     });
   const request = async (c: FileCtx, id: string, notice?: Safe) => {
@@ -43,45 +43,45 @@ export function makerRoutes(site: MakerSite): void {
   const back = (c: FileCtx) => {
     const id = first(c.form, "request") ?? "";
     if (!new RegExp(`^${UUID}$`).test(id)) throw new BadRequest("which request?");
-    site.redirect(c.res, `/agents/r/${id}`);
+    site.redirect(c.res, `/maker/r/${id}`);
   };
 
-  on("GET", "/agents", async (c) => {
+  on("GET", "/maker", async (c) => {
     await site.show(c, "Our agents", view.listPage(c.me, await store.agentRequests(c.session), await store.madeAgents(c.session), c.me.departments));
   });
-  on("GET", "/agents/new", async (c) => {
+  on("GET", "/maker/new", async (c) => {
     await site.show(c, c.me.isAdmin ? "Ask for a new agent" : "Propose an agent", view.requestForm(c.me, c.me.departments, c.me.isAdmin ? "create" : "propose", c.me.isAdmin ? "Save and see what was understood" : "Send to your admin", null));
   });
-  on("POST", "/agents/create", async (c) => {
-    site.redirect(c.res, `/agents/r/${await store.saveAgentRequest(c.session, null, form(c))}`);
+  on("POST", "/maker/create", async (c) => {
+    site.redirect(c.res, `/maker/r/${await store.saveAgentRequest(c.session, null, form(c))}`);
   });
-  on("POST", "/agents/propose", async (c) => {
-    site.redirect(c.res, `/agents/r/${await store.proposeAgent(c.session, form(c))}`);
+  on("POST", "/maker/propose", async (c) => {
+    site.redirect(c.res, `/maker/r/${await store.proposeAgent(c.session, form(c))}`);
   });
-  on("GET", `/agents/r/${UUID}`, (c) => request(c, c.params[0]!));
-  on("POST", `/agents/r/${UUID}/save`, async (c) => {
+  on("GET", `/maker/r/${UUID}`, (c) => request(c, c.params[0]!));
+  on("POST", `/maker/r/${UUID}/save`, async (c) => {
     await store.saveAgentRequest(c.session, c.params[0]!, form(c));
-    site.redirect(c.res, `/agents/r/${c.params[0]!}`);
+    site.redirect(c.res, `/maker/r/${c.params[0]!}`);
   });
-  on("POST", `/agents/r/${UUID}/confirm`, async (c) => {
+  on("POST", `/maker/r/${UUID}/confirm`, async (c) => {
     const r = await store.agentRequest(c.session, c.params[0]!);
     // The estimate is worked out here, from what is stored, never from the form.
     await store.confirmAgentRequest(c.session, r.id, complete(r) ? await monthlyAiUsd(r) : 0);
-    site.redirect(c.res, `/agents/r/${r.id}`);
+    site.redirect(c.res, `/maker/r/${r.id}`);
   });
-  on("POST", `/agents/r/${UUID}/cancel`, async (c) => {
+  on("POST", `/maker/r/${UUID}/cancel`, async (c) => {
     await store.cancelAgentRequest(c.session, c.params[0]!);
-    site.redirect(c.res, "/agents");
+    site.redirect(c.res, "/maker");
   });
-  on("POST", `/agents/quote/${UUID}/(accept|decline)`, async (c) => {
+  on("POST", `/maker/quote/${UUID}/(accept|decline)`, async (c) => {
     await store.decideQuote(c.session, c.params[0]!, c.params[1] === "accept");
     back(c);
   });
-  on("POST", `/agents/a/${UUID}/switch`, async (c) => {
+  on("POST", `/maker/a/${UUID}/switch`, async (c) => {
     await store.switchOnAgent(c.session, c.params[0]!, first(c.form, "department") ?? "");
     back(c);
   });
-  on("POST", `/agents/a/${UUID}/(pause|resume|undo|remove)`, async (c) => {
+  on("POST", `/maker/a/${UUID}/(pause|resume|undo|remove)`, async (c) => {
     await store.agentAct(c.session, c.params[0]!, c.params[1] as "pause" | "resume" | "undo" | "remove");
     back(c);
   });
