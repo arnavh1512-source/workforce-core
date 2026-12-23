@@ -163,6 +163,7 @@ export class WorkspaceStore {
   agentPanel = (session: string, department: string) => this.call<AgentPanel>("ws_agent_panel", tokenHash(session), department);
   setFiling = (session: string, department: string, on: boolean) => this.call<void>("ws_agent_permission_set", tokenHash(session), department, "file_sorter", "file_place", on);
   setQuestionLimit = (session: string, department: string, perDay: number) => this.call<void>("ws_question_limit_set", tokenHash(session), department, perDay);
+  sorterRunning = (session: string) => this.call<boolean>("ws_sorter_running", tokenHash(session));
   agentCounts = (session: string) => this.call<AgentCounts>("ws_agent_counts", tokenHash(session));
   guideSearch = (session: string, words: string[]) => this.call<GuideFound>("ws_guide_search", tokenHash(session), words);
   // ---- feedback (ADR-0049). The text is masked before it gets here. ----

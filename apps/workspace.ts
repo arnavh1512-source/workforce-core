@@ -61,6 +61,10 @@ const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), 
 console.log(`workspace on http://${host}:${port}`);
 const keys = server.passkeyState();
 console.log(keys.on ? `passkeys: on, at ${keys.origin} (RP ID ${keys.rpId})` : `passkeys: off. ${keys.why}`);
+// The File Sorter is a program of its own on its own database login (ADR-0048), so this one cannot start it.
+console.log(`Start the File Sorter too, in another terminal, or dropped files are not sorted:
+  pnpm workspace:login wf_workspace_agent agent      (once: makes its database login)
+  PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter`);
 const stop = async () => {
   await server.close();
   await pool.end();

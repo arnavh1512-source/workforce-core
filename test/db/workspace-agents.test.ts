@@ -60,7 +60,7 @@ async function suggested(w: Who, target: string, dept: string | null = "sales", 
 describe("wf_agent can call its job functions and nothing else", () => {
   it("from the catalogue: exactly the wa_ functions, no table, sequence or column", async () => {
     const fns = await rows(`SELECT proname FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND has_function_privilege('wf_agent', oid, 'EXECUTE') ORDER BY 1`);
-    expect(fns.map((r) => r.proname)).toEqual(["wa_job_ask", "wa_job_claim", "wa_job_fail", "wa_job_suggest", "wa_job_text"]);
+    expect(fns.map((r) => r.proname)).toEqual(["wa_checkin", "wa_job_ask", "wa_job_claim", "wa_job_fail", "wa_job_suggest", "wa_job_text"]);
     const callable = await rows(`SELECT proname FROM pg_proc p WHERE pronamespace = 'wf'::regnamespace AND proname ~ '^wa_' AND EXISTS (
       SELECT 1 FROM unnest(ARRAY['wf_member', 'wf_human', 'wf_worker', 'wf_orchestrator', 'wf_verifier']) r WHERE has_function_privilege(r, p.oid, 'EXECUTE'))`);
     expect(callable).toEqual([]);

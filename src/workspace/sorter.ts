@@ -106,6 +106,8 @@ async function work(pool: Pool, job: Job, o: SorterOptions): Promise<void> {
 export async function sortOnce(pool: Pool, o: SorterOptions = {}): Promise<number> {
   const worker = o.worker ?? `sorter-${randomUUID().slice(0, 8)}`;
   let ran = 0;
+  // "I am running": the site says so when no File Sorter has checked in for 10 minutes.
+  await pool.query(`SELECT wf.wa_checkin()`);
   for (; ran < 500; ran++) {
     const job = (await pool.query(`SELECT wf.wa_job_claim($1, $2) AS v`, [worker, o.leaseSeconds ?? 120])).rows[0]!.v as Job | null;
     if (!job) break;

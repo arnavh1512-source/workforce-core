@@ -1,5 +1,6 @@
 -- 0047: the clean-up after the basics check (ADR-0056).
 --   * Notices end by themselves; Changes keeps everything.
+--   * The File Sorter checks in, so a site can say when none is running.
 -- New error codes: WF260 to WF264.
 -- Rollback: the matching down file.
 
@@ -59,4 +60,27 @@ BEGIN
   END IF;
 END $$;
 
-REVOKE ALL ON FUNCTION wf._ws_notice_live(wf.ws_notices) FROM PUBLIC;
+-- ---- is a File Sorter running? ----
+-- One row: when a File Sorter program last looked for work, stopped or not.
+CREATE TABLE wf.ws_sorter_seen (one boolean PRIMARY KEY DEFAULT true CHECK (one), at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE FUNCTION wf.wa_checkin() RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+  INSERT INTO wf.ws_sorter_seen DEFAULT VALUES ON CONFLICT (one) DO UPDATE SET at = clock_timestamp()
+$$;
+
+-- Has one checked in within 10 minutes? If none has and files of my company are waiting
+-- for it (and nobody stopped the agents), the owner gets the alert that says so.
+CREATE FUNCTION wf.ws_sorter_running(p_token_hash text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
+BEGIN
+  IF EXISTS (SELECT 1 FROM wf.ws_sorter_seen s WHERE s.at > clock_timestamp() - interval '10 minutes') THEN RETURN true; END IF;
+  IF NOT wf._stopped(me.company) THEN
+    PERFORM wf._wh_alert('agent_stopped', me.company, j.id::text) FROM wf.ws_agent_jobs j WHERE j.company = me.company AND j.state = 'queued' ORDER BY j.created_at, j.id LIMIT 50;
+  END IF;
+  RETURN false;
+END $$;
+
+REVOKE ALL ON FUNCTION wf._ws_notice_live(wf.ws_notices), wf.wa_checkin(), wf.ws_sorter_running(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION wf.wa_checkin() TO wf_agent;
+GRANT EXECUTE ON FUNCTION wf.ws_sorter_running(text) TO wf_member;

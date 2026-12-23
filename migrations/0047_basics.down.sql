@@ -35,3 +35,5 @@ BEGIN
 END $$;
 
 DROP FUNCTION wf._ws_notice_live(wf.ws_notices);
+DROP FUNCTION wf.wa_checkin(), wf.ws_sorter_running(text);
+DROP TABLE wf.ws_sorter_seen;

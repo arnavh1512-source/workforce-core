@@ -85,7 +85,7 @@ Drop a file on Home, or in a department's **Inbox** (link on its page). Only you
 
 It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and pictures are not read yet. It works by fixed rules, not an AI model.
 
-**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop).
+**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop). `pnpm workspace` does not start it, and says so when it starts. While agents are stopped a waiting file says so; if no File Sorter has checked in for 10 minutes it says "The File Sorter is not running; file it yourself", and you get the usual alert under Messages.
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.

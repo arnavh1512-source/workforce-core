@@ -39,6 +39,12 @@ function why(err: unknown): string {
   return `Something went wrong (reference ${ref}). Try it again.`;
 }
 
+/** What a page says about the File Sorter. A switch that cannot be read counts as stopped (ADR-0051). */
+export async function sorterNow(store: FileSite["store"], session: string): Promise<view.Sorter> {
+  const stopped = await store.stopStatus(session).then((s) => s.stopped, () => true);
+  return { stopped, running: await store.sorterRunning(session) };
+}
+
 export function agentRoutes(site: FileSite): void {
   const { files, store } = site;
   const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>, upload?: number | "many") =>
@@ -92,11 +98,11 @@ export function agentRoutes(site: FileSite): void {
   /** Back to the page the button was on; only our own, never an address from outside. */
   const back = (c: FileCtx) => site.redirect(c.res, new RegExp(`^(/suggestions|/d/${SLUG})$`).test(field(c, "from")) ? field(c, "from") : "/suggestions");
 
-  on("GET", `/drop`, async (c) => site.show(c, "Drop files here", view.inboxPage(c.me, await store.inbox(c.session))));
+  on("GET", `/drop`, async (c) => site.show(c, "Drop files here", view.inboxPage(c.me, await store.inbox(c.session), await sorterNow(store, c.session))));
   on("POST", `/drop`, (c) => upload(c, null), "many");
   on("GET", `/d/(${SLUG})/inbox`, async (c) => {
     const inbox = await store.inbox(c.session, c.params[0]!);
-    await site.show(c, `${inbox.department!.name}: Inbox`, view.inboxPage(c.me, inbox));
+    await site.show(c, `${inbox.department!.name}: Inbox`, view.inboxPage(c.me, inbox, await sorterNow(store, c.session)));
   });
   on("POST", `/d/(${SLUG})/inbox`, (c) => upload(c, c.params[0]!), "many");
   on("POST", `/d/(${SLUG})/files`, (c) => upload(c, c.params[0]!, true), "many");
@@ -104,7 +110,7 @@ export function agentRoutes(site: FileSite): void {
   on("GET", `/inbox/(${UUID})`, async (c) => {
     const item = await store.inboxItem(c.session, c.params[0]!);
     const preview = item.state === "waiting" && fileView.TEXT_KINDS.has(item.kind) ? fileView.textPreview((await files.openItem(c.session, item.id)).data) : null;
-    await site.show(c, "Inbox file", view.itemPage(c.me, item, preview));
+    await site.show(c, "Inbox file", view.itemPage(c.me, item, preview, await sorterNow(store, c.session)));
   });
   on("GET", `/inbox/(${UUID})/download`, async (c) => {
     const f = await files.openItem(c.session, c.params[0]!);

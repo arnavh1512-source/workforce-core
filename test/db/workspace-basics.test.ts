@@ -2,12 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { html } from "../../src/console/html.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { signedIn } from "../../src/workspace/pages.ts";
-import { asRole, freshDb, migrateDownThrough, MIGRATIONS, type TestDb } from "./helpers.ts";
-import { calls, files, newHash } from "./workspace-helpers.ts";
+import { asRoleCommit, freshDb, migrateDownThrough, MIGRATIONS, type TestDb } from "./helpers.ts";
+import { agents, calls, files } from "./workspace-helpers.ts";
 
 /** The clean-up after the basics check (0047_basics, ADR-0056). */
 let db: TestDb;
 let api: ReturnType<typeof calls>;
+let x: ReturnType<typeof agents>;
 type Who = { token: string; id: string; email: string; company: string };
 type Notice = { id: number; kind: string; security: boolean; text: string };
 let boss: Who, sam: Who, fay: Who;
@@ -15,6 +16,7 @@ let boss: Who, sam: Who, fay: Who;
 beforeAll(async () => {
   db = await freshDb();
   api = calls(db.pool);
+  x = agents(db.pool, api);
   boss = await api.company("acme");
   sam = await api.person(boss, "sam", ["sales"]);
   fay = await api.person(boss, "fay", ["finance"]);
@@ -80,6 +82,28 @@ describe("notices end by themselves", () => {
     expect(await texts(sam)).toEqual([]);
     await add("b.txt");
     expect(await texts(sam)).toEqual(["1 new file in Sales."]);
+  });
+});
+
+describe("a File Sorter that is not running", () => {
+  const running = () => api.member("ws_sorter_running", sam.token) as Promise<boolean>;
+  const alerts = () => sql(`SELECT company FROM wf.ws_help_alerts WHERE kind = 'agent_stopped' AND closed_at IS NULL`);
+
+  it("is known after 10 quiet minutes, and the owner is told only while files wait for it", async () => {
+    expect(await running()).toBe(false); // none ever checked in
+    expect(await alerts()).toEqual([]); // nothing waits, nothing to tell
+    await asRoleCommit(db.pool, "wf_agent", (c) => c.query(`SELECT wf.wa_checkin()`));
+    expect(await running()).toBe(true);
+    await files(api).key(sam.token);
+    await api.member("ws_stop", boss.token, "for a moment");
+    await x.drop(sam.token, "sales", "waiting.txt");
+    await sql(`UPDATE wf.ws_sorter_seen SET at = at - interval '11 minutes'`);
+    expect(await running()).toBe(false);
+    expect(await alerts()).toEqual([]); // stopped on purpose: nobody to tell
+    await api.member("ws_start", boss.token, "");
+    expect(await running()).toBe(false);
+    expect(await running()).toBe(false);
+    expect(await alerts()).toEqual([{ company: "acme" }]);
   });
 });
 

@@ -5,7 +5,7 @@ import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
 import { FileTooLarge, type WorkspaceFiles } from "./files.ts";
 import { panel } from "./agent-pages.ts";
-import { agentRoutes } from "./agent-routes.ts";
+import { agentRoutes, sorterNow } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
 import { summary } from "./courier-pages.ts";
 import type { Receive } from "./server.ts";
@@ -71,7 +71,7 @@ export function fileRoutes(site: FileSite): void {
     let below;
     if (!query && !c.url.searchParams.has("before")) {
       const { counts, activity } = summary(await site.store.dashboard(c.session, c.params[0]!));
-      const { waiting, permissions } = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!));
+      const { waiting, permissions } = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!), await sorterNow(site.store, c.session));
       below = html`<h2>Waiting</h2>${counts}${waiting}${activity}${permissions}`;
     }
     // Only the page that lists the newest files counts as having seen them.

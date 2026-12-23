@@ -160,7 +160,13 @@ describe("dropping a file, a suggestion, undo", () => {
       expect((await who.browser.act(`/inbox/${item}/place`, { department: "sales" })).status).toBe(404);
     }
     expect((await sam.browser.get(`/inbox/${item}/download`)).text).toBe(PRICES);
+    // No File Sorter program has checked in yet, and the pages say so.
+    for (const path of ["/drop", `/inbox/${item}`, "/d/sales"]) expect((await sam.browser.get(path)).text, path).toContain("The File Sorter is not running; file it yourself");
+    await agentPool.query(`SELECT wf.wa_checkin()`);
     expect((await sam.browser.get("/d/sales")).text).toContain("File Sorter is looking at 1 file");
+    await boss.browser.act("/stop", { reason: "made up" });
+    for (const path of ["/drop", `/inbox/${item}`, "/d/sales"]) expect((await sam.browser.get(path)).text, path).toContain("It waits because agents are stopped");
+    await boss.browser.act("/stop/start", { confirm: "yes", note: "" });
     expect(await sortOnce(agentPool)).toBe(1);
 
     const home = (await sam.browser.get("/")).text;

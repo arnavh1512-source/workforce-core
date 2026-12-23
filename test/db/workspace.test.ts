@@ -116,6 +116,8 @@ const SIGNED: Record<string, Signed> = {
   ws_maker_act: { args: () => [bMade.agent, "pause"], adminOnly: true, cross: () => [bMade.agent, "remove"] },
   // 0044: stop everything. They name no company or department: the session says whose.
   ws_stop_status: { args: () => [] },
+  // 0047: whether a File Sorter checked in; names no company: the session says whose.
+  ws_sorter_running: { args: () => [] },
   ws_stop: { args: () => ["why"], adminOnly: true },
   ws_start: { args: () => [""], adminOnly: true },
   // 0044: files left behind.
