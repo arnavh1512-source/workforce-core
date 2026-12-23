@@ -61,3 +61,13 @@ describe("feedback topics", () => {
     expect(page).not.toMatch(/Competitor Analyst|Marketing/);
   });
 });
+
+const request = (more: object): AgentRequest => ({ id: "r", name: "Helper", stage: "live", state: "confirmed", spec: {}, rights: { readFiles: [], readList: false, writeDrafts: false, courierSend: false, suggestFiling: false, askQuestions: false }, departments: ["sales"], outside: [], quote: null, agent: null, ...more }) as unknown as AgentRequest;
+
+describe("a made agent", () => {
+  it("shown as live also says it cannot do real work yet", () => {
+    const access = { permissions: ["drafts:write"], tools: [], proposes: ["draft"] };
+    const agent = { id: "a", state: "live", version: 1, department: "sales", switchedOn: "2026-01-01", previous: null, suggestUntil: null, live: access, latest: { version: 1, access } };
+    expect(String(requestPage(me, me.departments, request({ agent })))).toContain("A made agent cannot do real work yet");
+  });
+});

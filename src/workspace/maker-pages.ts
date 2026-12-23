@@ -68,6 +68,7 @@ function agentBlock(me: Me, departments: Departments, r: AgentRequest): Safe | s
     <p>It cannot send, pay, delete or change anything itself, and it sees nothing of any other company. For the first two weeks everything it does is a suggestion${a.suggestUntil ? ` (until ${a.suggestUntil})` : ""}.</p>
     ${a.state === "being_made" ? on("Switch it on") : ""}
     ${a.state !== "being_made" ? html`<p>Now: ${a.state} in ${name(a.department ?? "")}, version ${a.version}, switched on ${a.switchedOn}.</p>
+      <p class="warn">A made agent cannot do real work yet: that part is still being built. It reads nothing and suggests nothing for now.</p>
       ${a.version !== a.latest.version ? on(`Switch to version ${a.latest.version}`) : ""}
       ${a.state === "live" ? act("pause", "Pause") : act("resume", "Carry on")}
       ${a.previous ? act("undo", `Undo: go back to version ${a.previous}`) : ""}` : ""}
