@@ -185,6 +185,19 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | A decision is recorded with a reason, can be undone, and changes no agent | append-only `ws_decisions` | `test/db/workspace-feedback.test.ts`: "decisions" |
 | Nothing can charge, refund or send money; amounts are never guessed and never counted twice | one-method `PaymentReader`; `parsePayment`; `wf.ws_owner_payment_record` | `test/unit/feedback.test.ts`; `test/db/workspace-feedback.test.ts`: "payments" |
 
+## Workspace: the Agent Maker (ADR-0052)
+| Rule | Enforced by | Test |
+|---|---|---|
+| Nothing is built, checked, approved or switched on unless the accepted quote is fully paid or waived | `wf._wm_gate` in triggers on made agents and their versions | `test/db/workspace-maker.test.ts`: "the payment gate" |
+| Paid is one captured INR payment, nothing refunded, the quote's own reference, the full amount | `wf._wm_paid_by_money`; unique references | same |
+| No button, agent or owner function marks a quote paid: a payment counts only if the sync's login recorded it | `wf.ws_payments.from_sync`, role `wf_paysync` | same; `apps/test/db/workspace-maker-http.test.ts` |
+| Giving an agent free is a separate waiver with a reason, logged | `wf.ws_owner_maker_waive` | `workspace-maker.test.ts` |
+| A refund shuts the gate at once | the gate reads the payment every time, holding it | same |
+| A made agent holds only what the company confirmed, within fixed limits, and no other field | `wf._wm_definition_check` | `workspace-maker.test.ts`: "rights and limits" |
+| Confirmed rights, sent quotes and built versions cannot be changed | guard triggers | same |
+| A made agent only reads and proposes | its tools only read; `untrustedWithWrites` | `test/unit/maker.test.ts` |
+| A request, quote or agent is seen by its own company only; the owner sees confirmed requests | `wf.ws_maker_*`, `wf.ws_owner_maker_overview` | `workspace-maker.test.ts`; `test/db/workspace.test.ts` |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

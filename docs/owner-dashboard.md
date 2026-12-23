@@ -29,7 +29,10 @@
      "unmatched": [{ "id", "date", "amountPaise", "refundedPaise", "status", "reference" }],
      "totals": { "receivedPaise", "refundedPaise", "netPaise" } },   // matched payments only
   "training": { "queued", "cancelled",
-     "lessons": [{ "decision", "improvement", "agent", "teach", "measure", "at", "status": "queued"|"cancelled" }] }
+     "lessons": [{ "decision", "improvement", "agent", "teach", "measure", "at", "status": "queued"|"cancelled" }] },
+  "agentRequests": [{ "id", "company", "name", "stage", "date" }],   // confirmed requests to the Agent Maker
+  "agentFees": [{ "company", "agents", "monthlyPaise" }],            // agents switched on and not removed
+  "events": [{ "id", "type": "agentRequested"|"quoteSent"|"quotePaid"|"agentReady"|"paymentTakenBack", "company", "request", "at" }]   // newest 200
 }
 ```
 `topic`: home, files, courier, account, file_sorter, guide, competitor_analyst, marketing, other. `kind`: wrong_result, not_working, too_slow, hard_to_understand, missing, praise, other. No lesson has been taught: "queued" is all that happens today.
@@ -46,9 +49,11 @@
 | `/owner/plans/<company>` | `base`, `perDepartment` (rupees, such as 1500.50), `departments`, `reference` |
 | `/owner/plan-changes/<id>/undo` | |
 
+The Agent Maker's actions are under `/maker` ([agent-maker.md](agent-maker.md)). A payment carrying a quote's reference is not listed as unmatched. On an owner's town, `agentReady` is the moment a new agent walks out of the workshop; that town is not on this branch.
+
 ## Connecting Razorpay later
 Nothing is connected and no adapter is built. When you decide to:
 1. In the Razorpay dashboard make a **restricted, read-only** API key (payments: read). Never a key that can capture, refund or pay out. Check what Razorpay offers then; this has not been verified.
 2. It is entered through a secure form, stored like other secrets outside the project and the database. Never paste it into chat, a file in the project or an email.
-3. An adapter is written that implements the one method of `PaymentReader` (list payments since a time), then tested against Razorpay's test mode before real data.
+3. An adapter is written that implements the one method of `PaymentReader` (list payments since a time), then tested against Razorpay's test mode before real data. The program that runs the sync gets a database login of its own, with `wf_human` and `wf_paysync`. Never give `wf_paysync` to the console's login: that is what stops a typed-in payment from paying for an agent.
 4. Give each company a reference (on **Feedback review**, **Plans and payments**) and put it in each payment's `notes.reference`.
