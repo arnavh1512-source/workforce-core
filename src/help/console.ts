@@ -27,7 +27,7 @@ const post = (c: PageContext, path: string, inner: Safe, inline = true) => postF
 
 function boxPage(c: PageContext, b: HelpBox, notice?: Safe, status = 200): void {
   const companies = new Map<string, string>(b.threads.map((t) => [t.company, t.companyName]));
-  c.page("Messages", html`${notice ?? ""}
+  c.page("Help messages", html`${notice ?? ""}
     <p>${b.urgent} urgent and ${b.waiting} waiting in all. Urgent first, then by company.</p>
     ${table(["", "Company", "Summary", "Tried", "Companies with it", "State"], b.threads.map((t) => [
       t.waiting && t.severity === "blocked" ? html`<strong class="warn">URGENT</strong>` : severityName(t.severity),
@@ -106,7 +106,11 @@ export function helpPages(pool: Pool, o: { keyFile?: string } = {}): DomainPages
   const thread = (id: string) => `/help/t/${id}`;
   return {
     domain: "help",
-    nav: [["/help", "Messages"]],
+    nav: [["/help", "Help messages"]],
+    needsMe: async () => {
+      const b = await helpBox(pool);
+      return [{ label: "urgent help messages", count: b.urgent, href: "/help" }, { label: "warnings from the system about companies", count: b.alerts.filter((a) => !a.closed).length, href: "/help" }];
+    },
     routes: [
       { method: "GET", path: /^\/help$/, handler: async (c) => { await sweepHelp(pool, c.operator); await showBox(c); } },
       {
@@ -117,7 +121,7 @@ export function helpPages(pool: Pool, o: { keyFile?: string } = {}): DomainPages
             await showThread(c, c.params[0]!);
           } catch (err) {
             const why = refused(err);
-            c.page("Messages", html`<p class="warn">${why[1]}</p>`, why[0]);
+            c.page("Help messages", html`<p class="warn">${why[1]}</p>`, why[0]);
           }
         },
       },

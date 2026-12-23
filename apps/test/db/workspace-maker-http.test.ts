@@ -184,6 +184,7 @@ describe("from the request to a working agent, over HTTP", () => {
     expect((await c.get("/maker")).text).toContain("waiting for a quote");
     const q = /\/maker\/quotes\/([0-9a-f-]{36})\/send/.exec(page)![1]!;
     expect((await c.post(`/maker/quotes/${q}/edit`, { request: id, setup: "6000", monthly: "1200", extras: "Email link = 1500.50", included: "One agent", notIncluded: "Outside work", delivery: "a week", validDays: "14" })).status).toBe(303);
+    expect((await c.get("/")).text).toContain('<a href="/maker">1 agent requests to quote, build or approve</a>');
     expect((await c.post(`/maker/quotes/${q}/send`, { request: id })).status).toBe(303);
     page = (await boss.send(`/maker/r/${id}`)).text;
     expect(page).toContain("Quote (version 1)");

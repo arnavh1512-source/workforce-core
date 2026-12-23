@@ -404,7 +404,10 @@ export class ConsoleServer {
       const other = approvals.filter((a) => !reports.includes(a) && !drafts.includes(a));
       const esc = blocked.filter((b) => b.reason === "escalated");
       const waiting = blocked.filter((b) => b.reason !== "escalated" && b.reason !== "awaiting_approval");
+      // What companies are waiting on the owner for: each set of pages says its own.
+      const companies = (await Promise.all(this.o.pages.map((p) => p.needsMe?.() ?? []))).flat().filter((w) => w.count > 0);
       this.page(c, "Needs me", html`
+        <h2>From companies</h2>${companies.length ? html`<ul>${companies.map((w) => html`<li><a href="${w.href}">${w.count} ${w.label}</a></li>`)}</ul>` : html`<p class="empty">Nothing waiting.</p>`}
         <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Client", "What would be sent", "Requested"], reports.map(row))}
         <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Client", "What would be sent", "Requested"], drafts.map(row))}
         ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Client", "Summary", "Requested"], other.map(row))}` : ""}

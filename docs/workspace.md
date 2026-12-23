@@ -85,7 +85,7 @@ Drop a file on Home, or in a department's **Inbox** (link on its page). Only you
 
 It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and pictures are not read yet. It works by fixed rules, not an AI model.
 
-**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop). `pnpm workspace` does not start it, and says so when it starts. While agents are stopped a waiting file says so; if no File Sorter has checked in for 10 minutes it says "The File Sorter is not running; file it yourself", and you get the usual alert under Messages.
+**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop). `pnpm workspace` does not start it, and says so when it starts. While agents are stopped a waiting file says so; if no File Sorter has checked in for 10 minutes it says "The File Sorter is not running; file it yourself", and you get the usual alert under Help messages.
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
@@ -114,7 +114,7 @@ Every signed-in page has **Give feedback**. It is shared with the maker of the a
 **Try it** (in the demo above, which already holds made-up feedback and payments):
 1. Sign in as the user for Sales. Press **Give feedback**, give a rating, choose a topic, write something with a made-up phone number, press **Show what will be shared**, then **Send it**.
 2. Sign in as the admin: **Give feedback** also shows the company's feedback, without names. The admin's notices hold a question about the made-up feedback that only said "bad": answer it.
-3. In the console open **Feedback review**. Press **Make the final review now**. Read the improvements and the Trainer's proposal; type a reason and press **Approve**, **Not now** or **Ask**. Press **Undo**.
+3. In the console open **Feedback**. Press **Make the final review now**. Read the improvements and the Trainer's proposal; type a reason and press **Approve**, **Not now** or **Ask**. Press **Undo**.
 4. As the Sales user press **Withdraw** on your feedback; reload the console page: it is gone from there.
 5. Open **Plans and payments**: change the demo company's plan, then **Undo** it. One made-up payment is unmatched.
 6. The same data as JSON is at `/owner/dashboard.json` ([its shape](owner-dashboard.md)).

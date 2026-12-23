@@ -85,7 +85,7 @@ async function settingsPage(pool: Pool, c: PageContext, project: string, notice?
 export function salesPages(pool: Pool, extra: DomainPages["routes"] = []): DomainPages {
   return {
     domain: "sales",
-    nav: [["/sales", "Sales"]],
+    nav: [["/sales", "Sales leads"]],
     routes: [
       { method: "GET", path: new RegExp(`^\\/sales\\/drafts\\/${UUID}$`), handler: (c) => draftPage(pool, c, c.params[0]!) },
       {

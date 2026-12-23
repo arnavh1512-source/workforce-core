@@ -34,7 +34,9 @@ export type PageContext = {
 };
 
 export type DomainRoute = { method: "GET" | "POST"; path: RegExp; handler: (c: PageContext) => Promise<void> };
-export type DomainPages = { domain: string; nav: readonly NavItem[]; routes: readonly DomainRoute[] };
+/** One line of the console's "Needs me" page: something waits for the owner. */
+export type Waiting = { label: string; count: number; href: string };
+export type DomainPages = { domain: string; nav: readonly NavItem[]; routes: readonly DomainRoute[]; needsMe?: () => Promise<Waiting[]> };
 
 const SLUG = /^[a-z][a-z0-9-]{1,30}$/;
 const esc = (s: string) => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");

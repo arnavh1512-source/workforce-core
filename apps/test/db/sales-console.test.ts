@@ -59,7 +59,7 @@ describe("Sales pages in the console", () => {
     expect(p.text).toContain("sales.no_fake_urgency");
     expect(p.text).toContain("observe");
     expect(p.text).toContain("Approve this exact text");
-    expect(p.text).toContain('<a href="/sales">Sales</a>');
+    expect(p.text).toContain('<a href="/sales">Sales leads</a>');
   });
 
   it("approval is bound to the text the owner saw; then 'I sent it manually' is refused while sending is off", async () => {

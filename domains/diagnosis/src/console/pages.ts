@@ -45,7 +45,7 @@ export function diagnosisPages(pool: Pool, opts: DiagnosisPagesOptions = {}): Do
   const pending = new PendingUploads(now);
   return {
     domain: "diagnosis",
-    nav: [["/diagnosis", "Diagnosis"]],
+    nav: [["/diagnosis", "Money check-ups"]],
     routes: [
       { method: "GET", path: /^\/diagnosis$/, handler: (c) => overview(pool, clients, c) },
       ...uploadRoutes(pool, clients, pending),

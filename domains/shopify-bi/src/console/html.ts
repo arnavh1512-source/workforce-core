@@ -3,11 +3,14 @@ import { layout as shellLayout, type NavItem, type Safe } from "../../../../src/
 export { CSS, Safe, csrfField, esc, html, maskPhones, table, untrusted, type NavItem } from "../../../../src/console/html.ts";
 
 export const NAV: readonly NavItem[] = [
-  ["/", "Needs me"], ["/runs", "Runs"], ["/verifier", "Verifier"], ["/costs", "Costs"], ["/alerts", "Alerts"], ["/test-runs", "Test runs"], ["/import", "Import"], ["/clients", "Clients"], ["/improvements", "Improvements"],
+  ["/", "Needs me"], ["/runs", "Runs"], ["/verifier", "Checks"], ["/costs", "Costs"], ["/alerts", "Alerts"], ["/test-runs", "Practice runs"], ["/import", "Import"], ["/clients", "Company settings"], ["/improvements", "Rule changes"],
 ];
+/** The menu shows these, in this order; every other page is under "More". */
+const MAIN = ["/", "/companies", "/help", "/maker", "/owner", "/costs", "/stop"];
 
-/** The BI console's layout: its own pages first, then any pages other domains registered (ADR-0033). */
+/** The BI console's layout: its own pages and any pages other domains registered (ADR-0033). */
 export function layout(title: string, body: Safe, opts: { csrf?: string; user?: string; refreshSeconds?: number; extraNav?: readonly NavItem[] } = {}): string {
   const { extraNav, ...rest } = opts;
-  return shellLayout(title, body, { ...rest, nav: [...NAV, ...(extraNav ?? [])] });
+  const all = [...NAV, ...(extraNav ?? [])];
+  return shellLayout(title, body, { ...rest, nav: MAIN.flatMap((href) => all.filter(([h]) => h === href)), more: all.filter(([h]) => !MAIN.includes(h)) });
 }

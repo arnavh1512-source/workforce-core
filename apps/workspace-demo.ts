@@ -184,8 +184,8 @@ ${people.map((p) => `  User    ${p.email} (${p.departments.join(", ")})   ${p.li
 
 Operator console:           ${consoleUrl}
   username operator   password ${operatorPassword}
-  The company is under Companies; the final review and payments under Feedback review.
-  Messages from Get help, and the system's alerts, are under Messages.
+  The company is under Companies; the final review and payments under Feedback.
+  Messages from Get help, and the system's alerts, are under Help messages.
 
 This is a throwaway database: ${name}
 Stop both sites with Ctrl-C, then remove it with:

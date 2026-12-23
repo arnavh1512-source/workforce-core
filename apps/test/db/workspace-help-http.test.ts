@@ -223,6 +223,24 @@ describe("the company's side", () => {
   });
 });
 
+describe("the owner's \"Needs me\" page", () => {
+  it("lists urgent help, agent requests and new feedback with counts and links, and the menu is short", async () => {
+    const o = await operator();
+    await db.pool.query(`UPDATE wf.ws_help_threads SET state = 'closed', closed_at = clock_timestamp(), closed_by = 'person' WHERE state = 'open'`);
+    await db.pool.query(`UPDATE wf.ws_help_alerts SET closed_at = clock_timestamp(), closed_by = 'owner' WHERE closed_at IS NULL`);
+    expect((await o.get("/")).text).not.toContain("urgent help messages");
+    await write(sam, "made-up: nothing works at all", "blocked");
+    await sam.act("/feedback/send", { rating: "2", topic: "files", text: "made-up complaint" });
+    const page = (await o.get("/")).text;
+    expect(page).toMatch(/<a href="\/help">1 urgent help messages<\/a>/);
+    expect(page).toMatch(/<a href="\/owner">1 new feedback items<\/a>/);
+    const menu = /<nav>(.*?)<details><summary>More<\/summary>(.*?)<\/details>/s.exec(page)!;
+    const top = [...menu[1]!.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+    expect(top).toEqual(["Needs me", "Companies", "Help messages", "Agent requests", "Feedback", "Costs", "Stop agents"]);
+    expect(menu[2]).toContain('<a href="/runs">Runs</a>');
+  });
+});
+
 describe("the owner's side and back", () => {
   it("offers a draft without sending, replies, closes and reopens", async () => {
     const id = idOf((await write(sam, "the list is stuck <script>alert(1)</script>", "blocked")).sent.location);
