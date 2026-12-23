@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { createPool } from "../../../../src/db/pool.ts";
 import { ClientRegistry } from "../clients.ts";
 import { loadOperator } from "../console/auth.ts";
+import { customerKeyFromEnv } from "../console/csv-import.ts";
 import { consoleLoginProblems } from "../console/db.ts";
 import { buildHost } from "../console/host-builder.ts";
 import { ConsoleServer } from "../console/server.ts";
@@ -18,6 +19,8 @@ import { TestRunner } from "../console/test-runs.ts";
  *                             a non-loopback address needs WF_CONSOLE_ALLOW_NON_LOOPBACK=1
  *   WF_CONSOLE_ALLOWED_HOSTS  extra host names the console may be reached under, comma-separated
  *   WF_CONSOLE_CLIENTS_DIR    client registry folder (default ~/.workforce/clients)
+ *   WF_BI_CUSTOMER_KEY        key for customer references in uploaded exports (`openssl rand -hex 32`);
+ *                             without it an export with customer ids is refused (ADR-0045)
  *   PG* / DATABASE_URL        database connection: a console login from `pnpm console:login`,
  *                             never a superuser or the schema owner (the console refuses to start)
  * Fakes and fixtures only: no real source or provider is built.
@@ -40,7 +43,7 @@ const clients = await ClientRegistry.load(clientsDir);
 const host = await buildHost(pool, clients);
 const testRunner = new TestRunner({ pool, host, clients });
 const allowedHosts = (process.env.WF_CONSOLE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1" });
+const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1", customerKey: customerKeyFromEnv() });
 const defaultHost = platform() === "linux" ? "127.77.0.1" : "127.0.0.1";
 if (!process.env.WF_CONSOLE_HOST && defaultHost === "127.0.0.1") {
   console.warn("warning: on this system the console shares 127.0.0.1 with other local programs, which can set cookies for it. See ADR-0025 (residual risks).");

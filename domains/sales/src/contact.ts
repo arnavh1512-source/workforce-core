@@ -1,5 +1,4 @@
-import { createHmac } from "node:crypto";
-import { inspect } from "node:util";
+import { ContactSecret, keyedSecret } from "../../../src/core/keyed-hash.ts";
 import { normalisePhone } from "../../../src/ingest/values.ts";
 
 /**
@@ -13,32 +12,10 @@ import { normalisePhone } from "../../../src/ingest/values.ts";
  */
 export const CONTACT_KEY_ENV = "WF_SALES_CONTACT_KEY";
 
-/** The key for contact hashes. It never prints, serialises or lists its value. */
-export class ContactSecret {
-  readonly #key: Buffer;
-  constructor(hexKey: string) {
-    this.#key = Buffer.from(hexKey, "hex");
-  }
-  hash(text: string): string {
-    return createHmac("sha256", this.#key).update(text).digest("hex");
-  }
-  toString(): string {
-    return "[contact secret]";
-  }
-  toJSON(): string {
-    return this.toString();
-  }
-  [inspect.custom](): string {
-    return this.toString();
-  }
-}
+export { ContactSecret };
 
 /** 32 or more random bytes in hex (`openssl rand -hex 32`). Refuses anything else; the message never holds the value. */
-export function contactSecret(raw: string | null | undefined, name = "the contact secret"): ContactSecret {
-  const v = (raw ?? "").trim();
-  if (!/^(?:[0-9a-f]{2}){32,}$/i.test(v) || new Set(v.toLowerCase()).size < 8) throw new Error(`${name} must be set to at least 32 random bytes in hex; Sales does not run without it`);
-  return new ContactSecret(v);
-}
+export const contactSecret = (raw: string | null | undefined, name = "the contact secret"): ContactSecret => keyedSecret(raw, name, "Sales does not run without it");
 
 /**
  * From configuration. There is no default. Keep it out of the database and its

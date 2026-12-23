@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { keyedSecret, type ContactSecret } from "../../../../src/core/keyed-hash.ts";
 import { maskPhones } from "../../../../src/console/html.ts";
 import { maskSensitive } from "../../../../src/ingest/sensitive.ts";
 import { dropLongRuns } from "../../../../src/ingest/values.ts";
@@ -45,13 +46,23 @@ export function maskText(raw: string, max: number): string {
   }
   return maskPhones(maskSensitive(t)).slice(0, max);
 }
+export const CUSTOMER_KEY_ENV = "WF_BI_CUSTOMER_KEY";
+/**
+ * From configuration, no default. Unset means null: an export with customer ids
+ * is then refused. A value that is set but too weak stops the program. Keep the
+ * key out of the database and its backups, and do not change it: the same
+ * customer would get a new reference.
+ */
+export const customerKeyFromEnv = (env: Record<string, string | undefined> = process.env): ContactSecret | null =>
+  env[CUSTOMER_KEY_ENV]?.trim() ? keyedSecret(env[CUSTOMER_KEY_ENV], CUSTOMER_KEY_ENV, "customer ids are not stored without it") : null;
+
 /**
  * A customer as stored: the same customer id always gives the same reference,
  * for one client. The raw id is not kept: stores use phones, emails and names.
- * Not secret: without a key, someone who can read it can test guesses (as in
- * ADR-0036).
+ * A keyed hash (ADR-0045), so the database alone does not give a phone number
+ * back. The "k" tells these from the unkeyed references stored before.
  */
-const customerRef = (clientId: string, id: string) => `cust_${clientId}-${createHash("sha256").update(`${clientId}\n${id.trim().replace(/^#/, "")}`).digest("hex").slice(0, 16)}`;
+const customerRef = (key: ContactSecret, clientId: string, id: string) => `cust_${clientId}-k${key.hash(`bi-customer:${clientId}\n${id.trim().replace(/^#/, "")}`).slice(0, 16)}`;
 
 export const RETURN_COLUMNS = ["Order", "Return date", "Refund amount"] as const;
 export const RETURN_OPTIONAL = ["Reason"] as const;
@@ -115,7 +126,7 @@ const named = (header: string, f: OrderField) => (header === label(f) ? `"${head
  * as not in the data, never filled in: computations that need it say "data
  * unavailable: needs <column>".
  */
-export function importOrders(clientId: string, text: string, timeZone = "UTC", mapping?: OrderMapping): ImportedOrders {
+export function importOrders(clientId: string, text: string, timeZone = "UTC", mapping?: OrderMapping, customerKey: ContactSecret | null = null): ImportedOrders {
   const rows = parseCsv(text);
   if (rows.length < 2) throw new ImportError(["the file has no data rows"]);
   const headers = rows[0]!.map((h) => h.trim());
@@ -207,10 +218,12 @@ export function importOrders(clientId: string, text: string, timeZone = "UTC", m
     if (!name || !createdAt || method === null || problems.length > before) return;
     const id = `ord_${clientId}-${idPart(name)}`;
     const customer = get("customerId");
+    // Never stored unkeyed, and never silently dropped.
+    if (customer && !customerKey) throw new ImportError([`customer ids are not stored without a key: set ${CUSTOMER_KEY_ENV} (openssl rand -hex 32) and restart the console, or map the "${headers[at.get("customerId")!]}" column to ignore`]);
     const order: Order = {
       id,
       createdAt,
-      customerId: customer ? customerRef(clientId, customer) : null,
+      customerId: customer && customerKey ? customerRef(customerKey, clientId, customer) : null,
       lineItems: [],
       subtotal,
       discount,

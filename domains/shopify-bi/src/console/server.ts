@@ -13,6 +13,7 @@ import { isoWeek, localDay, weekdayOf } from "../scheduler.ts";
 import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.ts";
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
+import type { ContactSecret } from "../../../../src/core/keyed-hash.ts";
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
 import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
 import { sectionAvailability } from "../report/sections.ts";
@@ -41,6 +42,8 @@ export type ConsoleOptions = {
   host: BiHost;
   testRunner: TestRunner;
   secureCookies?: boolean;
+  /** ADR-0045: the key for customer references. Without it an export with customer ids is refused. */
+  customerKey?: ContactSecret | null;
   /** Extra host names the console may be reached under (review C3); the bound address and localhost are always allowed. */
   allowedHosts?: string[];
   limiter?: LoginLimiter;
@@ -114,7 +117,7 @@ export class ConsoleServer {
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
-    this.o = { secureCookies: false, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
+    this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
@@ -1020,7 +1023,7 @@ export class ConsoleServer {
     const cl = this.o.clients.get(p.client)!;
     let parsed: ImportedOrders;
     try {
-      parsed = importOrders(p.client, p.text, cl.timezone, mapping);
+      parsed = importOrders(p.client, p.text, cl.timezone, mapping, this.o.customerKey);
       if (!p.discard) {
         const returns = await db.latestDocument(this.o.pool, p.client, "import", "returns");
         if (returns) {

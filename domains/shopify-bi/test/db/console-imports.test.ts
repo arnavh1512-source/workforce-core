@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keyedSecret } from "../../../../src/core/keyed-hash.ts";
 import { freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { ClientRegistry } from "../../src/clients.ts";
 import { hashPassword } from "../../src/console/auth.ts";
@@ -89,5 +91,33 @@ describe("imports: orders and returns together", () => {
     const r = await upload(c, "ifk", "orders", ORDERS_CSV.replaceAll("+0530", "+0530"));
     expect(r.status).toBe(200);
     expect(r.text).toContain('This client\'s data source is "fake", so this export is stored but not used until the source is set to "export".');
+  });
+});
+
+describe("customer references in an upload (ADR-0045)", () => {
+  const KEY = keyedSecret(createHash("sha256").update("console imports, tests only").digest("hex"), "test key", "tests only");
+  const withCustomer = "Name,Created at,Total,Payment Method,Customer ID\n#1,2026-11-16 10:15:00 +0530,500,cod,9876543210\n";
+
+  it("without a key the export is refused and nothing is stored", async () => {
+    const c = await login();
+    const before = await versions("ia", "orders");
+    const r = await upload(c, "ia", "orders", withCustomer, { discard_returns: "yes" });
+    expect(r.status).toBe(422);
+    expect(r.text).toContain("WF_BI_CUSTOMER_KEY");
+    expect(await versions("ia", "orders")).toBe(before);
+  });
+
+  it("with the console's key the stored reference is keyed, and the number is nowhere", async () => {
+    const keyed = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, operator: server.o.operator, host, testRunner: runner, customerKey: KEY });
+    const c = new ConsoleClient(`http://127.0.0.1:${await keyed.listen(0)}`);
+    try {
+      expect(await c.login("owner", PW)).toBe(303);
+      expect((await upload(c, "ia", "orders", withCustomer, { discard_returns: "yes" })).status).toBe(200);
+      const stored = (await db.pool.query(`SELECT content::text AS t FROM wf.project_documents WHERE project_id = 'ia' AND kind = 'import' AND key = 'orders' ORDER BY version DESC LIMIT 1`)).rows[0].t as string;
+      expect(stored).toMatch(/cust_ia-k[0-9a-f]{16}/);
+      expect(stored).not.toContain("9876543210");
+    } finally {
+      await keyed.close();
+    }
   });
 });
