@@ -213,6 +213,19 @@ describe("the payment gate", () => {
     expect((await m.build(id)).version).toBe(1);
   });
 
+  it("extra work is part of what must be paid", async () => {
+    const id = await m.save(a);
+    await m.confirm(a, id);
+    const q = await m.quote(id);
+    await m.owner("ws_owner_maker_quote_edit", q.id, 1000, 0, JSON.stringify([{ name: "Extra", paise: 500 }]), "in", "out", "soon", 5);
+    await m.owner("ws_owner_maker_quote_send", q.id);
+    await api.member("ws_maker_quote_decide", a.token, q.id, true);
+    await m.pay(q.reference, 1000);
+    expect(await gate(id)).toBe("WF213");
+    await m.pay(q.reference, 1500);
+    expect(await gate(id)).toBe("no-error");
+  });
+
   it("one payment pays one request", async () => {
     const one = await m.accepted(a);
     const two = await m.accepted(a);
@@ -408,6 +421,7 @@ describe("checks, switching on and versions", () => {
     for (const [fn, args] of [["ws_maker_switch_on", [built.agent, "sales"]], ["ws_maker_act", [built.agent, "remove"]]] as const)
       expect(await code(api.member(fn, a.token, ...args)), fn).toBe("WF151");
     await m.switchOn(c, built.agent);
+    expect(await code(db.pool.query(`UPDATE wf.ws_made_agents SET department = 'hr' WHERE id = $1`, [built.agent]))).toBe("WF214");
     expect(await code(m.switchOn(c, built.agent))).toBe("WF158");
     const seen = await api.member("ws_maker_agents", sales.token);
     expect(seen).toEqual([expect.objectContaining({ state: "live", department: "sales", version: 1, suggestOnly: true, live: { permissions: ["files:read:sales", "drafts:write"], proposes: ["note", "draft"] } })]);
