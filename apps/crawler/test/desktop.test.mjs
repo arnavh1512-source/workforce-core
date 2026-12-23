@@ -1,8 +1,8 @@
-import { test } from 'vitest';
+import { describe, it, expect, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { fromNotificationState, fromPowerStatus, catches, boundsFor, appFile, localise, policyFor, PACKED } from '../desktop/logic.js';
+import { fromNotificationState, fromPowerStatus, catches, boundsFor, appFile, localise, policyFor, PACKED, bringForward } from '../desktop/logic.js';
 import { createWindowsProbe } from '../desktop/win.js';
 import { createTokenStore } from '../desktop/token.js';
 import { readCounts } from '../desktop/feed.js';
@@ -77,4 +77,25 @@ test('only our address is asked, and only the two numbers are kept', async () =>
   asked.length = 0;
   for (const [a, t] of [['http://app.example.test', 't'], ['', 't'], [ours, '']]) assert.deepEqual(await readCounts(server(200, body), a, t), { signedIn: false, count: 0, urgent: 0 });
   assert.equal(asked.length, 0);
+});
+
+describe('opening the dashboard again', () => {
+  const fake = (o = {}) => {
+    const w = { did: [], isDestroyed: () => !!o.destroyed, isMinimized: () => !!o.minimised, webContents: { isCrashed: () => !!o.crashed } };
+    for (const n of ['restore', 'show', 'setAlwaysOnTop', 'focus', 'destroy']) w[n] = (v) => w.did.push(v === undefined ? n : `${n} ${v}`);
+    return w;
+  };
+  it('brings back a minimised window and puts it in front, without leaving it on top', () => {
+    const w = fake({ minimised: true });
+    expect(bringForward(w)).toBe(true);
+    expect(w.did).toEqual(['restore', 'show', 'setAlwaysOnTop true', 'setAlwaysOnTop false', 'focus']);
+    expect(fake().did).toEqual([]);
+  });
+  it('asks for a new window when there is none, it was closed, or its page crashed', () => {
+    expect(bringForward(undefined)).toBe(false);
+    expect(bringForward(fake({ destroyed: true }))).toBe(false);
+    const w = fake({ crashed: true });
+    expect(bringForward(w)).toBe(false);
+    expect(w.did).toEqual(['destroy']);
+  });
 });

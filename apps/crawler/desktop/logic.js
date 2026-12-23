@@ -22,6 +22,18 @@ export function catches(cursor, bounds, box, held = false) {
 
 export const boundsFor = (origin, left, top, w, h) => ({ x: Math.round(origin.x + left), y: Math.round(origin.y + top), width: Math.round(w), height: Math.round(h) });
 
+/** Put a window in front of the person, whatever state it is in. False: it is gone or broken, so a new one is needed. */
+export function bringForward(win) {
+  if (!win || win.isDestroyed()) return false;
+  if (win.webContents.isCrashed()) { win.destroy(); return false; }
+  if (win.isMinimized()) win.restore(); // on Windows, show() leaves a minimised window where it is
+  win.show();
+  // Windows may refuse the front to a program whose clicked window takes no focus: on top for a moment, then normal
+  win.setAlwaysOnTop(true); win.setAlwaysOnTop(false);
+  win.focus();
+  return true;
+}
+
 export const HOST = 'crawler';
 const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/(town\.css|js\/[\w-]+\.js)$/, /^apps\/owner-town\/(index\.html|owner\.css|js\/[\w-]+\.js)$/];
 /** What is copied out of apps/ into the Windows folder: named one by one, so nothing else in those folders comes along. */

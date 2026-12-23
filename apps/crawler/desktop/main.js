@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), ROOT = join(here, '../../..');
 const { cleanSettings, ownOrigin, ownUrl, dashboardPath } = await import('../js/safety.js');
 const { menuItems } = await import('../js/menu.js');
-const { appFile, localise, policyFor, catches, boundsFor, HOST } = await import('./logic.js');
+const { appFile, localise, policyFor, catches, boundsFor, bringForward, HOST } = await import('./logic.js');
 const { createWindowsProbe } = await import('./win.js');
 const { createTokenStore } = await import('./token.js');
 const { readCounts } = await import('./feed.js');
@@ -72,9 +72,11 @@ async function save(patch) {
 function openDashboard() {
   if (address) { const url = ownUrl(address, dashboardPath(config.role)); if (url) shell.openExternal(url); return; }
   // nothing connected yet: the owner town with its made-up data, from inside the app
-  if (dash && !dash.isDestroyed()) { dash.show(); dash.focus(); return; }
+  if (bringForward(dash)) return;
   dash = new BrowserWindow({ width: 1280, height: 800, title: 'Dashboard (example data)', autoHideMenuBar: true, backgroundColor: '#bfe8ff', webPreferences: { ...prefs(), preload: undefined } });
-  dash.loadURL(`app://${HOST}/apps/owner-town/index.html`);
+  const mine = dash, failed = (why) => { if (mine.isDestroyed()) return; mine.destroy(); dialog.showErrorBox('Dashboard', `The dashboard could not be opened (${why}). Click the helper to try again.`); };
+  mine.webContents.on('render-process-gone', (_e, d) => failed(d.reason));
+  mine.loadURL(`app://${HOST}/apps/owner-town/index.html`).then(() => bringForward(mine), (err) => failed(err.code || 'load'));
 }
 function openPanel(kind) {
   if (!['ask', 'needs', 'settings'].includes(kind)) return;

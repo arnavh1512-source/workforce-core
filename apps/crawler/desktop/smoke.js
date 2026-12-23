@@ -21,7 +21,13 @@ export async function run(t) {
     t.pet.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...at });
     t.pet.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...at });
     await wait(1000); out.dashboardOpened = !!t.dash;
-    if (t.dash) { listen(t.dash, 'dash'); await wait(20000); await shot(t.dash, 'dash'); out.dash = await js(t.dash, "({ url: location.href, town: document.querySelectorAll('#ui button').length > 5 })"); t.dash.close(); }
+    if (t.dash) { listen(t.dash, 'dash'); await wait(20000); await shot(t.dash, 'dash'); out.dash = await js(t.dash, "({ url: location.href, town: document.querySelectorAll('#ui button').length > 5 })");
+      // clicked again: once while minimised, once after its page crashed, once after it was closed
+      const first = t.dash, state = () => ({ same: t.dash === first, visible: !!t.dash && !t.dash.isDestroyed() && t.dash.isVisible(), minimised: !t.dash.isDestroyed() && t.dash.isMinimized() });
+      t.dash.minimize(); await wait(800); out.minimised = t.dash.isMinimized(); t.openDashboard(); await wait(800); out.afterMinimise = state();
+      t.dash.close(); await wait(500); t.openDashboard(); await wait(6000); out.afterClose = state(); t.dash.close();
+    }
+    if (process.env.CRAWLER_SMOKE_QUICK) { console.log(`SMOKE ${JSON.stringify(out, null, 1)}`); t.app.quit(); return; }
     for (const kind of ['needs', 'ask', 'settings']) {
       t.openPanel(kind); listen(t.panel, kind); await wait(2500);
       if (kind === 'ask') { await js(t.panel, "const f = document.querySelector('.cr-ask input'); f.value = 'what needs me?'; f.form.requestSubmit()"); await wait(500); }
