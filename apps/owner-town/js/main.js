@@ -9,7 +9,7 @@ import { createChar } from './chars.js';
 import { createHeroFx } from './herofx.js';
 import { makeHeroes } from './heroes.js';
 import { createSlime } from './slime.js';
-import { toon } from './style.js';
+import { toy, U } from '../../town/js/build.js';
 import { loadPack, withPack } from './skins.js';
 import { PLOTS, OWN } from './layout.js';
 
@@ -20,19 +20,19 @@ const KEY = 'ownerTown.cast', store = (v) => { try { if (v !== undefined) localS
 
 async function boot() {
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch { document.getElementById('hello-text').textContent = 'This browser cannot draw 3D pictures (WebGL is off). Another browser or device should work.'; return; }
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
-  const world = createWorld(renderer, { mobile, calm }), { scene, camera, ink, sky } = world, sound = createSound(), fx = createHeroFx(scene);
-  let ui = null, sim = null, flash = 0, shake = 0, time = 0;
+  const world = createWorld(renderer, { mobile, calm }), { scene, camera } = world, sound = createSound(), fx = createHeroFx(scene);
+  let ui = null, sim = null, shake = 0, time = 0;
   const at = new THREE.Vector3(), burst = (x, y, z, kind) => { if (!calm || kind === 'dust') world.fx.burst(at.set(x, y, z), kind); };
-  const flashAt = (x, y, z) => { if (calm) return; const p = project(x, y, z); if (p) { flash = 1; ink.flash.set(p[0] / innerWidth, 1 - p[1] / innerHeight, 1, 0); } };
+  const flashAt = (x, y, z) => { if (!calm) burst(x, y + 1, z, 'sparkle'); };
 
   // ---- who plays the roles -----------------------------------------------------------------------------------------------
   const pack = await loadPack();
   const usual = makeHeroes({ fx, burst, flash: (a) => flashAt(a.pos.x, 3, a.pos.z) });
   const chosen = pack && (query.get('cast') || store()) !== 'usual' ? 'pack' : 'usual';
-  const heroes = chosen === 'pack' ? withPack(usual, pack.pack({ THREE, createChar, createSlime, toon, fx, burst, flash: (a) => flashAt(a.pos.x, 3, a.pos.z) }).heroes) : usual;
+  const heroes = chosen === 'pack' ? withPack(usual, pack.pack({ THREE, createChar, createSlime, toy, fx, burst, flash: (a) => flashAt(a.pos.x, 3, a.pos.z) }).heroes) : usual;
 
   const own = OWN, designs = { van: [] };
   const hooks = {
@@ -54,12 +54,10 @@ async function boot() {
     let url = faces.get(key); if (url) return url;
     const S = 256, p = heroes[key] ? heroes[key].create() : createChar(spec); p.pose = 'talk'; studio.add(p.root); for (let i = 0; i < 4; i++) p.update(0.1, 0.3);
     p.headWorld(head); const slime = p.role === 'slime'; eye.position.set(1.2, head.y - (slime ? 0.4 : 0.1), slime ? 9.5 : 8.6); eye.lookAt(0, head.y - (slime ? 1.1 : 0.35), 0);
-    const target = new THREE.WebGLRenderTarget(S, S), f = ink.flash.z; ink.flash.z = 0; ink.render(studio, eye, target); ink.flash.z = f;
-    const px = new Uint8Array(S * S * 4); renderer.readRenderTargetPixels(target, 0, 0, S, S, px); target.dispose(); p.dispose();
-    const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), img = g.createImageData(S, S), lut = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) { const v = i / 255; lut[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); }
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const s = ((S - 1 - y) * S + x) * 4, d = (y * S + x) * 4; img.data[d] = lut[px[s]]; img.data[d + 1] = lut[px[s + 1]]; img.data[d + 2] = lut[px[s + 2]]; img.data[d + 3] = 255; }
-    g.putImageData(img, 0, 0); url = c.toDataURL(); faces.set(key, url); return url;
+    // drawn in a corner of the town's own canvas, so it is shaded exactly like the town, then copied out
+    const css = S / renderer.getPixelRatio(), night = U.uNight.value; U.uNight.value = 0; renderer.setViewport(0, 0, css, css); renderer.setScissor(0, 0, css, css); renderer.setScissorTest(true); renderer.render(studio, eye);
+    const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d').drawImage(canvas, 0, canvas.height - S, S, S, 0, 0, S, S);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); U.uNight.value = night; p.dispose(); url = c.toDataURL(); faces.set(key, url); return url;
   }
 
   const app = {
@@ -106,7 +104,7 @@ async function boot() {
     r.home = (whole = false) => {
       const tiers = sim.companies.reduce((m, c) => Math.max(m, PLOTS[c.slot].tier), 1); r.edge = world.land(tiers);
       const port = innerWidth / innerHeight < 0.62, best = port && !whole ? null : fit(whole);
-      Object.assign(r.goal, best || { x: 0, z: port ? 12 : 4, d: whole ? 260 : port ? 190 : 165, pitch: 0.9 }, { yaw: 0 }); r.atHome = true; r.isWhole = whole; r.follow = null;
+      Object.assign(r.goal, best || { x: 0, z: port ? 18 : 4, d: whole ? (port ? 420 : 260) : port ? 225 : 165, pitch: 0.9 }, { yaw: 0 }); r.atHome = true; r.isWhole = whole; r.follow = null;
     };
     r.snap = () => Object.assign(r.now, r.goal);
     r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -70, 70); r.goal.z = clamp(z, -68, 74); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
@@ -173,11 +171,8 @@ async function boot() {
     for (const r of rings) { r.m.position.set(r.a.pos.x, 0.12, r.a.pos.z); r.m.visible = r.a.pos.y < 2; }
     state.letters = sim.desk.queue.length + sim.desk.checked.length; state.fill = sim.dojo.fill;
     world.update(dt, time, sim.agents, state);
-    flash = Math.max(0, flash - dt * 1.3); ink.flash.z = flash * 0.75;
-    peopleDetail(camera, innerHeight * Math.min(ratio, 1.5), null);
-    const edge = project(camera.position.x * 0.3, 0, cam.edge); sky.frame(innerWidth / innerHeight, edge ? 1 - edge[1] / innerHeight * 2 : 1.3, cam.now.yaw);
-    sky.aim(cam.now.x, cam.now.z - 4, clamp(cam.now.d * 0.46, 34, 130));
-    ink.render(scene, camera);
+    peopleDetail(camera, innerHeight * Math.min(ratio, 1.5), world.blobs);
+    renderer.render(scene, camera);
     ui.update(real);
   }
   window.ownerTown = sim.api;

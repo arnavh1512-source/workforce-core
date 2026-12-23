@@ -1,5 +1,5 @@
 // Everything on top of the town, in the same places and with the same class names as the company town (town.css),
-// dressed for anime by anime.css: header with live counts, clock, face buttons, cards that need you, the chat, the
+// with the few additions in owner.css: header with live counts, clock, face buttons, cards that need you, the chat, the
 // building buttons, the side panel, name boards and speech bubbles. Outside text is only ever set as text.
 import { Vector3 } from 'three';
 
@@ -162,6 +162,7 @@ export function createUI({ sim, world, root, over, app }) {
   addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (clock.classList.contains('open')) clock.classList.remove('open'); else if (!chat.hidden && (chat.contains(document.activeElement) || !state.kind)) closeChat(); else if (state.kind) close(); else if (oks.classList.contains('open')) { oks.classList.remove('open'); measure(); } });
 
   // ---- what floats over the town: name boards, star tags, bubbles. Names are placed first; a bubble never covers one. ---------------------
+  const NUDGE = [[0, 0]]; for (let i = 1; i < 9; i++) NUDGE.push([0, -i], [0, i * 0.7], [-0.55, 1 - i], [0.55, 1 - i], [-1.05, 1 - i], [1.05, 1 - i]);
   const boards = new Map(), v = new Vector3(); let W = innerWidth, Hh = innerHeight, blocks = [];
   function measure() { later(() => { W = innerWidth; Hh = innerHeight; const r = document.documentElement.style; r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); document.body.classList.toggle('chatting', !chat.hidden); blocks = [head, starBtns, clock, panel, chat, oks, ask, chips].filter((e) => !e.hidden && !(e === chips && document.body.classList.contains('sheet'))).map((e) => { const q = e.getBoundingClientRect(); return [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]; }).filter((q) => q[2] - q[0] > 10); }); }
   addEventListener('resize', measure); measure();
@@ -194,11 +195,15 @@ export function createUI({ sim, world, root, over, app }) {
       b.el.classList.toggle('far', q.rank > 1 || sim.companies.length > 19 && app.isWhole());
       const inView = q.p[0] > -10 && q.p[0] < W + 10 && q.p[1] > 0 && q.p[1] < Hh;
       b.el.style.visibility = inView ? '' : 'hidden'; if (!inView) continue; if (!b.w) { b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; }
-      const x = Math.max(b.w / 2 + 3, Math.min(W - b.w / 2 - 3, q.p[0])) - b.w / 2; let y = q.p[1] - b.h;
-      for (let i = 0; i < 10; i++) { const hit = placed.find((r) => overlaps(r, [x, y, x + b.w, y + b.h])); if (!hit) break; y = hit[1] - b.h - 2; }
-      // on the opening view a far street's board is left out rather than laid over another; "Whole town" shows them all
-      const ok = q.rank <= 1 || app.isWhole() || Math.abs(y - (q.p[1] - b.h)) < b.h * 1.5;
-      b.el.style.visibility = ok ? '' : 'hidden'; if (!ok) continue; placed.push([x, y, x + b.w, y + b.h]); put(b, x, y);
+      let x = Math.max(b.w / 2 + 3, Math.min(W - b.w / 2 - 3, q.p[0])) - b.w / 2, y = q.p[1] - b.h;
+      // the nearest free place: where it belongs, then a little up, down or aside; never on a card or another name
+      let spot = null; const free = (X, Y) => Y > 2 && !placed.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h])) && !blocks.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h]));
+      for (const [dx, dy] of NUDGE) { const X = Math.max(3, Math.min(W - b.w - 3, x + dx * b.w)), Y = y + dy * (b.h + 2); if (free(X, Y)) { spot = [X, Y]; break; } }
+      // on the opening view a far street's board is left out rather than moved far; "Whole town" shows them all
+      if (q.rank > 1 && !app.isWhole() && (!spot || Math.abs(spot[1] - y) > b.h * 1.5)) spot = null;
+      else if (!spot) spot = [x, y];
+      b.el.style.visibility = spot ? '' : 'hidden'; if (!spot) continue; [x, y] = spot;
+      placed.push([x, y, x + b.w, y + b.h]); put(b, x, y);
     }
     for (const [k, b] of boards) if (!want.has(k)) { b.el.remove(); boards.delete(k); }
     // bubbles

@@ -10,9 +10,10 @@ const centreOut = (n, step) => Array.from({ length: n }, (_, i) => (i % 2 ? (i +
 
 /** Company plots in the order they fill: along the ring road first, then a second street, then a third. */
 export const PLOTS = [
-  ...row(-40, centreOut(7, 12.5), 1), ...sides(46, [-21, -8, 5, 18, 31, 44], 1),
-  ...row(-55, centreOut(9, 12.5), 2), ...sides(60, [-21, -8, 5, 18, 31, 44], 2),
-  ...row(-70, centreOut(11, 12.5), 3), ...sides(74, [-34, -21, -8, 5, 18, 31, 44], 3),
+  // the first companies stand at the sides, nearest the viewer, where they are large
+  ...sides(46, [8, -6], 1), ...row(-40, centreOut(7, 12.5), 1), ...sides(46, [22, -20, 36], 1),
+  ...row(-55, centreOut(9, 12.5), 2), ...sides(60, [-20, -6, 8, 22, 36, 50], 2),
+  ...row(-70, centreOut(11, 12.5), 3), ...sides(74, [-34, -20, -6, 8, 22, 36, 50], 3),
 ];
 /** Where the ground ends at the back, for the outermost street in use. */
 export const BACK = [-50, -50, -64, -79];

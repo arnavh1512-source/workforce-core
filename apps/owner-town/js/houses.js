@@ -1,117 +1,115 @@
-// The houses, the streets and the playground, all drawn in code with the town's Kit.
+// The houses of the hill town, built from the company town's own pieces (deep windows, doors, awnings, pots, roof
+// tiles, rooftop units, desks) so both towns have the same detail. Front +z, body z -3.5..3.5, forecourt 3.5..8.4.
 import * as THREE from 'three';
-import { Kit, U, box, rbox, ball, cyl, cone, torus, capsule, dome, puck, lathe, extrude, ribbon, flat, rng, clamp } from '../../town/js/build.js';
-import { toon } from './style.js';
-import { HOUSE } from './layout.js';
+import { Kit, toy, U, rbox, box, ball, dome, cyl, cone, torus, puck, capsule, lathe, extrude, rng } from '../../town/js/build.js';
+import { helpers } from '../../town/js/buildings.js';
 
-const PI = Math.PI, WHITE = '#fffaf2', INK = '#2a1c4e', GLASS = '#bfe9ff', WOOD = '#d98c4f';
+const PI = Math.PI, WHITE = '#ffffff', CREAM = '#fff4df', WOOD = '#d79a5e', INKC = '#59607e', STONE = '#e3d6c4';
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
-const lite = (c, t) => mix(c, '#ffffff', t), deep = (c, t) => mix(c, '#2a145c', t);
-const meshOf = (k, o) => k.mesh({ material: toon, ...o });
-const win = (k, x, y, z, w, h) => {
-  k.add(box(w + 0.22, h + 0.22, 0.1), WHITE, { p: [x, y, z] });
-  k.add(box(w, h, 0.1), GLASS, { p: [x, y, z + 0.05], glow: -1, top: '#e9fbff' });
-  k.add(box(0.07, h, 0.05), WHITE, { p: [x, y, z + 0.11] });
-  k.add(box(w + 0.36, 0.12, 0.22), WHITE, { p: [x, y - h / 2 - 0.12, z + 0.05] });
-};
-const gable = (k, w, d, h, y, color, z = 0) => k.add(extrude(`gable${w},${h}`, (s) => { s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); }, d, 0.06), color, { p: [0, y, z], top: lite(color, 0.2) });
-const awning = (k, w, y, z, color) => { const n = 7; for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * w / n, c = i % 2 ? WHITE : color; k.add(box(w / n + 0.01, 0.1, 1.15), c, { p: [x, y, z + 0.4], r: [0.42, 0, 0] }); k.add(cyl(w / n / 2, w / n / 2, 0.1, 10), c, { p: [x, y - 0.25, z + 0.93], r: [PI / 2, 0, 0] }); } };
-const bush = (k, x, z, s = 1) => { for (const [dx, dy, r] of [[0, 0.45, 0.62], [-0.55, 0.3, 0.45], [0.55, 0.32, 0.48]]) k.add(ball(9, 7), '#3fc46a', { p: [x + dx * s, dy * s, z], s: r * s, top: '#a6f07a' }); };
+const lt = (c, t) => mix(c, '#ffffff', t), dk = (c, t) => mix(c, '#2a2440', t);
+const ROOFS = ['#b8513f', '#46608c', '#3f7d6c', '#8a5a9e', '#c4743c'];
 
-/** A company's own building. Shape by n, colour given. Returns the mesh and where the name sign hangs. */
+/** A paved forecourt with a path to the door and pots at the corners. */
+function forecourt(k, h, w, c, i) {
+  k.add(rbox(w, 0.12, 5, 0.05), dk(STONE, 0.18), { p: [0, -0.04, 6] });
+  const n = Math.round(w / 0.8); for (let j = 0; j < n; j++) k.add(box(w / n - 0.05, 0.06, 4.7), j % 3 ? STONE : lt(STONE, 0.25), { p: [-w / 2 + (j + 0.5) * w / n, 0.01, 6], cast: false });
+  k.add(rbox(2, 0.04, 4.4, 0.015), c, { p: [0, 0.04, 6] });
+  h.pot(-w / 2 + 0.6, 8, 0.95, i); h.pot(w / 2 - 0.6, 8, 0.95, i + 1);
+}
+/** What stands on the forecourt: a desk, or a bench. */
+function outside(k, h, x, c, i) {
+  if (i % 2) h.desk(x, c, 2.1, i);
+  else { k.add(rbox(2.2, 0.16, 0.7, 0.05), WOOD, { p: [x, 0.62, 6.4] }); k.add(rbox(2.2, 0.5, 0.12, 0.05), WOOD, { p: [x, 1.12, 6.05], r: [-0.14, 0, 0] }); for (const s of [-1, 1]) k.add(rbox(0.14, 0.62, 0.62, 0.05), INKC, { p: [x + s * 0.9, 0.3, 6.35] }); }
+}
+/** A board in the company's colour above the door; its name hangs here. */
+function signBoard(k, c, y, z) { k.add(rbox(6.4, 1.1, 0.22, 0.09), c, { p: [0, y, z + 0.1] }); k.add(rbox(6, 0.8, 0.1, 0.05), '#fffaf0', { p: [0, y, z + 0.24] }); for (const s of [-1, 1]) { k.add(cyl(0.05, 0.05, 0.5, 6), INKC, { p: [s * 2.9, y + 0.75, z + 0.2], r: [0.5, 0, 0] }); k.add(ball(8, 6), '#ffe6ac', { p: [s * 2.9, y + 0.9, z + 0.42], s: 0.16, glow: 1.6 }); } }
+
+/** A company's own building. Shape by n, colour given. */
 export function companyHouse(n, color, simple = false) {
-  const k = new Kit(), shape = n % 8, body = lite(color, 0.16), roof = deep(color, 0.18), trim = WHITE;
-  let top = 8, signY = 3.75, front = 3;
-  const block = (w, h, d, y = 0, c = body) => { k.add(box(w, h, d), c, { p: [0, y + h / 2, 0], top: lite(c, 0.18) }); };
-  const rows = (w, y, cols, z, ww = 1.1, hh = 1.15) => { if (simple) { k.add(box(w - 1.2, hh, 0.1), GLASS, { p: [0, y, z + 0.02], glow: -1 }); return; } for (let i = 0; i < cols; i++) win(k, (i - (cols - 1) / 2) * (w / cols), y, z, ww, hh); };
-  k.add(box(9, 0.35, 7.4), '#d9cdea', { p: [0, 0.18, 0.3] });
-  if (shape === 0) { block(7.6, 6.6, 5.4); gable(k, 9, 6, 3, 6.6, color); front = 2.72; rows(7.6, 5.5, 3, front); win(k, 0, 7.6, 3.05, 0.9, 0.8); k.add(box(0.8, 1.6, 0.8), roof, { p: [2.4, 8.9, -0.6] }); top = 9.6; }
-  else if (shape === 1) { block(7.8, 8.6, 5.2); front = 2.62; block(8.3, 0.4, 5.7, 8.6, trim); rows(7.8, 5.6, 3, front); rows(7.8, 7.4, 3, front, 1.1, 1); k.add(cyl(1.25, 1.25, 1.6, 12), color, { p: [1.7, 10.4, -0.4], top: lite(color, 0.3) }); k.add(cone(1.45, 0.8, 12), roof, { p: [1.7, 11.6, -0.4] }); for (const s of [-0.7, 0.7]) k.add(box(0.16, 0.7, 0.16), INK, { p: [1.7 + s, 9.3, -0.4] }); top = 11.5; }
-  else if (shape === 2) { k.add(cyl(3.7, 3.9, 8, 16), body, { p: [0, 4, -0.3], top: lite(body, 0.2) }); k.add(torus(3.75, 0.3, 6, 24), trim, { p: [0, 8, -0.3], r: [PI / 2, 0, 0] }); k.add(dome(18, 8), color, { p: [0, 8, -0.3], s: [3.6, 3, 3.6], top: lite(color, 0.3), gloss: 0.4 }); k.add(cyl(0.06, 0.06, 1.4, 6), INK, { p: [0, 11.6, -0.3] }); k.add(ball(10, 8), '#ffd23d', { p: [0, 12.3, -0.3], s: 0.4, glow: 0.6 }); front = 3.45; for (const s of [-1, 1]) win(k, s * 1.75, 5.7, 3.3, 1, 1.4); win(k, 0, 6, 3.52, 1, 1.5); front = 3.5; top = 12.4; signY = 3.8; }
-  else if (shape === 3) { block(8.2, 6.2, 5.4); front = 2.72; for (let i = 0; i < 4; i++) k.add(extrude('saw', (s) => { s.moveTo(-1.02, 0); s.lineTo(1.02, 0); s.lineTo(-1.02, 1.7); }, 5.4, 0.05), i % 2 ? color : lite(color, 0.14), { p: [-3.06 + i * 2.04, 6.2, 0] }); rows(8.2, 5.15, 4, front, 1.05, 1.1); k.add(cyl(0.45, 0.55, 4, 10), WHITE, { p: [3.3, 8, -2] }); k.add(torus(0.48, 0.13, 6, 12), color, { p: [3.3, 9.6, -2], r: [PI / 2, 0, 0] }); top = 10; }
-  else if (shape === 4) { block(7.4, 4.4, 5.2); front = 2.62; const tier = (w, y, d) => k.add(extrude(`pag${w}`, (s) => { s.moveTo(-w / 2 - 0.9, 0.2); s.quadraticCurveTo(-w / 2 + 0.3, 0.35, -w / 2 + 0.9, 1.5); s.lineTo(w / 2 - 0.9, 1.5); s.quadraticCurveTo(w / 2 - 0.3, 0.35, w / 2 + 0.9, 0.2); s.lineTo(w / 2, -0.1); s.lineTo(-w / 2, -0.1); }, d, 0.06, 8), color, { p: [0, y, 0], top: lite(color, 0.25) }); tier(7.8, 4.5, 6.2); block(5, 2.4, 4, 5.9); for (const s of [-1, 1]) win(k, s * 1.2, 7.05, 2.05, 0.9, 1); tier(5.6, 8.3, 5); k.add(ball(10, 8), '#ffd23d', { p: [0, 10.2, 0], s: 0.45 }); top = 10.4; signY = 3.6; }
-  else if (shape === 5) { block(8.2, 5.4, 5.2); front = 2.62; k.add(cyl(2.7, 2.7, 8.2, 20), color, { p: [0, 5.4, 0], r: [0, 0, PI / 2], s: [0.85, 1, 0.97], top: lite(color, 0.25) }); for (const s of [-1, 1]) k.add(torus(2.6, 0.16, 6, 24, PI), trim, { p: [s * 4.12, 5.4, 0], r: [0, PI / 2, 0], s: [0.97, 0.87, 1] }); awning(k, 7.8, 2.9, front, color); k.add(puck(0.95, 0.2, 0.08, 18), trim, { p: [0, 6.6, 2.5], r: [PI / 2, 0, 0] }); k.add(ball(10, 8), '#ffd23d', { p: [0, 6.6, 2.72], s: [0.55, 0.55, 0.14] }); signY = 4.3; top = 8; }
-  else if (shape === 6) { block(7.6, 5.6, 5.2); front = 2.62; gable(k, 8.4, 5.8, 1.6, 5.6, roof); k.add(box(2.8, 4.6, 2.8), body, { p: [0, 8.2, 0.2], top: lite(body, 0.2) }); k.add(cone(2.35, 2.6, 4), color, { p: [0, 11.8, 0.2], r: [0, PI / 4, 0], top: lite(color, 0.3) }); k.add(puck(0.9, 0.18, 0.06, 20), WHITE, { p: [0, 8.9, 1.6], r: [PI / 2, 0, 0] }); k.add(box(0.1, 0.62, 0.06), INK, { p: [0, 9.14, 1.82] }); k.add(box(0.48, 0.1, 0.06), INK, { p: [0.2, 8.9, 1.82] }); for (const s of [-1, 1]) win(k, s * 2.6, 4.9, front, 1, 0.9); signY = 3.5; top = 13; }
-  else { block(8.2, 4.8, 5.4); front = 2.72; block(6.4, 2.4, 4.4, 4.8, lite(color, 0.4)); block(4.4, 2.2, 3.4, 7.2, color); rows(6.4, 6.1, 4, 2.22, 0.9, 1); rows(4.4, 8.4, 2, 1.72, 1, 1); for (const [w, y] of [[8.6, 4.8], [6.8, 7.2], [4.8, 9.4]]) k.add(box(w, 0.22, w * 0.68), trim, { p: [0, y + 0.08, 0] }); k.add(cyl(0.05, 0.07, 2, 6), INK, { p: [0.8, 10.5, 0] }); k.add(ball(8, 6), '#ff3f55', { p: [0.8, 11.6, 0], s: 0.22, glow: 1.4 }); signY = 3.75; top = 11.6; }
-  // ground floor: door, windows, awning, plants
-  k.add(box(2, 2.55, 0.12), WHITE, { p: [0, 1.55, front + 0.02] }); k.add(box(1.6, 2.3, 0.14), deep(color, 0.45), { p: [0, 1.45, front + 0.08] });
-  k.add(box(0.55, 0.8, 0.08), GLASS, { p: [0, 1.95, front + 0.17], glow: -1 }); k.add(ball(6, 4), '#ffd23d', { p: [0.55, 1.35, front + 0.2], s: 0.1 });
-  if (!simple && shape % 3 === 0) { k.add(box(2.3, 0.12, 0.3), INK, { p: [0, 2.85, front + 0.2] }); for (let i = -1; i <= 1; i++) k.add(box(0.68, 0.85, 0.06), i ? roof : '#fffaf2', { p: [i * 0.72, 2.38, front + 0.3], sway: 0.02 }); }
+  const k = new Kit(), rnd = rng(100 + n), h = helpers(k, rnd, []), shape = n % 8, body = lt(color, 0.5), trim = WHITE, roof = ROOFS[n % ROOFS.length], front = 3.5;
+  let top = 8;
+  const block = (w, ht, d, y = 0, c = body) => { k.add(rbox(w, ht, d, 0.16), c, { p: [0, y + ht / 2, 0], top: lt(c, 0.25) }); };
+  const windows = (w, y, cols, z = front, ww = 1.25, hh = 1.45, o = {}) => { for (let i = 0; i < cols; i++) h.win(0, (i - (cols - 1) / 2) * (w / cols), y, z, ww, hh, o); };
+  const sides = (w, y) => { if (!simple) for (const f of [1, 3]) for (const x of [-1.6, 1.6]) h.win(f, x, y, w / 2, 1.1, 1.3); };
+  k.add(rbox(9.4, 0.4, 7.8, 0.1), '#c9bfd6', { p: [0, 0.18, 0] });
+  if (shape === 0) { block(8.4, 6, 7); h.gable(8.4, 7, 6, 2.8, roof); windows(8.4, 4.7, 3, front, 1.3, 1.4, { box: !simple }); sides(8.4, 4.5); k.add(rbox(0.9, 2, 0.9, 0.1), dk(roof, 0.2), { p: [2.6, 8.4, -1.4] }); top = 9.4; }
+  else if (shape === 1) { block(8.4, 8, 7); h.parapet(8.4, 7, 8, color); windows(8.4, 4.7, 3); windows(8.4, 6.7, 3, front, 1.25, 1.2); sides(8.4, 5.6); if (!simple) { h.ac(-2.4, 8, -1.2); h.ac(-2.4, 8, 1); h.garden(1.8, 8, 0, 3, 3.6); } k.add(cyl(0.9, 0.9, 1.4, 14), '#d9dff2', { p: [2.4, 9.8, -2] }); k.add(cone(1, 0.6, 14), color, { p: [2.4, 10.8, -2] }); for (const s of [-0.5, 0.5]) k.add(box(0.14, 1.2, 0.14), INKC, { p: [2.4 + s, 8.6, -2] }); top = 11; }
+  else if (shape === 2) { block(8.4, 7.4, 7); h.gable(8.4, 7, 7.4, 2.4, color); windows(8.4, 4.6, 2, front, 1.5, 1.5); windows(8.4, 6.5, 3, front, 1, 1.1); sides(8.4, 4.6);
+    k.add(rbox(7.6, 0.2, 1.1, 0.06), trim, { p: [0, 3.65, front + 0.55] }); for (let i = 0; i < 12; i++) k.add(cyl(0.04, 0.04, 0.7, 5), INKC, { p: [-3.6 + i * 0.65, 4.05, front + 1.05] }); k.add(rbox(7.6, 0.1, 0.1, 0.03), INKC, { p: [0, 4.4, front + 1.05] }); top = 10.4; }
+  else if (shape === 3) { block(8.6, 6, 7); h.parapet(8.6, 7, 6, trim); for (const x of [-2.4, 2.4]) h.skylight(x, 6, -0.6, 2.6, 2.4); if (!simple) h.ac(0, 6, 1.8); windows(8.6, 4.7, 4, front, 1.2, 1.3); sides(8.6, 4.4); k.add(cyl(0.45, 0.55, 3.4, 12), '#e8edf5', { p: [3.2, 7.6, -2.4] }); k.add(torus(0.48, 0.12, 8, 14), color, { p: [3.2, 9, -2.4], r: [PI / 2, 0, 0] }); top = 9.4; }
+  else if (shape === 4) { block(8.2, 4.2, 7); h.gable(8.6, 7.4, 4.2, 1.3, roof); block(5.6, 2.6, 4.6, 5.2, CREAM); h.gable(5.6, 4.6, 7.8, 2, roof); for (const s of [-1, 1]) h.win(0, s * 1.3, 6.6, 2.32, 1.1, 1.2); sides(8.2, 2.4); k.add(ball(10, 8), '#ffcf45', { p: [0, 10.3, 0], s: 0.3, gloss: 0.6 }); top = 10.4; }
+  else if (shape === 5) { block(8.4, 5.8, 7); k.add(extrude('barrel', (s) => { s.absarc(0, 0, 1, 0, PI, false); s.lineTo(1, 0); }, 1, 0, 24), color, { p: [0, 5.75, 0], r: [0, PI / 2, 0], s: [3.55, 2.4, 8.5] }); for (const x of [-3.2, 0, 3.2]) k.add(torus(1, 0.04, 6, 24, PI), trim, { p: [x, 5.78, 0], r: [0, PI / 2, 0], s: [3.58, 2.43, 3] }); h.win(0, 0, 4.9, front, 1.3, 1.3, { round: true }); windows(8.4, 4.7, 2, front, 1.3, 1.3); sides(8.4, 4); top = 8.4; }
+  else if (shape === 6) { block(8.4, 5.2, 7); h.gable(8.4, 7, 5.2, 1.7, roof); k.add(rbox(3, 5, 3, 0.16), body, { p: [0, 8, 0.6], top: lt(body, 0.2) }); k.add(cone(2.5, 2.6, 4), color, { p: [0, 11.8, 0.6], r: [0, PI / 4, 0] }); k.add(puck(1, 0.2, 0.06, 24), WHITE, { p: [0, 9, 2.1], r: [PI / 2, 0, 0] }); k.add(box(0.1, 0.66, 0.06), '#2c2a3b', { p: [0, 9.26, 2.34] }); k.add(box(0.5, 0.1, 0.06), '#2c2a3b', { p: [0.2, 9, 2.34] }); for (const s of [-1, 1]) h.win(0, s * 2.8, 4.3, front, 1.1, 1); top = 13; }
+  else { block(8.6, 4.6, 7); block(6.8, 2.4, 5.4, 4.6, lt(color, 0.7)); block(4.6, 2.2, 4, 7, body); h.parapet(8.6, 7, 4.6, color, 0.3, 0.4); h.parapet(4.6, 4, 9.2, color, 0.3, 0.4); windows(6.8, 5.9, 4, 2.72, 1.05, 1.2); windows(4.6, 8.2, 2, 2.02, 1.1, 1.1); if (!simple) { h.garden(-3.4, 4.6, 2.2, 1.6, 1.6); h.garden(3.4, 4.6, 2.2, 1.6, 1.6); } k.add(cyl(0.05, 0.07, 2, 8), INKC, { p: [0.8, 10.4, 0] }); k.add(ball(8, 6), '#ff5148', { p: [0.8, 11.5, 0], s: 0.2, glow: 1.4 }); top = 11.6; }
+  // ground floor: a door, windows, an awning on some, and the forecourt
+  h.door(0, front, 1.9, 2.5, color, { arch: shape === 6 });
   if (!simple) {
-    for (const s of [-1, 1]) win(k, s * 2.45, 1.75, front, 1.5, 1.4);
-    if (shape !== 5 && shape % 2 === 1) awning(k, 7, 3.05, front, color);
-    bush(k, -3.7, front + 0.6, 0.85); bush(k, 3.7, front + 0.6, 0.85);
+    for (const s of [-1, 1]) h.win(0, s * 2.75, 1.75, front, 1.6, 1.5);
+    if (shape % 2 === 1) h.awning(0, 3.55, front, 7.6, 1.2, color);
+    forecourt(k, h, 9.2, color, n); outside(k, h, -3, color, n); outside(k, h, 3, color, n + 1);
   }
-  // the sign board the name is written on
-  k.add(box(7.9, 1.55, 0.3), color, { p: [0, signY, front + 0.3] }); k.add(box(7.55, 1.22, 0.1), WHITE, { p: [0, signY, front + 0.44], glow: 0.35 });
-  for (const s of [-1, 1]) { k.add(ball(8, 6), '#ffd23d', { p: [s * 4.15, signY + 0.1, front + 0.55], s: 0.3, glow: 1.6 }); }
-  const mesh = meshOf(k);
-  mesh.scale.setScalar(HOUSE);
-  return { mesh, sign: new THREE.Vector3(0, signY * HOUSE, (front + 0.55) * HOUSE), top: top * HOUSE, front };
+  const signY = shape % 2 === 1 ? 3.95 : 3.35, sz = front + (shape === 2 ? 1.15 : 0);
+  signBoard(k, color, shape === 2 ? 3.05 : signY, sz);
+  return { mesh: k.mesh(), sign: new THREE.Vector3(0, signY, front + 0.5), top, front };
 }
 
 // ---- the owner's four houses ---------------------------------------------------------------------------------------
+const kits = new WeakMap();
+const H = (k) => kits.get(k) || kits.set(k, helpers(k, rng(7), [])).get(k);
 export function payHouse(k) {
-  const green = '#12b886';
-  k.add(box(10.6, 0.5, 7), '#e9def5', { p: [0, 0.25, 0.2] }); k.add(box(9.8, 0.3, 6.4), WHITE, { p: [0, 0.65, 0] });
-  k.add(box(8.6, 4.2, 4.6), '#fff1cf', { p: [0, 2.9, -0.5], top: WHITE });
-  for (const x of [-4, -2.4, 2.4, 4]) { k.add(cyl(0.36, 0.42, 4.2, 10), WHITE, { p: [x, 2.9, 2.3] }); k.add(box(1, 0.25, 1), '#ffd23d', { p: [x, 5, 2.3] }); }
-  k.add(box(10, 0.7, 6.4), green, { p: [0, 5.45, 0] }); gable(k, 10.4, 6.4, 2.6, 5.8, '#ffc62e');
-  k.add(puck(1.2, 0.35, 0.12, 24), green, { p: [0, 6.8, 3.2], r: [PI / 2, 0, 0], glow: 0.4 });
-  for (const [x, y, w] of [[0, 7.28, 1], [0, 6.92, 1]]) k.add(box(w, 0.17, 0.08), WHITE, { p: [x, y, 3.6], glow: 0.8 });
-  k.add(torus(0.34, 0.085, 5, 10, PI), WHITE, { p: [-0.08, 7.1, 3.6], r: [0, 0, -PI / 2], glow: 0.8 }); k.add(box(0.17, 0.75, 0.08), WHITE, { p: [0.12, 6.55, 3.6], r: [0, 0, 0.7], glow: 0.8 });
-  k.add(box(1.8, 2.6, 0.14), '#0a5741', { p: [0, 2.1, 1.85] }); k.add(box(0.5, 0.7, 0.08), '#ffd23d', { p: [0, 2.5, 1.95], glow: -1 });
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.add(puck(0.45, 0.2, 0.06, 14), i % 2 ? '#ffd23d' : '#ffc00a', { p: [s * 4.6, 0.8 + i * 0.2, 2.9], glow: 0.25 });
+  const h = H(k), green = '#2f9e78';
+  k.add(rbox(10.6, 0.5, 7, 0.12), '#d9cfe2', { p: [0, 0.25, 0.2] });
+  for (let i = 0; i < 2; i++) k.add(rbox(6 - i, 0.22, 0.7, 0.06), STONE, { p: [0, 0.12 + i * 0.2, 4.6 - i * 0.55] });
+  k.add(rbox(8.6, 4.2, 4.6, 0.16), '#fff1cf', { p: [0, 2.6, -0.5], top: WHITE });
+  for (const x of [-4, -2.4, 2.4, 4]) { k.add(cyl(0.34, 0.42, 4.2, 16), WHITE, { p: [x, 2.6, 2.3] }); k.add(rbox(1, 0.25, 1, 0.07), WHITE, { p: [x, 4.75, 2.3] }); k.add(rbox(1, 0.25, 1, 0.07), WHITE, { p: [x, 0.6, 2.3] }); }
+  k.add(rbox(10, 0.6, 6.4, 0.14), green, { p: [0, 5.15, 0] }); h.gable(9.6, 6.2, 5.4, 2.2, '#c99a2e');
+  k.add(puck(1.15, 0.3, 0.12, 28), green, { p: [0, 6.5, 4.0], r: [PI / 2, 0, 0], gloss: 0.5 });
+  for (const y of [6.95, 6.6]) k.add(box(1, 0.15, 0.08), CREAM, { p: [0, y, 4.34] }); k.add(torus(0.32, 0.08, 6, 14, PI), CREAM, { p: [-0.08, 6.78, 4.34], r: [0, 0, -PI / 2] }); k.add(box(0.16, 0.72, 0.08), CREAM, { p: [0.12, 6.2, 4.34], r: [0, 0, 0.7] });
+  h.door(0, 1.85, 2, 2.9, '#1f6f56'); for (const s of [-1, 1]) { for (const f of [1, 3]) h.win(f, 0, 3, 4.32, 1.2, 1.6); for (let i = 0; i < 5; i++) k.add(puck(0.45, 0.2, 0.06, 18), i % 2 ? '#ffd23d' : '#f2b300', { p: [s * 4.6, 0.5 + i * 0.2, 3.3], gloss: 0.6 }); h.pot(s * 3.2, 3.6, 1, 1); }
 }
 export function feedHouse(k) {
-  const blue = '#22b8f0';
-  k.add(box(10.6, 0.4, 7), '#e9def5', { p: [0, 0.2, 0.2] });
-  k.add(box(9.4, 4.8, 5.4), blue, { p: [0, 2.6, -0.3], top: lite(blue, 0.25) }); k.add(box(9.9, 0.45, 5.9), WHITE, { p: [0, 5.15, -0.3] });
-  k.add(dome(20, 9), '#9fe6ff', { p: [0, 5.3, -0.3], s: [3.5, 3.1, 2.8], top: '#ffffff', gloss: 0.6, glow: -0.6 });
-  for (let i = -2; i <= 2; i++) k.add(torus(1, 0.035, 4, 20, PI), WHITE, { p: [0, 5.3, -0.3], r: [0, i * 0.5, 0], s: [3.52, 3.12, 3.52 - Math.abs(i) * 0.3] });
-  // a giant letter standing on the roof
-  k.add(rbox(3.4, 2.2, 0.35, 0.15), WHITE, { p: [3, 7.1, 1.2], r: [0, -0.2, 0.18] });
-  for (const s of [-1, 1]) k.add(box(2.05, 0.13, 0.08), '#ff3f80', { p: [3 + s * 0.8, 7.45 + s * 0.14, 1.42], r: [0, -0.2, 0.18 - s * 0.55] });
-  k.add(ball(10, 8), '#ff3f80', { p: [3.02, 7.0, 1.44], s: [0.34, 0.34, 0.12], glow: 0.5 });
-  for (const s of [-1, 1]) win(k, s * 3, 2.1, 2.42, 2, 1.7);
-  k.add(box(2.2, 2.8, 0.14), deep(blue, 0.5), { p: [0, 1.8, 2.42] }); awning(k, 3.4, 3.55, 2.4, '#ff3f80');
-  for (const s of [-1, 1]) { bush(k, s * 4.9, 3, 0.9); }
+  const h = H(k), blue = '#3f86c8';
+  k.add(rbox(10.6, 0.4, 7, 0.1), '#d9cfe2', { p: [0, 0.2, 0.2] });
+  k.add(rbox(9.4, 4.8, 5.4, 0.18), blue, { p: [0, 2.6, -0.3], top: lt(blue, 0.25) }); h.parapet(9.4, 5.4, 5, WHITE, 0.34, 0.45, -0.3);
+  k.add(dome(28, 12), '#a9dcf4', { p: [0, 5.2, -0.3], s: [3.2, 2.8, 2.4], top: '#ffffff', gloss: 0.8, glow: -0.6 });
+  for (let i = -2; i <= 2; i++) k.add(torus(1, 0.03, 6, 28, PI), WHITE, { p: [0, 5.2, -0.3], r: [0, i * 0.5, 0], s: [3.22, 2.82, 3.22 - Math.abs(i) * 0.35] });
+  h.ac(3.5, 5, -1.4); h.garden(-3.6, 5, 0.4, 1.8, 2.4);
+  k.add(rbox(3, 1.9, 0.3, 0.14), WHITE, { p: [3.1, 6.4, 2.2], r: [0, -0.2, 0.14] }); for (const s of [-1, 1]) k.add(box(1.8, 0.11, 0.07), '#d9558a', { p: [3.1 + s * 0.7, 6.72 + s * 0.1, 2.4], r: [0, -0.2, 0.14 - s * 0.55] }); k.add(ball(12, 9), '#e8453c', { p: [3.11, 6.32, 2.4], s: [0.3, 0.3, 0.12], gloss: 0.5 });
+  for (const s of [-1, 1]) { h.win(0, s * 3, 2.2, 2.42, 2, 1.8, { box: true }); h.win(s > 0 ? 1 : 3, 0, 2.6, 4.72, 1.4, 1.5); h.pot(s * 4.8, 3.4, 1.1, 0); }
+  h.door(0, 2.42, 2.2, 2.9, dk(blue, 0.35)); h.awning(0, 3.8, 2.45, 3.8, 1.1, '#d9558a');
 }
 export function dojoHouse(k) {
-  const red = '#e3132a';
-  k.add(box(11, 0.6, 7.4), '#8a5a44', { p: [0, 0.3, 0.2] }); k.add(box(4, 0.3, 1.2), '#a87255', { p: [0, 0.15, 4.2] });
-  k.add(box(9, 3.9, 5), '#ffe9c7', { p: [0, 2.55, -0.4], top: WHITE });
-  const roof = (w, y, d, h) => { k.add(extrude(`dojo${w}`, (s) => { s.moveTo(-w / 2 - 1.3, 0.55); s.quadraticCurveTo(-w / 2 + 0.6, 0.2, -w / 2 + 1.9, h); s.lineTo(w / 2 - 1.9, h); s.quadraticCurveTo(w / 2 - 0.6, 0.2, w / 2 + 1.3, 0.55); s.lineTo(w / 2, -0.15); s.lineTo(-w / 2, -0.15); }, d, 0.08, 10), red, { p: [0, y, -0.3], top: '#ff4a4a' }); k.add(box(w - 3.2, 0.35, d * 0.55), '#3a1c3e', { p: [0, y + h + 0.1, -0.3] }); for (const s of [-1, 1]) k.add(ball(10, 8), '#ffd23d', { p: [s * (w / 2 - 1.7), y + h + 0.35, -0.3], s: 0.34 }); };
-  roof(9.6, 4.55, 6.6, 1.9); k.add(box(4.6, 1.5, 3.4), '#ffe9c7', { p: [0, 7.1, -0.4] }); k.add(puck(0.55, 0.14, 0.05, 18), WHITE, { p: [0, 7.15, 1.35], r: [PI / 2, 0, 0] }); k.add(ball(10, 8), red, { p: [0, 7.15, 1.52], s: [0.3, 0.3, 0.1] }); roof(6, 7.85, 4.8, 1.3);
-  for (const x of [-4.3, -1.5, 1.5, 4.3]) k.add(box(0.36, 3.9, 0.36), '#7a3a2a', { p: [x, 2.55, 2.2] });
-  for (const s of [-1, 1]) { k.add(box(2.4, 3, 0.08), WHITE, { p: [s * 2.9, 2.2, 2.12], glow: -0.8 }); for (const dx of [-0.4, 0.4]) k.add(box(0.07, 3, 0.04), '#7a3a2a', { p: [s * 2.9 + dx, 2.2, 2.18] }); for (const dy of [-0.5, 0.5]) k.add(box(2.4, 0.07, 0.04), '#7a3a2a', { p: [s * 2.9, 2.2 + dy, 2.19] }); }
-  k.add(box(2.4, 3, 0.1), '#4a2440', { p: [0, 2.2, 2.12] });
-  for (const s of [-1, 1]) lantern(k, s * 4.9, 3.6, 3.1);
+  const h = H(k), red = '#b23a32';
+  k.add(rbox(11, 0.6, 7.4, 0.12), '#8a6a54', { p: [0, 0.3, 0.2] }); for (let i = 0; i < 2; i++) k.add(rbox(4.4 - i * 0.6, 0.2, 0.6, 0.06), '#b08868', { p: [0, 0.1 + i * 0.2, 4.6 - i * 0.45] });
+  k.add(rbox(9, 3.9, 5, 0.12), '#f6e7c8', { p: [0, 2.55, -0.4], top: WHITE });
+  h.gable(10, 6.4, 4.5, 1.6, red); k.add(rbox(5, 1.8, 3.4, 0.1), '#f6e7c8', { p: [0, 6.8, -0.4] }); h.gable(6.2, 4.4, 7.6, 1.7, red);
+  k.add(puck(0.6, 0.14, 0.05, 24), WHITE, { p: [0, 6.9, 1.35], r: [PI / 2, 0, 0] }); k.add(ball(12, 9), red, { p: [0, 6.9, 1.52], s: [0.3, 0.3, 0.1] });
+  for (const x of [-4.3, -1.5, 1.5, 4.3]) k.add(rbox(0.36, 3.9, 0.36, 0.08), '#6b3f2c', { p: [x, 2.55, 2.2] });
+  k.add(rbox(9.2, 0.3, 0.4, 0.08), '#6b3f2c', { p: [0, 4.4, 2.2] });
+  for (const s of [-1, 1]) { h.win(0, s * 2.9, 2.3, 2.12, 2.1, 2.4, { frame: '#6b3f2c' }); h.win(s > 0 ? 1 : 3, 0, 2.6, 4.52, 1.4, 1.5); lantern(k, s * 4.9, 3.4, 3.1); h.pot(s * 4.9, 3.9, 1, 3); }
+  h.door(0, 2.12, 2.4, 3, '#4a2c22');
 }
 export function towerHouse(k) {
-  const gold = '#ffd83a', pink = '#ff3f80';
-  k.add(box(9, 0.5, 7), '#e9def5', { p: [0, 0.25, 0.2] });
-  k.add(cyl(2.6, 3.3, 9.4, 8), gold, { p: [0, 5.2, -0.4], r: [0, PI / 8, 0], top: '#fff08a' });
-  k.add(cyl(3.2, 3.2, 0.5, 8), WHITE, { p: [0, 10, -0.4], r: [0, PI / 8, 0] });
-  k.add(cyl(2.2, 2.2, 1.8, 8), '#fff3c0', { p: [0, 11.1, -0.4], r: [0, PI / 8, 0] });
-  k.add(cone(3.2, 3.4, 8), pink, { p: [0, 13.6, -0.4], r: [0, PI / 8, 0], top: '#ff8ab4' });
-  k.add(cyl(0.06, 0.06, 2, 6), INK, { p: [0, 16, -0.4] }); k.add(extrude('flag', (s) => { s.moveTo(0, 0); s.lineTo(1.9, -0.55); s.lineTo(0, -1.1); }, 0.1, 0.02), '#22b8f0', { p: [0.05, 17, -0.4] });
-  k.add(puck(1.25, 0.25, 0.08, 24), WHITE, { p: [0, 7.6, 2.35], r: [PI / 2, 0, 0], glow: 0.5 }); k.add(box(0.14, 0.85, 0.06), INK, { p: [0, 7.95, 2.65] }); k.add(box(0.6, 0.14, 0.06), INK, { p: [0.26, 7.6, 2.65] });
-  for (const s of [-1, 1]) win(k, s * 1.15, 5.2, 2.5, 0.9, 1.3);
-  win(k, 0, 11.1, 1.72, 1.5, 1);
-  k.add(box(2, 2.8, 0.3), INK, { p: [0, 1.9, 2.65] }); k.add(torus(1.05, 0.14, 6, 16, PI), WHITE, { p: [0, 3.3, 2.82] });
-  for (const s of [-1, 1]) { bush(k, s * 3.6, 2.8, 1); }
+  const h = H(k), gold = '#f2c14a', coral = '#d9553f';
+  k.add(rbox(9, 0.5, 7, 0.12), '#d9cfe2', { p: [0, 0.25, 0.2] }); for (let i = 0; i < 2; i++) k.add(rbox(4 - i * 0.6, 0.2, 0.6, 0.06), STONE, { p: [0, 0.1 + i * 0.2, 4.4 - i * 0.45] });
+  k.add(rbox(6, 6.2, 5, 0.2), gold, { p: [0, 3.4, -0.4], top: '#ffe08a' }); h.parapet(6, 5, 6.4, WHITE, 0.34, 0.45, -0.4);
+  k.add(rbox(4, 4, 3.6, 0.16), '#fff1cf', { p: [0, 8.6, -0.4], top: WHITE }); h.gable(4.4, 4, 10.6, 2.6, coral);
+  k.add(cyl(0.06, 0.06, 2, 8), INKC, { p: [0, 14, -0.4] }); k.add(extrude('flag', (s) => { s.moveTo(0, 0); s.lineTo(1.9, -0.55); s.lineTo(0, -1.1); }, 0.1, 0.02), '#3f86c8', { p: [0.05, 15, -0.4] });
+  k.add(puck(1.15, 0.22, 0.08, 28), WHITE, { p: [0, 8.8, 1.55], r: [PI / 2, 0, 0] }); k.add(box(0.12, 0.8, 0.06), '#2c2a3b', { p: [0, 9.12, 1.82] }); k.add(box(0.55, 0.12, 0.06), '#2c2a3b', { p: [0.24, 8.8, 1.82] });
+  for (const s of [-1, 1]) { h.win(0, s * 1.8, 4.5, 2.12, 1.2, 1.7, { box: true }); h.win(s > 0 ? 1 : 3, 0, 4, 3.02, 1.4, 1.6); h.pot(s * 3.6, 3, 1.2, 1); }
+  h.win(0, 0, 4.6, 2.12, 1.2, 1.7); h.door(0, 2.12, 2.2, 2.9, '#7a3a2a', { arch: true });
 }
-function lantern(k, x, y, z) { k.add(ball(10, 8), '#ff5a3c', { p: [x, y, z], s: [0.42, 0.52, 0.42], glow: 1.3, top: '#ffd23d' }); for (const dy of [-0.55, 0.55]) k.add(cyl(0.2, 0.2, 0.12, 8), INK, { p: [x, y + dy, z] }); k.add(box(0.04, 1, 0.04), INK, { p: [x, y + 1.05, z] }); }
+function lantern(k, x, y, z) { k.add(ball(12, 9), '#e8553c', { p: [x, y, z], s: [0.42, 0.52, 0.42], glow: 1.3, top: '#ffb347' }); for (const dy of [-0.55, 0.55]) k.add(cyl(0.2, 0.2, 0.12, 10), INKC, { p: [x, y + dy, z] }); k.add(box(0.04, 1, 0.04), INKC, { p: [x, y + 1.05, z] }); }
 
-export function cherry(k, x, z, s, rnd) {
-  k.add(cyl(0.28, 0.48, 3, 8), '#8a5040', { p: [x, 1.5 * s, z], s, r: [0, 0, (rnd() - 0.5) * 0.2] });
-  for (const a of [-1, 1]) k.add(cyl(0.12, 0.2, 1.8, 6), '#8a5040', { p: [x + a * 0.7 * s, 3.1 * s, z], r: [0, 0, -a * 0.75], s });
-  for (const [dx, dy, dz, r] of [[0, 4.9, 0, 1.75], [-1.55, 4.1, 0.2, 1.3], [1.55, 4.2, -0.1, 1.35], [-0.6, 4.2, 1, 1.15], [0.8, 4.6, 0.9, 1], [-0.2, 4.1, -1.1, 1.2]])
-    k.add(ball(10, 8), '#ff82b4', { p: [x + dx * s, dy * s, z + dz * s], s: r * s, top: '#ffd3e6', sway: 0.07 });
+/** A cherry tree in full flower: a forked trunk and many soft heads of blossom. */
+export function cherry(k, x, z, s, rnd, far = false) {
+  k.add(cyl(0.2, 0.42, 2.8, 9), '#8a5a44', { p: [x, 1.4 * s, z], s });
+  if (!far) for (const a of [-1, 1]) k.add(cyl(0.09, 0.17, 1.8, 7), '#8a5a44', { p: [x + a * 0.65 * s, 3 * s, z], r: [0, 0, -a * 0.75], s });
+  const heads = [[0, 4.7, 0, 1.5], [-1.45, 3.9, 0.2, 1.15], [1.45, 4, -0.1, 1.2], [-0.6, 4.1, 1, 1], [0.8, 4.5, 0.85, 0.9], [-0.2, 4, -1.05, 1.05], [0.6, 5.5, -0.3, 0.85], [-0.9, 5.1, -0.4, 0.9]];
+  heads.slice(0, far ? 3 : 8).forEach(([dx, dy, dz, r], i) => k.add(ball(12, 10), i % 3 ? '#f08fb4' : '#e87aa6', { p: [x + dx * s, dy * s, z + dz * s], s: r * s * (far ? 1.2 : 1), top: '#ffdcea', sway: 0.06 + i * 0.008 }));
+  if (!far) for (let i = 0; i < 16; i++) { const a = i * 2.4, y = 3.6 + (i % 5) * 0.45, r = 1.5 + (i % 3) * 0.25; k.add(ball(5, 3), i % 2 ? '#ffffff' : '#ffc4da', { p: [x + Math.cos(a) * r * s, y * s, z + Math.sin(a) * r * 0.8 * s], s: 0.17 * s, sway: 0.08, cast: false }); }
 }
-/** A cheaper cherry tree for the edges of town. */
-function farCherry(k, x, z, s) { k.add(cyl(0.28, 0.48, 3, 6), '#8a5040', { p: [x, 1.5 * s, z], s }); for (const [dx, dy, dz, r] of [[0, 4.6, 0, 1.9], [-1.4, 4, 0.4, 1.35], [1.4, 4.1, 0.3, 1.4]]) k.add(ball(7, 5), '#ff82b4', { p: [x + dx * s, dy * s, z + dz * s], s: r * s, top: '#ffd3e6', sway: 0.07 }); }
+
 /** Cherry petals falling everywhere, moved entirely on the graphics card. */
 export function petals(mobile) {
   const N = mobile ? 70 : 150, rnd = rng(5), base = new Float32Array(N * 4), g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(0.44, 0.32);

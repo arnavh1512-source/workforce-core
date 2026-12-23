@@ -25,7 +25,7 @@ const KEYS = [
   [24, '#0f1c4d', '#34508f', '#9db8ff', 1.05, '#7088d8', '#3a4a78', 1.5, '#122c62', '#2f6fa6', 1, 1],
 ].map((k) => k.map((v) => typeof v === 'string' ? new THREE.Color(v) : v));
 
-export function createSky(scene, camera, { mobile = false } = {}) {
+export function createSky(scene, camera, { mobile = false, hill = false } = {}) { // hill: a town on land, with no sea
   const st = { top: new THREE.Color(), hor: new THREE.Color(), key: new THREE.Color(), keyI: 1, hs: new THREE.Color(), hg: new THREE.Color(), hI: 1, deep: new THREE.Color(), shal: new THREE.Color(), night: 0, stars: 0 };
   const hemi = new THREE.HemisphereLight('#fff', '#888', 1); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; const S = mobile ? 1024 : 2048; sun.shadow.mapSize.set(S, S); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = mobile ? 2 : 3.2; sun.shadow.intensity = 0.82;
@@ -78,7 +78,7 @@ export function createSky(scene, camera, { mobile = false } = {}) {
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
       }`,
-  })); sea.position.y = -1.5; scene.add(sea);
+  })); sea.position.y = -1.5; if (!hill) scene.add(sea);
 
   // clouds: puffs in one mesh per layer, drifting
   const cloudMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.96 });
@@ -103,7 +103,7 @@ export function createSky(scene, camera, { mobile = false } = {}) {
   kb.add(lathe([[0.01, -0.7], [0.9, -0.55], [1.35, 0], [1.5, 0.6], [1.36, 0.62], [1.1, 0.1], [0.01, 0.05]], 16), '#ff6b5e', { s: [1, 1, 2.1] }); kb.add(torus(1.45, 0.12, 6, 20), '#fff7e8', { p: [0, 0.6, 0], r: [Math.PI / 2, 0, 0], s: [1, 2.1, 1] });
   kb.add(cyl(0.09, 0.11, 6, 8), '#a56a3c', { p: [0, 3.2, 0.2] });
   { const sail = (pts, c) => { const g = new THREE.BufferGeometry(); const [a, b, d] = pts; g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...d, ...a, ...d, ...b], 3)); g.computeVertexNormals(); kb.add(g, c); }; sail([[0, 1.1, 0], [0, 6, 0.1], [0.5, 1.2, -2.7]], '#ffffff'); sail([[0, 1.3, 0.4], [0.4, 1.3, 2.7], [0, 5.4, 0.4]], '#ffd34d'); }
-  const boat = kb.mesh({ receive: false, cast: false }); scene.add(boat);
+  const boat = kb.mesh({ receive: false, cast: false }); if (!hill) scene.add(boat);
 
   // birds: instanced v shapes, wings flap in the shader-free matrix scale
   const birdG = new THREE.BufferGeometry(); birdG.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.35, 0, 0, -0.3, 1.1, 0.35, -0.15, 0, 0, 0.35, -1.1, 0.35, -0.15, 0, 0, -0.3], 3)); birdG.computeVertexNormals();

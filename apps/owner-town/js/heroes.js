@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createChar } from './chars.js';
 import { createSlime } from './slime.js';
 import { ball, rbox, box, cyl, cone, torus, lathe, capsule } from '../../town/js/build.js';
-import { toon } from './style.js';
+import { toy } from '../../town/js/build.js';
 
 const bell = (u) => Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
 const HAND = 0.39;
@@ -45,31 +45,31 @@ export function makeHeroes({ fx, burst, flash }) {
   const hero = (h) => ({ ...h, create: h.create || person(h.spec) });
   return {
     owner: hero({ name: 'Ryo', title: 'You, the owner', color: '#e0214f',
-      spec: { name: 'Ryo', hair: '#0f7f8c', streak: '#7ff6e0', cut: 'wind', eyes: '#e0662a', skin: '#ffd3ac', shirt: '#24305e', tie: '#e0214f', pants: '#24305e', extra: jacket, scale: 2.05, fringe: [[-0.4, 2.16, 0.18], [-0.1, 2.2, 0.19], [0.22, 2.13, 0.2], [0.46, 2.1, 0.17]] },
+      spec: { name: 'Ryo', hair: '#0f7f8c', streak: '#7ff6e0', cut: 'wind', skin: '#ffd3ac', shirt: '#24305e', tie: '#e0214f', pants: '#24305e', extra: jacket, scale: 1.62, fringe: [[-0.4, 2.16, 0.18], [-0.1, 2.2, 0.19], [0.22, 2.13, 0.2], [0.46, 2.1, 0.17]] },
       moves: {
         one: { name: 'Power up', seconds: 3.6, pose: 'cheer', start: (a) => flash(a), frame: (a, u, dt) => { const k = Math.min(1, u * 4) * Math.min(1, (1 - u) * 4); fx.aura(at(a), '#ffc21a', k, a.act.t); fx.aura(at(a), '#ff5a3c', k * 0.6, a.act.t + 0.4); fx.stones(at(a), k, a.act.t); if (Math.random() < dt * 5) burst(a.pos.x, 4.5, a.pos.z, 'sparkle'); } },
         two: { name: 'Victory hop', seconds: 2.4, pose: 'jump', start: (a) => burst(a.pos.x, 4.5, a.pos.z, 'confetti'), frame: (a, u) => fx.aura(at(a), '#3ff0d8', bell(u) * 0.55, a.act.t) },
       } }),
     trainer: hero({ name: 'Kaito', title: 'Trainer, your second', color: '#3f5c8c',
-      spec: { name: 'Kaito', hair: '#b8622e', cut: 'tail', eyes: '#3f8f9e', skin: '#ffe3cd', shirt: '#eef2ff', tie: '#ffc93d', pants: '#2c3350', extra: coat, scale: 1.8, fringe: [[-0.45, 2.02, 0.18], [-0.16, 2.2, 0.18], [0.3, 2.22, 0.18], [0.5, 1.98, 0.15]] },
+      spec: { name: 'Kaito', hair: '#b8622e', cut: 'tail', skin: '#ffe3cd', shirt: '#eef2ff', tie: '#ffc93d', pants: '#2c3350', extra: coat, scale: 1.45, fringe: [[-0.45, 2.02, 0.18], [-0.16, 2.2, 0.18], [0.3, 2.22, 0.18], [0.5, 1.98, 0.15]] },
       moves: {
         one: { name: 'Quick step', seconds: 2, pose: 'run', frame: (a, u) => { const [x, z] = forward(a); fx.ghosts(at(a), x, z, '#7fb8ff', bell(u)); } },
         two: { name: 'Clean slash', seconds: 1.6, pose: 'wave', frame: (a, u) => { fx.slash(at(a), a.ry, Math.min(1, u * 1.5)); if (u > 0.35 && u < 0.4) burst(a.pos.x, 3.2, a.pos.z, 'sparkle'); } },
       } }),
     feedback: hero({ name: 'Noct', title: 'Feedback Agent', color: '#5a3aa8',
-      spec: { name: 'Noct', hair: '#b9a8f0', cut: 'veil', eyes: '#8a3fd8', skin: '#ffe3cd', shirt: '#efeaff', tie: '#7a3fe0', pants: '#1d1a4a', shoes: '#1d1a4a', extra: cloak, scale: 1.75, fringe: [[-0.46, 2.14, 0.17], [-0.2, 2.24, 0.17], [0.05, 2.2, 0.18]] },
+      spec: { name: 'Noct', hair: '#b9a8f0', cut: 'veil', skin: '#ffe3cd', shirt: '#efeaff', tie: '#7a3fe0', pants: '#1d1a4a', shoes: '#1d1a4a', extra: cloak, scale: 1.42, fringe: [[-0.46, 2.14, 0.17], [-0.2, 2.24, 0.17], [0.05, 2.2, 0.18]] },
       moves: {
         one: { name: 'Finger snap', seconds: 1.4, pose: 'wave', frame: (a, u) => { if (u > 0.3 && !a.act.done) { a.act.done = true; burst(a.pos.x, 4, a.pos.z, 'sparkle'); } fx.swirl(at(a), u * 0.9, a.act.t); } },
         two: { name: 'Shadow bow', seconds: 2.6, pose: 'think', frame: (a, u) => fx.swirl(at(a), u, a.act.t) },
       } }),
     pay: hero({ name: 'Kin', title: 'Payments keeper', color: '#d99a00',
-      spec: { name: 'Kin', hair: '#ffcb1f', cut: 'twin', eyes: '#0fae78', skin: '#ffe3cd', shirt: '#108a60', tie: '#ffd23d', skirt: '#0a5741', ribbon: '#0fae78', scale: 1.7 },
+      spec: { name: 'Kin', hair: '#ffcb1f', cut: 'twin', skin: '#ffe3cd', shirt: '#108a60', tie: '#ffd23d', skirt: '#0a5741', ribbon: '#0fae78', scale: 1.4 },
       moves: {
         one: { name: 'Coin shower', seconds: 2.2, pose: 'dance', frame: (a, u, dt) => { if (Math.random() < dt * 9) burst(a.pos.x, 4.5, a.pos.z, 'sparkle'); fx.aura(at(a), '#ffd23d', bell(u) * 0.4, a.act.t); } },
         two: { name: 'Stamp it paid', seconds: 1.6, pose: 'cheer', start: (a) => burst(a.pos.x, 4, a.pos.z, 'confetti') },
       } }),
     companion: hero({ name: 'Mochi', title: 'Your companion', color: '#23a878',
-      create: () => createSlime({ material: toon, size: 1.75 }),
+      create: () => createSlime({ material: toy, size: 1.35 }),
       moves: {
         one: { name: 'Big bounce', seconds: 2, pose: 'jump', frame: (a, u, dt) => { if (Math.random() < dt * 4) burst(a.pos.x, 2.5, a.pos.z, 'sparkle'); } },
         two: { name: 'Wobble', seconds: 1.5, pose: 'startled' },

@@ -432,8 +432,7 @@ function bodyParts(k, o) {
     k.add(ball(10, 6), o.shoes, { p: [s * LX, ANK + 0.005, 0.07], s: [0.145, 0.115, 0.235], bone: ft, gloss: boss ? 0.6 : 0.2 });
     k.add(cyl(1, 0.96, 0.05, 11), boss ? '#1c1f30' : '#ffffff', { p: [s * LX, 0.027, 0.07], s: [0.155, 1, 0.245], bone: ft });
   }
-  // head (opt.style may draw its own face and hair)
-  if (o.style) { o.style.draw(k, o, { B, HEAD, onHead, shell }); gearParts(k, o); return; }
+  // head
   k.add(ball(20, 12), mixc(skin, '#e2684f', 0.1), { p: [0, HEAD.cy, 0], s: [HEAD.x, HEAD.y, HEAD.z], top: mixc(skin, '#ffffff', 0.06), bone: B.head });
   for (const s of [-1, 1]) {
     k.add(ball(7, 5), skin, { p: [s * 0.69, 1.8, -0.02], s: [0.1, 0.15, 0.11], bone: B.head });
@@ -454,7 +453,7 @@ function bodyParts(k, o) {
   k.add(ball(8, 5), '#ff8b8b', { p: [0, 1.535, mz + 0.008], s: [0.06, 0.04, 0.026], r: [0.3, 0, 0], bone: B.mouth });
   // hair and extras
   const cap = has('cap') || has('beanie');
-  hairDo(k, cap && !['long', 'bob', 'ponytail', 'pigtails', 'wavy'].includes(o.hair) ? 'buzz' : o.hair, o.hairColor);
+  if (o.style?.hair) o.style.hair(k, o, { B, HEAD, onHead, shell }); else hairDo(k, cap && !['long', 'bob', 'ponytail', 'pigtails', 'wavy'].includes(o.hair) ? 'buzz' : o.hair, o.hairColor);
   if (has('bun') && o.hair !== 'bun') { k.add(ball(9, 7), o.hairColor, { p: [0, 2.6, -0.24], s: 0.24, bone: B.hair }); }
   const acc = o.accent;
   if (has('cap')) {
@@ -500,6 +499,7 @@ function bodyParts(k, o) {
     k.add(torus(0.26, 0.1, 7, 16), acc, { p: [0, 1.17, 0.02], r: [PI / 2, 0, 0], s: [1.05, 0.95, 1], bone: B.torso });
     k.add(rbox(0.16, 0.42, 0.07, 0.03), dark(acc, 0.88), { p: [0.13, 0.95, 0.35], r: [-0.15, 0, 0.1], bone: B.tie });
   }
+  o.style?.extra?.(k, o, { B, HEAD }); // opt.style: a caller's own hair and clothes
   gearParts(k, o);
 }
 // ---- outfits and the one prop that tells each new character apart --------
@@ -724,14 +724,13 @@ export function createPerson(opt = {}) {
     bones[i].position.set(b.x - pr.x, b.y - pr.y, b.z - pr.z);
     (b.parent ? bones[B[b.parent]] : body).add(bones[i]);
   });
-  const mesh = new THREE.SkinnedMesh(geo, (o.style && o.style.material) || skinMat);
+  const mesh = new THREE.SkinnedMesh(geo, skinMat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   body.add(mesh); body.updateMatrixWorld(true);
   // draw only the props in use; the shadow uses the stand-in (which sits right behind the far copy of the glider)
   const mk = kit.marks; let shadowFrom = mk.stand, from = 0, drawn = mk.body, far = false;
   mesh.onBeforeShadow = () => geo.setDrawRange(shadowFrom, mk.end - shadowFrom); mesh.onAfterShadow = () => geo.setDrawRange(from, drawn - from);
   const skel = new THREE.Skeleton(bones); mesh.bind(skel, mesh.matrixWorld);
-  if (o.style && o.style.headScale) bones[B.head].scale.setScalar(o.style.headScale);
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.7, 0), 3.2);
   const own = opt.scale || (role === 'boss' ? 1.16 : role === 'manager' ? 1.07 : 0.95 + rnd() * 0.1), S = own * CHAR * (opt.junior ? 0.86 : 1);
   body.scale.setScalar(S); root.add(body);
