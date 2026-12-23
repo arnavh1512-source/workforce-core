@@ -99,11 +99,11 @@ describe("one owner per lead, and the client's single-owner lane", () => {
   }, 60_000);
 
   it("one client's irreversible step holds up nobody else's: the other client's lane is free at that moment", async () => {
-    const a = await databaseLane(q, "lane-a", "holder-a").acquire(1000, 20_000);
+    const a = await databaseLane(q, "lane-a", "holder-a").acquire(20_000, 0);
     expect(a).not.toBeNull();
-    const b = await databaseLane(q, "lane-b", "holder-b").acquire(0, 20_000);
+    const b = await databaseLane(q, "lane-b", "holder-b").acquire(20_000, 0);
     expect(b, "lane-a is still held").not.toBeNull();
-    expect(await databaseLane(q, "lane-a", "second").acquire(0, 20_000), "and lane-a takes no second").toBeNull();
+    expect(await databaseLane(q, "lane-a", "second").acquire(20_000, 0), "and lane-a takes no second").toBeNull();
     await databaseLane(q, "lane-a", "holder-a").release(a!.fence);
     await databaseLane(q, "lane-b", "holder-b").release(b!.fence);
   });
