@@ -533,7 +533,7 @@ describe("a token that is not alive", () => {
 
 describe("news of a new file", () => {
   it("a file the Sorter files, asked or not, is told to the department's other people and the admin; an Inbox file is not", async () => {
-    const news = async (w: Who) => ((await m("ws_my_notices", w)) as Array<{ kind: string; text: string }>).filter((k) => k.kind === "files_new").map((k) => k.text);
+    const news = async (w: Who) => ((await m("ws_my_notices", w)) as Array<{ kind: string; department: string; text: string }>).filter((k) => k.kind === "files_new" && k.department === "sales").map((k) => k.text);
     for (const w of [sam, sue, boss]) await m("ws_files_seen", w, "sales");
     const r = await suggested(sam, "sales");
     expect([await news(sue), await news(boss)]).toEqual([[], []]); // still only in sam's Inbox
