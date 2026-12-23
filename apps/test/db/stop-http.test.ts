@@ -168,7 +168,7 @@ describe("the owner's switch in the operator console", () => {
       expect(r.text, path).toContain("<strong>Agents are stopped</strong>");
     }
     // The company cannot start what the owner stopped, by button or by hand.
-    expect((await boss.get("/stop")).text).toContain("Only the owner can start them again");
+    expect((await boss.get("/stop")).text).toContain("Only AK can start them again");
     expect((await boss.act("/stop/start", { confirm: "yes" })).status).toBe(403);
     expect(await stopped("acme")).toBe(true);
     expect((await owner.post("/stop/start", { project: "", level: "owner", note: "", confirm: "yes" })).status).toBe(400);

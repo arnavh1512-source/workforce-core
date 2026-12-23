@@ -4,6 +4,7 @@ import { monthlyAiUsd } from "../maker/definition.ts";
 import { complete, fromForm } from "../maker/spec.ts";
 import type { FileCtx, FileSite } from "./file-routes.ts";
 import * as view from "./maker-pages.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /** "Our agents" (ADR-0052). Sign-in, origin and the form token are checked before these run; the database decides who may. */
 export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
@@ -11,7 +12,7 @@ export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF190: [409, "Agents are stopped, so nothing is switched on. You can still ask for agents and read quotes."],
   WF153: [400, "Check what you entered: something is missing, too long or not on the list."],
-  WF210: [409, "That is not possible as the request stands. Once work or a payment has started, ask the app's owner."],
+  get WF210(): [number, string] { return [409, `That is not possible as the request stands. Once work or a payment has started, ask ${ownerName()}.`]; },
   WF211: [400, "The request is not complete yet. Answer the Agent Maker's questions first."],
   WF212: [409, "That quote is no longer open. Reload the page."],
   WF213: [409, "Not paid, so it cannot be switched on. Nothing was changed."],

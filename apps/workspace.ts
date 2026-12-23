@@ -23,6 +23,7 @@ import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/
  *                              the site does not start without it and never makes one
  *   WF_HELP_KEY                key file for help attachments (default ~/.workforce/help-attachments.key),
  *                              made on first start; back it up with the master key
+ *   WF_OWNER_NAME              what companies call the person who runs the app (default "AK", 40 characters at most)
  *   PG* / DATABASE_URL         a login from `pnpm workspace:login`; anything stronger is refused
  */
 const pool = createPool({ statement_timeout: 10_000, idle_in_transaction_session_timeout: 15_000 });

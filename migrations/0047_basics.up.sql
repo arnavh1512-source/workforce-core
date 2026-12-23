@@ -1,6 +1,6 @@
 -- 0047: the clean-up after the basics check (ADR-0056).
---   * Notices end by themselves; Changes keeps everything. Older notice words are shown
---     with the one name for each: a person, the app's owner.
+--   * Notices end by themselves; Changes keeps everything. "A colleague" in a stored
+--     notice is shown as "Someone"; the site puts the owner's name in itself.
 --   * The File Sorter checks in, so a site can say when none is running.
 --   * 50 Courier requests a person a day (WF260), and an agent proposal stays within the
 --     proposer's own departments (WF261): both decided here, inside 0039's and 0043's
@@ -41,7 +41,7 @@ BEGIN
   RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', n.id, 'at', n.created_at, 'kind', n.kind, 'security', n.security, 'department', n.department,
             'text', CASE WHEN n.kind = 'files_new' THEN
               CASE n.files WHEN 1 THEN '1 new file' ELSE n.files || ' new files' END || ' in ' || (SELECT d.name FROM wf.ws_departments d WHERE d.company = me.company AND d.slug = n.department) || '.'
-            ELSE replace(replace(n.body, 'A colleague', 'Someone'), 'The maker of the app', 'The app''s owner') || CASE
+            ELSE replace(n.body, 'A colleague', 'Someone') || CASE
               WHEN n.link IS NULL THEN ''
               WHEN i.used_at IS NOT NULL THEN ' The link was used on ' || wf._ws_time(i.used_at) || ' to set a new password.'
               WHEN i.revoked_at IS NOT NULL THEN ' The link was cancelled before anyone used it.'

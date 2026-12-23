@@ -131,7 +131,7 @@ describe("giving feedback on the company site", () => {
       expect((await sam.send(path, { _csrf: await sam.csrf(), rating: "1", topic: "files", text: "x" }, { origin: "http://evil.example" })).status, path).toBe(403);
     }
     expect(await count("wf.ws_feedback")).toBe(0);
-    expect((await sam.send("/feedback")).text).toContain("shared with the app&#39;s owner");
+    expect((await sam.send("/feedback")).text).toContain("shared with AK, who runs this app");
     expect((await sam.send("/feedback")).text).toContain("names cannot be removed for certain");
   });
 

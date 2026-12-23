@@ -1,5 +1,6 @@
 import { shareText } from "../feedback/mask.ts";
 import { plain, scoreTopics, TOPICS, type Topic } from "../workspace/guide-topics.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The Help Agent's rules (ADR-0053). No model. What a person writes is data: it
@@ -18,13 +19,14 @@ export const ASKS = {
 } as const;
 export type Ask = keyof typeof ASKS;
 
+/** Getters, so that each sentence carries the owner's name as set. */
 export const SAY = {
-  forwarded: "Your message is now with the app's owner.",
-  held: "I think this answers it. The app's owner has not been sent your message.",
-  known: "The app's owner already knows about this problem and says:",
-  resolvedKnown: "The app's owner marked this problem as dealt with. Their last note:",
-  notHelped: "This did not help, tell the owner",
-} as const;
+  get forwarded() { return `Your message is now with ${ownerName()}.`; },
+  get held() { return `I think this answers it. ${ownerName()} has not been sent your message.`; },
+  get known() { return `${ownerName()} already knows about this problem and says:`; },
+  get resolvedKnown() { return `${ownerName()} marked this problem as dealt with. Their last note:`; },
+  get notHelped() { return `This did not help, tell ${ownerName()}`; },
+};
 
 const SECRET_NAMED = /\b(passwords?|passwd|pwd|passcode|pin|otp|secret|api[ _-]?key|secret[ _-]?key|token)\b(\s*[:=]\s*|\s+is\s+)("[^"\n]*"|'[^'\n]*'|\S+)/gi;
 const KEY_SHAPED = /\b(?:sk|pk|rk|rzp|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_.-]+/g;

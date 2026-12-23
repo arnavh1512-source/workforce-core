@@ -737,12 +737,12 @@ describe("notices on the site", () => {
     await api.owner("ws_owner_reset_link", "owner", "locked", boss, why, tokenHash(token));
     for (const path of ["/", "/people", "/changes"]) {
       const text = (await second.browser.get(path)).text;
-      expect(text, path).toContain("The app&#39;s owner made a password reset link for the admin boss@locked.test, Boss on");
+      expect(text, path).toContain("AK, who runs this app, made a password reset link for the admin boss@locked.test, Boss on");
       expect(text, path).not.toMatch(/<img|<b>/);
       expect(text, path).toContain("Forgot it &lt;img");
     }
     const changes = (await second.browser.get("/changes")).text;
-    expect(changes).toContain("The app&#39;s owner made a password reset link for Boss (boss@locked.test). Reason: Forgot it &lt;img");
+    expect(changes).toContain("AK, who runs this app, made a password reset link for Boss (boss@locked.test). Reason: Forgot it &lt;img");
 
     // Whoever holds the link gets in and dismisses both notices; the admin comes back with a second link.
     await new Browser().accept(`${base}/invite/${token}`, NEW);

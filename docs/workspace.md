@@ -31,6 +31,7 @@ On macOS or Windows both sites use `127.0.0.1` with different ports.
 | Variable | Default | Meaning |
 |---|---|---|
 | `WF_WORKSPACE_PORT` | 4810 | Port of the site |
+| `WF_OWNER_NAME` | AK | What companies call you, the person who runs the app (40 characters at most). The town's two sentences have "AK" written in them |
 | `WF_WORKSPACE_MASTER_KEY` | `~/.workforce/workspace-master.key` | The key file for stored files |
 | `WF_WORKSPACE_HOST` | 127.78.0.1 (Linux), else 127.0.0.1 | Address it listens on |
 | `WF_WORKSPACE_ALLOW_NON_LOOPBACK` | off | `1` to listen beyond this machine (put TLS in front) |

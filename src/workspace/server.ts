@@ -19,6 +19,7 @@ import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
 import { ACCOUNT_EVERYWHERE, AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The company users' site (ADR-0042): its own process, port and cookie, on a
@@ -81,7 +82,7 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
   WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
   WF192: [409, "Already stopped", "Your company's agents are already stopped."],
-  WF193: [403, "Not allowed", "The app's owner stopped the agents. Only the owner can start them again."],
+  get WF193(): [number, string, string] { return [403, "Not allowed", `${ownerName()} stopped the agents. Only ${ownerName()} can start them again.`]; },
   WF194: [400, "Say why", "Say why, in 1 to 500 characters. Nothing was changed."],
   WF197: [409, "Cannot undo", "Something was done with these files since they were handed over. Nothing was changed."],
 };

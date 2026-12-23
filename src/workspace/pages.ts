@@ -3,6 +3,7 @@ import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, AGENT_STYLE } from "./key-agents.ts";
 import { CSS, csrfField, html, layout, postForm, table, when, type NavItem, type Safe } from "../console/html.ts";
 import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
+import { namedOwner, ownerName, ownerWhoRuns } from "../console/owner-name.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
@@ -20,7 +21,7 @@ export const signedOut = (title: string, body: Safe) => layout(title, body, { pr
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
   const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
@@ -29,11 +30,11 @@ const notices = (me: Me, list: Notice[]): Safe => {
 export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   if (s && !s.stopped) return "";
   if (!s) return html`<div class="warn stopped"><p><strong>Whether agents are stopped cannot be checked.</strong> Until it can, they do nothing.</p></div>`;
-  return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? "The app's owner" : "A company admin"} stopped them${s.at ? html` on ${when(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
+  return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? ownerName() : "A company admin"} stopped them${s.at ? html` on ${when(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
 export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }) =>
-  layout(title, html`${stop}${help.outage ? html`<p class="warn">From the app's owner: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
+  layout(title, html`${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
     ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
     : ""}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me, help), signOut: "Sign out", top: agentBar(counts) });
 
@@ -41,10 +42,10 @@ export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [],
 export function stopPage(me: Me, s: StopStatus, notice?: Safe): Safe {
   return html`${notice ?? ""}<p>Stopping takes effect at once for your company: no new job is taken, no AI model is called, no tool runs and nothing is sent. What is under way waits where it is. People can still sign in and work by hand. It is written in Changes, and every admin is told.</p>
     ${s.byCompany
-      ? html`<h2>Start again</h2>${s.byOwner ? html`<p class="warn">The app's owner has also stopped agents. Ending your stop does not start them.</p>` : ""}
+      ? html`<h2>Start again</h2>${s.byOwner ? html`<p class="warn">${ownerName()} has also stopped agents. Ending your stop does not start them.</p>` : ""}
         <form method="post" action="/stop/start">${csrfField(me.csrf)}<label>Note <input type="text" name="note" maxlength="500"></label>
         <label><input type="checkbox" name="confirm" value="yes" required> Yes, let the agents carry on</label><button>Start agents again</button></form>`
-      : html`${s.byOwner ? html`<p class="warn">The app's owner stopped the agents. Only the owner can start them again. You can add your own stop, which stays until a company admin ends it.</p>` : ""}
+      : html`${s.byOwner ? html`<p class="warn">${ownerName()} stopped the agents. Only ${ownerName()} can start them again. You can add your own stop, which stays until a company admin ends it.</p>` : ""}
         <h2>Stop our agents</h2><form method="post" action="/stop">${csrfField(me.csrf)}<label>Why <input type="text" name="reason" required maxlength="500"></label><button>Stop agents</button></form>`}`;
 }
 
@@ -129,24 +130,25 @@ export function linkNotice(link: string, purpose: "invite" | "reset", email: str
   return html`<div class="ok"><p>${purpose === "invite" ? "Invite link" : "Password reset link"} for ${email}. It is shown only this once: copy it now and send it to them yourself. No email is sent. It works one time and expires in ${purpose === "invite" ? "7 days" : "1 day"}.</p><pre>${link}</pre></div>`;
 }
 
-const WHAT: Record<string, string> = {
+/** Read when a page is made, so it carries the owner's name as set. */
+const what = (): Record<string, string> => ({
   invited: "Invited", departments: "Changed departments", admin: "Changed admin rights", renamed: "Renamed", disabled: "Disabled", enabled: "Enabled", undo: "Undid a change",
   signed_in: "Signed in", signed_out: "Signed out", signed_out_everywhere: "Signed out everywhere", password_changed: "Changed their password", password_reset: "Reset their password",
   invite_accepted: "Accepted the invite", invite_link_made: "Made a new invite link", reset_link_made: "Made a password reset link", company_created: "Created the company",
   viewed_department: "Opened a department they are not in",
   viewed_file: "Opened a file in a department they are not in",
   viewed_parcel: "Opened a Courier parcel of a department they are not in",
-  owner_reset_link_made: "The app's owner made a password reset link", notice_dismissed: "Dismissed a password reset notice",
+  owner_reset_link_made: `${ownerWhoRuns()}, made a password reset link`, notice_dismissed: "Dismissed a password reset notice",
   agent_permission_on: "Allowed filing without asking", agent_permission_off: "Withdrew filing without asking", question_limit: "Changed the daily limit of questions",
   agent_requested: "Asked for a new agent", agent_request_cancelled: "Dropped an agent request", agent_quote_accepted: "Accepted an agent quote", agent_quote_declined: "Declined an agent quote",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",
-  help_file_sent: "Sent a file with a help message to the app's owner", help_file_opened: "The app's owner opened a file sent with a help message", help_file_deleted: "A file sent with a help message was deleted",
+  help_file_sent: `Sent a file with a help message to ${ownerName()}`, help_file_opened: `${ownerName()} opened a file sent with a help message`, help_file_deleted: "A file sent with a help message was deleted",
   signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
   backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
-};
+});
 
 export const RULES: Record<string, string> = { either: "Passkey or password", admin_passkey: "Passkey only for admins", passkey_only: "Passkey only for everyone" };
 
@@ -175,10 +177,10 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
   const rows = changes.map((c) => [
     c.id,
     when(c.at),
-    c.by ?? "The app's owner",
+    c.by ?? ownerName(),
     c.action === "owner_reset_link_made"
-      ? `${WHAT[c.action]} for ${c.target}. Reason: ${c.after?.reason}`
-      : `${WHAT[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
+      ? `${what()[c.action]} for ${c.target}. Reason: ${c.after?.reason}`
+      : `${what()[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
     c.target ?? me.companyName,
     c.action === "invited" ? "-" : words(c.before, names), // before an invite there was no person
     words(c.after, names),
