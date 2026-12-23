@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { BadRequest, first, type Upload } from "../console/body.ts";
+import { BadRequest, first, type Upload, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
 import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
@@ -24,7 +24,7 @@ export type FileSite = {
   notFound(res: ServerResponse): void;
 };
 
-export const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export const UUID = UUID_PATTERN;
 export const SLUG = "[a-z][a-z0-9_]{1,30}";
 
 const REFUSED: Record<string, [status: number, text: string]> = {

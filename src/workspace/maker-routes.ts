@@ -1,4 +1,4 @@
-import { BadRequest, first } from "../console/body.ts";
+import { BadRequest, first, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
 import { monthlyAiUsd } from "../maker/definition.ts";
 import { complete, fromForm } from "../maker/spec.ts";
@@ -21,7 +21,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF219: [429, "There are too many open requests. Finish or drop some first."],
   WF220: [409, "A confirmed request cannot be changed. Make a new one."],
 };
-const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+const UUID = `(${UUID_PATTERN})`;
 
 export function makerRoutes(site: MakerSite): void {
   const { store } = site;

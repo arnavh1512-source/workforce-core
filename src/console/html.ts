@@ -80,6 +80,14 @@ export function layout(title: string, body: Safe, opts: { csrf?: string; user?: 
   return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">${refresh}<title>${title} · ${opts.product ?? "Workforce console"}</title><link rel="stylesheet" href="/static/console.css"></head><body>${nav}${opts.top ?? ""}<main><h1>${title}</h1>${body}</main></body></html>`.value;
 }
 
+/** The one way a time is shown: to the minute, in UTC. */
+export const when = (at: string | Date) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+/** The one form that changes state: always POST, always with the CSRF token. */
+export function postForm(csrf: string, action: string, inner: Safe, cls = ""): Safe {
+  return html`<form ${cls ? html`class="${cls}" ` : ""}method="post" action="${action}">${csrfField(csrf)}${inner}</form>`;
+}
+
 /** Every form that changes state carries the CSRF token. */
 export function csrfField(token: string): Safe {
   return html`<input type="hidden" name="_csrf" value="${token}">`;

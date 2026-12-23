@@ -1,7 +1,7 @@
 import { uploadForm } from "./agent-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, AGENT_STYLE } from "./key-agents.ts";
-import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
+import { CSS, csrfField, html, layout, postForm, table, when, type NavItem, type Safe } from "../console/html.ts";
 import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
@@ -25,12 +25,11 @@ const notices = (me: Me, list: Notice[]): Safe => {
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
 };
-const minute = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 /** ADR-0051: on every page while agents are stopped. `null`: the switch could not be read, which counts as stopped. */
 export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   if (s && !s.stopped) return "";
   if (!s) return html`<div class="warn stopped"><p><strong>Whether agents are stopped cannot be checked.</strong> Until it can, they do nothing.</p></div>`;
-  return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? "The app's owner" : "A company admin"} stopped them${s.at ? html` on ${minute(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
+  return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? "The app's owner" : "A company admin"} stopped them${s.at ? html` on ${when(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
 export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }) =>
@@ -92,8 +91,6 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
     <p class="empty">Hello ${me.name}. You are signed in at ${me.companyName}.</p>`;
 }
 
-export const departmentPage = (d: Department): Safe => html`<p>This is the ${d.name} department. Files arrive here in the next step.</p><p><a href="/">Back to your departments</a></p>`;
-
 export function accountPage(me: Me, notice?: Safe): Safe {
   return html`${notice ?? ""}<p>${me.name}, ${me.email}, at ${me.companyName}${me.isAdmin ? " (company admin)" : ""}.</p>
     <h2>Change password</h2><form method="post" action="/account/password">${csrfField(me.csrf)}
@@ -108,7 +105,7 @@ const boxes = (all: Department[], chosen: readonly string[]): Safe =>
 
 /** An admin's departments are all of the company's, so `me.departments` is the full list here. */
 export function peoplePage(me: Me, people: Person[], notice?: Safe, devices?: Record<string, number>): Safe {
-  const post = (p: Person, what: string, inner: Safe) => html`<form class="inline" method="post" action="/people/${p.id}/${what}">${csrfField(me.csrf)}${inner}</form>`;
+  const post = (p: Person, what: string, inner: Safe) => postForm(me.csrf, `/people/${p.id}/${what}`, inner, "inline");
   const called = new Map(me.departments.map((d) => [d.slug, d.name]));
   const row = (p: Person) => html`<div class="person"><p><strong><bdi>${p.name}</bdi></strong> ${p.email} · ${p.status}${p.isAdmin ? ", admin" : ""} · ${p.departments.map((d) => called.get(d) ?? d).join(", ") || "no department"}</p>
     <details><summary>Edit</summary>
@@ -177,7 +174,7 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
   const names = new Map(me.departments.map((d) => [d.slug, d.name]));
   const rows = changes.map((c) => [
     c.id,
-    new Date(c.at).toISOString().replace("T", " ").slice(0, 19) + " UTC",
+    when(c.at),
     c.by ?? "The app's owner",
     c.action === "owner_reset_link_made"
       ? `${WHAT[c.action]} for ${c.target}. Reason: ${c.after?.reason}`

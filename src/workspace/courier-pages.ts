@@ -1,11 +1,11 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, table, type Safe } from "../console/html.ts";
 import { IMAGE_KINDS, size, when } from "./file-pages.ts";
 import type { FileInfo } from "./files.ts";
 import type { Activity, Courier, Dashboard, Department, Me, Parcel, ParcelRow, ParcelStep } from "./store.ts";
 
 /** Department dashboards and the Courier (ADR-0047). Titles, notes and reasons are people's text: always escaped. No scripts. */
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe) => html`<form method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe) => postForm(me.csrf, action, inner);
 const lines = (s: string) => html`<pre>${s}</pre>`;
 const STATUS: Record<string, string> = { new: "New", accepted: "Accepted", returned: "Returned", withdrawn: "Withdrawn" };
 

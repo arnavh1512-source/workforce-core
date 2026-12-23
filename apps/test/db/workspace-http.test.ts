@@ -1,10 +1,13 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dropLogin, provisionLogin, type BaseRole } from "../../../src/db/logins.ts";
+import { createKeyFile } from "../../../src/workspace/file-crypto.ts";
 import { WorkspaceServer, type WorkspaceOptions } from "../../../src/workspace/server.ts";
 import { memberLoginProblems, tokenHash } from "../../../src/workspace/store.ts";
 import { hashPassword, verifyPassword } from "../../../domains/shopify-bi/src/console/auth.ts";
@@ -142,6 +145,20 @@ beforeAll(async () => {
   bSid = await join(b, "sid", ["hr"]);
 });
 
+// A department's page is its files, so those are asked of a second site that has a key for them.
+let withFiles = "";
+const keyDir = mkdtempSync(resolve(tmpdir(), "wf-http-key-"));
+beforeAll(async () => {
+  createKeyFile(resolve(keyDir, "master.key"));
+  withFiles = (await start({ masterKeyFile: resolve(keyDir, "master.key") })).base;
+});
+afterAll(() => rmSync(keyDir, { recursive: true, force: true }));
+const at = (b: Browser) => {
+  const x = new Browser(withFiles);
+  for (const [k, v] of b.jar) x.jar.set(k, v);
+  return x;
+};
+
 describe("the database login", () => {
   it("accepts a wf_member login and nothing stronger", async () => {
     expect(await memberLoginProblems(pool)).toEqual([]);
@@ -177,26 +194,26 @@ describe("departments on the site", () => {
     const home = await sam.browser.get("/");
     expect(home.text).toContain(`href="/d/sales"`);
     expect(home.text).not.toContain(`href="/d/hr"`);
-    expect((await sam.browser.get("/d/sales")).text).toContain("Files arrive here in the next step");
-    const missing = await sam.browser.get("/d/nope");
+    expect((await at(sam.browser).get("/d/sales")).text).toContain("<h1>Sales</h1>");
+    const missing = await at(sam.browser).get("/d/nope");
     for (const path of ["/d/hr", "/d/finance", "/d/front_desk"]) {
       const res = await sam.browser.get(path);
       expect([res.status, res.text]).toEqual([404, missing.text]);
     }
-    expect((await a.browser.get("/d/hr")).status).toBe(200);
+    expect((await at(a.browser).get("/d/hr")).status).toBe(200);
   });
 
   it("a department only another company has is not found, for its admin too", async () => {
     await db.pool.query(`INSERT INTO wf.ws_departments (company, slug, name, position) VALUES ('beta', 'secret_lab', 'Secret lab', 99)`);
-    expect((await b.browser.get("/d/secret_lab")).status).toBe(200);
-    for (const who of [a.browser, sam.browser, bSid.browser]) expect((await who.get("/d/secret_lab")).status).toBe(404);
+    expect((await at(b.browser).get("/d/secret_lab")).status).toBe(200);
+    for (const who of [a.browser, sam.browser, bSid.browser]) expect((await at(who).get("/d/secret_lab")).status).toBe(404);
     expect((await a.browser.get("/")).text).not.toContain("Secret lab");
   });
 
   it("changing someone's departments changes what they see on their next request", async () => {
     const w = await join(a, "moves", ["legal"]);
     await a.browser.act(`/people/${w.id}/departments`, [["department", "it"], ["department", "hr"]]);
-    expect([(await w.browser.get("/d/legal")).status, (await w.browser.get("/d/it")).status, (await w.browser.get("/d/hr")).status]).toEqual([404, 200, 200]);
+    expect([(await at(w.browser).get("/d/legal")).status, (await at(w.browser).get("/d/it")).status, (await at(w.browser).get("/d/hr")).status]).toEqual([404, 200, 200]);
   });
 });
 
@@ -205,7 +222,6 @@ describe("every signed-in page and action, against other companies and other peo
   // One entry per route of the server. `deny` says what a non-admin and another company's admin get.
   const routes = (): Record<string, { path: string; fields?: Array<[string, string]>; adminOnly?: boolean; foreign?: string }> => ({
     "GET ^\\/$": { path: "/" },
-    "GET ^\\/d\\/([a-z][a-z0-9_]{1,30})$": { path: "/d/hr" },
     "GET ^\\/guide$": { path: "/guide" },
     "GET ^\\/account$": { path: "/account" },
     "POST ^\\/logout$": { path: "/logout" },
@@ -563,13 +579,13 @@ describe("the history page", () => {
     expect(page).toContain("No undo");
     const id = /action="\/changes\/(\d+)\/undo"/.exec(page)![1]!;
     expect((await a.browser.act(`/changes/${id}/undo`)).location).toBe("/changes");
-    expect([(await w.browser.get("/d/sales")).status, (await w.browser.get("/d/legal")).status]).toEqual([200, 404]);
+    expect([(await at(w.browser).get("/d/sales")).status, (await at(w.browser).get("/d/legal")).status]).toEqual([200, 404]);
     const again = await a.browser.act(`/changes/${id}/undo`);
     expect([again.status, again.text.includes("already undone")]).toEqual([409, true]);
   });
 
   it("shows an admin's look into a department they are not in", async () => {
-    expect((await a.browser.get("/d/procurement")).status).toBe(200);
+    expect((await at(a.browser).get("/d/procurement")).status).toBe(200);
     const page = (await a.browser.get("/changes")).text;
     expect(page).toContain("Opened a department they are not in");
     expect(page).toContain("department: Procurement");
@@ -598,7 +614,7 @@ describe("hostile text and requests", () => {
     await x.signIn("evil", "boss@evil.test");
     const invited = await x.act("/people/invite", [["email", "<svg/onload=alert(1)>@evil.test"], ["name", HOSTILE]]);
     pages.push(invited.text);
-    for (const path of ["/", "/account", "/people", "/changes", "/d/hr"]) pages.push((await x.get(path)).text);
+    for (const path of ["/", "/account", "/people", "/changes", "/d/hr"]) pages.push((await (path.startsWith("/d/") ? at(x) : x).get(path)).text);
     for (const text of pages) {
       expect(text).not.toMatch(/<script|<img|<svg/i);
     }
@@ -696,7 +712,7 @@ describe("notices on the site", () => {
     expect(shown((await c.browser.get("/")).text)).toEqual([]);
     const x = await signedIn("notes", w.email, NEW);
     for (const path of ["/", "/account", "/d/sales"]) {
-      const text = (await x.get(path)).text;
+      const text = (await (path.startsWith("/d/") ? at(x) : x).get(path)).text;
       expect(text, path).toContain("A company admin (boss@notes.test, Boss) made a password reset link for your account on");
       expect(text, path).toContain("The link was used on");
     }

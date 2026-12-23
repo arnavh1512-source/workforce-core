@@ -1,10 +1,11 @@
 import type { Pool } from "pg";
-import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts";
+import { html, table, untrusted, type Safe, postForm } from "../console/html.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { isStoppedError } from "../core/stop.ts";
 import { rupees, toPaise } from "../feedback/console.ts";
 import { approve, draftQuote, editQuote, makeAgent, overview, sendQuote, setPrices, undoPrices, unwaive, waive, type OwnerRequest, type Overview, type PriceList, type Quote, type Size } from "./owner.ts";
 import { ACTIONS, HOW_OFTEN, OUTSIDE, TYPES, type AgentType, type HowOften } from "./spec.ts";
+import { UUID_PATTERN } from "../console/body.ts";
 
 /**
  * The owner's Agent Maker pages in the operator console (ADR-0052). There is no
@@ -45,7 +46,7 @@ const extras = (s: string) => s.split(/\r?\n/).filter((l) => l.trim()).map((l) =
 });
 const plain = (n: number | undefined) => (n === undefined ? "" : rupees(n).slice(1));
 const extraLines = (x: Array<{ name: string; paise: number }>) => x.map((e) => `${e.name} = ${plain(e.paise)}`).join("\n");
-const form = (c: PageContext, action: string, inner: Safe) => html`<form method="post" action="/maker/${action}">${csrfField(c.csrf)}${inner}</form>`;
+const form = (c: PageContext, action: string, inner: Safe) => postForm(c.csrf, `/maker/${action}`, inner);
 
 async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200): Promise<void> {
   const o = await overview(pool);
@@ -114,7 +115,7 @@ async function requestPage(pool: Pool, c: PageContext, id: string, notice?: Safe
 }
 
 export function makerPages(pool: Pool): DomainPages {
-  const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+  const UUID = `(${UUID_PATTERN})`;
   /** One change; a refusal from the database is shown on the page it came from. */
   const post = (path: string, action: string, back: (c: PageContext, f: Map<string, string[]>) => string | null, work: (c: PageContext, f: Map<string, string[]>) => Promise<unknown>): DomainRoute => ({
     method: "POST",

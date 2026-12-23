@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import type { Quote } from "../maker/owner.ts";
 import type { Request } from "../maker/spec.ts";
+import { callFn } from "../console/db.ts";
 
 /**
  * The workspace site's only way into the database (ADR-0042): one call per
@@ -58,8 +59,7 @@ export class WorkspaceStore {
   }
 
   private async call<T>(fn: string, ...args: unknown[]): Promise<T> {
-    const r = await this.pool.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
-    return r.rows[0]!.v as T;
+    return callFn<T>(this.pool, fn, args);
   }
 
   async loginLookup(company: string, email: string): Promise<{ userId: string | null; passwordHash: string | null }> {
@@ -73,7 +73,6 @@ export class WorkspaceStore {
 
   // Everything below is asked with the session token; the database works out who that is.
   me = (session: string) => this.call<Me>("ws_me", tokenHash(session));
-  department = (session: string, slug: string) => this.call<Department>("ws_department", tokenHash(session), slug);
   sessionEnd = (session: string) => this.call<void>("ws_session_end", tokenHash(session));
   sessionEndAll = (session: string) => this.call<void>("ws_session_end_all", tokenHash(session));
   myPasswordHash = (session: string) => this.call<string>("ws_my_password_hash", tokenHash(session));

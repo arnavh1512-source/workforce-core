@@ -1,4 +1,4 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { html, postForm, table, type Safe } from "../console/html.ts";
 import { rupees } from "../feedback/console.ts";
 import { ACTIONS, accessWords, HOW_OFTEN, MAX_TEXT, OUTSIDE, TYPES, understood, questions, complete, type Request } from "../maker/spec.ts";
 import type { AgentRequest, AgentRequestRow, MadeAgent, Me } from "./store.ts";
@@ -8,7 +8,7 @@ const SHARED = "What you write here is shared with the maker of the app. Do not 
 /** The company's departments: an admin's list is all of them. */
 type Departments = Me["departments"];
 const nameIn = (all: Departments) => (slug: string) => all.find((d) => d.slug === slug)?.name ?? slug;
-const post = (me: Me, path: string, inner: Safe) => html`<form method="post" action="/maker/${path}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, path: string, inner: Safe) => postForm(me.csrf, `/maker/${path}`, inner);
 const boxes = (name: string, legend: string, items: Array<[string, string]>, chosen: readonly string[]) =>
   html`<fieldset><legend>${legend}</legend>${items.map(([v, l]) => html`<label><input type="checkbox" name="${name}" value="${v}" ${chosen.includes(v) ? html`checked` : ""}> ${l}</label>`)}</fieldset>`;
 const select = (name: string, label: string, items: Record<string, string>, value = "") =>

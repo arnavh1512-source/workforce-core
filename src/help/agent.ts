@@ -55,7 +55,6 @@ const AREAS: Array<[string, RegExp]> = [
   ["courier", /courier|parcel/],
   ["file_sorter", /sorter|suggestion/],
   ["files", /\bfiles?\b|upload|document|folder|spreadsheet/],
-  ["marketing", /marketing|competitor/],
   ["guide", /\bguide\b/],
 ];
 const SYMPTOMS: Array<[string, RegExp]> = [

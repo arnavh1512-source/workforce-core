@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { createKeyFile } from "../../../src/workspace/file-crypto.ts";
+import { mkdtempSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dropLogin, provisionLogin } from "../../../src/db/logins.ts";
@@ -69,7 +71,9 @@ beforeAll(async () => {
   const password = randomBytes(12).toString("base64url");
   await provisionLogin(db.pool, { name: login, memberOf: "wf_member", password });
   pool = new pg.Pool({ ...(await tcpTarget()), database: db.name, user: login, password, max: 5 });
-  site = new WorkspaceServer({ pool, passwords: { hash: hashPassword, verify: verifyPassword } });
+  const masterKeyFile = resolve(mkdtempSync(resolve(tmpdir(), "wf-key-")), "master.key");
+  createKeyFile(masterKeyFile); // a department's page is its files
+  site = new WorkspaceServer({ pool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile });
   base = `http://127.0.0.1:${await site.listen(0)}`;
   const company = async (id: string) => {
     await api.owner("ws_owner_create_company", "owner", id, `Company ${id}`);

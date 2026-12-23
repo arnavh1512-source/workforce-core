@@ -1,14 +1,11 @@
-import type { Pool, PoolClient } from "pg";
-import { humanAct, humanRead } from "../console/db.ts";
+import type { Pool } from "pg";
+import { humanCall, humanLook, humanRead } from "../console/db.ts";
 import { readStopped, StoppedError } from "../core/stop.ts";
 import { runChecks } from "./checks.ts";
 import { writeDefinition, type Definition, type WriterStep } from "./definition.ts";
 import type { Request } from "./spec.ts";
 
 /** The owner's side of the Agent Maker: everything goes through wf.ws_owner_maker_* as wf_human. */
-const call = async <T>(c: PoolClient, fn: string, args: unknown[]): Promise<T> =>
-  (await c.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args)).rows[0]!.v as T;
-const act = <T = void>(pool: Pool, fn: string, args: unknown[]) => humanAct(pool, (c) => call<T>(c, fn, args));
 
 export type PriceList = {
   setup: Record<Size, number>; monthly: Record<Size, number>; delivery: Record<Size, string>;
@@ -33,16 +30,16 @@ export type Overview = {
   events: MakerEvent[];
 };
 
-export const overview = (pool: Pool) => humanRead(pool, (c) => call<Overview>(c, "ws_owner_maker_overview", []));
-export const setPrices = (pool: Pool, operator: string, data: PriceList, autoSend: boolean) => act<string>(pool, "ws_owner_maker_price_set", [operator, JSON.stringify(data), autoSend]).then(Number);
-export const undoPrices = (pool: Pool, operator: string, list: number) => act<string>(pool, "ws_owner_maker_price_undo", [operator, list]);
-export const draftQuote = (pool: Pool, operator: string, request: string) => act<string>(pool, "ws_owner_maker_quote_draft", [operator, request]);
+export const overview = (pool: Pool) => humanLook<Overview>(pool, "ws_owner_maker_overview", []);
+export const setPrices = (pool: Pool, operator: string, data: PriceList, autoSend: boolean) => humanCall<string>(pool, "ws_owner_maker_price_set", [operator, JSON.stringify(data), autoSend]).then(Number);
+export const undoPrices = (pool: Pool, operator: string, list: number) => humanCall<string>(pool, "ws_owner_maker_price_undo", [operator, list]);
+export const draftQuote = (pool: Pool, operator: string, request: string) => humanCall<string>(pool, "ws_owner_maker_quote_draft", [operator, request]);
 export const editQuote = (pool: Pool, operator: string, quote: string, q: Pick<Quote, "setupPaise" | "monthlyPaise" | "extras" | "included" | "notIncluded" | "delivery" | "validDays">) =>
-  act(pool, "ws_owner_maker_quote_edit", [operator, quote, q.setupPaise, q.monthlyPaise, JSON.stringify(q.extras), q.included, q.notIncluded, q.delivery, q.validDays]);
-export const sendQuote = (pool: Pool, operator: string, quote: string) => act(pool, "ws_owner_maker_quote_send", [operator, quote]);
-export const waive = (pool: Pool, operator: string, quote: string, reason: string) => act(pool, "ws_owner_maker_waive", [operator, quote, reason]);
-export const unwaive = (pool: Pool, operator: string, quote: string) => act(pool, "ws_owner_maker_unwaive", [operator, quote]);
-export const approve = (pool: Pool, operator: string, agent: string, version: number) => act(pool, "ws_owner_maker_approve", [operator, agent, version]);
+  humanCall(pool, "ws_owner_maker_quote_edit", [operator, quote, q.setupPaise, q.monthlyPaise, JSON.stringify(q.extras), q.included, q.notIncluded, q.delivery, q.validDays]);
+export const sendQuote = (pool: Pool, operator: string, quote: string) => humanCall(pool, "ws_owner_maker_quote_send", [operator, quote]);
+export const waive = (pool: Pool, operator: string, quote: string, reason: string) => humanCall(pool, "ws_owner_maker_waive", [operator, quote, reason]);
+export const unwaive = (pool: Pool, operator: string, quote: string) => humanCall(pool, "ws_owner_maker_unwaive", [operator, quote]);
+export const approve = (pool: Pool, operator: string, agent: string, version: number) => humanCall(pool, "ws_owner_maker_approve", [operator, agent, version]);
 
 /** Write a definition, store it (the database checks payment and rights), then run the checks and record them. */
 export async function makeAgent(pool: Pool, operator: string, request: string, step: WriterStep | null = null): Promise<{ agent: string; version: number; passed: boolean }> {
@@ -54,9 +51,9 @@ export async function makeAgent(pool: Pool, operator: string, request: string, s
   };
   await unlessStopped();
   const { definition, writtenBy } = await writeDefinition(step, r);
-  const built = await act<{ agent: string; version: number }>(pool, "ws_owner_maker_build", [operator, request, JSON.stringify(definition), writtenBy]);
+  const built = await humanCall<{ agent: string; version: number }>(pool, "ws_owner_maker_build", [operator, request, JSON.stringify(definition), writtenBy]);
   await unlessStopped();
   const { checks, passed } = await runChecks(definition, r);
-  await act(pool, "ws_owner_maker_check", [operator, built.agent, built.version, JSON.stringify(checks), passed]);
+  await humanCall(pool, "ws_owner_maker_check", [operator, built.agent, built.version, JSON.stringify(checks), passed]);
   return { ...built, passed };
 }

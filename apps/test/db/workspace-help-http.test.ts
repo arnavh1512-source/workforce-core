@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ClientRegistry } from "../../../domains/shopify-bi/src/clients.ts";
@@ -87,7 +88,9 @@ beforeAll(async () => {
   helpKeyFile = join(dir, "help.key");
   createKeyFile(helpKeyFile);
   const memberPool = await poolFor(logins.member, "wf_member");
-  site = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, helpKeyFile });
+  const masterKeyFile = resolve(mkdtempSync(resolve(tmpdir(), "wf-key-")), "master.key");
+  createKeyFile(masterKeyFile); // a department's page is its files
+  site = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, helpKeyFile, masterKeyFile });
   base = `http://127.0.0.1:${await site.listen(0)}`;
   const clients = new ClientRegistry();
   const host = await buildHost(consolePool, clients);

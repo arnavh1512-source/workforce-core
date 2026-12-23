@@ -1,11 +1,11 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, table, type Safe } from "../console/html.ts";
 import { size, when } from "./file-pages.ts";
 import { MAX_BATCH_FILES } from "./limits.ts";
 import type { AgentPanel, Inbox, InboxItem, Left, LeftPerson, Me, Question, Suggestion } from "./store.ts";
 
 /** The Inbox, suggestions, questions and a department's agents (ADR-0048). Names are people's text: always escaped. No scripts. */
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe, cls = "inline") => html`<form class="${cls}" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe, cls = "inline") => postForm(me.csrf, action, inner, cls);
 const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
 
 /** Where a waiting file stands, in words. */

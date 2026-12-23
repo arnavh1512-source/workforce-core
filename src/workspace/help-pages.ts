@@ -1,4 +1,4 @@
-import { csrfField, html, type Safe } from "../console/html.ts";
+import { csrfField, html, type Safe, postForm } from "../console/html.ts";
 import { MAX_HELP, said, SAY, SEVERITIES, type Severity } from "../help/agent.ts";
 import type { HelpRow, HelpThreadView, Me } from "./store.ts";
 
@@ -45,7 +45,7 @@ export function replyPreviewPage(me: Me, thread: string, shared: string, changed
 }
 
 export function threadPage(me: Me, t: HelpThreadView, notice?: Safe): Safe {
-  const post = (path: string, inner: Safe) => html`<form method="post" action="/help/t/${t.id}/${path}">${csrfField(me.csrf)}${inner}</form>`;
+  const post = (path: string, inner: Safe) => postForm(me.csrf, `/help/t/${t.id}/${path}`, inner);
   const links = (hrefs: Array<[string, string]>) =>
     hrefs.flatMap(([href, label]) => (href.includes("{department}") ? me.departments.map((d) => [href.replace("{department}", d.slug), `${label}: ${d.name}`]) : [[href, label]]))
       .map(([href, label]) => html` <a href="${href}">${label}</a>`);

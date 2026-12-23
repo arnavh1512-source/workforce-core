@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
-import { BadRequest, first } from "../console/body.ts";
-import { html, type Safe } from "../console/html.ts";
+import { BadRequest, first, UUID_PATTERN } from "../console/body.ts";
+import { html, type Safe, when } from "../console/html.ts";
 import { decide, helpText, isSeverity, MAX_HELP, safePage } from "../help/agent.ts";
 import { MAX_ATTACHMENT, sealAttachment } from "../help/attachment.ts";
 import { fileKind, KindRefused } from "./file-kind.ts";
@@ -27,7 +27,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF232: [409, "The message was sent, but the file was not accepted."],
   WF233: [409, "Nothing was done: it is already so. Reload the page."],
 };
-const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+const UUID = `(${UUID_PATTERN})`;
 
 export function helpRoutes(site: HelpSite): void {
   const { store } = site;
@@ -68,7 +68,7 @@ export function helpRoutes(site: HelpSite): void {
     const from = c.url.searchParams.get("from");
     const known = facts((k) => ({
       page: from ? (safePage(from) ?? undefined) : undefined,
-      at: `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+      at: when(new Date()),
       version: APP_VERSION,
       ref: c.url.searchParams.get("ref") ?? undefined,
     })[k as "page"]);

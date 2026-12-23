@@ -1,4 +1,4 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, table, when, type Safe } from "../console/html.ts";
 import { uploadForm } from "./agent-pages.ts";
 import type { FileChange, FileInfo, FilePage, FileState } from "./files.ts";
 import type { Me } from "./store.ts";
@@ -9,9 +9,9 @@ export const TEXT_KINDS: ReadonlySet<string> = new Set(["txt", "csv", "md"]);
 export const IMAGE_KINDS: ReadonlySet<string> = new Set(["png", "jpg"]);
 
 export const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-export const when = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+export { when };
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe) => html`<form class="inline" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe) => postForm(me.csrf, action, inner, "inline");
 const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
 const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back to ${label}</a></p>`;
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
