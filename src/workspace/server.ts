@@ -215,7 +215,7 @@ export class WorkspaceServer {
     res.end();
   }
   private plain(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
-    this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p>`), headers);
+    this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p><p><a href="/">Back to the start</a></p>`), headers);
   }
   /** Every signed-in page carries the person's notices, read as it is made. */
   private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
