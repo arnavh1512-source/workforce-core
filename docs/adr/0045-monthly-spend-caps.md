@@ -55,7 +55,7 @@ Renewing between the steps of a lead would shorten this; it is not built. The or
 
 ## Limits
 - A call that is aborted or times out is not recorded, though the provider may bill it. A reply from a model with no price is audited but not counted. Both as before.
-- Sales and Diagnosis have no checkpoint: after a cap is raised, the steps of a lead or run that had not been stored are paid for again. Nothing is sent or stored twice.
+- Sales and Diagnosis have no checkpoint: after a cap is raised, a Diagnosis run starts again and a sales lead redoes its drafting, so calls already made are paid for again. A lead can end up with an extra draft version. Nothing is sent.
 - The offline comparison and eval commands call providers directly and are not a client's work, so they are not counted.
 - The reservation is the worst case, so a cap close to used up refuses a call that would probably have fitted.
 - This is not a substitute for a spending limit in each Anthropic account.
