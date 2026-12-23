@@ -55,6 +55,21 @@ Open a department from the home page to see its files.
 - To change it: `pnpm workspace:key rotate`, then back it up again. `pnpm workspace:key prune` removes the old, unused one.
 - Never put it in the project folder, email or chat.
 
+## Departments and the Courier
+Each department's page starts with a short summary (files, parcels waiting, newest activity), then its files.
+
+The **Courier** is how departments send each other files and requests. The other department gets only what you send.
+
+**Try it** (in the demo above):
+1. Sign in as the user for Sales. The Sales card says a parcel is new. Open **Sales**, then **Courier**.
+2. Open the parcel. Press **Accept**, or type a reason and press **Return it**.
+3. Open a file and press **Send to another department**. Choose Finance and add a note.
+4. Sign in as the Finance user (in a private window). Open **Finance**, **Courier**, then the parcel: you can read it, but Sales' page still says "No such page". Accept it; the file is now in Finance too.
+5. Press **Undo** under History: the copy goes to the bin and the parcel waits again.
+6. Send another one and, before Finance answers, open it as Sales and press **Withdraw**: Finance no longer sees it.
+
+A parcel is a copy as of the moment you sent it. Changing or removing your file later does not change it. Withdrawing cannot make anyone forget what they already read.
+
 ## Before real companies use it
 It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
 

@@ -157,6 +157,7 @@ Gaps no review finding covers, in order: a monthly cost cap that stops (L3); rem
 **File Sorter (1.3).** Text in a file never picks its destination by instruction. It proposes; code checks the destination is allowed. Standing permission is per department, logged, undoable. It never crosses departments. Unsure means ask. Hostile files are read in a bounded separate process.
 
 **Courier (1B).** Both departments' rules checked in code at the moment of delivery. A person sees exactly what moves. No agent can name an arbitrary destination. Logged on both sides; undo does not leave a copy.
+*Status (2026-12-23, ADR-0047, migration 0039, not yet on `main`):* met in the database and pages for people, with `test/db/workspace-courier.test.ts` and `apps/test/db/workspace-courier-http.test.ts`; no agent can send at all. Partly for "undo does not leave a copy": the copy made by accepting cannot be brought back, but a duplicate or onward send made before the undo stays.
 
 **Own API key (1.4).** K1 to K5. Test that a key never appears in logs, errors, checkpoints or the audit log. The endpoint is fixed; a company cannot set the base URL.
 

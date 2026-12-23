@@ -148,6 +148,18 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Names and content stay out of the audit log, errors and console output | ids only; fixed error texts | `workspace-files.test.ts`; `workspace-files-http.test.ts` |
 | The operator sees totals only | `wf.ws_owner_file_totals`; no table grants | `test/db/workspace-files.test.ts` |
 
+## Workspace: the Courier (ADR-0047)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A parcel is seen only by its sending and receiving departments, and a withdrawn one not by the receiver | `wf._ws_parcel`, `wf._ws_parcel_side` | `test/db/workspace-courier.test.ts`; `apps/test/db/workspace-courier-http.test.ts` |
+| The receiver gets the sent snapshot only, never the original file, its history or its neighbours; only while waiting or accepted | `wf.ws_parcel_content`, the 0037 file checks | both files above |
+| What was sent stays what was sent; a parcel's history is append-only | `wf.workspace_parcels_guard`, trigger on `ws_parcel_changes` | `test/db/workspace-courier.test.ts` |
+| Only the sender's side withdraws, only the receiver's accepts, returns and undoes; of two at once, one wins | company lock, `wf._ws_parcel_side`, `wf._ws_parcel_waiting` | `test/db/workspace-courier.test.ts`: "races" |
+| Undoing an acceptance leaves no copy that can be brought back | `wf.ws_parcel_undo`, `wf.workspace_returned_copy_guard` | `test/db/workspace-courier.test.ts`: "undo" |
+| A file crosses departments without access to both only when a person sends it | `wf._ws_parcel_send` is internal; `wf.ws_parcel_send_*` take a session | `test/db/workspace.test.ts`; `test/db/workspace-courier.test.ts` |
+| A department's page shows nothing of other departments | `wf.ws_dashboard` | `test/db/workspace-courier.test.ts`: "the dashboard" |
+| Parcel notices and audit rows hold no titles, notes or reasons | `wf._ws_parcel_send`, `wf._ws_parcel_log` | `test/db/workspace-courier.test.ts` |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|
