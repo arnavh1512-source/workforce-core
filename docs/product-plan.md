@@ -31,6 +31,9 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 16. **Many files at once, and files left behind** (2026-12-23). People can drop many files together. When someone leaves, an admin can hand their unsorted files to another person, and looking at them is recorded.
 
+17. **The stop button** (2026-12-23): the owner can stop all agents or one company's; a company admin can stop their own. People keep working. Work continues later without loss.
+18. **The Help Agent** (2026-12-23): when something goes wrong, people in a company can message the owner directly through an agent in their site. It answers what it can, then passes the rest to the owner's dashboard. The system's own alerts arrive in the same place.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 

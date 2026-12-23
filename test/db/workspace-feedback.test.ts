@@ -3,7 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan } from "../../src/feedback/owner.ts";
 import { FakePaymentReader, syncPayments } from "../../src/feedback/payments.ts";
+<<<<<<< HEAD
 import { migrateDownThrough, asRole, freshDb, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
+=======
+import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
+>>>>>>> 51d8069 (Feedback: the two-at-once tests overlap for certain)
 import { BAD, FIRST, T0 } from "./payments-records.ts";
 import { calls, files } from "./workspace-helpers.ts";
 
@@ -32,6 +36,21 @@ const send = async (who: Who, text: string, rating = 2, topic = "files") => Numb
 const mine = async (who: Who) => (await api.member("ws_feedback_mine", who.token)) as Array<any>;
 const notices = async (who: Who) => ((await api.member("ws_my_notices", who.token)) as Array<{ kind: string; text: string }>).filter((n) => n.kind === "feedback_question");
 const top = async () => (await dashboard(owner())).review!.improvements;
+/** The same statement in two transactions that overlap for certain: the second starts while the first is still open. */
+async function atOnce(sql: string): Promise<[second: string, first: string]> {
+  const first = await db.pool.connect();
+  try {
+    await first.query("BEGIN");
+    await first.query("SET LOCAL ROLE wf_human");
+    await first.query(sql);
+    const second = pgCode(asRoleCommit(db.pool, "wf_human", (x) => x.query(sql)));
+    await sleep(300);
+    const done = await pgCode(first.query("COMMIT"));
+    return [await second, done];
+  } finally {
+    first.release();
+  }
+}
 /** A clean slate between stories: the append-only triggers are switched off for it. */
 const reset = async () => {
   await db.pool.query(`TRUNCATE wf.ws_decisions, wf.ws_improvement_items, wf.ws_improvements, wf.ws_reviews, wf.ws_feedback, wf.ws_notices RESTART IDENTITY CASCADE`);
@@ -164,8 +183,8 @@ describe("the final review", () => {
   it("is made once for the same feedback, also when two are asked at once; weekly means weekly", async () => {
     expect(await code(makeReview(owner(), "owner"))).toBe("WF202");
     await send(c, "please add a search to the parcel list", 3, "courier");
-    const both = await Promise.allSettled([makeReview(owner(), "one"), makeReview(owner(), "two")]);
-    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    await checkFeedback(owner(), "owner");
+    expect(await atOnce(`SELECT wf.ws_owner_review_make('one', 'request') AS v`)).toEqual(["WF192", "no-error"]);
     expect((await rows(`SELECT count(*)::int AS n FROM wf.ws_reviews`))[0].n).toBe(2);
     await send(c, "please add dark colours to the home page", 3, "home");
     expect(await code(makeReview(owner(), "w", "weekly"))).toBe("WF202");
@@ -309,9 +328,9 @@ describe("plans and payments", () => {
   });
 
   it("two first reports of one payment at once make one row", async () => {
-    const one = { ...(FIRST[0] as object), id: "pay_t_race", created_at: T0 };
-    const [x, y] = await Promise.all([syncPayments(owner(), new FakePaymentReader([one]), "x"), syncPayments(owner(), new FakePaymentReader([one]), "y")]);
-    expect([x.new + y.new, x.unchanged + y.unchanged]).toEqual([1, 1]);
+    const sql = `SELECT wf.ws_owner_payment_record('x', 'pay_t_race', 100, 'INR', 'captured', 0, NULL, '2026-01-01T00:00:00Z') AS v`;
+    expect(await atOnce(sql)).toEqual(["no-error", "no-error"]);
+    expect((await rows(`SELECT count(*)::int AS n FROM wf.ws_payments WHERE provider_id = 'pay_t_race'`))[0].n).toBe(1);
   });
 
   it("a plan change is logged and can be undone once, while the plan is as the change left it", async () => {
