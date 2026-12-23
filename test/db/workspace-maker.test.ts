@@ -297,18 +297,62 @@ describe("the payment gate", () => {
     expect(await code(m.switchOn(a, built.agent))).toBe("WF213");
   });
 
-  it("after delivery a refund leaves it as it is, but it cannot be switched on again", async () => {
+  const state = async (agent: string) => (await m.rows(`SELECT state FROM wf.ws_made_agents WHERE id = $1`, [agent]))[0].state as string;
+  const live = async () => {
     const x = await m.paid(a);
     const built = await m.build(x.id);
     await m.approve(built);
     await m.switchOn(a, built.agent);
+    return { ...x, agent: built.agent };
+  };
+
+  it("after delivery a refund, even a part of it, pauses the agent, and only a new payment lets it go on", async () => {
+    for (const back of [{ status: "refunded", refunded: undefined }, { status: "captured", refunded: 1 }]) {
+      const x = await live();
+      const other = await live();
+      await m.pay(x.quote.reference, x.quote.due, { id: x.payment, status: back.status, refunded: back.refunded ?? x.quote.due });
+      expect(await state(x.agent)).toBe("paused");
+      expect(await state(other.agent), "another agent of the same company").toBe("live");
+      expect(await notices(a)).toEqual(expect.arrayContaining([expect.stringContaining("It is paused, and cannot be switched on again")]));
+      expect(await m.rows(`SELECT 1 FROM wf.audit_log WHERE detail->>'agent' = $1 AND detail->>'payment' = $2`, [x.agent, x.payment])).toHaveLength(1);
+      expect(await code(m.act(a, x.agent, "resume"))).toBe("WF213");
+      expect(await code(m.switchOn(a, x.agent))).toBe("WF213");
+      await m.pay(x.quote.reference, x.quote.due);
+      expect(await state(x.agent), "a person switches it on again, not the payment").toBe("paused");
+      await m.act(a, x.agent, "resume");
+      expect(await state(x.agent)).toBe("live");
+      await m.act(a, x.agent, "remove");
+      await m.act(a, other.agent, "remove");
+    }
+  });
+
+  it("a refund of a double payment leaves the agent at work, and a removed agent stays removed", async () => {
+    const x = await live();
+    const twice = await m.pay(x.quote.reference, x.quote.due);
+    await m.pay(x.quote.reference, x.quote.due, { id: twice, status: "refunded", refunded: x.quote.due });
+    expect(await state(x.agent)).toBe("live");
+    await m.act(a, x.agent, "remove");
     await m.pay(x.quote.reference, x.quote.due, { id: x.payment, status: "refunded", refunded: x.quote.due });
-    expect(await notices(a)).toEqual(expect.arrayContaining([expect.stringContaining("cannot be switched on again")]));
-    expect((await m.rows(`SELECT state FROM wf.ws_made_agents WHERE id = $1`, [built.agent]))[0].state).toBe("live");
-    await m.act(a, built.agent, "pause");
-    expect(await code(m.act(a, built.agent, "resume"))).toBe("WF213");
-    expect(await code(m.switchOn(a, built.agent))).toBe("WF213");
-    await m.act(a, built.agent, "remove");
+    expect(await state(x.agent)).toBe("removed");
+  });
+
+  it("a refund and a resume at the same moment never block each other, and the agent ends paused", async () => {
+    const x = await live();
+    await m.act(a, x.agent, "pause");
+    const c = await db.pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(`SELECT 1 FROM wf.ws_payments WHERE provider_id = $1 FOR UPDATE`, [x.payment]); // the refund has begun
+      const resuming = code(m.act(a, x.agent, "resume"));
+      await sleep(300);
+      await c.query(`UPDATE wf.ws_made_agents SET name = name WHERE id = $1`, [x.agent]); // the agent is free to be paused
+      await c.query(`UPDATE wf.ws_payments SET status = 'refunded', refunded_paise = amount_paise WHERE provider_id = $1`, [x.payment]);
+      await c.query("COMMIT");
+      expect(await resuming).toBe("WF213");
+      expect(await state(x.agent)).toBe("paused");
+    } finally {
+      c.release();
+    }
   });
 
   it("a refund that arrives while a step is under way is waited for", async () => {

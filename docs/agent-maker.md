@@ -26,7 +26,7 @@ The database refuses to build, check, approve or switch on anything until the qu
 
 To give one free, use **Waive** on the accepted quote and write why. It is logged.
 
-A refund before the agent is first switched on stops the work. After that the agent stays, but cannot be switched on again or changed, and you are told in the dashboard events.
+A refund before the agent is first switched on stops the work. After that the agent is paused at once, and cannot be switched on again or changed until it is paid. A person switches it on again. If another full payment still covers it, it keeps working. You are told in the dashboard events.
 
 **Before real payments:** the program that runs the sync needs its own database login with `wf_human` and `wf_paysync`. The console's login must never get `wf_paysync`.
 

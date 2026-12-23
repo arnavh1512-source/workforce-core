@@ -192,7 +192,7 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Paid is one captured INR payment, nothing refunded, the quote's own reference, the full amount | `wf._wm_paid_by_money`; unique references | same |
 | No button, agent or owner function marks a quote paid: a payment counts only if the sync's login recorded it | `wf.ws_payments.from_sync`, role `wf_paysync` | same; `apps/test/db/workspace-maker-http.test.ts` |
 | Giving an agent free is a separate waiver with a reason, logged | `wf.ws_owner_maker_waive` | `workspace-maker.test.ts` |
-| A refund shuts the gate at once | the gate reads the payment every time, holding it | same |
+| A refund shuts the gate at once and pauses the agent | the gate reads the payment every time, holding it; `wf.workspace_payment_maker` | same |
 | A made agent holds only what the company confirmed, within fixed limits, and no other field | `wf._wm_definition_check` | `workspace-maker.test.ts`: "rights and limits" |
 | Confirmed rights, sent quotes and built versions cannot be changed | guard triggers | same |
 | A made agent only reads and proposes | its tools only read; `untrustedWithWrites` | `test/unit/maker.test.ts` |

@@ -65,6 +65,7 @@ DROP FUNCTION IF EXISTS wf._wm_tools(jsonb);
 DROP FUNCTION IF EXISTS wf._wm_permissions(jsonb);
 DROP FUNCTION IF EXISTS wf._wm_rights_ok(text, jsonb);
 DROP FUNCTION IF EXISTS wf._wm_gate(uuid);
+DROP FUNCTION IF EXISTS wf._wm_hold_money(uuid);
 DROP FUNCTION IF EXISTS wf._wm_paid(uuid);
 DROP FUNCTION IF EXISTS wf._wm_paid_by_money(uuid);
 DROP FUNCTION IF EXISTS wf.workspace_payment_source();

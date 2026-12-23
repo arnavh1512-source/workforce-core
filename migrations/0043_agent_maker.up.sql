@@ -177,6 +177,14 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
     WHERE q.id = p_quote AND q.state = 'accepted' AND w.withdrawn_at IS NULL)
 $$;
 
+-- Hold the request's payments, before touching its agent. A refund holds the payment and
+-- then pauses the agent, so taking them in this order means the two can never block each other.
+CREATE FUNCTION wf._wm_hold_money(p_request uuid) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
+BEGIN
+  PERFORM 1 FROM wf.ws_payments p JOIN wf.ws_quotes q ON q.reference = p.reference WHERE q.request_id = p_request ORDER BY p.provider_id FOR SHARE OF p;
+END $$;
+
 CREATE FUNCTION wf._wm_gate(p_request uuid) RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE v_quote uuid;
@@ -375,18 +383,25 @@ BEGIN
 END $$;
 
 CREATE FUNCTION wf.workspace_payment_maker() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
-DECLARE q wf.ws_quotes; r wf.ws_agent_requests;
+DECLARE q wf.ws_quotes; r wf.ws_agent_requests; v_agent uuid;
 BEGIN
   SELECT * INTO q FROM wf.ws_quotes x WHERE x.reference = NEW.reference AND x.state = 'accepted';
   IF q.id IS NULL THEN RETURN NULL; END IF;
   PERFORM wf._wm_note_paid(q.id);
-  -- Money taken back: the gate is shut again from this moment. Say so.
+  -- Money taken back: the gate is shut again from this moment, and an agent at work is paused
+  -- (unless another full payment or a waiver still covers it). Say so.
   IF TG_OP = 'UPDATE' AND (NEW.refunded_paise > OLD.refunded_paise OR (NEW.status = 'refunded' AND OLD.status <> 'refunded')) THEN
     SELECT * INTO r FROM wf.ws_agent_requests x WHERE x.id = q.request_id;
     PERFORM wf._wm_event('paymentTakenBack', q.company, r.id, q.id);
-    PERFORM wf._wm_tell(q.company, CASE WHEN EXISTS (SELECT 1 FROM wf.ws_made_agents a WHERE a.request_id = r.id AND a.switched_on_at IS NOT NULL)
-      THEN 'A payment for ' || wf._wm_name(r) || ' was refunded. It cannot be switched on again or changed until it is paid.'
-      ELSE 'A payment for ' || wf._wm_name(r) || ' was refunded. Work on it has stopped.' END);
+    IF NOT wf._wm_paid(q.id) THEN
+      UPDATE wf.ws_made_agents SET state = 'paused' WHERE request_id = r.id AND state = 'live' RETURNING id INTO v_agent;
+      IF v_agent IS NOT NULL THEN
+        PERFORM wf._ws_audit('workspace_maker_paused_by_refund', q.company, jsonb_build_object('agent', v_agent, 'quote', q.id, 'payment', NEW.provider_id));
+      END IF;
+      PERFORM wf._wm_tell(q.company, CASE WHEN EXISTS (SELECT 1 FROM wf.ws_made_agents a WHERE a.request_id = r.id AND a.switched_on_at IS NOT NULL)
+        THEN 'A payment for ' || wf._wm_name(r) || ' was refunded. It is paused, and cannot be switched on again or changed until it is paid.'
+        ELSE 'A payment for ' || wf._wm_name(r) || ' was refunded. Work on it has stopped.' END);
+    END IF;
   END IF;
   RETURN NULL;
 END $$;
@@ -692,6 +707,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); a wf.ws_made_agents; r wf.ws_agent_requests; v_version integer;
 BEGIN
   PERFORM wf._ws_admin(me);
+  PERFORM wf._wm_hold_money((wf._wm_agent(me, p_agent)).request_id);
   a := wf._wm_agent(me, p_agent);
   r := wf._wm_request(me, a.request_id);
   IF a.state = 'removed' THEN RAISE EXCEPTION 'not possible for this agent now' USING ERRCODE = 'WF218'; END IF;
@@ -713,6 +729,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); a wf.ws_made_agents; r wf.ws_agent_requests;
 BEGIN
   PERFORM wf._ws_admin(me);
+  PERFORM wf._wm_hold_money((wf._wm_agent(me, p_agent)).request_id);
   a := wf._wm_agent(me, p_agent);
   r := wf._wm_request(me, a.request_id);
   IF p_act = 'pause' AND a.state = 'live' THEN
