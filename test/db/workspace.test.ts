@@ -61,16 +61,32 @@ const SIGNED: Record<string, Signed> = {
   ws_file_undo: { args: () => [1], cross: () => [bFile.change] },
   ws_my_notices: { args: () => [] },
   ws_dismiss_notice: { args: () => [1], cross: () => [bNotice] },
+  // 0039: department dashboards and the Courier.
+  ws_parcel_send_file: { args: () => [bFile.id, "hr", ""], cross: () => [bFile.id, "hr", ""] },
+  ws_parcel_send_request: { args: () => ["sales", "hr", "t", ""], cross: () => ["secret_lab", "hr", "t", ""] },
+  ws_parcel_targets: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_courier: { args: () => ["sales", "inbox", null], cross: () => ["secret_lab", "inbox", null] },
+  ws_parcel: { args: () => [bParcel.id], cross: () => [bParcel.id] },
+  ws_parcel_content: { args: () => [bParcel.id], cross: () => [bParcel.id] },
+  ws_parcel_accept: { args: () => [bParcel.id, null], cross: () => [bParcel.id, null] },
+  ws_parcel_return: { args: () => [bParcel.id, "no"], cross: () => [bParcel.id, "no"] },
+  ws_parcel_withdraw: { args: () => [bParcel.id], cross: () => [bParcel.id] },
+  ws_parcel_undo: { args: () => [1], cross: () => [bParcel.change] },
+  ws_parcel_counts: { args: () => [] },
+  ws_dashboard: { args: () => ["sales"], cross: () => ["secret_lab"] },
 };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals"];
 let bChange: number;
 let bNotice: number;
 const bFile = { id: "", change: 0 };
+const bParcel = { id: "", change: 0 };
 beforeAll(async () => {
   bFile.id = await files(api).add(b.token, "sales", "beta.txt");
   bFile.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_file_changes WHERE company = 'beta'`))[0].id);
   bNotice = Number((await rows(`SELECT wf._ws_notify($1, 'file_arrived', 'for sid') AS id`, [bSales.id]))[0].id);
+  bParcel.id = (await api.member("ws_parcel_send_file", b.token, bFile.id, "hr", "")) as string;
+  bParcel.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_parcel_changes WHERE company = 'beta'`))[0].id);
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
 });
