@@ -43,6 +43,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 22. **Late monthly payments** (2026-12-23): a friendly reminder on the due date, another after 4 days, and after 7 days the company's custom agents pause. Files, people and the rest of the workspace stay open. When it is paid, they go on by themselves. Nobody is paused if our own payment check is not working. The owner can give a company more time. A company's month starts on the day it joins, so everyone always pays a full month.
 23. **Refunds** (2026-12-23): a refund of an agent's setup fee pauses that agent at once.
 
+24. **Expertise** (2026-12-23): every department's agent works with the expertise of an entry-level or mid-level employee in that job. Only the expertise: no extra screens or features. Whether a level is reached is known only after a test with a real model.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 

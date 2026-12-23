@@ -231,6 +231,16 @@ describe("every signed-in page and action, against other companies and other peo
     preview_answer: { path: "/feedback/1/answer" },
     answer: { path: "/feedback/1/answer-send", fields: [["text", "x"]], foreign: "/feedback/BETA/answer-send" },
     withdraw: { path: "/feedback/1/withdraw", foreign: "/feedback/BETA/withdraw" },
+    // Get help (ADR-0053); other companies' conversations are tried in workspace-help-http.test.ts.
+    "GET ^/help$": { path: "/help" },
+    "GET help thread": { path: `/help/t/${NONE}` },
+    help_preview: { path: "/help/preview" },
+    help_send: { path: "/help/send" },
+    help_reply_preview: { path: `/help/t/${NONE}/preview` },
+    help_reply_send: { path: `/help/t/${NONE}/send` },
+    help_forward: { path: `/help/t/${NONE}/forward` },
+    help_close: { path: `/help/t/${NONE}/close` },
+    help_reopen: { path: `/help/t/${NONE}/reopen` },
     // The Agent Maker (ADR-0052); other companies' things are tried in workspace-maker-http.test.ts.
     "GET ^/maker$": { path: "/maker" },
     "GET ^/maker/new$": { path: "/maker/new" },

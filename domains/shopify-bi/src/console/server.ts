@@ -150,6 +150,10 @@ export class ConsoleServer {
               c.res.end(JSON.stringify(body));
             },
             redirect: (to) => this.redirect(c.res, to),
+            download: (name, data) => {
+              c.res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, "_")}"`, "Content-Security-Policy": "default-src 'none'; sandbox", "Content-Length": String(data.length) });
+              c.res.end(data);
+            },
             form: () => this.form(c),
             multipart: async (limit) => {
               const m = await readMultipart(c.req, limit);

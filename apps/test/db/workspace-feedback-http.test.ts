@@ -191,7 +191,7 @@ describe("the owner's side", () => {
     expect([r.status, r.headers.get("content-type"), r.headers.get("cache-control")]).toEqual([200, "application/json; charset=utf-8", "no-store"]);
     expect(r.headers.get("access-control-allow-origin")).toBeNull();
     let d = JSON.parse(r.text);
-    expect(Object.keys(d).sort()).toEqual(["agentFees", "agentRequests", "events", "companies", "csrf", "decisions", "feedback", "generatedAt", "payments", "review", "reviewDue", "trainer", "training", "version"].sort());
+    expect(Object.keys(d).sort()).toEqual(["agentFees", "agentRequests", "events", "help", "companies", "csrf", "decisions", "feedback", "generatedAt", "payments", "review", "reviewDue", "trainer", "training", "version"].sort());
     expect(d.companies.map((x: object) => Object.keys(x).sort())).toEqual([["disabled", "id", "name", "since"], ["disabled", "id", "name", "since"]]);
     expect(Object.keys(d.feedback[0]).sort()).toEqual(["answer", "check", "company", "date", "id", "rating", "text", "topic"]);
     expect(r.text).not.toMatch(/Samsecretname|sam@acme|boss@|department"|98765 43210/);

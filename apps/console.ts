@@ -10,6 +10,7 @@ import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
 import { ConsoleServer } from "../domains/shopify-bi/src/console/server.ts";
 import { TestRunner } from "../domains/shopify-bi/src/console/test-runs.ts";
 import { domainPages } from "./pages.ts";
+import { sweepHelp } from "../src/help/owner.ts";
 
 /**
  * The composition root (ADR-0033): the only place that wires several domains
@@ -27,6 +28,8 @@ import { domainPages } from "./pages.ts";
  *   WF_WORKSPACE_URL          address of the company site, for invite links on the Companies pages (ADR-0042)
  *   WF_BI_CUSTOMER_KEY        key for customer references in uploaded exports (`openssl rand -hex 32`);
  *                             without it an export with customer ids is refused (ADR-0045)
+ *   WF_HELP_KEY               key file for help attachments (default ~/.workforce/help-attachments.key),
+ *                             the same one the company site uses; never the master key of company files
  *   PG* / DATABASE_URL        database connection: a console login from `pnpm console:login`,
  *                             never a superuser or the schema owner (the console refuses to start)
  * Fakes and fixtures only: no real source or provider is built.
@@ -58,7 +61,12 @@ const bindHost = process.env.WF_CONSOLE_HOST ?? defaultHost;
 const port = await server.listen(Number(process.env.WF_CONSOLE_PORT ?? 4800), bindHost, { allowNonLoopback: process.env.WF_CONSOLE_ALLOW_NON_LOOPBACK === "1" });
 const resumed = await testRunner.resume();
 console.log(`operator console on http://${bindHost}:${port} (${clients.all().length} clients${resumed.length ? `; resumed ${resumed.length} unfinished test runs` : ""})`);
+// The Help Agent's watch (ADR-0053): stopped agents, failures, caps, and attachments past their 30 days.
+const watch = () => void sweepHelp(pool, operator.username).catch((err: Error) => console.error(`help watch failed: ${err.message.slice(0, 300)}`));
+watch();
+const watching = setInterval(watch, 5 * 60_000);
 const stop = async () => {
+  clearInterval(watching);
   await testRunner.stop();
   await server.close();
   await pool.end();

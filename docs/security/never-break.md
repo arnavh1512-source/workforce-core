@@ -212,6 +212,19 @@ On 2026-12-23, 31 breaks were made one at a time (database rules, runtime, gatew
 | An admin sees no name or content of another's Inbox file before a recorded Show, which an active person is told of | `wf.ws_left_person`, `wf.ws_left_content` | `test/db/workspace-left.test.ts`: "what an admin sees" |
 | A handover can be undone only while nothing was done with the files | `wf._ws_left_undo` | `test/db/workspace-left.test.ts`: "handing over" |
 
+## Help Agent (ADR-0053)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A conversation is seen by the person and their company's admins only; only the writer changes it | `wf._wh_thread`, `wf._wh_own` | `test/db/workspace-help.test.ts`; `workspace-help-http.test.ts` |
+| The owner sees only what was passed on, and no user id or name; a held conversation is shown by no owner function | `wf._wh_owner_thread`, `wf.ws_owner_help_box` | same |
+| Text is masked and secrets removed before storing; unmasked text and extra facts are refused | `src/help/agent.ts`, `wf._wh_text`, `wf._wh_context` | `test/unit/help.test.ts`; same database tests |
+| The agent writes no sentence of its own, promises no time or money and asks for no secret | codes in `ws_help_threads`; fixed texts | `test/unit/help.test.ts` |
+| Nothing is sent that was not shown; a file only when chosen and ticked | `src/workspace/help-routes.ts` | `workspace-help-http.test.ts` |
+| A file is encrypted under the help key, opened only by the owner, listed in Changes, emptied 30 days after closing | `src/help/attachment.ts`, `wf.ws_owner_help_file`, `wf.ws_owner_help_sweep` | both |
+| No reply is sent by itself | the only writer is `wf.ws_owner_help_reply`, behind a POST with the form token | `workspace-help-http.test.ts` |
+| Alerts hold ids, never content, grouped and not raised twice | `wf._wh_alert` | `test/db/workspace-help.test.ts` |
+| An urgent message gets through the flood limits | `wf.ws_help_send` | same |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

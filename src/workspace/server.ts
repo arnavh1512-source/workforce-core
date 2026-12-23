@@ -4,6 +4,8 @@ import type { Pool } from "pg";
 import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile } from "../console/body.ts";
 import { html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
+import { helpRoutes } from "./help-routes.ts";
+import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
 import { guidePage } from "./guide-pages.ts";
@@ -32,6 +34,8 @@ export type WorkspaceOptions = {
   limiter?: AttemptLimiter;
   /** The master key file for company files (ADR-0043). Without it the site has no file pages. */
   masterKeyFile?: string;
+  /** The key file for help attachments (ADR-0053). Without it a message cannot carry a file. */
+  helpKeyFile?: string;
 };
 
 const SECURITY_HEADERS = {
@@ -119,7 +123,7 @@ export class WorkspaceServer {
     this.store = new WorkspaceStore(o.pool);
     this.limiter = o.limiter ?? new AttemptLimiter();
     this.server = createServer((req, res) => {
-      this.handle(req, res).catch((err) => this.fail(res, err));
+      this.handle(req, res).catch((err) => this.fail(res, err, req));
     });
     // A request is read as its files are dealt with, so 50 large ones may take longer than the usual 5 minutes.
     // Only a signed-in person's upload gets this long: see `arrivalMs` in handle().
@@ -130,6 +134,13 @@ export class WorkspaceServer {
     feedbackRoutes({
       store: this.store,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    helpRoutes({
+      store: this.store,
+      keyFile: o.helpKeyFile ?? null,
+      on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     });
@@ -183,7 +194,9 @@ export class WorkspaceServer {
       if ((err as { code?: string }).code === "WF150") throw err;
       return null;
     });
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop)));
+    const from = c.url.pathname.startsWith("/help") ? undefined : (safePage(c.url.pathname) ?? undefined);
+    const help = await this.store.helpStatus(c.session);
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }));
   }
   private cookie(name: string, value: string, maxAge: number): string {
     return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
@@ -194,7 +207,7 @@ export class WorkspaceServer {
     return origin === `${this.o.secureCookies ? "https" : "http"}://${req.headers.host}`;
   }
 
-  private fail(res: ServerResponse, err: unknown): void {
+  private fail(res: ServerResponse, err: unknown, req?: IncomingMessage): void {
     if (res.headersSent) {
       res.destroy();
       return;
@@ -209,7 +222,10 @@ export class WorkspaceServer {
     // Never show internals: the details go to this process's log, the page only a reference.
     const ref = randomBytes(4).toString("hex");
     console.error(`workspace error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
-    this.plain(res, 500, "Error", `Something went wrong (reference ${ref}). The details are in the site's log.`);
+    // For the owner's alerts: that it happened and its reference, nothing of what was asked for.
+    const session = req ? cookies(req).get("wfw_session") : undefined;
+    if (session) this.store.helpSiteError(session, ref).catch(() => {});
+    this.send(res, 500, view.signedOut("Error", html`<p class="warn">Something went wrong (reference ${ref}). The details are in the site's log.</p><p><a href="/help?ref=${ref}">Get help</a></p>`));
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

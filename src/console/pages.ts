@@ -24,6 +24,8 @@ export type PageContext = {
   /** Answers with data instead of a page, behind the same sign-in and host checks. */
   json(body: unknown): void;
   redirect(to: string): void;
+  /** Sends bytes as a download that the browser never opens or runs. `name`: plain letters, digits, dot and dash. */
+  download?(name: string, data: Buffer): void;
   /** Reads a form and checks its CSRF token; on a bad token the 403 is already sent and this returns null. */
   form(): Promise<Map<string, string[]> | null>;
   /** Reads a multipart upload (text fields and at most one file) and checks its CSRF token, as form(). */

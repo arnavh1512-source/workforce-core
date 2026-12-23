@@ -11,6 +11,8 @@ Everything that happens is **made up** until a live feed is connected, and the p
 - Cards: approvals, the File Sorter's questions and at most one idea from the Advisor. Never more than three.
 - The chat sends "where is ..." and "how do I ..." to the Guide, who walks there with a dotted trail.
 
+**Get help** (bottom left) opens the company site's help page, where a person writes to the maker of the app (ADR-0053). Its address is in `index.html`.
+
 ## Run it
 
 Serve the folder and open it (modules do not load from `file://`):

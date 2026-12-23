@@ -117,7 +117,9 @@ async function demo(name: string): Promise<void> {
     cleanups.push(() => rm(keyDir, { recursive: true, force: true }));
     const masterKeyFile = join(keyDir, "master.key");
     createKeyFile(masterKeyFile);
-    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile });
+    const helpKeyFile = join(keyDir, "help.key");
+    createKeyFile(helpKeyFile);
+    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile, helpKeyFile });
     const workspaceUrl = `http://${bind.workspace}:${await listening(workspace, () => workspace.listen(Number(process.env.WF_DEMO_PORT ?? 4810), bind.workspace))}`;
     cleanups.push(() => workspace.close());
 
@@ -130,7 +132,7 @@ async function demo(name: string): Promise<void> {
     const operatorPassword = randomBytes(12).toString("base64url");
     const console_ = new ConsoleServer({
       pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "operator", passwordHash: await hashPassword(operatorPassword) },
-      pages: domainPages(consolePool, { clients: () => [], workspaceUrl }),
+      pages: domainPages(consolePool, { clients: () => [], workspaceUrl, helpKeyFile }),
     });
     const consoleUrl = `http://${bind.console}:${await listening(console_, () => console_.listen(Number(process.env.WF_DEMO_CONSOLE_PORT ?? 4800), bind.console))}`;
     cleanups.push(() => console_.close());
@@ -160,6 +162,7 @@ async function demo(name: string): Promise<void> {
     const inbox = await seedDemoInbox(demoFiles, session);
     await sortOnce(agentPool);
     const made = await seedDemoFeedback(store, session, consolePool, company);
+    await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});
     const reset = newToken();
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
@@ -180,6 +183,7 @@ ${people.map((p) => `  User    ${p.email} (${p.departments.join(", ")})   ${p.li
 Operator console:           ${consoleUrl}
   username operator   password ${operatorPassword}
   The company is under Companies; the final review and payments under Feedback review.
+  Messages from Get help, and the system's alerts, are under Messages.
 
 This is a throwaway database: ${name}
 Stop both sites with Ctrl-C, then remove it with:

@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { overview } from "../maker/owner.ts";
+import { helpBox, sweepHelp } from "../help/owner.ts";
 import { feed } from "./feed.ts";
 import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan, type Dashboard, type Improvement } from "./owner.ts";
 import { KINDS, TOPICS, type Kind, type Topic } from "./topics.ts";
@@ -120,7 +121,7 @@ export function ownerPages(pool: Pool): DomainPages {
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },
-      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => c.json(feed(await dashboard(pool), c.csrf, await overview(pool))) },
+      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => { await sweepHelp(pool, c.operator); c.json(feed(await dashboard(pool), c.csrf, await overview(pool), await helpBox(pool))); } },
       post("check", reviewPage, "/owner", "feedback_check", (c) => checkFeedback(pool, c.operator)),
       post("review", reviewPage, "/owner", "feedback_review", (c) => makeReview(pool, c.operator)),
       post("improvements/(\\d{1,15})/decide", reviewPage, "/owner", "feedback_decide", (c, f) => decide(pool, c.operator, Number(c.params[0]), field(f, "decision"), field(f, "reason"))),

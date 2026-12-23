@@ -120,6 +120,17 @@ Every signed-in page has **Give feedback**. It is shared with the maker of the a
 
 For a weekly review on your own database, run `pnpm feedback:weekly` with the console's database login.
 
+## Get help
+Every signed-in page has **Get help**. A person writes what is wrong, picks how bad it is, sees exactly what will be sent, and may attach one file. The Help Agent answers from the Guide when it is sure; otherwise, or when they say it did not help, it reaches you. Your side is **Messages** in the console ([ADR-0053](adr/0053-help-agent.md)).
+
+**Try it** (in the demo above):
+1. As the Sales user press **Get help**, write "upload of my sheet fails", choose **I can't work**, press **Show what will be sent**, pick a picture, tick the box, send.
+2. In the console open **Messages**: it is first, marked URGENT. Open it, start from a draft, change the words, **Send**. Download the file; the demo company's admin sees that under **Changes**.
+3. Press **Mark as known problem** with a status text; the user sees it. Write an **Outage note**; every company page shows it. Take it down.
+4. As the Sales user ask "How do I change my password?" as **A question**: it is answered at once and does not reach you until they press **This did not help**.
+
+Attachments use a key file of their own (`~/.workforce/help-attachments.key`, or `WF_HELP_KEY`), made when the company site first starts. Back it up with the master key.
+
 ## Before real companies use it
 It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
 

@@ -1,7 +1,7 @@
 import { uploadForm } from "./agent-pages.ts";
 import { agentBar, agentCards, AGENT_STYLE } from "./key-agents.ts";
 import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
-import type { AgentCounts, Change, Department, Me, Notice, Person, State, StopStatus } from "./store.ts";
+import type { AgentCounts, Change, Department, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
@@ -11,7 +11,7 @@ export const STYLE = `${CSS}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
-const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ["/maker", "Our agents"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
+const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/account", "My account"], ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */
@@ -27,8 +27,10 @@ export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? "The app's owner" : "A company admin"} stopped them${s.at ? html` on ${minute(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
-export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "") =>
-  layout(title, html`${stop}${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me), top: agentBar(counts) });
+export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }) =>
+  layout(title, html`${stop}${help.outage ? html`<p class="warn">From the maker of the app: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
+    ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
+    : ""}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me, help), top: agentBar(counts) });
 
 /** A company admin's switch for their own company. */
 export function stopPage(me: Me, s: StopStatus, notice?: Safe): Safe {
@@ -121,6 +123,7 @@ const WHAT: Record<string, string> = {
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",
+  help_file_sent: "Sent a file with a help message to the maker of the app", help_file_opened: "The app's owner opened a file sent with a help message", help_file_deleted: "A file sent with a help message was deleted",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
 
@@ -135,6 +138,7 @@ function words(s: State | null, names: Map<string, string>): string {
   if (s.file !== undefined) out.push(`file ${s.file}`);
   if (s.parcel !== undefined) out.push(`parcel ${s.parcel}`);
   if (s.agent !== undefined) out.push(`agent: ${s.agent}`);
+  if (s.help !== undefined) out.push(`help conversation ${s.help}`);
   if (s.limit !== undefined) out.push(`${s.limit} questions a day`);
   if (s.reason) out.push(`reason: ${s.reason}`);
   if (s.files !== undefined) out.push(`${s.files} file(s)`);
@@ -147,7 +151,7 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
   const rows = changes.map((c) => [
     c.id,
     new Date(c.at).toISOString().replace("T", " ").slice(0, 19) + " UTC",
-    c.by ?? (c.action === "owner_reset_link_made" ? "The app's owner" : "The operator"),
+    c.by ?? (c.action === "owner_reset_link_made" || c.action.startsWith("help_file_") ? "The app's owner" : "The operator"),
     c.action === "owner_reset_link_made"
       ? `${WHAT[c.action]} for ${c.target}. Reason: ${c.after?.reason}`
       : `${WHAT[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,

@@ -19,7 +19,7 @@ export const tokenHash = (token: string) => createHash("sha256").update(token).d
 export type Department = { slug: string; name: string };
 export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[] };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
-export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number; files?: number; to?: string };
+export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number; help?: string; files?: number; to?: string };
 export type LeftPerson = { id: string; name: string; email: string; status: string; count: number };
 export type Left = { person: { id: string; name: string; email: string; status: string }; count: number; shown: boolean; files: Array<{ kind: string; size: number; addedAt: string; id: string | null; name: string | null }> };
 export type ParcelStatus = "new" | "accepted" | "returned" | "withdrawn";
@@ -37,6 +37,15 @@ export type Change = { id: number; at: string; action: string; by: string | null
 
 export type MyFeedback = { id: number; date: string; rating: number; topic: string; text: string; withdrawn: boolean; question: string | null; answer: string | null; inReview: boolean };
 export type CompanyFeedback = { id: number; date: string; rating: number; topic: string; text: string | null; answer: string | null; withdrawn: boolean };
+
+export type HelpStatus = { unread: number; outage: string | null };
+export type HelpRow = { id: string; severity: string; state: "open" | "closed"; date: string; mine: boolean; by: string | null; first: string; unread: boolean };
+export type HelpThreadView = {
+  id: string; severity: string; state: "open" | "closed"; area: string; symptom: string; topic: string | null; asks: string[]; context: Record<string, string>;
+  date: string; sent: boolean; closedBy: string | null; mine: boolean; by: string | null;
+  known: { status: string; resolved: boolean } | null; file: { kind: string; size: number; deleted: boolean } | null;
+  messages: Array<{ id: number; author: "person" | "owner"; text: string | null; at: string; read: boolean }>;
+};
 
 export class WorkspaceStore {
   private readonly pool: Pool;
@@ -140,6 +149,17 @@ export class WorkspaceStore {
   madeAgents = (session: string) => this.call<MadeAgent[]>("ws_maker_agents", tokenHash(session));
   decideQuote = (session: string, quote: string, accept: boolean) => this.call<void>("ws_maker_quote_decide", tokenHash(session), quote, accept);
   switchOnAgent = (session: string, agent: string, department: string) => this.call<void>("ws_maker_switch_on", tokenHash(session), agent, department);
+  // ---- the Help Agent (ADR-0053). The text is masked before it gets here. ----
+  helpSend = (session: string, severity: string, text: string, d: { area: string; symptom: string; topic: string | null; asks: string[] }, context: Record<string, string>) =>
+    this.call<{ thread: string; appended: boolean; held: boolean }>("ws_help_send", tokenHash(session), severity, text, d.area, d.symptom, d.topic, d.asks, JSON.stringify(context));
+  helpReply = (session: string, thread: string, text: string) => this.call<void>("ws_help_reply", tokenHash(session), thread, text);
+  helpForward = (session: string, thread: string) => this.call<void>("ws_help_forward", tokenHash(session), thread);
+  helpState = (session: string, thread: string, open: boolean) => this.call<void>("ws_help_state", tokenHash(session), thread, open);
+  helpFileAdd = (session: string, thread: string, id: string, kind: string, version: number, nonce: Buffer, content: Buffer) => this.call<void>("ws_help_file_add", tokenHash(session), thread, id, kind, version, nonce, content);
+  helpList = (session: string) => this.call<HelpRow[]>("ws_help_list", tokenHash(session));
+  helpThread = (session: string, thread: string) => this.call<HelpThreadView>("ws_help_thread", tokenHash(session), thread);
+  helpStatus = (session: string) => this.call<HelpStatus>("ws_help_status", tokenHash(session));
+  helpSiteError = (session: string, ref: string) => this.call<void>("ws_help_site_error", tokenHash(session), ref);
   agentAct = (session: string, agent: string, act: "pause" | "resume" | "undo" | "remove") => this.call<void>("ws_maker_act", tokenHash(session), agent, act);
 }
 

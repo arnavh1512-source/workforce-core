@@ -124,7 +124,18 @@ const SIGNED: Record<string, Signed> = {
   ws_left_show: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
   ws_left_content: { args: () => [bAgent.item], adminOnly: true, cross: () => [bAgent.item] },
   ws_left_handover: { args: () => [aSales.id, aHr.id], adminOnly: true, cross: () => [bSales.id, aHr.id] },
+  // 0045: the Help Agent; its own rules are in workspace-help.test.ts.
+  ws_help_send: { args: () => ["question", "made-up", "other", "other", null, [], "{}"] },
+  ws_help_reply: { args: () => [bHelp, "more"], cross: () => [bHelp, "more"] },
+  ws_help_forward: { args: () => [bHelp], cross: () => [bHelp] },
+  ws_help_state: { args: () => [bHelp, false], cross: () => [bHelp, false] },
+  ws_help_file_add: { args: () => [bHelp, bHelp, "png", 1, Buffer.alloc(12), Buffer.alloc(20)], cross: () => [bHelp, bHelp, "png", 1, Buffer.alloc(12), Buffer.alloc(20)] },
+  ws_help_list: { args: () => [] },
+  ws_help_thread: { args: () => [bHelp], cross: () => [bHelp] },
+  ws_help_status: { args: () => [] },
+  ws_help_site_error: { args: () => ["0a1b2c3d"] },
 };
+let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
@@ -134,7 +145,9 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
   "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
   "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",
-  "ws_owner_maker_waive", "ws_owner_maker_unwaive", "ws_owner_maker_build", "ws_owner_maker_check", "ws_owner_maker_approve", "ws_owner_maker_overview"];
+  "ws_owner_maker_waive", "ws_owner_maker_unwaive", "ws_owner_maker_build", "ws_owner_maker_check", "ws_owner_maker_approve", "ws_owner_maker_overview",
+  "ws_owner_help_box", "ws_owner_help_thread", "ws_owner_help_reply", "ws_owner_help_take_back", "ws_owner_help_state", "ws_owner_help_known", "ws_owner_help_unknown",
+  "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages"];
 let bFeedback: number;
 let bChange: number;
 let bNotice: number;
@@ -152,6 +165,7 @@ beforeAll(async () => {
   await x.drop(b.token, "sales", "beta-asked.txt");
   bAgent.question = await x.ask((await x.claim())!, ["sales", "hr"]);
   bFeedback = Number(await api.member("ws_feedback_send", b.token, 2, "files", "made-up complaint"));
+  bHelp = ((await api.member("ws_help_send", bSales.token, "annoying", "made-up trouble", "other", "other", null, [], "{}")) as { thread: string }).thread;
   const made = maker(db.pool, api);
   await made.prices();
   const paid = await made.paid(b);

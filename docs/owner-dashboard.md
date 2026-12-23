@@ -49,6 +49,8 @@
 | `/owner/plans/<company>` | `base`, `perDepartment` (rupees, such as 1500.50), `departments`, `reference` |
 | `/owner/plan-changes/<id>/undo` | |
 
+The Help Agent's actions are under `/help` (ADR-0053). On an owner's town, `helpMessage` rings the red phone at the help desk and `helpAnswered` quiets it; that town is not on this branch.
+
 The Agent Maker's actions are under `/maker` ([agent-maker.md](agent-maker.md)). A payment carrying a quote's reference is not listed as unmatched. On an owner's town, `agentReady` is the moment a new agent walks out of the workshop; that town is not on this branch.
 
 ## Connecting Razorpay later
