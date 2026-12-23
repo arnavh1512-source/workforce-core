@@ -60,6 +60,7 @@ const SIGNED: Record<string, Signed> = {
   ws_file_history: { args: () => [bFile.id, null], cross: () => [bFile.id, null] },
   ws_file_undo: { args: () => [1], cross: () => [bFile.change] },
   ws_my_notices: { args: () => [] },
+  ws_files_seen: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_dismiss_notice: { args: () => [1], cross: () => [bNotice] },
   // 0039: department dashboards and the Courier.
   ws_parcel_send_file: { args: () => [bFile.id, "hr", ""], cross: () => [bFile.id, "hr", ""] },

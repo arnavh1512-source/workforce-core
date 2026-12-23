@@ -27,7 +27,7 @@ export type Parcel = ParcelFacts & { from: Department; to: Department; file: { n
 export type Courier = { department: Department; parcels: ParcelRow[]; more: boolean };
 export type Activity = { at: string; action: string; title: string | null; file: string | null; parcel: string | null; by: string };
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
-export type Notice = { id: number; at: string; kind: string; text: string };
+export type Notice = { id: number; at: string; kind: string; text: string; department: string | null };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
 export class WorkspaceStore {
@@ -66,6 +66,8 @@ export class WorkspaceStore {
   disableUser = (session: string, user: string) => this.call<string>("ws_disable_user", tokenHash(session), user);
   enableUser = (session: string, user: string) => this.call<string>("ws_enable_user", tokenHash(session), user);
   myNotices = (session: string) => this.call<Notice[]>("ws_my_notices", tokenHash(session));
+  /** I opened the department: its new files are not news any more. */
+  filesSeen = (session: string, department: string) => this.call<void>("ws_files_seen", tokenHash(session), department);
   dismissNotice = (session: string, notice: number) => this.call<void>("ws_dismiss_notice", tokenHash(session), notice);
   listChanges = (session: string, before: number | null) => this.call<Change[]>("ws_list_changes", tokenHash(session), before);
   undo = (session: string, change: number) => this.call<string>("ws_undo", tokenHash(session), change);

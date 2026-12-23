@@ -1,0 +1,21 @@
+# Worst cases: what could go wrong, and are we ready?
+
+A living list. Every review adds to it. "Ready" means it was tried and there is a test or a practised run.
+
+| # | What could go wrong | Today | What to do | When |
+|---|---|---|---|---|
+| 1 | The server or its disk is lost | Not ready: no backups | Encrypted daily backups in a second place, the master key backed up apart from them, and a restore practised every month | Before the pilot |
+| 2 | The master key for files is lost | Files could never be opened again. The docs say to back it up; nothing checks | A check that warns until a backup is confirmed, and a sealed copy with a second trusted person | Before the pilot |
+| 3 | An agent does harm at speed | Partly: changes need approval and can be undone, spending is capped | One "stop everything" switch for the owner, and one per company for its admin | Next |
+| 4 | A user's account is stolen | Partly: sessions end, resets are announced | Two-step sign-in, a notice for a sign-in from a new device, a limit on mass downloads | Before the pilot |
+| 5 | One company sees another's data | Tested on every function; not checked by an outsider | Outside security test, and a daily self-check that tries to cross and alerts if it can | Before the first sale |
+| 6 | Anthropic is down, or changes prices or a model | Partly: retries, checkpoints, prices in one file | Work waits and says so; tell companies; a tested second model per job | Before the pilot |
+| 7 | A company's API key leaks or is misused | Keys are not built yet | Encrypted, never shown again, one-click removal, alert on unusual use | With step 1.4 |
+| 8 | A file tries to trick an agent | Tested with made-up attacks | Keep a growing set of attack files and run it before every release | Every release |
+| 9 | An agent gives wrong tax, legal or money advice | Partly: sources, checks, "ask a professional" | Expert review of those playbooks, clear wording in the contract, insurance | Before the first sale |
+| 10 | A company wants to leave or asks for deletion | Not ready: files go to a bin only | Export everything, then delete for good with a certificate and a waiting period | Before the pilot |
+| 11 | A data leak happens | Not ready | A written plan: who does what in the first hour, whom to tell and by when, practised once | Before the pilot |
+| 12 | The owner is ill, travelling or unreachable | Not ready: one person knows it all | A trusted second person, a sealed access envelope, a short "how to run it" guide | Before the first sale |
+| 13 | An update breaks the system | Good: tests, rollbacks | A copy of the system to try updates on first, and one-step return to the last version | With hosting |
+| 14 | A company does not pay, or disputes a charge | Being built | Reminders, a grace period, then read-only access; never delete data over a bill | With payments |
+| 15 | Many companies at once make it slow | Not measured | A load test with 100 made-up companies | After all is built |

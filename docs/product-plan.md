@@ -27,6 +27,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 14. **The screen crawler** (2026-12-23, no longer on hold): a small 3D anime character that walks around the person's own screen. Clicking it opens the dashboard. It shows only how many things are waiting, and never reads the screen, keyboard or files. iPhones do not allow a character over other apps, so there it is a home-screen widget.
 
+15. **New files are announced** (2026-12-23). When a department gets a new file, everyone in it and every company admin is told, except the person who put it there. Many files make one notice, and it never names the file.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 

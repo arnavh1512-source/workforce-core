@@ -4,15 +4,19 @@ import type { Change, Department, Me, Notice, Person, State } from "./store.ts";
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
 .cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
+
+.note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note p{margin:.2rem 0}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}`;
 
 const PRODUCT = "Workforce";
 const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
+/** These are warnings; every other notice is news. */
+const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page until dismissed. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe =>
-  html`${list.map((n) => html`<div class="warn"><p>${n.text}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
+  html`${list.map((n) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
 export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = []) =>
   layout(title, html`${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me) });
 

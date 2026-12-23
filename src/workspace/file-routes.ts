@@ -65,6 +65,8 @@ export function fileRoutes(site: FileSite): void {
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
     // The summary tops the department's page itself, not a search or an older page of files.
     const top = query || c.url.searchParams.has("before") ? undefined : summary(await site.store.dashboard(c.session, c.params[0]!));
+    // Only the page that lists the newest files counts as having seen them.
+    if (top) await site.store.filesSeen(c.session, c.params[0]!);
     await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, top));
   });
   on("POST", `/d/(${SLUG})/files`, async (c) => {
