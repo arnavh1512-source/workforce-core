@@ -178,7 +178,9 @@ describe("cost", () => {
   it.each([
     ["digits", "1"], ["spaced digits", "12 "], ["dotted digits", "1."], ["groups of 4", "4111 "], ["commas", "1,22"], ["letters", "ABCPE"], ["letters and digits", "ABCPE1234"], ["user names", "a."], ["at signs", "a@"], ["labels", "a/c "], ["labels and digits", "a/c 1 "], ["masks", "XXXX"], ["brackets", "(98) "], ["Hindi digits", "९८ "], ["dashes", "--"], ["year numbers", "A2026"], ["dates", "16/11/2026-"], ["spaces", " "],
   ])("grows with the length: %s", (_what, unit) => {
-    const time = (n: number) => { const t = unit.repeat(Math.ceil(n / unit.length)); let best = Infinity; for (let i = 0; i < 3; i++) { const s = performance.now(); maskSensitive(t); best = Math.min(best, performance.now() - s); } return best; };
+    // This thread's own processor time, so other programs on the machine do not count.
+    const cpu = () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; };
+    const time = (n: number) => { const t = unit.repeat(Math.ceil(n / unit.length)); let best = Infinity; for (let i = 0; i < 5; i++) { const s = cpu(); maskSensitive(t); best = Math.min(best, cpu() - s); } return best; };
     time(5_000);
     const small = time(10_000), large = time(80_000);
     // 8 times the text: 8 times the time when linear, 64 when quadratic.

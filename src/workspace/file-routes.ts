@@ -12,7 +12,7 @@ export type FileSite = {
   files: WorkspaceFiles;
   /** `upload` is the most bytes a multipart body may have. */
   on(method: "GET" | "POST", path: RegExp, handler: (c: FileCtx) => Promise<void>, upload?: number): void;
-  show(c: FileCtx, title: string, body: Safe, status?: number): void;
+  show(c: FileCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
   bytes(res: ServerResponse, headers: Record<string, string>, data: Buffer): void;
   notFound(res: ServerResponse): void;
@@ -49,14 +49,14 @@ export function fileRoutes(site: FileSite): void {
         const code = (err as { code?: string }).code ?? "";
         const refused = err instanceof KindRefused ? ([400, err.message] as const) : err instanceof FileTooLarge ? REFUSED.WF162 : REFUSED[code];
         if (!refused) throw err;
-        site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/">Back to your departments</a></p>`, refused[0]);
+        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/">Back to your departments</a></p>`, refused[0]);
       }
     }, upload);
 
   on("GET", `/d/(${SLUG})`, async (c) => {
     const query = (c.url.searchParams.get("q") ?? "").slice(0, 200);
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
-    site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query));
+    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query));
   });
   on("POST", `/d/(${SLUG})/files`, async (c) => {
     if (!c.file || !c.file.fileName) throw new BadRequest("choose a file");
@@ -65,13 +65,13 @@ export function fileRoutes(site: FileSite): void {
   }, UPLOAD_LIMIT);
   on("GET", `/d/(${SLUG})/bin`, async (c) => {
     const page = await files.bin(c.session, c.params[0]!, uuidOr(c.url.searchParams.get("before")));
-    site.show(c, `${page.department.name}: bin`, view.binPage(c.me, page));
+    await site.show(c, `${page.department.name}: bin`, view.binPage(c.me, page));
   });
 
   on("GET", `/files/(${UUID})`, async (c) => {
     const f = await files.info(c.session, c.params[0]!);
     const preview = f.state === "active" && view.TEXT_KINDS.has(f.kind) ? view.textPreview((await files.open(c.session, f.id)).data) : null;
-    site.show(c, "File", view.filePage(c.me, f, preview));
+    await site.show(c, "File", view.filePage(c.me, f, preview));
   });
   on("GET", `/files/(${UUID})/download`, async (c) => {
     const f = await files.open(c.session, c.params[0]!);
@@ -88,7 +88,7 @@ export function fileRoutes(site: FileSite): void {
   on("GET", `/files/(${UUID})/history`, async (c) => {
     const before = c.url.searchParams.get("before");
     const h = await files.history(c.session, c.params[0]!, before && /^\d{1,15}$/.test(before) ? Number(before) : null);
-    site.show(c, "History", view.historyPage(c.me, h.file, h.changes));
+    await site.show(c, "History", view.historyPage(c.me, h.file, h.changes));
   });
 
   const act = (what: string, run: (c: FileCtx, id: string) => Promise<unknown>) =>

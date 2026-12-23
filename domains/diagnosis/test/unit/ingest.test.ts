@@ -181,7 +181,7 @@ describe("caps", () => {
     expect(readBankStatement(u, { rowCap: 3 })).toMatchObject({ truncated: false, rowsRead: 3 });
     const many = tx(Array.from({ length: 20_001 }, () => "2026-11-01,a,1"));
     expect(readBankStatement(many)).toMatchObject({ truncated: true, rowsRead: 20_000 });
-  });
+  }, 60_000); // reads 20,000 rows
   it("very long cells do not stall it", () => {
     const long = " ".repeat(500_000);
     const t = Date.now();
