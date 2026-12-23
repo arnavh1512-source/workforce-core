@@ -38,6 +38,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 20. **Main characters of the owner's town** (2026-12-23), all original designs: Ryo, a martial-arts hero, is the owner; Kaito, a spirit swordsman, is the Trainer; Noct, a dramatic mastermind, is the Feedback Agent; Mochi, a slime, follows the owner and is also the first screen crawler. Characters from existing anime are never part of the product. The owner can load private skins on their own copy; those stay outside the repository and are never shipped.
 
+21. **Sign-in with a fingerprint** (2026-12-23): passkeys on the companies' site and the owner's dashboard. On a computer without a sensor the browser shows a QR code to scan with a nearby phone. Fingerprints never reach us. The password stays as a backup at first, with one-time backup codes, a device list, and a new check before big actions. The web address must be final before the first company joins, because passkeys belong to it.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
