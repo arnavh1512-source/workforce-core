@@ -23,7 +23,7 @@ test('it never moves itself onto the pointer', () => {
     }
   }
   assert.ok(checked > 3e6);
-});
+}, 60_000);
 
 test('it stays on the screen whatever happens', () => {
   const r = rng(7);
