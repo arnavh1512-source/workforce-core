@@ -91,6 +91,12 @@ describe("the workspace demo", () => {
     expect((await sara(`/files/${id}`)).text).toContain("Starter pack");
     expect((await admin("/d/marketing")).text).toContain("Logo sample.png");
 
+    // Parcels in every status, and the one waiting for Sales is in its Courier.
+    expect((await sara("/")).text).toContain("1 new in the Courier");
+    expect((await sara("/d/sales/courier")).text).toContain("Sales team holiday dates");
+    const sent = await Promise.all(["sales", "hr", "marketing", "finance", "procurement", "front_desk"].map(async (d) => (await admin(`/d/${d}/courier?box=sent`)).text));
+    for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`<td>${status}</td>`);
+
     const operator = new ConsoleClient(/Operator console: +(http:\S+)/.exec(text)![1]!);
     expect(await operator.login("operator", /username operator +password (\S+)/.exec(text)![1]!)).toBe(303);
     expect((await operator.get("/companies")).text).toContain("Demo Company");

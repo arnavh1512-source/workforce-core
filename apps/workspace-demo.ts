@@ -8,7 +8,7 @@ import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
 import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
-import { seedDemoFiles } from "../src/workspace/demo-files.ts";
+import { seedDemoFiles, seedDemoParcels } from "../src/workspace/demo-files.ts";
 import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
@@ -150,7 +150,9 @@ async function demo(name: string): Promise<void> {
       await store.inviteUser(session, email, person, [...departments], false, token);
       people.push({ email, name: person, departments: [...departments], link: `${workspaceUrl}/invite/${token}` });
     }
-    const seeded = await seedDemoFiles(new WorkspaceFiles(memberPool, masterKeyFile), session);
+    const demoFiles = new WorkspaceFiles(memberPool, masterKeyFile);
+    const seeded = await seedDemoFiles(demoFiles, session);
+    const parcels = await seedDemoParcels(store, demoFiles, session);
     const reset = newToken();
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
@@ -159,6 +161,7 @@ async function demo(name: string): Promise<void> {
 Workspace (company users):  ${workspaceUrl}
 Company id:                 ${company}
 Sample files:               ${seeded} made-up files, spread over the departments
+Courier:                    ${parcels} made-up parcels: waiting, accepted, returned and withdrawn
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
   Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)

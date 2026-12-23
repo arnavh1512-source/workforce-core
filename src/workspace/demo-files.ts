@@ -1,4 +1,5 @@
 import type { WorkspaceFiles } from "./files.ts";
+import type { WorkspaceStore } from "./store.ts";
 
 /** A few made-up files for each department of a demo company. Every name and figure is invented. */
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaPj/HwAEhAKAR2nRlQAAAABJRU5ErkJggg==", "base64");
@@ -28,4 +29,16 @@ export async function seedDemoFiles(files: WorkspaceFiles, session: string): Pro
     }
   }
   return added;
+}
+
+/** A few made-up parcels, one or more in each status. Sent and decided by the demo's admin. */
+export async function seedDemoParcels(store: WorkspaceStore, files: WorkspaceFiles, session: string): Promise<number> {
+  const first = async (department: string) => (await files.list(session, department)).files.at(-1)!.id;
+  await store.sendFile(session, await first("sales"), "finance", "Please check the made-up prices.");
+  await store.sendRequest(session, "hr", "sales", "Sales team holiday dates", "A made-up request.");
+  await store.acceptParcel(session, await store.sendFile(session, await first("marketing"), "sales", "For the next made-up campaign."), null);
+  await store.acceptParcel(session, await store.sendRequest(session, "finance", "it", "A second screen", ""), "Ordered. (Made up.)");
+  await store.returnParcel(session, await store.sendFile(session, await first("procurement"), "finance", ""), "This is last year's list (made up).");
+  await store.withdrawParcel(session, await store.sendRequest(session, "front_desk", "it", "Printer is offline", "Fixed itself (made up)."));
+  return 6;
 }
