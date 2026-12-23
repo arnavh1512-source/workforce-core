@@ -265,7 +265,12 @@ export class WorkspaceServer {
     const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, this.o.arrivalMs ?? 60_000);
     slow.unref();
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.plain(res, 421, "Wrong host", "This site is not served under that host name.");
-    const url = new URL(req.url ?? "/", "http://workspace.local");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://workspace.local");
+    } catch {
+      return this.plain(res, 400, "Bad request", "That request could not be read.");
+    }
     for (const r of this.open) {
       const m = r.method === req.method ? r.path.exec(url.pathname) : null;
       if (m) return r.handler({ req, res, url, params: m.slice(1) });
