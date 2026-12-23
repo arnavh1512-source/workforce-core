@@ -2,7 +2,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { fromNotificationState, fromPowerStatus, catches, boundsFor, appFile, localise, policyFor } from '../desktop/logic.js';
+import { fromNotificationState, fromPowerStatus, catches, boundsFor, appFile, localise, policyFor, PACKED } from '../desktop/logic.js';
 import { createWindowsProbe } from '../desktop/win.js';
 import { createTokenStore } from '../desktop/token.js';
 import { readCounts } from '../desktop/feed.js';
@@ -38,6 +38,24 @@ test('the dashboard page is served with nothing from the internet and a matching
   const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1];
   assert.ok(policyFor(html).includes(`'sha256-${createHash('sha256').update(map).digest('base64')}'`));
   assert.match(policyFor(html), /default-src 'none'/); assert.doesNotMatch(policyFor(html), /unsafe-eval|https:/);
+});
+
+test('everything the app’s pages load is allowed and is put in the Windows folder', async () => {
+  const apps = new URL('../../', import.meta.url), seen = new Set(), todo = ['crawler/desktop/pages/pet.js', 'crawler/desktop/pages/panel.js', 'owner-town/js/main.js'];
+  for (const page of ['crawler/desktop/pages/pet.html', 'crawler/desktop/pages/panel.html', 'owner-town/index.html']) {
+    for (const [, href] of localise(await readFile(new URL(page, apps), 'utf8')).matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) todo.push(new URL(href, new URL(page, apps)).href.slice(apps.href.length));
+  }
+  while (todo.length) {
+    const file = todo.pop(); if (seen.has(file)) continue; seen.add(file);
+    assert.equal(appFile(`app://crawler/apps/${file}`), `apps/${file}`, `not allowed: ${file}`);
+    assert.ok(file.startsWith('crawler/desktop/') || PACKED.some((p) => file === p || file.startsWith(`${p}/`)), `not packed: ${file}`);
+    if (!file.endsWith('.js')) continue;
+    const code = await readFile(new URL(file, apps), 'utf8');
+    // the lines that import: the town's optional character packs are loaded another way, and are never ours to carry
+    for (const [, from] of code.matchAll(/^(?:import|export)\s[^'\n]*?from\s+'(\.[^']+)'/gm)) todo.push(new URL(from, new URL(file, apps)).href.slice(apps.href.length));
+  }
+  assert.ok(seen.size > 20, `${seen.size} files`);
+  assert.ok(!PACKED.includes('owner-town'), 'never the whole folder');
 });
 
 test('the token is only ever stored encrypted', async () => {

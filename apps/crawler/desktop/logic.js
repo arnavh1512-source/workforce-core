@@ -23,7 +23,9 @@ export function catches(cursor, bounds, box, held = false) {
 export const boundsFor = (origin, left, top, w, h) => ({ x: Math.round(origin.x + left), y: Math.round(origin.y + top), width: Math.round(w), height: Math.round(h) });
 
 export const HOST = 'crawler';
-const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/js\/[\w-]+\.js$/, /^apps\/owner-town\/(index\.html|town\.css|js\/[\w-]+\.js)$/];
+const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/(town\.css|js\/[\w-]+\.js)$/, /^apps\/owner-town\/(index\.html|owner\.css|js\/[\w-]+\.js)$/];
+/** What is copied out of apps/ into the Windows folder: named one by one, so nothing else in those folders comes along. */
+export const PACKED = ['crawler/js', 'crawler/crawler.css', 'town/js', 'town/town.css', 'owner-town/index.html', 'owner-town/owner.css', 'owner-town/js'];
 /** The file an app:// address may read, or null. Only the files the pages need. */
 export function appFile(url) {
   let u; try { u = new URL(url); } catch { return null; }

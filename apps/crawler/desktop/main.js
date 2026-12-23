@@ -22,7 +22,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 // every page is sandboxed. The one exception is a test run on Linux as root, where Chromium cannot sandbox at all
 if (!(process.platform === 'linux' && process.argv.includes('--no-sandbox'))) app.enableSandbox();
-if (process.env.CRAWLER_SMOKE) app.setPath('userData', join(process.env.CRAWLER_SMOKE, 'userData'));
+if (process.env.CRAWLER_SMOKE && !app.isPackaged) app.setPath('userData', join(process.env.CRAWLER_SMOKE, 'userData'));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 const fileFor = (rel) => rel.startsWith('vendor/') ? join(here, 'node_modules/three/build', rel.slice(7)) : join(ROOT, rel);

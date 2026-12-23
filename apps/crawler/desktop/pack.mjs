@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadArtifact } from '@electron/get';
 import { createPackageWithOptions } from '@electron/asar';
 import { flipFuses, FuseVersion, FuseV1Options } from '@electron/fuses';
+import { PACKED } from './logic.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), apps = join(here, '../..'), out = join(here, '../dist'), cache = join(here, '../.cache');
 const require = createRequire(import.meta.url), json = async (f) => JSON.parse(await readFile(f, 'utf8'));
@@ -32,7 +33,7 @@ run('unzip', ['-q', zip, '-d', folder]);
 
 // the same layout as the repository, holding only what the app reads
 const put = async (from, to, filter) => cp(from, join(staging, to), { recursive: true, filter });
-for (const d of ['crawler/js', 'crawler/crawler.css', 'town/js', 'owner-town']) await put(join(apps, d), `apps/${d}`);
+for (const d of PACKED) await put(join(apps, d), `apps/${d}`);
 const desk = 'apps/crawler/desktop';
 for (const f of ['main.js', 'logic.js', 'win.js', 'token.js', 'feed.js', 'preload.cjs', 'config.json', 'pages']) await put(join(here, f), `${desk}/${f}`);
 for (const f of ['package.json', 'LICENSE', 'build/three.module.min.js', 'build/three.core.min.js']) await put(join(here, 'node_modules/three', f), `${desk}/node_modules/three/${f}`);

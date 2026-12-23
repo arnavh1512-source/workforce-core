@@ -1,16 +1,22 @@
-How to try the helper on Windows 10 or 11
+How to try the screen helper on Windows 10 or 11
 
-1. Right click Crawler-win-x64.zip, choose Properties, tick "Unblock" if it is there, then "Extract All".
-2. Open the folder and double click Crawler.exe.
-3. Windows may say "Windows protected your PC" because the app is not signed. Press "More info", then "Run anyway".
-   Only do this for the file you got from us.
-4. A small character appears at the bottom right of the screen, and a pink face appears by the clock
+1. Right click crawler-windows.zip and choose Properties. If there is an "Unblock" box, tick it and press OK.
+2. Right click the zip again, choose "Extract All", then Extract.
+3. Open the folder Crawler-win-x64 and double click Crawler.exe (it may show as just "Crawler").
+4. Windows will likely say "Windows protected your PC", because the app is not signed.
+   Press "More info", then "Run anyway". Only do this for the file you got from us.
+5. Mochi appears at the bottom right of your screen, and a small face by the clock
    (press the little ^ arrow if you do not see it).
-5. Try: click it (opens the example dashboard). Drag it up and let go. Right click it.
-   After half a minute it shows the sign with an example number.
-6. Play a full screen video or slideshow: it should disappear, and come back afterwards.
-7. To close it: right click it, or the pink face, and choose Quit.
 
-Everything it shows is made up: nothing is connected yet.
-To remove it: Quit, then delete the folder. (Settings are in %APPDATA%\Crawler.)
-If you ticked "Start when my computer starts", untick it first.
+Things to try
+- Click Mochi: it opens the example dashboard.
+- Drag it up and let go. Right click it for the menu (ask, quiet, size, character, hide, quit).
+- After half a minute it shows a sign with an example number.
+- Right click the face by the clock, "Try with made-up numbers", "5 waiting, 2 urgent".
+- Play a full screen video or a slideshow: Mochi should disappear, then come back afterwards.
+
+To close it: right click Mochi or the face, and choose Quit.
+To remove it: Quit, then delete the folder. Its settings are in %APPDATA%\Crawler.
+If you ticked "Start when my computer starts", untick that first.
+
+Every number you see is made up: it is not connected to your dashboard yet.

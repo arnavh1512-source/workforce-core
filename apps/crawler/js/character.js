@@ -35,7 +35,7 @@ function paintCard(g, text, urgent) {
   g.fillText(text, 168, urgent ? 98 : 127);
   if (!urgent) return;
   g.beginPath(); g.roundRect(46, 154, 244, 46, 23); g.fillStyle = '#fffaf1'; g.fill();
-  g.fillStyle = '#b4301c'; g.font = `700 34px ${FONT}`; g.fillText(`${urgent} urgent`, 168, 178);
+  g.fillStyle = '#b4301c'; g.font = `700 42px ${FONT}`; g.fillText(`${urgent} urgent`, 168, 179);
   g.beginPath(); g.arc(296, 46, 36, 0, Math.PI * 2); g.fillStyle = '#ffc93d'; g.fill();
   g.fillStyle = '#4a2a00'; g.font = `700 54px ${FONT}`; g.fillText('!', 296, 49);
 }
@@ -60,7 +60,7 @@ export function createCharacter(canvas) {
   })));
   shade.position.set(0, -0.04, -3); scene.add(shade);
 
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.64), flat(null));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.0), flat(null));
   sign.renderOrder = 3; sign.material.depthTest = false; sign.visible = false; scene.add(sign);
   let signShown = '';
   function paintSign(text, urgent) {

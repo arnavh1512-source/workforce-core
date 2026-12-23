@@ -21,7 +21,7 @@ export async function run(t) {
     t.pet.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...at });
     t.pet.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...at });
     await wait(1000); out.dashboardOpened = !!t.dash;
-    if (t.dash) { listen(t.dash, 'dash'); await wait(20000); await shot(t.dash, 'dash'); out.dash = await js(t.dash, "({ url: location.href, town: !!document.querySelector('#dock button') })"); t.dash.close(); }
+    if (t.dash) { listen(t.dash, 'dash'); await wait(20000); await shot(t.dash, 'dash'); out.dash = await js(t.dash, "({ url: location.href, town: document.querySelectorAll('#ui button').length > 5 })"); t.dash.close(); }
     for (const kind of ['needs', 'ask', 'settings']) {
       t.openPanel(kind); listen(t.panel, kind); await wait(2500);
       if (kind === 'ask') { await js(t.panel, "const f = document.querySelector('.cr-ask input'); f.value = 'what needs me?'; f.form.requestSubmit()"); await wait(500); }
@@ -31,9 +31,14 @@ export async function run(t) {
     t.act('hide'); await wait(1500); out.hidden = !t.pet.isVisible(); t.act('show'); await wait(1500); out.shown = t.pet.isVisible();
     out.windows = BrowserWindow.getAllWindows().length;
     await wait(1000);
-    // what resting costs: processor time of every process over half a minute
-    t.data.count = t.data.urgent = 0; await wait(8000); t.app.getAppMetrics(); await wait(30000);
-    out.cpuResting = t.app.getAppMetrics().map((m) => `${m.type} ${m.cpu.percentCPUUsage.toFixed(2)}%`);
+    // what it costs: processor time of every process, at normal size, over a minute as it behaves by itself,
+    // then half a minute kept still (quiet), then half a minute hidden (the cost of the app just being there)
+    t.act('character', 'mochi'); t.act('size', 110);
+    const cost = async (seconds) => { await wait(5000); t.app.getAppMetrics(); await wait(seconds * 1000); return t.app.getAppMetrics().map((m) => `${m.type} ${m.cpu.percentCPUUsage.toFixed(2)}%`); };
+    t.data.count = t.data.urgent = 0; await wait(8000);
+    out.cpuByItself = await cost(60);
+    t.act('quiet'); out.cpuQuiet = await cost(30); t.act('quiet');
+    t.act('hide'); out.cpuHidden = await cost(30); t.act('show');
     out.memoryMB = Math.round(t.app.getAppMetrics().reduce((a, m) => a + m.memory.workingSetSize, 0) / 1024);
   } catch (e) { out.failed = e.stack; }
   console.log(`SMOKE ${JSON.stringify(out, null, 1)}`);
