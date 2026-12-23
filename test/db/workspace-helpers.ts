@@ -54,3 +54,21 @@ export function files(api: ReturnType<typeof calls>) {
   }
   return { key, add };
 }
+
+/** Inbox files and the agent's calls (ADR-0048), each as the role that makes them. */
+export function agents(pool: pg.Pool, api: ReturnType<typeof calls>) {
+  const agent = (fn: string, ...args: unknown[]) =>
+    asRoleCommit(pool, "wf_agent", async (c) => (await c.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args)).rows[0]!.v as any);
+  /** A file in the Inbox; `department` null is a drop on the home page. `content` decides the stored bytes. */
+  async function drop(token: string, department: string | null, name: string, text: string | null = "some text", o: { unreadable?: string; content?: Buffer } = {}): Promise<string> {
+    await files(api).key(token);
+    const kind = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+    return api.member("ws_inbox_add", token, department, name, kind, randomUUID(), 1, randomBytes(12), o.content ?? randomBytes(26), name, o.unreadable ? null : text, o.unreadable ?? null);
+  }
+  const claim = (worker = "w1", lease = 60) => agent("wa_job_claim", worker, lease) as Promise<Record<string, any> | null>;
+  const suggest = (job: Record<string, any>, target: string, o: { name?: string; sure?: boolean; missing?: string[]; why?: string } = {}) =>
+    agent("wa_job_suggest", job.job, job.fence, target, o.name ?? job.name, o.why ?? "It says so.", o.sure === false ? "unsure" : "sure", o.missing ?? [], "1", "rules", 0) as Promise<{ suggestion: string; automatic: boolean }>;
+  const ask = (job: Record<string, any>, options: string[], o: { text?: string; usefulness?: number } = {}) =>
+    agent("wa_job_ask", job.job, job.fence, o.text ?? "Where does this file go?", options, o.usefulness ?? 50, {}, "1", "rules", 0) as Promise<string>;
+  return { agent, drop, claim, suggest, ask };
+}

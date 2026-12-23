@@ -2,7 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
-import { calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
+import { agents, calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
 
 let db: TestDb;
 let api: ReturnType<typeof calls>;
@@ -75,7 +75,30 @@ const SIGNED: Record<string, Signed> = {
   ws_parcel_undo: { args: () => [1], cross: () => [bParcel.change] },
   ws_parcel_counts: { args: () => [] },
   ws_dashboard: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  // 0040: the Inbox, suggestions, questions, a department's agents and the Guide.
+  ws_inbox_add: { args: () => inboxArgs("sales"), cross: () => inboxArgs("secret_lab") },
+  ws_inbox: { args: () => [null], cross: () => ["secret_lab"] },
+  ws_inbox_item: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_inbox_content: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_inbox_place: { args: () => [bAgent.item, "hr", null], cross: () => [bAgent.item, "hr", null] },
+  ws_inbox_remove: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_inbox_restore: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_suggestions: { args: () => [null], cross: () => ["secret_lab"] },
+  ws_suggestion_accept: { args: () => [bAgent.suggestion], cross: () => [bAgent.suggestion] },
+  ws_suggestion_decline: { args: () => [bAgent.suggestion], cross: () => [bAgent.suggestion] },
+  ws_suggestion_undo: { args: () => [bAgent.suggestion], cross: () => [bAgent.suggestion] },
+  ws_questions: { args: () => [] },
+  ws_question_answer: { args: () => [bAgent.question, "hr"], cross: () => [bAgent.question, "hr"] },
+  ws_question_later: { args: () => [bAgent.question], cross: () => [bAgent.question] },
+  ws_question_not_needed: { args: () => [bAgent.question], cross: () => [bAgent.question] },
+  ws_agent_panel: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_agent_permission_set: { args: () => ["sales", "file_sorter", "file_place", true], adminOnly: true, cross: () => ["secret_lab", "file_sorter", "file_place", true] },
+  ws_question_limit_set: { args: () => ["sales", 5], adminOnly: true, cross: () => ["secret_lab", 5] },
+  ws_agent_counts: { args: () => [] },
+  ws_guide_search: { args: () => [["beta"]] },
 };
+const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
+const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals"];
 let bChange: number;
@@ -88,6 +111,11 @@ beforeAll(async () => {
   bNotice = Number((await rows(`SELECT wf._ws_notify($1, 'file_arrived', 'for sid') AS id`, [bSales.id]))[0].id);
   bParcel.id = (await api.member("ws_parcel_send_file", b.token, bFile.id, "hr", "")) as string;
   bParcel.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_parcel_changes WHERE company = 'beta'`))[0].id);
+  const x = agents(db.pool, api);
+  bAgent.item = await x.drop(b.token, "sales", "beta-inbox.txt");
+  bAgent.suggestion = (await x.suggest((await x.claim())!, "sales")).suggestion;
+  await x.drop(b.token, "sales", "beta-asked.txt");
+  bAgent.question = await x.ask((await x.claim())!, ["sales", "hr"]);
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
 });
