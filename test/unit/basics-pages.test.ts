@@ -80,14 +80,6 @@ describe("a waived fee", () => {
   });
 });
 
-describe("proposing an agent", () => {
-  it("does not ask the person who cannot answer", () => {
-    const r = request({ state: "proposed", stage: "proposed to your admin" });
-    expect(String(requestPage(me, me.departments, r))).not.toContain("The Agent Maker asks");
-    expect(String(requestPage({ ...me, isAdmin: true }, me.departments, r))).toContain("The Agent Maker asks");
-  });
-});
-
 describe("the owner's words for a request", () => {
   it("names departments", () => {
     expect(["hr", "it", "legal", "front_desk", "sales"].map(departmentName)).toEqual(["HR", "IT", "Legal/Compliance", "Front desk", "Sales"]);

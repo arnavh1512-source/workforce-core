@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -236,5 +237,28 @@ describe("from the request to a working agent, over HTTP", () => {
     expect(data.events.map((e: { type: string }) => e.type).reverse()).toEqual(["agentRequested", "quoteSent", "quotePaid", "agentReady"]);
     expect(data.agentRequests).toEqual([expect.objectContaining({ company: "acme", stage: "removed" })]);
     expect(JSON.stringify(data.events)).not.toContain("tidier");
+  });
+});
+
+describe("small faults found by use", () => {
+  it("a proposal needs a name and may only name your own departments", async () => {
+    const proposals = async () => count("wf.ws_agent_requests");
+    const before = await proposals();
+    expect((await sam.act("/maker/propose", { name: "x", department: "hr" })).status).toBe(403);
+    expect((await sam.act("/maker/propose", { name: "x", department: "sales", read: "hr" })).status).toBe(403);
+    expect((await sam.act("/maker/propose", { department: "sales" })).status).toBe(400);
+    expect(await proposals()).toBe(before);
+  });
+  it("a refused page offers a way back, and an address that cannot be read is a bad request", async () => {
+    expect((await sam.send("/people")).text).toContain(`<a href="/">Back to the start</a>`);
+    const { port } = new URL(base);
+    const status = await new Promise<string>((done, failed) => {
+      const socket = connect(Number(port), "127.0.0.1", () => socket.write(`GET //[ HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`));
+      let got = "";
+      socket.on("data", (d) => (got += d));
+      socket.on("end", () => done(got.split("\r\n")[0]!));
+      socket.on("error", failed);
+    });
+    expect(status).toContain(" 400 ");
   });
 });

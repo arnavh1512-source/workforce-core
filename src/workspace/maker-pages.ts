@@ -77,7 +77,7 @@ function agentBlock(me: Me, departments: Departments, r: AgentRequest): Safe | s
 
 export function requestPage(me: Me, departments: Departments, r: AgentRequest, notice?: Safe): Safe {
   const editing = r.state === "draft" || r.state === "proposed";
-  const ask = me.isAdmin ? questions(r) : []; // only an admin can answer them
+  const ask = questions(r);
   const summary = html`<h2>This is what I understood</h2><ul>${understood(r, nameIn(departments)).map((l) => html`<li><bdi>${l}</bdi></li>`)}</ul>`;
   return html`${notice ?? ""}<p><a href="/maker">Back to our agents</a> · <strong>${r.stage}</strong></p>
     ${editing && ask.length ? html`<div class="note"><p><strong>The Agent Maker asks:</strong></p><ol>${ask.map((q) => html`<li>${q}</li>`)}</ol></div>` : ""}
