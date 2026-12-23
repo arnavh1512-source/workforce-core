@@ -1,3 +1,4 @@
+import { departmentLinks } from "./outcome-pages.ts";
 import { uploadForm } from "./agent-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, agentCards, AGENT_STYLE } from "./key-agents.ts";
@@ -6,20 +7,20 @@ import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, P
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
-.cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
+.cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a.outcome{background:#fff6d6;border-color:#c99700}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
 
 .note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note p{margin:.2rem 0}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
-const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
+const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/outcome", "Outcome"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page until dismissed. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe =>
-  html`${list.map((n) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
+  html`${list.map((n) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
 const minute = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 /** ADR-0051: on every page while agents are stopped. `null`: the switch could not be read, which counts as stopped. */
 export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
@@ -85,10 +86,10 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
     : "";
   return html`${agentCards(counts)}<p>Hello ${me.name}. You are signed in at ${me.companyName}.</p>
     ${drop && me.departments.length ? html`<h2>Drop files here</h2>${uploadForm(me, "/drop")}<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}${todo}<h2>Your departments</h2>
-    ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
+    ${me.departments.length ? html`<div class="cards"><a class="outcome" href="/outcome">Outcome<br><small>Finished work</small></a>${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
 }
 
-export const departmentPage = (d: Department): Safe => html`<p>This is the ${d.name} department. Files arrive here in the next step.</p><p><a href="/">Back to your departments</a></p>`;
+export const departmentPage = (d: Department): Safe => html`<p>This is the ${d.name} department. Files arrive here in the next step.</p>${departmentLinks(d.slug)}<p><a href="/">Back to your departments</a></p>`;
 
 export function accountPage(me: Me, notice?: Safe): Safe {
   return html`${notice ?? ""}<p>${me.name}, ${me.email}, at ${me.companyName}${me.isAdmin ? " (company admin)" : ""}.</p>

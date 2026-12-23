@@ -60,3 +60,21 @@ BEGIN
     'targets', (SELECT COALESCE(jsonb_agg(jsonb_build_object('slug', x.slug, 'name', x.name) ORDER BY x.position), '[]')
                   FROM wf.ws_departments x WHERE x.company = me.company AND x.slug <> d.slug));
 END $$;
+
+CREATE OR REPLACE FUNCTION wf.ws_owner_create_company(p_operator text, p_company text, p_name text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+BEGIN
+  PERFORM wf._ws_operator(p_operator);
+  IF COALESCE(p_company ~ '^[a-z][a-z0-9-]{1,40}$', false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'a company id is 2 to 41 characters: a lower-case letter, then letters, digits or hyphens' USING ERRCODE = 'WF153';
+  END IF;
+  INSERT INTO wf.ws_companies (project_id, name, created_by) VALUES (p_company, wf._ws_name(p_name), p_operator) ON CONFLICT DO NOTHING;
+  IF NOT FOUND THEN RAISE EXCEPTION 'that company already exists' USING ERRCODE = 'WF154'; END IF;
+  INSERT INTO wf.ws_departments (company, slug, name, position)
+  SELECT p_company, d.slug, d.name, d.position FROM (VALUES
+    ('hr', 'HR', 1), ('finance', 'Finance', 2), ('sales', 'Sales', 3), ('customer_support', 'Customer support', 4), ('legal', 'Legal/Compliance', 5),
+    ('it', 'IT', 6), ('procurement', 'Procurement', 7), ('marketing', 'Marketing', 8), ('invoices', 'Invoices', 9), ('reports', 'Reports', 10),
+    ('front_desk', 'Front desk', 11), ('inventory', 'Inventory', 12), ('operations', 'Operations', 13)) AS d(slug, name, position);
+  PERFORM wf._ws_event(p_company, NULL, p_operator, 'company_created', NULL);
+  PERFORM wf._ws_audit('workspace_company_created', p_company, jsonb_build_object('operator', p_operator));
+END $$;

@@ -1,3 +1,4 @@
+import type { ResultData } from "./export/document.ts";
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import type { Quote } from "../maker/owner.ts";
@@ -183,6 +184,22 @@ export class WorkspaceStore {
   madeAgents = (session: string) => this.call<MadeAgent[]>("ws_maker_agents", tokenHash(session));
   decideQuote = (session: string, quote: string, accept: boolean) => this.call<void>("ws_maker_quote_decide", tokenHash(session), quote, accept);
   switchOnAgent = (session: string, agent: string, department: string) => this.call<void>("ws_maker_switch_on", tokenHash(session), agent, department);
+  // ---- Outcome: finished work, asked work and regular work (ADR-0055) ----
+  outcome = (session: string, f: OutcomeFilter = {}) => this.call<OutcomePage>("ws_outcome", tokenHash(session), f.department ?? null, f.kind ?? null, f.q ?? null, f.from ?? null, f.to ?? null, f.before ?? null);
+  result = (session: string, id: string) => this.call<Result>("ws_result", tokenHash(session), id);
+  resultEvidence = (session: string, id: string, index: number) => this.call<Evidence>("ws_result_evidence", tokenHash(session), id, index);
+  resultAccept = (session: string, id: string) => this.call<number>("ws_result_accept", tokenHash(session), id);
+  resultNotRight = (session: string, id: string, reason: string) => this.call<number>("ws_result_not_right", tokenHash(session), id, reason);
+  resultChange = (session: string, id: string, answer: string | null, next: string | null, text: string | null) => this.call<number>("ws_result_change", tokenHash(session), id, answer, next, text);
+  resultUndo = (session: string, change: number) => this.call<string>("ws_result_undo", tokenHash(session), change);
+  resultTaken = (session: string, id: string, how: "saved" | "sent") => this.call<void>("ws_result_taken", tokenHash(session), id, how);
+  resultAsk = (session: string, id: string, question: string) => this.call<string>("ws_result_ask", tokenHash(session), id, question);
+  ask = (session: string, department: string, question: string) => this.call<string>("ws_ask", tokenHash(session), department, question);
+  askCancel = (session: string, id: string) => this.call<void>("ws_ask_cancel", tokenHash(session), id);
+  schedules = (session: string) => this.call<Schedule[]>("ws_schedules", tokenHash(session));
+  scheduleSet = (session: string, department: string, question: string, every: string, day: number) => this.call<string>("ws_schedule_set", tokenHash(session), department, question, every, day);
+  scheduleEnd = (session: string, id: string) => this.call<void>("ws_schedule_end", tokenHash(session), id);
+
   // ---- the Help Agent (ADR-0053). The text is masked before it gets here. ----
   helpSend = (session: string, severity: string, text: string, d: { area: string; symptom: string; topic: string | null; asks: string[] }, context: Record<string, string>) =>
     this.call<{ thread: string; appended: boolean; held: boolean }>("ws_help_send", tokenHash(session), severity, text, d.area, d.symptom, d.topic, d.asks, JSON.stringify(context));
@@ -196,6 +213,15 @@ export class WorkspaceStore {
   helpSiteError = (session: string, ref: string) => this.call<void>("ws_help_site_error", tokenHash(session), ref);
   agentAct = (session: string, agent: string, act: "pause" | "resume" | "undo" | "remove") => this.call<void>("ws_maker_act", tokenHash(session), agent, act);
 }
+
+export type OutcomeFilter = { department?: string | null; kind?: string | null; q?: string | null; from?: string | null; to?: string | null; before?: string | null };
+export type ResultRow = { id: string; department: string; departmentName: string; kind: "report" | "list" | "text"; title: string; answer: string; agent: string; level: string; madeAt: string; arrivedAt: string; status: "new" | "accepted" | "not_right"; adminsOnly: boolean; changed: boolean };
+export type AskLine = { id: string; department: string; departmentName: string; question: string; by: string; at: string; regular: boolean; state: "asked" | "working" | "being_carried" | "arrived" | "sent_back" | "cancelled"; result: string | null };
+export type OutcomePage = { results: ResultRow[]; more: boolean; departments: Array<{ slug: string; name: string; count: number; new: number }>; asks: AskLine[]; testCompany: boolean };
+export type ResultChange = { id: number; at: string; action: "accepted" | "changed" | "not_right" | "asked" | "saved" | "sent" | "undo"; note: string | null; by: string | null; undoes: number | null; undoneBy: number | null };
+export type Result = ResultRow & ResultData & { history: ResultChange[]; receipt: number };
+export type Evidence = { title: string; label: string; detail?: string; figures?: Array<{ label: string; value: unknown; unit: string | null; tool: string | null; calc: unknown; records: Array<{ file: string; row: number; data: unknown }> }> };
+export type Schedule = { id: string; department: string; departmentName: string; question: string; every: "week" | "month"; day: number };
 
 export type AgentRequestRow = { id: string; name: string; stage: string; date: string };
 type Access = { permissions: string[]; proposes: string[] };

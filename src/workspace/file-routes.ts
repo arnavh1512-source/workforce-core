@@ -7,6 +7,7 @@ import { FileTooLarge, MAX_FILE_BYTES, type WorkspaceFiles } from "./files.ts";
 import { panel } from "./agent-pages.ts";
 import { agentRoutes } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
+import { departmentLinks } from "./outcome-pages.ts";
 import { summary } from "./courier-pages.ts";
 import type { Receive } from "./server.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
@@ -73,7 +74,7 @@ export function fileRoutes(site: FileSite): void {
     if (!query && !c.url.searchParams.has("before")) {
       const counts = summary(await site.store.dashboard(c.session, c.params[0]!));
       const agents = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!));
-      top = html`${agents}${counts}`;
+      top = html`${departmentLinks(c.params[0]!)}${agents}${counts}`;
     }
     // Only the page that lists the newest files counts as having seen them.
     if (top) await site.store.filesSeen(c.session, c.params[0]!);

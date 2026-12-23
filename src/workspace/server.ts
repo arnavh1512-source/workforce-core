@@ -8,6 +8,7 @@ import { helpRoutes } from "./help-routes.ts";
 import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
+import { outcomeRoutes } from "./outcome-routes.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
@@ -147,7 +148,9 @@ export class WorkspaceServer {
     this.publicRoutes();
     const site = this.passkeySite();
     passkeyRoutes(site);
-    if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
+    const files = o.masterKeyFile ? new WorkspaceFiles(o.pool, o.masterKeyFile) : null;
+    this.outcomePages(files); // before the department pages: /d/outcome is its own
+    if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
     feedbackRoutes({
       store: this.store,
@@ -285,6 +288,8 @@ export class WorkspaceServer {
       try {
         const me: Me = r.anySession ? await this.anyMe(session) : await this.store.me(session);
         me.passkeys = this.passkeys.on;
+        // Outcome holds no files, Courier or agents, and being in it gives nothing (ADR-0055): it is never offered as a choice.
+        me.departments = me.departments.filter((d) => d.slug !== "outcome");
         const ctx: SignedCtx = { req, res, url, params: m.slice(1), me, session, form: new Map() };
         const forged = () => this.plain(res, 403, "Forbidden", "The form token is missing or wrong. Reload the page and try again.");
         if (req.method !== "POST") return await r.handler(ctx);
@@ -505,6 +510,23 @@ export class WorkspaceServer {
     this.redirect(c.res, offer ? "/devices?offer=1" : "/", { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
   }
 
+  private outcomePages(files: WorkspaceFiles | null): void {
+    outcomeRoutes({
+      files,
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      bytes: (res, headers, data) => this.bytes(res, headers, data),
+      notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
+    });
+  }
+
+  private bytes(res: ServerResponse, headers: Record<string, string>, data: Buffer): void {
+    res.writeHead(200, { ...SECURITY_HEADERS, ...headers, "Content-Length": String(data.length) });
+    res.end(data);
+  }
+
   private filePages(files: WorkspaceFiles): void {
     fileRoutes({
       files,
@@ -512,10 +534,7 @@ export class WorkspaceServer {
       on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
-      bytes: (res, headers, data) => {
-        res.writeHead(200, { ...SECURITY_HEADERS, ...headers, "Content-Length": String(data.length) });
-        res.end(data);
-      },
+      bytes: (res, headers, data) => this.bytes(res, headers, data),
       notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
     });
   }
