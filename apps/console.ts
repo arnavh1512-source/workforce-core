@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { homedir, platform } from "node:os";
 import { join, resolve } from "node:path";
 import { createPool } from "../src/db/pool.ts";
+import { rememberResponses } from "../src/feedback/raw-response.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
 import { loadOperator } from "../domains/shopify-bi/src/console/auth.ts";
 import { customerKeyFromEnv } from "../domains/shopify-bi/src/console/csv-import.ts";
@@ -50,6 +51,7 @@ const host = await buildHost(pool, clients);
 const testRunner = new TestRunner({ pool, host, clients });
 const allowedHosts = (process.env.WF_CONSOLE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1", customerKey: customerKeyFromEnv(), pages: domainPages(pool, { clients: () => clients.all().map((c) => c.id), ...(process.env.WF_WORKSPACE_URL ? { workspaceUrl: process.env.WF_WORKSPACE_URL } : {}) }) });
+rememberResponses(server.server); // for the owner dashboard's JSON feed (ADR-0049)
 const defaultHost = platform() === "linux" ? "127.77.0.1" : "127.0.0.1";
 if (!process.env.WF_CONSOLE_HOST && defaultHost === "127.0.0.1") {
   console.warn("warning: on this system the console shares 127.0.0.1 with other local programs, which can set cookies for it. See ADR-0025 (residual risks).");

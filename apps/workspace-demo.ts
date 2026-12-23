@@ -9,6 +9,7 @@ import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
 import { seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
+import { seedDemoFeedback } from "../src/feedback/demo.ts";
 import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
@@ -158,6 +159,7 @@ async function demo(name: string): Promise<void> {
     const parcels = await seedDemoParcels(store, demoFiles, session);
     const inbox = await seedDemoInbox(demoFiles, session);
     await sortOnce(agentPool);
+    const made = await seedDemoFeedback(store, session, consolePool, company);
     const reset = newToken();
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
@@ -169,6 +171,7 @@ Sample files:               ${seeded} made-up files, spread over the departments
 Courier:                    ${parcels} made-up parcels: waiting, accepted, returned and withdrawn
 File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
                             suggestions and questions wait for the admin. It runs every 3 seconds.
+Feedback and payments:      ${made.feedback} made-up feedback items and ${made.payments} made-up payments
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
   Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)
@@ -176,7 +179,7 @@ ${people.map((p) => `  User    ${p.email} (${p.departments.join(", ")})   ${p.li
 
 Operator console:           ${consoleUrl}
   username operator   password ${operatorPassword}
-  The company is under Companies.
+  The company is under Companies; the final review and payments under Feedback review.
 
 This is a throwaway database: ${name}
 Stop both sites with Ctrl-C, then remove it with:
