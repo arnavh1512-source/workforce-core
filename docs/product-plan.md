@@ -23,6 +23,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 12. **Four key agents stand out** everywhere, in the town and on every page of the site: the Guide, the File Sorter, the Advisor and the Trainer. Decided 2026-12-23.
 
+13. **The owner's dashboard** (2026-12-23) is a 3D town in anime style that only the owner sees. Each building is a company, with its name on it, and pops up when a company is added. A company's small agents carry only its feedback. The Feedback Agent checks it, the Trainer goes through it with them, and the Feedback Agent brings the owner one final review of what to improve. A Payments building shows what companies have paid (Razorpay, read only, linked later through a secure form). There are playgrounds. It never shows company files.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
