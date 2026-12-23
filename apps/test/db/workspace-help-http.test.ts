@@ -143,10 +143,10 @@ describe("the company's side", () => {
   it("has Get help on every page, says who it goes to, and shows the text before anything is sent", async () => {
     for (const path of ["/", "/account", "/feedback", "/d/sales", "/guide"]) expect((await sam.send(path)).text, path).toContain('href="/help');
     const page = await sam.send("/help?from=%2Ffiles%2F0b9c1d2e-1111-2222-3333-444455556666%3Fq%3Dsalary");
-    expect(page.text).toContain("This goes to the maker of the app.");
+    expect(page.text).toContain("This goes to the app&#39;s owner.");
     expect(hidden(page.text).page).toBe("/files/:id");
     const preview = await sam.act("/help/preview", { text: "upload fails for ravi@example.com on 9876543210, password: Hunter2!", severity: "blocked", page: "/d/sales" });
-    expect(preview.text).toContain("This goes to the maker of the app.");
+    expect(preview.text).toContain("This goes to the app&#39;s owner.");
     expect(preview.text).not.toMatch(/ravi@|9876543210|Hunter2/);
     expect(await rows("SELECT 1 FROM wf.ws_help_threads")).toEqual([]);
     // Text that was not the one shown is shown again, not sent.

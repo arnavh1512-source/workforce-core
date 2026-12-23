@@ -19,10 +19,10 @@ export const ASKS = {
 export type Ask = keyof typeof ASKS;
 
 export const SAY = {
-  forwarded: "Your message is now with the maker of the app.",
-  held: "I think this answers it. The maker of the app has not been sent your message.",
-  known: "The maker of the app already knows about this problem and says:",
-  resolvedKnown: "The maker of the app marked this problem as dealt with. Their last note:",
+  forwarded: "Your message is now with the app's owner.",
+  held: "I think this answers it. The app's owner has not been sent your message.",
+  known: "The app's owner already knows about this problem and says:",
+  resolvedKnown: "The app's owner marked this problem as dealt with. Their last note:",
   notHelped: "This did not help, tell the owner",
 } as const;
 

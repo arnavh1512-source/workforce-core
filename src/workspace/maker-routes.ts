@@ -11,7 +11,7 @@ export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF190: [409, "Agents are stopped, so nothing is switched on. You can still ask for agents and read quotes."],
   WF153: [400, "Check what you entered: something is missing, too long or not on the list."],
-  WF210: [409, "That is not possible as the request stands. Once work or a payment has started, ask the maker of the app."],
+  WF210: [409, "That is not possible as the request stands. Once work or a payment has started, ask the app's owner."],
   WF211: [400, "The request is not complete yet. Answer the Agent Maker's questions first."],
   WF212: [409, "That quote is no longer open. Reload the page."],
   WF213: [409, "Not paid, so it cannot be switched on. Nothing was changed."],

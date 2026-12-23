@@ -219,7 +219,7 @@ describe("approvals in the console", () => {
     expect(page.text).toContain("+xxxxxxxx0001");
     expect(page.text).not.toContain("910000000001");
     expect(page.text).toContain("report v3");
-    expect(page.text).toMatch(/Verifier: <b>pass<\/b>/);
+    expect(page.text).toMatch(/Check: <b>pass<\/b>/);
     const hash = /name="content_hash" value="([0-9a-f]{64})"/.exec(page.text)![1]!;
     // A different hash (content the operator was not shown) is refused by the database.
     expect((await c.post(`/approvals/${approvalId}/approve`, { content_hash: "f".repeat(64) })).status).toBe(409);

@@ -57,7 +57,7 @@ describe("Sales pages in the console", () => {
     expect(p.text).not.toContain("<script>alert(1)");
     expect(p.text).not.toContain("98765 43210");
     expect(p.text).toContain("sales.no_fake_urgency");
-    expect(p.text).toContain("observe");
+    expect(p.text).toContain("only warns");
     expect(p.text).toContain("Approve this exact text");
     expect(p.text).toContain('<a href="/sales">Sales leads</a>');
   });
@@ -76,7 +76,7 @@ describe("Sales pages in the console", () => {
     const ev = (await db.pool.query(`SELECT kind FROM wf.sales_pipeline_events WHERE lead_id = $1 ORDER BY id`, [lead])).rows.map((r) => r.kind);
     expect(ev).toContain("checks_observed");
     const after = await c.get(`/sales/drafts/${draft}`);
-    expect(after.text).toContain("Sending is switched off for this client");
+    expect(after.text).toContain("Sending is switched off for this company");
     expect(after.text).not.toContain("Approve this exact text");
     expect(after.text).not.toContain("I sent it manually</button>");
     const refused = await c.post(`/sales/drafts/${draft}/sent`, {});

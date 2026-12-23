@@ -18,9 +18,9 @@ const WHY: Record<string, string> = {
   WF116: "That step is not allowed from the draft's current state.",
   WF117: "This lead is on the do-not-contact list.",
   WF118: "Something required is missing (who, why, or the draft changed since you opened it).",
-  WF119: "The draft failed a check whose gate is enforced.",
-  WF120: "No such draft or lead for this client.",
-  WF121: "Sending is switched off for this client. Turn it on in the send settings first.",
+  WF119: "The draft failed a check that blocks.",
+  WF120: "No such draft or lead for this company.",
+  WF121: "Sending is switched off for this company. Turn it on in the send settings first.",
   WF122: "A send limit (daily cap or quiet hours) is enforced and was reached.",
 };
 const refusal = (err: unknown): string | null => {
@@ -32,8 +32,11 @@ const first = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 type DraftRow = { id: string; project_id: string; lead_id: string; version: number; channel: string; body: string; content_hash: string; checks: Array<{ check: string; ok: boolean; problems: string[] }>; claims: Array<{ text: string; basis: Record<string, unknown> }>; status: string; decided_by: string | null; sent_by: string | null; sent_at: string | null; business_name: string; lead_status: string };
 type Settings = { enabled: boolean; daily_cap: number; quiet_start: string; quiet_end: string; time_zone: string; changed_by: string; changed_at: string; change_note: string } | null;
 
+/** A check's mode in words; a check with no rule of its own blocks. */
+export const ruleWords = (mode: string | undefined) => (mode === "observe" ? "only warns" : "blocks");
+
 export function checksTable(checks: DraftRow["checks"], gates: Map<string, string>): Safe {
-  return table(["Check", "Result", "Gate", "Problems"], checks.map((c) => [c.check, c.ok ? html`<span class="ok">passed</span>` : html`<span class="warn">failed</span>`, gates.get(c.check.replace(".", "_")) ?? "no gate (counts as enforced)", c.problems.length ? untrusted(c.problems.join("; ")) : "-"]));
+  return table(["Check", "Result", "Rule", "Problems"], checks.map((c) => [c.check, c.ok ? html`<span class="ok">passed</span>` : html`<span class="warn">failed</span>`, ruleWords(gates.get(c.check.replace(".", "_"))), c.problems.length ? untrusted(c.problems.join("; ")) : "-"]));
 }
 
 async function draftPage(pool: Pool, c: PageContext, id: string, notice?: Safe): Promise<void> {
@@ -52,15 +55,15 @@ async function draftPage(pool: Pool, c: PageContext, id: string, notice?: Safe):
     actions.push(html`<form method="post" action="/sales/drafts/${d.id}/decide">${csrfField(c.csrf)}<input type="hidden" name="hash" value="${d.content_hash}">
       <label>Note <input type="text" name="note" maxlength="300"></label>
       <button name="decision" value="approve">Approve this exact text</button> <button name="decision" value="reject">Reject</button></form>`);
-    if (failed.length) actions.push(html`<p class="warn">${failed.length} check(s) failed. Their gates are in observe mode unless shown otherwise: you can still approve, and the failure is recorded.</p>`);
+    if (failed.length) actions.push(html`<p class="warn">${failed.length} check(s) failed. Those checks only warn unless shown otherwise: you can still approve, and the failure is recorded.</p>`);
   }
   if (d.status === "approved") {
     actions.push(s?.enabled
       ? html`<form method="post" action="/sales/drafts/${d.id}/sent">${csrfField(c.csrf)}<p>Send this yourself (copy the text above), then record it here. The system never sends anything.</p><button>I sent it manually</button></form>`
-      : html`<p class="warn">Sending is switched off for this client, so a send cannot be recorded. <a href="/sales/settings/${d.project_id}">Send settings</a></p>`);
+      : html`<p class="warn">Sending is switched off for this company, so a send cannot be recorded. <a href="/sales/settings/${d.project_id}">Send settings</a></p>`);
   }
   c.page(`Draft v${d.version} for ${d.business_name}`, html`${notice ?? ""}
-    <p>Client ${d.project_id} · lead <a href="/sales/leads/${d.lead_id}">${d.business_name}</a> (${d.lead_status}) · channel ${d.channel} · status <strong>${d.status}</strong>${d.decided_by ? html` · decided by ${d.decided_by}` : ""}${d.sent_by ? html` · marked sent by ${d.sent_by} at ${String(d.sent_at)}` : ""}</p>
+    <p>Company ${d.project_id} · lead <a href="/sales/leads/${d.lead_id}">${d.business_name}</a> (${d.lead_status}) · channel ${d.channel} · status <strong>${d.status}</strong>${d.decided_by ? html` · decided by ${d.decided_by}` : ""}${d.sent_by ? html` · marked sent by ${d.sent_by} at ${String(d.sent_at)}` : ""}</p>
     <h2>Text (written by an agent from outside content: read it before you approve)</h2><pre>${untrusted(d.body)}</pre>
     <h2>Claims</h2>${table(["Claim", "Basis"], d.claims.map((x) => [untrusted(x.text), JSON.stringify(x.basis)]))}
     <h2>Checks</h2>${checksTable(d.checks, gates)}
@@ -72,9 +75,9 @@ async function settingsPage(pool: Pool, c: PageContext, project: string, notice?
   const cur = s ?? { enabled: false, daily_cap: 10, quiet_start: "21:00:00", quiet_end: "09:00:00", time_zone: "Asia/Kolkata" };
   c.page(`Send settings: ${project}`, html`${notice ?? ""}
     <p>Sending is <strong>${cur.enabled ? "ON" : "OFF"}</strong>${s ? html` (changed by ${s.changed_by}: ${untrusted(s.change_note)})` : " (default: off)"}. When it is off, nothing can be recorded as sent.</p>
-    <p>Daily cap and quiet hours are checked by the gate <code>sales_send_limits</code>; in observe mode a breach is recorded, not refused. Outreach rules (TRAI, DPDP, WhatsApp Business policy) are assumed and flagged, not legal advice: see docs/compliance-assumptions.md.</p>
+    <p>Daily cap and quiet hours are checked. While that rule only warns, a breach is recorded, not refused. Outreach rules (TRAI, DPDP, WhatsApp Business policy) are assumed and flagged, not legal advice: see docs/compliance-assumptions.md.</p>
     <form method="post" action="/sales/settings/${project}">${csrfField(c.csrf)}
-      <label><input type="checkbox" name="enabled" value="1" ${cur.enabled ? html`checked` : ""}> Allow recording manual sends for this client</label>
+      <label><input type="checkbox" name="enabled" value="1" ${cur.enabled ? html`checked` : ""}> Allow recording manual sends for this company</label>
       <label>Daily cap <input type="number" name="cap" min="1" max="100" value="${cur.daily_cap}"></label>
       <label>Quiet hours from <input type="text" name="quietStart" value="${cur.quiet_start.slice(0, 5)}" pattern="[0-2][0-9]:[0-5][0-9]"> to <input type="text" name="quietEnd" value="${cur.quiet_end.slice(0, 5)}" pattern="[0-2][0-9]:[0-5][0-9]"></label>
       <label>Time zone <input type="text" name="tz" value="${cur.time_zone}"></label>

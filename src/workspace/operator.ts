@@ -35,7 +35,7 @@ async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200)
     <p>Companies on the workspace site. You see counts only: not their people, departments or changes.</p>
     ${table(["Company id", "Name", "State", "Admins", "Active people", "Invited", "Disabled people"], rows)}
     <h2>New company</h2><form method="post" action="/companies">${csrfField(c.csrf)}
-      <label>Company id (the same as the client id, if they are one) <input type="text" name="id" required maxlength="41"></label>
+      <label>Company id (the same as the id under Company settings, if both are the same company) <input type="text" name="id" required maxlength="41"></label>
       <label>Name <input type="text" name="name" required maxlength="100"></label><button>Create company</button></form>`, status);
 }
 

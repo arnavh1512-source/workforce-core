@@ -33,7 +33,7 @@ export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
 export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }) =>
-  layout(title, html`${stop}${help.outage ? html`<p class="warn">From the maker of the app: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
+  layout(title, html`${stop}${help.outage ? html`<p class="warn">From the app's owner: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
     ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
     : ""}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me, help), signOut: "Sign out", top: agentBar(counts) });
 
@@ -142,7 +142,7 @@ const WHAT: Record<string, string> = {
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",
-  help_file_sent: "Sent a file with a help message to the maker of the app", help_file_opened: "The app's owner opened a file sent with a help message", help_file_deleted: "A file sent with a help message was deleted",
+  help_file_sent: "Sent a file with a help message to the app's owner", help_file_opened: "The app's owner opened a file sent with a help message", help_file_deleted: "A file sent with a help message was deleted",
   signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
   backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",

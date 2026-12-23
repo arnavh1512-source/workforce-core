@@ -3,14 +3,14 @@ import { MAX_HELP, said, SAY, SEVERITIES, type Severity } from "../help/agent.ts
 import type { HelpRow, HelpThreadView, Me } from "./store.ts";
 
 /** Get help (ADR-0053): the company site's pages. */
-export const TO_MAKER = "This goes to the maker of the app.";
+export const TO_MAKER = "This goes to the app's owner.";
 const severityName = (s: string) => SEVERITIES[s as Severity] ?? s;
 const CONTEXT: Record<string, string> = { page: "Page", at: "Time", version: "App version", ref: "Error reference" };
 const facts = (c: Record<string, string>): Safe => html`<ul>${Object.entries(c).map(([k, v]) => html`<li>${CONTEXT[k] ?? k}: ${v}</li>`)}</ul>`;
 const hidden = (fields: Record<string, string>) => html`${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}`;
 
 export function helpPage(me: Me, list: HelpRow[], pageFacts: Record<string, string>, notice?: Safe): Safe {
-  return html`${notice ?? ""}<p class="warn">${TO_MAKER} A Help Agent reads it first. Your company's admins can see it; colleagues cannot. Never write passwords, keys or full account or card numbers.</p>
+  return html`${notice ?? ""}<p class="warn">${TO_MAKER} A Help Agent reads it first. Your company's admins can see it; other people cannot. Never write passwords, keys or full account or card numbers.</p>
     <form method="post" action="/help/preview">${csrfField(me.csrf)}${hidden(pageFacts)}
       <label>What is wrong, in your own words (2,000 characters at most) <textarea name="text" rows="6" cols="60" maxlength="${MAX_HELP}" required></textarea></label>
       <fieldset><legend>How bad is it?</legend>${Object.entries(SEVERITIES).map(([k, v]) => html`<label><input type="radio" name="severity" value="${k}" required> ${v}</label>`)}</fieldset>
@@ -31,16 +31,16 @@ export function previewPage(me: Me, shared: string, severity: string, pageFacts:
       ${Object.keys(pageFacts).length ? html`<p>The page also knows this:</p>${facts(pageFacts)}<label><input type="checkbox" name="attach_facts" value="yes"> Send these facts too</label>` : ""}
       ${canAttach
         ? html`<label>One screenshot or file, if it helps (10 MB at most) <input type="file" name="file"></label>
-          <label><input type="checkbox" name="send_file" value="yes"> Yes, send this file to the maker of the app. What is inside it is not masked.</label>`
+          <label><input type="checkbox" name="send_file" value="yes"> Yes, send this file to the app's owner. What is inside it is not masked.</label>`
         : ""}
-      <button>Send it to the maker of the app</button></form>
+      <button>Send it to the app's owner</button></form>
     <p><a href="/help">Do not send</a></p>`;
 }
 
 export function replyPreviewPage(me: Me, thread: string, shared: string, changed: boolean): Safe {
   return html`<p class="warn">${TO_MAKER} Nothing has been sent yet.</p><pre><bdi>${shared}</bdi></pre>
     ${changed ? html`<p>Numbers, email addresses, secrets or hidden characters were masked or removed.</p>` : ""}
-    <form method="post" action="/help/t/${thread}/send">${csrfField(me.csrf)}${hidden({ text: shared })}<button>Send it to the maker of the app</button></form>
+    <form method="post" action="/help/t/${thread}/send">${csrfField(me.csrf)}${hidden({ text: shared })}<button>Send it to the app's owner</button></form>
     <p><a href="/help/t/${thread}">Do not send</a></p>`;
 }
 
@@ -51,10 +51,10 @@ export function threadPage(me: Me, t: HelpThreadView, notice?: Safe): Safe {
       .map(([href, label]) => html` <a href="${href}">${label}</a>`);
   const agent = said(t).map((s) => html`<p><bdi>${s.text}</bdi>${s.topic ? links(s.topic.links) : ""}</p>`);
   const [first, ...rest] = t.messages;
-  const message = (m: HelpThreadView["messages"][number]) => html`<p><strong>${m.author === "owner" ? "The maker of the app" : t.mine ? "You" : "They"}</strong> ${m.at}${m.author === "person" && m.read ? " · read" : ""}</p>
+  const message = (m: HelpThreadView["messages"][number]) => html`<p><strong>${m.author === "owner" ? "The app's owner" : t.mine ? "You" : "They"}</strong> ${m.at}${m.author === "person" && m.read ? " · read" : ""}</p>
     ${m.text === null ? html`<p class="empty">Taken back.</p>` : html`<pre><bdi>${m.text}</bdi></pre>`}`;
   return html`${notice ?? ""}<p><a href="/help">Back to Get help</a></p>
-    <p>${severityName(t.severity)} · ${t.state}${t.mine ? "" : ` · written by ${t.by ?? ""}`} · ${t.sent ? SAY.forwarded : "Not sent to the maker of the app."}</p>
+    <p>${severityName(t.severity)} · ${t.state}${t.mine ? "" : ` · written by ${t.by ?? ""}`} · ${t.sent ? SAY.forwarded : "Not sent to the app's owner."}</p>
     ${Object.keys(t.context).length ? html`<p>Sent with it:</p>${facts(t.context)}` : ""}
     ${t.file ? html`<p>A file (${t.file.kind}, ${Math.ceil(t.file.size / 1024)} KB) was sent with it${t.file.deleted ? ", and has since been deleted" : ""}.</p>` : ""}
     ${first ? message(first) : ""}

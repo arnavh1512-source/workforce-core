@@ -177,7 +177,7 @@ export function uploadRoutes(pool: Pool, clients: Clients, pending: PendingUploa
         if (!f) return;
         const token = c.params[0]!, client = f.get("client")?.[0] ?? "", action = f.get("action")?.[0] ?? "store";
         const p = pending.get(token, c.operator, client);
-        if (!p || !(await clients()).includes(client)) return c.page("Upload expired", html`<p class="warn">This upload has expired, or it is not yours or not this client's. Nothing was stored. Upload the file again.</p><p><a href="/diagnosis">Diagnosis</a></p>`, 410);
+        if (!p || !(await clients()).includes(client)) return c.page("Upload expired", html`<p class="warn">This upload has expired, or it is not yours or not this company's. Nothing was stored. Upload the file again.</p><p><a href="/diagnosis">Diagnosis</a></p>`, 410);
         if (action !== "store" && action !== "preview") throw new BadRequest("unknown choice in the form");
         if (p.remap) {
           const allowed = ["ignore", ...READERS[p.tool]!.fields(p.choices)];

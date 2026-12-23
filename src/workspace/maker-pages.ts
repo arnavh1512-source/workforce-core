@@ -4,7 +4,7 @@ import { ACTIONS, accessWords, HOW_OFTEN, MAX_TEXT, OUTSIDE, TYPES, understood, 
 import type { AgentRequest, AgentRequestRow, MadeAgent, Me } from "./store.ts";
 
 /** "Our agents": asking the Agent Maker, the quote, the progress line and the agent's switches (ADR-0052). */
-const SHARED = "What you write here is shared with the maker of the app. Do not write names or private details: numbers and email addresses are hidden, names cannot be removed for certain.";
+const SHARED = "What you write here is shared with the app's owner. Do not write names or private details: numbers and email addresses are hidden, names cannot be removed for certain.";
 /** The company's departments: an admin's list is all of them. */
 type Departments = Me["departments"];
 const nameIn = (all: Departments) => (slug: string) => all.find((d) => d.slug === slug)?.name ?? slug;

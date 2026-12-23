@@ -5,7 +5,7 @@ import type { CompanyFeedback, Me, MyFeedback } from "./store.ts";
 
 /** The feedback pages of the company site (ADR-0049). */
 const topicName = (t: string) => TOPICS[t as Topic] ?? t;
-const SHARED = "What you send here is shared with the maker of the app.";
+const SHARED = "What you send here is shared with the app's owner.";
 
 export function feedbackPage(me: Me, mine: MyFeedback[], company: CompanyFeedback[] | null, notice?: Safe): Safe {
   const post = (path: string, inner: Safe) => postForm(me.csrf, path, inner);
@@ -13,7 +13,7 @@ export function feedbackPage(me: Me, mine: MyFeedback[], company: CompanyFeedbac
     <pre><bdi>${f.text || "(no text)"}</bdi></pre>
     ${f.answer ? html`<p>Your answer:</p><pre><bdi>${f.answer}</bdi></pre>` : ""}
     ${f.withdrawn
-      ? html`<p class="warn">Withdrawn. The maker of the app no longer sees it.</p>`
+      ? html`<p class="warn">Withdrawn. The app's owner no longer sees it.</p>`
       : html`${f.question && !f.answer
           ? html`<p class="ok">${f.question}</p>${post(`/feedback/${f.id}/answer`, html`<label>Your answer (${SHARED}) <textarea name="text" rows="4" maxlength="${MAX_FEEDBACK}" required></textarea></label><button>Show what will be shared</button>`)}`
           : ""}
@@ -39,7 +39,7 @@ export function previewPage(me: Me, action: string, fields: Record<string, strin
     <p>Exactly this text will be shared:</p><pre><bdi>${shared || "(no text)"}</bdi></pre>
     ${changed ? html`<p>Numbers, email addresses or hidden characters were masked or removed.</p>` : ""}
     <p>Read it once more: <strong>names cannot be removed for certain</strong>. Take out any name you do not want to share.</p>
-    <form method="post" action="${action}">${csrfField(me.csrf)}${Object.entries({ ...fields, text: shared }).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button>Send it to the maker of the app</button></form>
+    <form method="post" action="${action}">${csrfField(me.csrf)}${Object.entries({ ...fields, text: shared }).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button>Send it to the app's owner</button></form>
     <p><a href="/feedback">Do not send</a></p>`;
 }
 

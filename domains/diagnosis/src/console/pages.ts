@@ -21,7 +21,7 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
   const want = c.url.searchParams.get("client");
   if (want !== null && !all.includes(want)) return notFound(c, "client");
   const client = want ?? all[0];
-  if (!client) return c.page("Diagnosis", html`<p class="empty">No clients yet.</p>`);
+  if (!client) return c.page("Diagnosis", html`<p class="empty">No companies yet.</p>`);
   const { sources, reports } = await humanRead(pool, async (q) => ({
     sources: (await q.query(`SELECT tool, file_name, rows_read, errors, truncated, sha256, imported_by, imported_at FROM wf.diag_sources WHERE project_id = $1 ORDER BY id DESC LIMIT 200`, [client])).rows,
     reports: (await q.query(`SELECT id, run_id, kind, version, checks, created_at FROM wf.diag_reports WHERE project_id = $1 ORDER BY version DESC LIMIT 200`, [client])).rows,
@@ -30,7 +30,7 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
     const es = list(xs).map(obj);
     return es.length ? html`<details><summary>${es.length}</summary><ul>${es.map((e) => html`<li>row ${outside(e.row)}${e.column ? html`, ${outside(e.column)}` : ""}: ${outside(e.problem)}</li>`)}</ul></details>` : "0";
   };
-  c.page(`Diagnosis: ${client}`, html`${await consentWarning(pool, client)}<p>Client: ${all.map((p) => (p === client ? html`<strong>${p}</strong> ` : html`<a href="/diagnosis?client=${p}">${p}</a> `))}</p>
+  c.page(`Diagnosis: ${client}`, html`${await consentWarning(pool, client)}<p>Company: ${all.map((p) => (p === client ? html`<strong>${p}</strong> ` : html`<a href="/diagnosis?client=${p}">${p}</a> `))}</p>
     <p><a href="/diagnosis/upload/${client}">Upload a file</a> · <a href="/diagnosis/consent/${client}">Consent</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>
     <h2>Reports</h2>${table(["Version", "Kind", "Made", "Checks", "Findings"], reports.map((r) => {
       const failed = list(r.checks).filter((x) => obj(x).ok !== true).length;

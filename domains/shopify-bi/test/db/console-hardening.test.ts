@@ -130,7 +130,7 @@ describe("clients (review C9, C15)", () => {
     expect(page.text).toContain('name="mode" value="create"');
     const r = await c.post("/clients/save", form({ mode: "create" }));
     expect(r.status).toBe(422);
-    expect(r.text).toContain("A client with the id ha already exists");
+    expect(r.text).toContain("A company with the id ha already exists");
     expect(clients.get("ha")!.name).toBe("A");
     expect((await c.post("/clients/save", form({ mode: "bogus" }))).status).toBe(400);
   });
@@ -248,7 +248,7 @@ describe("hostile text on the Needs-me and task pages (T4)", () => {
     }
     expect((await c.get("/")).text).toMatch(/class="untrusted"/);
     // Batch 2.4: the task page says how each output was verified.
-    expect((await c.get(`/tasks/${task}`)).text).toMatch(/How it was verified<\/h2><ul><li>Verified by acceptance_checks \(acceptance_checks\) on output v1: fail\. Checks: c1 non_empty/);
+    expect((await c.get(`/tasks/${task}`)).text).toMatch(/How it was checked<\/h2><ul><li>Verified by acceptance_checks \(acceptance_checks\) on output v1: fail\. Checks: c1 non_empty/);
   });
 });
 
@@ -277,7 +277,7 @@ describe("alerts (review C14)", () => {
     expect([...ids.values()]).toContain(claimA.taskId);
     const c2 = await login();
     const page = await c2.get("/alerts");
-    expect(page.text).toContain("Spend caps (per task and per client; gate spend_caps)");
+    expect(page.text).toContain("Spend caps (per task and per company)");
     expect(page.text).toContain("Cache hit rate");
   });
 });
