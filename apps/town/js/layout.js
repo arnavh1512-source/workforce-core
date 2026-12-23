@@ -85,6 +85,7 @@ export const SORTING = { x: -36, z: 58 };   // the File Sorter's table (she stan
 export const ENTRANCE = { x: -5.5, z: 59 }; // where the Guide waits
 export const STALL = { x: 5.5, z: 55.6 };   // the Advisor's stall
 export const LESSON = { x: 36, z: 57.4 };   // the Trainer's open-air classroom
+export const WORKSHOP = { x: -46.5, z: 59 }; // the Agent Maker's small workshop
 export const HOMES = { gigi: ENTRANCE, fern: { x: SORTING.x, z: SORTING.z + 2.9 }, ambrose: { x: STALL.x, z: STALL.z + 3 }, tam: { x: LESSON.x, z: LESSON.z + 2.4 } };
 /** Local building space: front faces +z, body z -4.5..4.5, terrace z 4.5..9. */
 export const SEAT_Z = 5.95, DESK_Z = 7.05;

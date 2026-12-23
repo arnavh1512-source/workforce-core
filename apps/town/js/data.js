@@ -108,6 +108,8 @@ export const AGENTS = [
     { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#ff1a8c', tie: '#ffffff', pants: '#7a0b45', extra: null, gear: ['guideflag', 'badge'], scale: 1.62 }, 'where how guide help show'),
   P('pip', 'Pip', 'frontdesk', 'Courier', 'Will carry parcels of work between the Courier posts, with a record of each.', 'run',
     { skin: skins[0], hair: 'short', hairColor: '#5a321c', shirt: '#ffb400', tie: '#8a4b00', extra: ['cap', 'freckles'], accent: '#e8333a', pants: '#2f4a7a' }, 'courier parcel deliver send between'),
+  P('mira', 'Mira', 'townhall', 'Agent Maker', 'Will make a new agent for a company, after the quote is paid. Her workshop is at the front of town.', 'run',
+    { skin: skins[2], hair: 'bun', hairColor: '#4a2b63', shirt: '#22b8c9', tie: '#0d5f6b', pants: '#123f55', extra: 'glasses', accent: '#ffd23f', gear: ['apron'] }, 'new agent make build workshop quote'),
   P('bea', 'Bea', 'frontdesk', 'Feedback Collector', 'Will collect what you think of the town. Feedback is shared with the maker of the app.', 'run',
     { skin: skins[3], hair: 'curly', hairColor: '#2a1710', shirt: '#b98cff', tie: '#4f3a8a', extra: 'bow', accent: '#ffd23f', gear: ['sugbox'] }, 'feedback opinion complain idea'),
   P('suki', 'Suki', 'support', 'Support lead', 'Will share out customers’ questions and watch the open ones.', 'car',

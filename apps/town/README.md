@@ -21,7 +21,7 @@ Three.js comes from jsDelivr, the fonts from Google Fonts. Sound is off until th
 
 ## Files
 
-- `js/data.js`: the 51 characters (`def` is the id in `definitions/agents` or `domains/*/agents`), the buildings, the job templates and what people say.
+- `js/data.js`: the 52 characters (`def` is the id in `definitions/agents` or `domains/*/agents`), the buildings, the job templates and what people say.
 - `js/sim.js`: the simulation: calls, jobs, travel, approvals. `js/play.js`: the games and the coffee corner. `js/roles.js`: the newer characters' rounds (sorting, parcels, guiding, lessons, the evening brief, ideas, the little machine). `js/nav.js`: finding a way on foot. `js/traffic.js`: cars. `js/sound.js`: the three soft sounds, made with WebAudio.
 - `js/ui.js`, `js/chat.js`, `js/main.js`: the panels, the town's own answers, the camera and the frame loop.
 - `js/world.js` and the files it imports: the 3D town. `js/people.js`: the characters.
@@ -53,6 +53,7 @@ More kinds of news. Ids of buildings are `finance`, `sales`, `support`, `legal`,
 | `question` | `id`, `title`, `choices` (2 to 4 of `{id, name}`), `summary?`, `agent?` | a card with one button per choice and "Not now" |
 | `answered` | `id`, `choice?` | removes that card (answered somewhere else) |
 | `filed` | `name`, `building`, `agent?` | adds the name to that building's Files list |
+| `agent_ready` | `name`, `building?` | a new agent is ready: sparkles at the Agent Maker's workshop and a line in her log. No new character walks out yet |
 | `busy` | `building`, `busy` (false to stop), `count?` | lights that house up |
 
 What the person does comes back through `createSim(world, { onEvent })`: `{ type: 'approve' | 'decline', liveId, job }` for a live card, where `liveId` is your `job` id, and `{ type: 'answer', liveId, choice }` for a question, where `liveId` is its `id`. The town does not send anything itself; whoever connects it must check the approval on the server. Work given in the panel or the chat is still only acted out: listen for `{ type: 'job', job }` with `job.custom` to pass it on.
