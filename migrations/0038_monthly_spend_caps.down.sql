@@ -1,11 +1,11 @@
--- Rollback of 0036. Refused while calls without an objective are recorded:
+-- Rollback of 0038. Refused while calls without an objective are recorded:
 -- dropping their client would destroy the record of money spent.
 -- The blocked_reason value 'spend_cap' stays (PostgreSQL cannot drop it);
 -- tasks still blocked with it are moved to provider_unavailable.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM wf.usage_records WHERE objective_id IS NULL) THEN
-    RAISE EXCEPTION 'usage without an objective is recorded; export and remove it before rolling back 0036';
+    RAISE EXCEPTION 'usage without an objective is recorded; export and remove it before rolling back 0038';
   END IF;
 END $$;
 DO $$

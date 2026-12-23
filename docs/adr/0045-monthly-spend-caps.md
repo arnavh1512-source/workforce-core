@@ -10,7 +10,7 @@ The engine had a task cap and a monthly cap behind the `spend_caps` gate (ADR-00
 ### Per task
 The engine applies `defaultTaskCap` (4 times `normalRunUsd`) unless it is given something else. No program has to switch it on.
 
-### Per client per month (migration 0036)
+### Per client per month (migration 0038)
 - The cap is in the database (`wf.project_spend_caps`), in USD, per calendar month in UTC.
 - Only a person sets it: `wf.set_project_spend_cap` (role `wf_human`), with a reason, a name and an audit row. The console's Costs page shows used, held and cap per company and changes it.
 - **Proposed default when none is set: 100 USD.** `docs/costs.md` estimates 15 to 60 USD a month for one company, so this leaves room for a heavy month and still ends a runaway. The owner should choose.

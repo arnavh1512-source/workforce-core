@@ -1,4 +1,4 @@
--- 0036: a monthly AI spending cap per client that works (ADR-0045).
+-- 0038: a monthly AI spending cap per client that works (ADR-0045).
 --   * every model call is reserved at its worst case before it is made, under a
 --     per-client lock, then settled to its real cost; a reservation that is
 --     never settled (a crash) expires on its own.
@@ -73,7 +73,7 @@ CREATE FUNCTION wf._spend_cap(p_project text) RETURNS numeric
 LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS
 $$ SELECT COALESCE((SELECT c.monthly_cap_usd FROM wf.project_spend_caps c WHERE c.project_id = p_project), wf.default_spend_cap_usd()) $$;
 
--- Rows from before 0036 have no project_id: their objective says whose they are.
+-- Rows from before 0038 have no project_id: their objective says whose they are.
 CREATE FUNCTION wf._month_spent(p_project text) RETURNS numeric
 LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
   SELECT COALESCE(sum(u.cost_usd), 0) FROM wf.usage_records u LEFT JOIN wf.objectives o ON o.id = u.objective_id
@@ -88,7 +88,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE v_mode text; v_used numeric; v_cap numeric; v_id uuid; v_detail jsonb; n integer;
 BEGIN
   IF p_project IS NULL OR p_worst IS NULL OR p_worst < 0 OR p_worst > 1000000 OR p_ttl_seconds IS NULL THEN
-    RAISE EXCEPTION 'a reservation needs a client, a worst-case cost and a lifetime' USING ERRCODE = 'WF150';
+    RAISE EXCEPTION 'a reservation needs a client, a worst-case cost and a lifetime' USING ERRCODE = 'WF180';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('wf.spend:' || p_project, 0));
   DELETE FROM wf.spend_reservations r WHERE r.project_id = p_project AND r.expires_at <= clock_timestamp();
@@ -135,7 +135,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf,
 BEGIN
   IF p_objective IS NULL THEN
     IF p_task IS NOT NULL OR p_project IS NULL THEN
-      RAISE EXCEPTION 'usage without an objective names a client and no task' USING ERRCODE = 'WF150';
+      RAISE EXCEPTION 'usage without an objective names a client and no task' USING ERRCODE = 'WF180';
     END IF;
     INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, correlation_id)
     VALUES (p_project, p_agent, p_model, p_input, p_output, p_cache_read, p_cache_write, p_cost, p_correlation);
@@ -174,13 +174,13 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE v_old numeric; r record; n integer := 0;
 BEGIN
   IF p_project IS NULL OR length(p_project) NOT BETWEEN 1 AND 200 THEN
-    RAISE EXCEPTION 'name the client' USING ERRCODE = 'WF151';
+    RAISE EXCEPTION 'name the client' USING ERRCODE = 'WF181';
   END IF;
   IF p_cap IS NULL OR p_cap = 'NaN'::numeric OR p_cap NOT BETWEEN 0 AND 1000000 THEN
-    RAISE EXCEPTION 'a monthly cap is between 0 and 1000000 USD' USING ERRCODE = 'WF151';
+    RAISE EXCEPTION 'a monthly cap is between 0 and 1000000 USD' USING ERRCODE = 'WF181';
   END IF;
   IF length(btrim(COALESCE(p_reason, ''))) = 0 OR length(btrim(COALESCE(p_operator, ''))) = 0 THEN
-    RAISE EXCEPTION 'a cap is set by a named person, with a reason' USING ERRCODE = 'WF151';
+    RAISE EXCEPTION 'a cap is set by a named person, with a reason' USING ERRCODE = 'WF181';
   END IF;
   PERFORM wf._set_actor('set_project_spend_cap', p_operator);
   PERFORM pg_advisory_xact_lock(hashtextextended('wf.spend:' || p_project, 0));
