@@ -8,7 +8,7 @@ import { peopleDetail } from '../../town/js/people.js';
 import { createInk, createSky, toon } from './style.js';
 import { createChar } from './chars.js';
 import { companyHouse, scenery, backEdge, playground, petals, payHouse, feedHouse, dojoHouse, towerHouse } from './town.js';
-import { layoutFor, plotOf, rowShift, HOUSE, PITCH_X, PITCH_Z } from './layout.js';
+import { layoutFor, plotOf, rowShift, HOUSE, PITCH_Z } from './layout.js';
 import { createRig } from './camera.js';
 import { createSim } from './sim.js';
 import { createUI } from './ui.js';
@@ -25,7 +25,7 @@ function boot() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 2, 1400);
   const sky = createSky(scene, { mobile }), ink = createInk(renderer), rig = createRig(camera), fx = createEffects(scene, { mobile }), cars = createCars(scene, fx, { mobile });
   const fallingPetals = petals(mobile); fallingPetals.visible = !calm; scene.add(fallingPetals);
-  let L = layoutFor(innerWidth / innerHeight), ground = null, play = null, civic = null, builtRows = 0, sim = null, ui = null, refit = true, time = 0, shake = 0, flash = 0;
+  let L = layoutFor(innerWidth / innerHeight, innerWidth), ground = null, play = null, civic = null, builtRows = 0, sim = null, ui = null, refit = true, time = 0, shake = 0, flash = 0;
   const houses = new Map(), at = new THREE.Vector3();
   const drop = (o) => { if (!o) return; scene.remove(o); o.traverse((m) => { if (m.isMesh && m.geometry.attributes.fx) m.geometry.dispose(); }); };
 
@@ -122,7 +122,7 @@ function boot() {
   function frameTown(snap) {
     refit = false; const pts = [];
     // a phone cannot hold dozens of readable names at once: it opens on the front rows, and the rest are a drag away
-    const rowsShown = innerWidth < 600 ? Math.min(sim.world.rows, 4) : sim.world.rows, minZ = L.rowZ - (rowsShown - 1) * PITCH_Z - 1;
+    const rowsShown = L.narrow ? Math.min(sim.world.rows, 4) : sim.world.rows, minZ = L.rowZ - (rowsShown - 1) * PITCH_Z - 1;
     for (const c of sim.companies) { if (c.z < minZ) continue; if (rowsShown > 2) pts.push([c.x, rowsShown > 3 ? 19 : 15, c.z]); const h = houses.get(c.id); pts.push([c.x - 6, 0, c.z + 3], [c.x + 6, 0, c.z + 3], [c.x, h ? h.top : 10, c.z]); }
     if (!sim.companies.length) pts.push([-12, 8, L.rowZ]);
     for (const [k, [x, z]] of Object.entries(L.civic)) pts.push([x - 5.6, 0, z + 5], [x + 5.6, 0, z + 5], [x, k === 'tower' ? 15.6 : 9.4, z]);
@@ -161,7 +161,7 @@ function boot() {
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); rig.zoom(Math.exp(Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode === 1 ? 16 : 1))) * 0.0012)); }, { passive: false });
   canvas.addEventListener('keydown', (e) => { const k = e.key.toLowerCase(), m = { arrowleft: () => rig.pan(60, 0), arrowright: () => rig.pan(-60, 0), arrowup: () => rig.pan(0, 60), arrowdown: () => rig.pan(0, -60), '+': () => rig.zoom(0.85), '=': () => rig.zoom(0.85), '-': () => rig.zoom(1.18), q: () => rig.turn(0.12), e: () => rig.turn(-0.12), home: () => frameTown() }[k]; if (m) { e.preventDefault(); m(); } });
   addEventListener('resize', () => {
-    renderer.setSize(innerWidth, innerHeight, false); const next = layoutFor(innerWidth / innerHeight);
+    renderer.setSize(innerWidth, innerHeight, false); const next = layoutFor(innerWidth / innerHeight, innerWidth);
     if (next !== L) { L = next; buildPlan(); sim.world.L = L; for (const h of houses.values()) { scene.remove(h.mesh); h.mesh.geometry.dispose(); } houses.clear(); sim.relayout(L, play.spots); buildGround(sim.world.rows); }
     ui.changed(); if (rig.atHome || refit) frameTown(); else rig.size(innerWidth, innerHeight, head.getBoundingClientRect().bottom);
   });
@@ -199,7 +199,7 @@ function boot() {
     const edge = project(camera.position.x * 0.3, 0, backEdge(L, sim.world.rows), true); sky.frame(innerWidth / innerHeight, edge ? 1 - edge[1] / innerHeight * 2 : 1.2, rig.now.yaw);
     const tall = sim.world.rows > 2; sky.aim(rig.now.x, rig.now.z - 4, Math.min(150, Math.max(34, rig.now.d * (tall ? 0.6 : 0.46))));
     // name boards may be as wide as one plot is on screen
-    { const c = sim.companies[0]; if (c) { const z = L.rowZ - (Math.min(sim.world.rows, 4) - 1) * PITCH_Z + 3, a = project(c.x, 4, z, true), ax = a[0], b = project(c.x + PITCH_X, 4, z, true); /* the farthest row is the narrowest */ const w = Math.round(Math.max(rows3() ? 76 : 96, Math.min(150, Math.abs(b[0] - ax) - 6)) / 4) * 4; if (w !== tagW) { tagW = w; document.getElementById('over').style.setProperty('--w', w + 'px'); ui.resized(w); } } }
+    { const c = sim.companies[0]; if (c) { const z = L.rowZ - (Math.min(sim.world.rows, 4) - 1) * PITCH_Z + 3, a = project(c.x, 4, z, true), ax = a[0], b = project(c.x + L.pitch, 4, z, true); /* the farthest row is the narrowest */ const w = Math.round(Math.max(rows3() ? 92 : 96, Math.min(150, Math.abs(b[0] - ax) - 6)) / 4) * 4; if (w !== tagW) { tagW = w; document.getElementById('over').style.setProperty('--w', w + 'px'); ui.resized(w); } } }
     ink.render(scene, camera);
     ui.update(dt, project, anchors);
   }

@@ -1,7 +1,7 @@
 // What everyone does: playing, being called, carrying letters, checking, teaching, reporting, paying.
 import * as THREE from 'three';
 import { createChar, CAST, carrierSpec } from './chars.js';
-import { PITCH_X, PITCH_Z, HOUSE, PALETTE } from './layout.js';
+import { PITCH_Z, HOUSE, PALETTE } from './layout.js';
 import { COMPANIES, THEMES, MESSAGES, LATER, TRAINED, feeFor } from './data.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,7 +28,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   };
   function alleys(upper, lower) { // where one may pass from lane `upper` (further back) to lane `lower`
     const L = world.L;
-    if (upper.row !== undefined && lower.row !== undefined) { const xs = []; for (let c = 0; c <= L.cols; c++) xs.push((c - L.cols / 2) * PITCH_X + world.shift); return xs; }
+    if (upper.row !== undefined && lower.row !== undefined) { const xs = []; for (let c = 0; c <= L.cols; c++) xs.push((c - L.cols / 2) * L.pitch + world.shift); return xs; }
     if (lower.civicRow !== undefined) { const xs = [...new Set(Object.values(L.civic).filter((c) => c[1] === lower.civicRow).map((c) => c[0]))].sort((a, b) => a - b); const out = [xs[0] - 8, xs[xs.length - 1] + 8]; for (let i = 1; i < xs.length; i++) out.push((xs[i] + xs[i - 1]) / 2); return out; }
     return null; // crossing the road: anywhere
   }

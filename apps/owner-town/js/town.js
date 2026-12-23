@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, U, box, rbox, ball, cyl, cone, torus, capsule, dome, puck, lathe, extrude, ribbon, flat, rng, clamp } from '../../town/js/build.js';
 import { toon } from './style.js';
-import { PITCH_X, PITCH_Z, HOUSE } from './layout.js';
+import { PITCH_Z, HOUSE } from './layout.js';
 
 const PI = Math.PI, WHITE = '#fffaf2', INK = '#2a1c4e', GLASS = '#bfe9ff', WOOD = '#d98c4f';
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
@@ -133,7 +133,7 @@ function bakeLamps(lights) {
 /** Ground, streets, trees and everything that does not move. rows = rows of company plots. */
 export function scenery(L, rows) {
   const k = new Kit(), rnd = rng(11), flatK = new Kit(), lights = [];
-  const back = backEdge(L, rows), half = Math.max(L.half + 4, L.cols * PITCH_X / 2 + 4);
+  const back = backEdge(L, rows), half = Math.max(L.half + 4, L.cols * L.pitch / 2 + 4);
   const rect = (kit, x0, z0, x1, z1, y, c, o = {}) => kit.add(flat([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]), c, { p: [0, y, 0], cast: false, ...o });
   rect(flatK, -1400, back, 1400, 600, 0, '#63d36a', { sway: -1 });
   const front = L.points[0][2] + 6;
@@ -156,7 +156,7 @@ export function scenery(L, rows) {
   for (let x = -half; x <= half; x += 13) { lamp(k, x, 3.6); lamp(k, x + 6, -3.6); lights.push([x, 3.6, 7], [x + 6, -3.6, 7]); }
   for (const [x, z] of Object.values(L.civic)) lights.push([x, z + 4.5, 9]);
   lights.push([f[0], f[1], 11]);
-  for (let r = 0; r < rows; r++) for (let c = 0; c < L.cols; c++) lights.push([(c - (L.cols - 1) / 2) * PITCH_X + (L.cols % 2 ? 0 : 0), L.rowZ - r * PITCH_Z + 4.5, 7]);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < L.cols; c++) lights.push([(c - (L.cols - 1) / 2) * L.pitch, L.rowZ - r * PITCH_Z + 4.5, 7]);
   for (const s of [-1, 1]) lights.push([s * (L.roam + 1), L.front + 2.4, 8]);
   // flowers in clumps
   const FL = ['#ff5f8f', '#ffe14d', '#ffffff', '#b98cff', '#ff9a3d'];
