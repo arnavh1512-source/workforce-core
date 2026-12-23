@@ -79,7 +79,7 @@ export function createCrawler({ canvas, hit, host, settings: first }) {
   hit.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const at = host.toWorld(e);
-    press = { id: e.pointerId, from: at, dx: state.x - at.x, dy: state.y - at.y, moved: false, long: setTimeout(() => { if (press && !press.moved) { press = null; host.menu(at, api); } }, 550) };
+    press = { id: e.pointerId, from: at, dx: state.x - at.x, dy: state.y - at.y, moved: false, long: setTimeout(() => { if (press && !press.moved) { press = null; host.held?.(false); host.menu(at, api); } }, 550) };
     try { hit.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     host.held?.(true); e.preventDefault();
   });
@@ -99,6 +99,8 @@ export function createCrawler({ canvas, hit, host, settings: first }) {
   hit.addEventListener('pointerup', (e) => release(e, false));
   hit.addEventListener('pointercancel', (e) => release(e, true));
   hit.addEventListener('contextmenu', (e) => { e.preventDefault(); clearTimeout(press?.long); press = null; host.held?.(false); host.menu(host.toWorld(e), api); });
+  // a screen reader "presses" a button with a click that has no pointer behind it
+  hit.addEventListener('click', (e) => { if (e.detail === 0) { wave(state); wake(); host.open(); } });
   hit.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wave(state); wake(); host.open(); }
     else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); host.menu({ x: state.x, y: state.y - state.size }, api); }

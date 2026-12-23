@@ -61,7 +61,12 @@ function move(s, env, tx, ty, speed, dt) {
 
 /** Get down and away. From a wall or the top it lets go; on the floor it walks. */
 function leave(s, env) {
-  if (s.edge !== 'bottom') { s.edge = 'air'; s.vy = 0; return go(s, 'fall'); }
+  if (s.edge !== 'bottom') {
+    // if the pointer is underneath, dropping would sweep over it: hop to a clear spot instead
+    const p = env.pointer;
+    if (p && !covers(box(s), p, CLEAR) && Math.abs(p.x - s.x) <= s.size * 0.4 + CLEAR && p.y > s.y - s.size) { s.x = calmSpot(s, env); s.y = limits(s).floor; s.edge = 'bottom'; return go(s, 'land', TIMES.land); }
+    s.edge = 'air'; s.vy = 0; return go(s, 'fall');
+  }
   let x = calmSpot(s, env);
   if (Math.abs(x - s.x) < s.size) { const p = env.pointer, l = limits(s); x = p ? (p.x > s.x ? l.left : l.right) : s.x > s.world.w / 2 ? l.left : l.right; }
   return go(s, 'flee', Infinity, { x, y: s.world.h });
@@ -106,12 +111,15 @@ export function step(s, env, dt) {
   if (s.hidden) { s.hidden = false; s.why = ''; s.edge = 'bottom'; s.y = l.floor; if (covers(box(s), env.pointer, CLEAR)) s.x = calmSpot(s, env); rest(s); }
 
   const news = count > s.count || urgent > s.urgent; s.count = count; s.urgent = urgent;
+  // the card or window it sat on has moved or gone (the page scrolled): it comes down
+  if (s.edge === 'perch' && s.mode !== 'held' && !(env.perches || []).some((p) => Math.abs(clamp(p.x, l.left, l.right) - s.x) < 3 && Math.abs(clamp(p.y, l.top, l.floor) - s.y) < 3)) leave(s, env);
   const moved = env.pointer && s.last && Math.hypot(env.pointer.x - s.last.x, env.pointer.y - s.last.y) > 2;
   s.last = env.pointer ? { ...env.pointer } : null;
   s.t += dt; s.quietFor += dt;
 
   if (s.mode === 'held') return s;
   if (s.mode === 'fall') {
+    s.edge = 'air';
     s.vy += SPEED.gravity * dt; s.y += s.vy * dt;
     if (s.y >= l.floor) { s.y = l.floor; s.edge = 'bottom'; s.vy = 0; go(s, 'land', TIMES.land); }
     return s;
@@ -133,7 +141,7 @@ export function step(s, env, dt) {
   // something needs the person: run in from the side and hold the number up
   if (news) {
     const x = calmSpot(s, env), edge = x > s.world.w / 2 ? l.right : l.left;
-    if (s.edge !== 'bottom' || Math.abs(s.x - x) > s.world.w * 0.3) { if (!covers(box(s, edge, l.floor), env.pointer, NEAR)) { s.x = edge; } s.edge = 'bottom'; s.y = l.floor; }
+    if (s.edge !== 'bottom' || Math.abs(s.x - x) > s.world.w * 0.3) { if (!covers(box(s, edge, l.floor), env.pointer, NEAR)) { s.x = edge; } s.edge = 'bottom'; s.y = l.floor; if (covers(box(s), env.pointer, CLEAR)) s.x = x; }
     s.quietFor = 0; go(s, 'runin', Infinity, { x, y: l.floor });
   }
 

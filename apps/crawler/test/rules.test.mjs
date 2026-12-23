@@ -85,6 +85,30 @@ test('something turning urgent brings it in again, even with the same count', ()
   assert.ok(seen.has('runin') || seen.has('sign'), [...seen].join());
 });
 
+test('it does not drop past the pointer: from a wall it hops to a clear spot instead', () => {
+  for (const edge of ['left', 'right', 'top']) {
+    const s = make(), l = limits(s);
+    s.edge = edge; s.x = edge === 'right' ? l.right : edge === 'left' ? l.left : 800; s.y = edge === 'top' ? l.top : 300; s.mode = 'cling'; s.until = 0.01;
+    const e = env({ pointer: { x: s.x, y: 700 }, avoid: [box(s)] }); // in the way, so it has to leave now
+    for (let i = 0; i < 4000 && !(s.edge === 'bottom' && s.mode === 'idle'); i++) { step(s, e, 0.05); assert.ok(!covers(box(s), e.pointer), `${edge}: ${s.mode} at ${s.x},${s.y}`); }
+    assert.equal(s.edge, 'bottom', edge);
+  }
+});
+
+test('running in from a wall, it does not land on the pointer', () => {
+  const s = make(), l = limits(s), e = env();
+  s.edge = 'left'; s.x = l.left; s.y = 300; s.mode = 'cling'; s.until = 99;
+  e.pointer = { x: l.left, y: world.h - 40 }; e.count = 2;
+  step(s, e, 0.05); assert.ok(!covers(box(s), e.pointer, CLEAR), `${s.mode} at ${s.x},${s.y}`);
+});
+
+test('when the thing it sits on moves away, it comes down', () => {
+  const s = make(), e = env({ perches: [{ x: 500, y: 400 }] });
+  s.edge = 'perch'; s.x = 500; s.y = 400; s.mode = 'sit'; s.t = 0; s.until = 99;
+  run(s, e, 2); assert.equal(s.mode, 'sit');
+  e.perches = [{ x: 500, y: 250 }]; run(s, e, 2); assert.equal(s.edge, 'bottom'); assert.equal(s.y, world.h);
+});
+
 test('signed out it never runs in', () => {
   const s = make(), e = env({ signedIn: false, count: 9 });
   run(s, e, 600, () => assert.ok(s.mode !== 'runin' && s.mode !== 'sign'));
