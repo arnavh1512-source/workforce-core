@@ -47,6 +47,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 25. **What is sold** (2026-12-23, the owner's words): a multi-agent infrastructure, a business intelligence that helps the company to save money and time. Every agent's work should lead to one of the two: money saved or time saved. Savings are only stated when they come from the company's own numbers, with the calculation shown.
 
+26. **Monthly savings summary** (2026-12-23): each month a company sees money found, money really saved (confirmed by a person) and time saved, next to what it pays. Every number shows where it comes from. The owner sees totals only if the company shares them.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
