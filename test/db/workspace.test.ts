@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { agents, calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
+import { maker, rights, SPEC } from "./maker-helpers.ts";
 
 let db: TestDb;
 let api: ReturnType<typeof calls>;
@@ -102,13 +103,28 @@ const SIGNED: Record<string, Signed> = {
   ws_feedback_company: { args: () => [], adminOnly: true },
   ws_feedback_withdraw: { args: () => [bFeedback], cross: () => [bFeedback] },
   ws_feedback_answer: { args: () => [bFeedback, "answer"], cross: () => [bFeedback, "answer"] },
+  // 0043: the Agent Maker; its own rules are in workspace-maker.test.ts.
+  ws_maker_propose: { args: () => makerArgs("sales"), cross: () => makerArgs("secret_lab") },
+  ws_maker_save: { args: () => [null, ...makerArgs("sales")], adminOnly: true, cross: () => [bMade.request, ...makerArgs("sales")] },
+  ws_maker_confirm: { args: () => [bMade.request, 1], adminOnly: true, cross: () => [bMade.request, 1] },
+  ws_maker_cancel: { args: () => [bMade.request], cross: () => [bMade.request] },
+  ws_maker_requests: { args: () => [] },
+  ws_maker_request: { args: () => [bMade.request], cross: () => [bMade.request] },
+  ws_maker_agents: { args: () => [] },
+  ws_maker_quote_decide: { args: () => [bMade.quote, true], adminOnly: true, cross: () => [bMade.quote, true] },
+  ws_maker_switch_on: { args: () => [bMade.agent, "sales"], adminOnly: true, cross: () => [bMade.agent, "sales"] },
+  ws_maker_act: { args: () => [bMade.agent, "pause"], adminOnly: true, cross: () => [bMade.agent, "remove"] },
 };
+const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
+const bMade = { request: "", quote: "", agent: "" };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals",
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
-  "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard"];
+  "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
+  "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",
+  "ws_owner_maker_waive", "ws_owner_maker_unwaive", "ws_owner_maker_build", "ws_owner_maker_check", "ws_owner_maker_approve", "ws_owner_maker_overview"];
 let bFeedback: number;
 let bChange: number;
 let bNotice: number;
@@ -126,6 +142,12 @@ beforeAll(async () => {
   await x.drop(b.token, "sales", "beta-asked.txt");
   bAgent.question = await x.ask((await x.claim())!, ["sales", "hr"]);
   bFeedback = Number(await api.member("ws_feedback_send", b.token, 2, "files", "made-up complaint"));
+  const made = maker(db.pool, api);
+  await made.prices();
+  const paid = await made.paid(b);
+  bMade.request = paid.id;
+  bMade.quote = paid.quote.id;
+  bMade.agent = (await made.build(paid.id)).agent;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
 });
