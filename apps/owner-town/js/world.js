@@ -7,8 +7,10 @@ import { createPark } from '../../town/js/park.js';
 import { createCars } from '../../town/js/cars.js';
 import { createEffects } from '../../town/js/effects.js';
 import { createSky } from '../../town/js/sky.js';
-import { companyHouse, payHouse, feedHouse, dojoHouse, towerHouse, cherry, petals } from './houses.js';
-import { PLOTS, BACK, OWN, OWN_SCALE, RIVER } from './layout.js';
+import { companyHouse, payHouse, feedHouse, dojoHouse, towerHouse, petals } from './houses.js';
+import { createLand } from './land.js';
+import { townPlace, PLACE_KINDS, plannedPlace } from './places.js';
+import { PLOTS, BACK, OWN, OWN_SCALE, RIVER, SCALE, PLANS } from './layout.js';
 
 const PI = Math.PI, INKC = '#2a1c4e', RED = '#e3282f', STONE = '#cfc6de', WHITE = '#fffaf2';
 
@@ -41,28 +43,6 @@ function torii(k, x, z, s = 1, ry = 0) {
     k.add(rbox(8.2, 0.45, 0.5, 0.08), RED, { p: [0, 5.7, 0] }); k.add(rbox(0.9, 1.3, 0.4, 0.08), '#ffd23d', { p: [0, 6.45, 0] });
   }, s);
 }
-/** A round green hill with stone steps up to a small shrine and its red gate. */
-function shrineHill(k, x, z, rnd, face) {
-  k.add(lathe([[13.5, 0], [12, 1.1], [10.2, 2.6], [8, 4], [6.2, 4.7], [0.01, 4.85]], 36), '#63b84f', { p: [x, 0, z], top: '#a0e47a' });
-  for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 8.6 + (i % 3) * 1.3; k.add(ball(9, 7), i % 4 ? '#4fae48' : '#f08fb4', { p: [x + Math.cos(a) * r, 4.6 - (r - 6) * 0.55, z + Math.sin(a) * r], s: 0.7 + (i % 3) * 0.2, top: i % 4 ? '#97df66' : '#ffdcea', sway: 0.04 }); }
-  for (let i = 0; i < 14; i++) { const t = i / 13; k.add(box(3.4, 0.36, 0.85), STONE, { p: [x + face * (12.8 - t * 6.6) * 0.45, 0.2 + t * 4.7, z + 12.6 - t * 6.8], r: [0, face * 0.4, 0] }); }
-  torii(k, x + face * 2.5, z + 5.2, 0.62, face * 0.4);
-  k.add(box(5, 2.6, 3.6), '#fff1cf', { p: [x - face, 6.1, z - 1.5] }); k.add(box(1.4, 2, 0.2), '#7a3a2a', { p: [x - face, 5.8, z + 0.35] });
-  k.add(cone(4.6, 2.2, 4), '#3f4f9e', { p: [x - face, 8.5, z - 1.5], r: [0, PI / 4, 0], top: '#6a7ad0' }); k.add(cone(2.4, 1.6, 4), '#3f4f9e', { p: [x - face, 10, z - 1.5], r: [0, PI / 4, 0] }); k.add(ball(8, 6), '#ffd23d', { p: [x - face, 10.9, z - 1.5], s: 0.45 });
-  for (const q of [-1, 1]) { k.add(cyl(0.3, 0.4, 1.6, 7), STONE, { p: [x + q * 3.8, 5.6, z + 2.5] }); k.add(box(0.9, 0.7, 0.9), '#ffe6ac', { p: [x + q * 3.8, 6.7, z + 2.5], glow: 1.3 }); k.add(cone(0.9, 0.6, 4), STONE, { p: [x + q * 3.8, 7.35, z + 2.5], r: [0, PI / 4, 0] }); }
-  for (const [dx, dz, s] of [[-9, 2, 1.1], [9, -1, 1.25], [-4, -8, 1], [5, -7, 0.9]]) k.at(x + dx, 1.4, z + dz, 0, () => cherry(k, 0, 0, s, rnd));
-}
-/** Old tiled-roof houses and little modern ones that fill the edges of the town. */
-function cottage(k, x, z, ry, i) {
-  k.at(x, 0, z, ry, () => {
-    const wall = ['#fff1cf', '#ffd9e4', '#d9ecff', '#fffaf2'][i % 4], roof = ['#3f4f9e', '#b8403a', '#2f7d74', '#5a3f8e'][(i + (i >> 2)) % 4];
-    k.add(box(6, 3.4, 4.6), wall, { p: [0, 1.7, 0] });
-    if (i % 3) { for (const s of [-1, 1]) { k.add(box(7, 0.3, 3.1), roof, { p: [0, 4.2, s * 1.25], r: [s * 0.55, 0, 0] }); for (let j = -3; j <= 3; j++) k.add(box(0.16, 0.14, 3.1), WHITE, { p: [j, 4.37, s * 1.25], r: [s * 0.55, 0, 0] }); } k.add(box(7.2, 0.35, 0.45), INKC, { p: [0, 5.05, 0] }); }
-    else { k.add(box(6.4, 0.4, 5), roof, { p: [0, 3.6, 0] }); k.add(box(3.4, 2, 3), wall, { p: [-0.9, 4.8, 0] }); k.add(box(3.8, 0.3, 3.4), roof, { p: [-0.9, 5.95, 0] }); }
-    for (const s of [-1, 1]) k.add(box(1.2, 1.1, 0.12), '#bfe9ff', { p: [s * 1.7, 1.9, 2.32], glow: -1 }); k.add(box(1.1, 2, 0.14), '#7a4a3a', { p: [0, 1, 2.33] });
-  });
-}
-
 const flatPoly = (k, pts, y, c, o = {}) => k.add(flat(pts), c, { p: [0, y, 0], cast: false, ...o });
 const rect = (k, x0, z0, x1, z1, y, c, o) => flatPoly(k, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], y, c, o);
 
@@ -87,7 +67,7 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1; renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1.6, 1, 900), obstacles = [], map = lightMap(), rnd = rng(21), ctx = { mobile, obstacles, light: map.light, shade: map.shade, hill: true };
   const sky = createSky(scene, camera, ctx), fx = createEffects(scene, ctx), cars = createCars(scene, fx, ctx);
-  const park = createPark(scene, { ...ctx, hill: { x: 230, z0: BACK[1], z1: 230 }, places: [], kinds: ['pink', 'pink', 'round', 'lime', 'pine', 'pink', 'gold', 'round'] });
+  const park = createPark(scene, { ...ctx, hill: { x: 230, z0: -230, z1: 230 }, places: [], kinds: ['pink', 'pink', 'round', 'lime', 'pine', 'pink', 'gold', 'round'] });
   // soft spots under people who are too far away for a real shadow
   const spot = (() => { const n = 64, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const q = Math.max(0, 1 - Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2)); d[(y * n + x) * 4 + 3] = Math.min(1, q * 1.8) * 140; } const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
   const blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spot, transparent: true, depthWrite: false }), 96); blobs.count = 0; blobs.frustumCulled = false; blobs.renderOrder = 1; scene.add(blobs);
@@ -102,36 +82,17 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
     for (let x = -44; x <= 44; x += 1.5) if (!R.bridges.some((b) => Math.abs(b - x) < 2.6)) obstacles.push({ x, z: R.z, r: 1.3 });
   }
   // stone paving under the owner's houses and along the back of them
-  for (const [x, z] of Object.values(OWN)) { rect(g, x - 8, z - 6.2, x + 8, z + 11, 0.02, '#ead9bb'); map.light(x, z + 8, 10); }
-  rect(g, -44, 56.8, 44, 58.6, 0.025, '#ead9bb');
+  for (const [x, z] of Object.values(OWN)) { rect(g, x - 9.6, z - 7.4, x + 9.6, z + 13, 0.02, '#ead9bb'); map.light(x, z + 10, 11); }
+  rect(g, -52, 57, 52, 59, 0.025, '#ead9bb');
   torii(k, 0, 43.6, 0.8); map.light(0, 44, 7, '#ff9a5a', 0.7);
-  for (const [a, b] of [[-28, -12], [12, 28]]) lanternRow(k, a, 56.2, b, 56.2, 6);
+  for (const [a, b] of [[-28, -12], [12, 28]]) lanternRow(k, a, 57.4, b, 57.4, 6);
   lanternRow(k, -8, 42.5, -5, 42.5, 2); lanternRow(k, 5, 42.5, 8, 42.5, 2);
-  shrineHill(k, -62, 66, rnd, 1); shrineHill(k, 62, 66, rnd, -1);
-  { let i = 0; for (const [x, z, ry] of [[-50, 80, 0.2], [-40, 94, 0], [40, 94, 0], [50, 79, -0.2], [-47, 58, 0.1], [47, 58, -0.1], [-20, 98, 0], [0, 100, 0], [20, 98, 0], [-62, 46, PI / 2], [62, 46, -PI / 2], [-64, 30, PI / 2], [64, 30, -PI / 2]]) cottage(k, x, z, ry, i++); }
-  for (const [x, z] of [[-44, 72], [44, 72], [-55, 52], [55, 52], [-76, 60], [76, 60], [-68, 82], [68, 82]]) cherry(k, x, z, 1 + rnd() * 0.25, rnd);
-  { // the open lawns: trees, bushes and flowers, as thick as round the company town
-    const clear = (x, z) => !PLOTS.some((p) => Math.abs(x - p.x) < 8 && Math.abs(z - p.z) < 8) && !(Math.abs(x) < 42 && z > -38 && z < 77) && !(Math.abs(z - RIVER.z) < 4) && !(Math.abs(Math.abs(x) - 62) < 14 && Math.abs(z - 66) < 15);
-    for (let i = 0, n = 0; i < 900 && n < 52; i++) { const x = (rnd() - 0.5) * 210, z = -44 + rnd() * 140; if (!clear(x, z)) continue; n++; map.shade(x, z, 0.6, 0.6, 0, 0.4, 1.8);
-      if (n % 4 === 0) { k.add(cyl(0.16, 0.24, 1, 7), '#9a6a44', { p: [x, 0.45, z] }); for (let j = 0; j < 3; j++) k.add(cone(1.35 - j * 0.33, 1.65, 9), '#3d9a5c', { p: [x, 1.45 + j * 0.95, z], top: '#7fd48a', sway: 0.03 * j }); }
-      else if (n % 4 === 1) cherry(k, x, z, 0.8 + rnd() * 0.3, rnd, true);
-      else { const lo = n % 3 ? '#4fae48' : '#7cc443', hi = n % 3 ? '#97df66' : '#c8f07f'; k.add(cyl(0.17, 0.26, 1.7, 7), '#a8774c', { p: [x, 0.8, z] }); for (const [a, b, c, q] of [[0, 2.5, 0, 1.25], [0.85, 2.05, 0.2, 0.82], [-0.75, 2.15, 0.35, 0.86], [0.15, 3.3, 0.1, 0.8]]) k.add(ball(9, 7), lo, { p: [x + a, b, z + c], s: q, top: hi, sway: 0.05 }); } }
-    for (let i = 0, n = 0; i < 2000 && n < 56; i++) { const x = (rnd() - 0.5) * 190, z = -40 + rnd() * 134; if (!clear(x, z)) continue; n++;
-      if (n % 2) for (let j = 0; j < 3; j++) k.add(ball(7, 5), '#4ba54a', { p: [x + (j - 1) * 0.55, 0.3, z + (j % 2) * 0.3], s: [0.55, 0.5, 0.5], top: '#9be36c' });
-      else for (let j = 0; j < 6; j++) { const a = j * 2.4, r = 0.2 + j * 0.13; g.add(ball(5, 3), ['#ff6f7d', '#ffd23f', '#ffffff', '#ff9ed0', '#b98cff'][(n + (j % 2)) % 5], { p: [x + Math.cos(a) * r, 0.22, z + Math.sin(a) * r], s: [0.15, 0.12, 0.15] }); } }
-  }
+  for (const [kind, [x, z]] of Object.entries(PLANS)) { k.at(x, 0, z, 0, (q) => plannedPlace(q, kind)); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); map.light(x, z + 4, 7); }
   const add = (kit, o) => { const m = kit.mesh({ ...o }); scene.add(m); return m; };
   add(g, { cast: false }); add(k);
-  // extra land for the second and third streets
-  const strips = [2, 3].map((t) => { const q = new Kit(); rect(q, -230, BACK[t], 230, BACK[t - 1], -0.03, '#86cf56', { sway: -1 }); const gr = new THREE.Group(); gr.add(q.mesh({ cast: false })); gr.visible = false; scene.add(gr); return gr; });
-  // the land goes on behind the last street, to round hills and then mountains; they stand back as streets are added
-  const beyond = (() => { const m = new Kit(), land = new Kit(), rm = rng(5);
-    rect(land, -260, -140, 260, 0, -0.045, '#86cf56', { sway: -1 });
-    const peak = (x, z, r, ht) => { m.add(lathe([[r, 0], [r * 0.7, ht * 0.32], [r * 0.42, ht * 0.66], [r * 0.17, ht * 0.91], [0.01, ht]], 18), '#4f9c6a', { p: [x, -0.5, z], top: '#93b4cc', cast: false }); if (ht > 17) m.add(lathe([[r * 0.27, 0], [r * 0.17, ht * 0.09], [r * 0.07, ht * 0.16], [0.01, ht * 0.19]], 18), '#f4f7ff', { p: [x, ht * 0.82 - 0.5, z], cast: false }); };
-    for (let i = 0; i < 17; i++) peak(-200 + i * 25 + rm() * 10, -52 - rm() * 16, 17 + rm() * 9, 12 + rm() * 14);
-    for (let i = 0; i < 24; i++) m.add(dome(14, 5), i % 3 ? '#62b862' : '#56a866', { p: [-190 + i * 16.5 + rm() * 8, -0.5, -19 - rm() * 12], s: [10 + rm() * 7, 3 + rm() * 4, 8], top: '#9bdc7c', cast: false });
-    for (let i = 0; i < 56; i++) { const x = -170 + rm() * 340; cherry(land, x, -6 - rm() * 9, 0.6 + rm() * 0.3, rm, true); }
-    const g = new THREE.Group(); g.add(land.mesh({ cast: false }), m.mesh({ cast: false, receive: false })); g.position.z = BACK[1]; scene.add(g); return g; })();
+  const land = createLand(scene, { shade: map.shade });
+  // what stands on a plot until a company takes it
+  const places = PLOTS.map((p, i) => { if (p.tier > 1) return null; const m = townPlace(PLACE_KINDS[i % PLACE_KINDS.length]); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.scale.setScalar(SCALE[1] * 0.96); m.castShadow = false; scene.add(m); /* their shade is on the light map */ map.shade(p.x, p.z, 7, 6, p.ry, 0.3); map.light(p.x + Math.sin(p.ry) * 9, p.z + Math.cos(p.ry) * 9, 9); return m; });
   const falling = petals(mobile); falling.visible = !calm; scene.add(falling);
   const bursts = fireworks(); bursts.visible = !calm; scene.add(bursts);
   map.bake();
@@ -154,40 +115,43 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
   }
 
   // ---- houses ----------------------------------------------------------------------------------------------------------
-  const own = new Kit(); for (const [key, fn] of [['pay', payHouse], ['feedback', feedHouse], ['trainer', dojoHouse], ['owner', towerHouse]]) { const [x, z] = OWN[key]; own.at(x, 0, z, 0, fn, OWN_SCALE); obstacles.push({ x: x - 3.6, z, r: 3.6 }, { x: x + 3.6, z, r: 3.6 }); }
+  const own = new Kit(); for (const [key, fn] of [['pay', payHouse], ['feedback', feedHouse], ['trainer', dojoHouse], ['owner', towerHouse]]) { const [x, z] = OWN[key]; own.at(x, 0, z, 0, fn, OWN_SCALE); obstacles.push({ x: x - 4.4, z, r: 4.6 }, { x: x + 4.4, z, r: 4.6 }); map.shade(x, z, 8, 6, 0, 0.3); }
   add(own);
   // Fumi's table for letters and Tam's board
   const props = new Kit();
-  { const [x, z] = OWN.feedback; props.add(box(2.6, 0.2, 1.4), '#d98c4f', { p: [x + 5, 1.2, z + 7] }); for (const s of [-1, 1]) props.add(box(0.18, 1.2, 1.2), '#8a5040', { p: [x + 5 + s * 1.1, 0.6, z + 7] }); obstacles.push({ x: x + 5, z: z + 7, r: 1.2 }); }
-  { const [x, z] = OWN.trainer; for (const s of [-1, 1]) props.add(box(0.16, 3.4, 0.16), '#7a3a2a', { p: [x - 5 + s * 1.5, 1.7, z + 6] }); props.add(box(3.4, 2.4, 0.2), '#7a3a2a', { p: [x - 5, 2.4, z + 6] }); props.add(box(3.05, 2.05, 0.1), WHITE, { p: [x - 5, 2.4, z + 6.13] }); obstacles.push({ x: x - 5, z: z + 6, r: 1.6 }); }
+  { const [x, z] = OWN.feedback; props.add(box(2.6, 0.2, 1.4), '#d98c4f', { p: [x + 6.5, 1.2, z + 9] }); for (const s of [-1, 1]) props.add(box(0.18, 1.2, 1.2), '#8a5040', { p: [x + 6.5 + s * 1.1, 0.6, z + 9] }); obstacles.push({ x: x + 6.5, z: z + 9, r: 1.3 }); }
+  { const [x, z] = OWN.trainer; for (const s of [-1, 1]) props.add(box(0.16, 3.4, 0.16), '#7a3a2a', { p: [x - 6.5 + s * 1.5, 1.7, z + 9] }); props.add(box(3.4, 2.4, 0.2), '#7a3a2a', { p: [x - 6.5, 2.4, z + 9] }); props.add(box(3.05, 2.05, 0.1), WHITE, { p: [x - 6.5, 2.4, z + 9.13] }); obstacles.push({ x: x - 6.5, z: z + 9, r: 1.6 }); }
   add(props);
   const envelope = (() => { const e = new Kit(); e.add(rbox(1.15, 0.16, 0.8, 0.04), WHITE); e.add(box(0.3, 0.19, 0.3), '#ff3f80', { p: [0, 0.01, 0] }); return e.build(); })();
   const stack = new THREE.InstancedMesh(envelope, toy, 12); stack.frustumCulled = false; scene.add(stack);
   const barGeo = (() => { const e = new Kit(); e.add(box(0.55, 1, 0.08), '#ffffff', { p: [0, 0.5, 0] }); return e.build(); })();
-  const bars = ['#1b1533', '#ff3f80', '#12b886'].map((c) => { const q = barGeo.clone(), col = q.attributes.color, v = new THREE.Color(c); for (let i = 0; i < col.count; i++) col.setXYZ(i, v.r, v.g, v.b); const m = new THREE.Mesh(q, toy); scene.add(m); return m; });
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+  const bars = new THREE.InstancedMesh(barGeo, toy, 3); ['#1b1533', '#ff3f80', '#12b886'].forEach((c, i) => bars.setColorAt(i, new THREE.Color(c))); bars.frustumCulled = false; scene.add(bars);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), S = new THREE.Vector3();
   function desks(count, fill) {
     const n = Math.min(12, count), [x, z] = OWN.feedback;
-    for (let i = 0; i < n; i++) stack.setMatrixAt(i, M.compose(V.set(x + 4.5 + (i % 2), 1.4 + (i >> 1) * 0.18, z + 7), Q.setFromEuler(E.set(0, (i * 2.4 % 1 - 0.5) * 0.5, 0)), ONE));
+    for (let i = 0; i < n; i++) stack.setMatrixAt(i, M.compose(V.set(x + 6 + (i % 2), 1.4 + (i >> 1) * 0.18, z + 9), Q.setFromEuler(E.set(0, (i * 2.4 % 1 - 0.5) * 0.5, 0)), ONE));
     stack.count = n; stack.instanceMatrix.needsUpdate = true;
-    const [dx, dz] = OWN.trainer; bars.forEach((b, i) => { b.position.set(dx - 5.9 + i * 0.9, 1.55, dz + 6.2); b.scale.y = 0.25 + (i + 1) * 0.3 + fill * (0.75 - i * 0.16); });
+    const [dx, dz] = OWN.trainer; for (let i = 0; i < 3; i++) bars.setMatrixAt(i, M.compose(V.set(dx - 7.4 + i * 0.9, 1.55, dz + 9.2), Q.identity(), S.set(1, 0.25 + (i + 1) * 0.3 + fill * (0.75 - i * 0.16), 1))); bars.instanceMatrix.needsUpdate = true;
   }
 
   const houses = new Map(), size = new THREE.Vector2(); let designs = 0;
   const world = {
     scene, camera, sky, blobs, fx: { burst: fx.burst, jet: fx.jet }, links: fx.links, link: fx.link, obstacles, houses, loopLength: LOOP, loop, curbOf, nearestS, play: park.play,
-    cars: cars.cars, freeCar: cars.freeCar, hour: 10, night: 0, buildings: Object.fromEntries(PLOTS.filter((p) => p.tier === 1).map((p, i) => ['plot' + i, { x: p.x, z: p.z, ry: p.ry, roof: { y: 9 } }])),
+    cars: cars.cars, freeCar: cars.freeCar, hour: 10, night: 0, // for walking round and flying over: the body of each house, a little forward because the houses are large
+    buildings: Object.fromEntries(PLOTS.filter((p) => p.tier === 1).map((p, i) => ['plot' + i, { x: p.x + Math.sin(p.ry) * 0.8, z: p.z + Math.cos(p.ry) * 0.8, ry: p.ry, roof: { y: 15 } }])),
     takeCar(color) { return cars.takeCar(color); },
     setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(world.hour); },
     /** A company's house on its plot. Returns how it is drawn. */
     plot(c, index) {
       let h = houses.get(c.id); const p = PLOTS[index];
-      if (!h) { c.design ??= designs++; h = companyHouse(c.design, c.color, p.tier > 1); h.mesh.castShadow = p.tier === 1; h.pop = 1; h.c = c; scene.add(h.mesh); houses.set(c.id, h); }
-      h.p = p; h.mesh.position.set(p.x, 0, p.z); h.mesh.rotation.y = p.ry; return h;
+      if (!h) { c.design ??= designs++; h = companyHouse(c.design, c.color, p.tier > 1); h.mesh.castShadow = p.tier === 1; h.k = SCALE[p.tier]; h.mesh.scale.setScalar(h.k); h.pop = 1; h.c = c; scene.add(h.mesh); houses.set(c.id, h); }
+      h.p = p; h.index = index; h.mesh.position.set(p.x, 0, p.z); h.mesh.rotation.y = p.ry; return h;
     },
     unplot(c) { const h = houses.get(c.id); if (h) { scene.remove(h.mesh); h.mesh.geometry.dispose(); houses.delete(c.id); } },
-    /** Shows as much land as the streets in use need; returns where the ground ends. */
-    land(tier) { beyond.position.z = BACK[Math.max(1, tier)]; strips[0].visible = tier > 1; strips[1].visible = tier > 2; return BACK[Math.max(1, tier)]; },
+    /** The countryside makes way for the streets in use; returns where the streets end. */
+    land(tier) { land.setTier(tier); return BACK[Math.max(1, tier)]; },
+    /** The town's own places stand on every plot that no company's house has come up on. */
+    settle() { places.forEach((m) => { if (m) m.visible = true; }); for (const h of houses.values()) if (places[h.index] && (h.pop >= 1 || h.boom)) places[h.index].visible = false; },
     update(dt, time, people, state) {
       U.uTime.value = time; sky.update(dt, time); renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
       park.update(dt, time, world.night, renderer.domElement.height); cars.update(dt, world.night); fx.update(dt, time, camera); moveTram(dt, people); desks(state.letters, state.fill);

@@ -3,6 +3,7 @@
 // building buttons, the side panel, name boards and speech bubbles. Outside text is only ever set as text.
 import { Vector3 } from 'three';
 import { createDock } from './dock.js';
+import { PLANS } from './layout.js';
 
 const $ = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v; else if (k in e && k !== 'list' && k !== 'form') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c); return e; };
 const svg = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -104,7 +105,7 @@ export function createUI({ sim, world, root, over, app }) {
   const aboutBlock = (a) => { const d = sim.about(a); return [sec('Now', $('p', { class: 'strong' }, d.now)), sec('Why', $('p', {}, d.why)), sec('Next', $('p', {}, d.next)), sec('Connected to', $('p', {}, d.link))]; };
   function view(kind, id) {
     const x = (title, sub, pic, body) => ({ title, sub, pic, body });
-    if (kind === 'agent') { const a = app.actor(id); if (!a) return null; const star = a.cast; return x(a.def.name, star ? a.def.title : `Feedback carrier, ${a.company.name}`, app.portrait(star ? a.id : a.id, a.spec), [...aboutBlock(a), sec(null, $('div', { class: 'acts' }, star && a.id === 'owner' && btn('Open the final review', () => show('review'), true), star && a.id === 'feedback' && btn('See the letters', () => show('place', 'feedback'), true), star && a.id === 'trainer' && btn('See the training', () => show('place', 'trainer'), true), star && a.id === 'pay' && btn('See payments', () => show('place', 'pay'), true), !star && btn(a.company.name, () => show('company', a.company.id), true)))]); }
+    if (kind === 'agent') { const a = app.actor(id); if (!a) return null; const star = a.cast; return x(a.def.name, star || a.folk ? a.def.title : `Feedback carrier, ${a.company.name}`, app.portrait(star ? a.id : a.id, a.spec), [...aboutBlock(a), sec(null, $('div', { class: 'acts' }, star && a.id === 'owner' && btn('Open the final review', () => show('review'), true), star && a.id === 'feedback' && btn('See the letters', () => show('place', 'feedback'), true), star && a.id === 'trainer' && btn('See the training', () => show('place', 'trainer'), true), star && a.id === 'pay' && btn('See payments', () => show('place', 'pay'), true), !star && !a.folk && btn(a.company.name, () => show('company', a.company.id), true)))]); }
     if (kind === 'planned') { const p = PLANNED.find((q) => q.id === id); return x(p.title, 'Planned, not built yet', null, [sec('What it will do', $('p', {}, p.does))]); }
     if (kind === 'place') {
       const a = sim.cast[id];
@@ -121,8 +122,8 @@ export function createUI({ sim, world, root, over, app }) {
     }
     return x('The town as text', 'Everything in one list', null, [
       sec('Companies', list(sim.companies.map((c) => $('li', {}, $('button', { class: 'btn', type: 'button', 'data-k': c.id, onclick: () => show('company', c.id) }, c.name), $('small', {}, `${c.plan} agents, ${inr(c.fee)} a month, ${c.paid ? 'paid' : 'payment waiting'}`))))),
-      sec('Who is doing what', list(app.actors().map((a) => $('li', {}, a.cast ? `${a.def.name}, ${a.def.title}` : `${a.def.name} of ${a.company.name}`, $('small', {}, sim.about(a).now))))),
-      sec('All feedback', list(all().map((l) => letterRow(l, true)))), $('h3', {}, 'Final review'), ...reviewCards(), ...payRows(), ...training()]);
+      sec('Who is doing what', list(app.actors().filter((a) => !a.folk).map((a) => $('li', {}, a.cast ? `${a.def.name}, ${a.def.title}` : `${a.def.name} of ${a.company.name}`, $('small', {}, sim.about(a).now))))),
+      $('p', { class: 'soft' }, `And ${sim.folk.list.length} townspeople going about their day. They are not anyone's staff.`), sec('All feedback', list(all().map((l) => letterRow(l, true)))), $('h3', {}, 'Final review'), ...reviewCards(), ...payRows(), ...training()]);
   }
   let shown = '';
   function render() {
@@ -168,7 +169,7 @@ export function createUI({ sim, world, root, over, app }) {
 
   // ---- what floats over the town: name boards, star tags, bubbles. Names are placed first; a bubble never covers one. ---------------------
   const NUDGE = [[0, 0]]; for (let i = 1; i < 15; i++) NUDGE.push([0, -i], [0, i * 0.7], [-0.55, 1 - i], [0.55, 1 - i], [-1.05, 1 - i], [1.05, 1 - i]);
-  const boards = new Map(), v = new Vector3(); let W = innerWidth, Hh = innerHeight, blocks = [];
+  const boards = new Map(), planned = [], v = new Vector3(); let W = innerWidth, Hh = innerHeight, blocks = [];
   function measure() { later(() => { W = innerWidth; Hh = innerHeight; const r = document.documentElement.style; dock.layout(); r.setProperty('--dock-h', Math.ceil(Hh - dock.el.getBoundingClientRect().top) + 'px'); r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); r.setProperty('--stars-bottom', starBtns.getBoundingClientRect().bottom + 'px'); r.setProperty('--clock-bottom', clock.getBoundingClientRect().bottom + 'px'); document.body.classList.toggle('chatting', !chat.hidden); blocks = [head, starBtns, clock, panel, chat, toastBox, dock.el.firstChild, ...oks.children, ...dock.pops, ...(setBox ? [setBox] : [])].filter((e) => !e.hidden && e.offsetParent !== undefined && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none').map((e) => { const q = e.getBoundingClientRect(); return [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]; }).filter((q) => q[2] - q[0] > 10); }); }
   addEventListener('resize', () => { dock.close(); measure(); }); measure();
   const screen = (x, y, z) => { v.set(x, y, z).project(world.camera); return v.z < 1 && v.z > -1 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * Hh] : null; };
@@ -180,10 +181,11 @@ export function createUI({ sim, world, root, over, app }) {
   const bubbles = Array.from({ length: 8 }, () => { const name = $('b'), text = $('span'), tail = $('i'), el = $('div', { class: 'bub' }, name, text, tail); over.append(el); return { el, name, text, tail, a: null, say: null, w: 0, h: 0 }; });
   const KIND = { phone: 30, talk: 14, soft: 5, thought: 9 };
   /** Where each company's board hangs: over its front wall. */
-  const anchor = (c) => { const h = world.houses.get(c.id); if (!h || h.pop < 0.8) return null; const p = h.p; return screen(p.x + Math.sin(p.ry) * 3.4, 5.4, p.z + Math.cos(p.ry) * 3.4); };
+  const anchor = (c) => { const h = world.houses.get(c.id); if (!h || h.pop < 0.8) return null; const p = h.p; const out = (h.front + 0.6) * h.k; return screen(p.x + Math.sin(p.ry) * out, h.sign.y * h.k + 0.9, p.z + Math.cos(p.ry) * out); };
   function frame() {
     const placed = []; // [x0,y0,x1,y1] of everything with a name on it
     const want = new Set();
+    for (const [kind, label] of [['help', 'Help Agent, planned'], ['maker', 'Agent Maker, planned']]) { const [x, z] = PLANS[kind], p = screen(x, 7.5, z); if (p) planned.push({ key: '@' + kind, name: label, p, rank: 0.5, fn: () => show('planned', kind) }); }
     for (const t of tags) {
       const a = sim.cast[t.k], p = screen(a.pos.x, a.pos.y + 3.6 * (a.person.scale || 1.3) + 0.5, a.pos.z); if (!t.w) t.w = t.el.offsetWidth;
       let on = !!p && p[0] > 0 && p[0] < W && p[1] > 20 && p[1] < Hh; t.el.classList.toggle('on', on); if (!on) continue;
@@ -192,8 +194,8 @@ export function createUI({ sim, world, root, over, app }) {
       if (taken() || y < 2) { t.el.classList.remove('on'); continue; }
       placed.push([x - 2, y - 2, x + t.w + 2, y + 28]); t.el.style.transform = `translate3d(${x | 0}px,${y | 0}px,0)`;
     }
-    const boardsList = [];
-    for (const [k, [name]] of Object.entries(PLACES)) { const [x, z] = OWNPOS[k], p = screen(x, 10.5, z + 1); if (p) boardsList.push({ key: '@' + k, name: k === 'owner' ? 'You' : name, p, rank: 0, fn: () => show('place', k), n: k === 'owner' ? sim.waiting().length : 0 }); }
+    const boardsList = planned.splice(0);
+    for (const [k, [name]] of Object.entries(PLACES)) { const [x, z] = OWNPOS[k], p = screen(x, 6.3, z + 8.6); if (p) boardsList.push({ key: '@' + k, name: k === 'owner' ? 'You' : name, p, rank: 0, fn: () => show('place', k), n: k === 'owner' ? sim.waiting().length : 0 }); }
     for (const c of sim.companies) { const p = anchor(c); if (p) boardsList.push({ key: c.id, name: c.name, p, rank: world.houses.get(c.id).p.tier, fn: () => show('company', c.id), due: !c.paid, color: c.color }); }
     boardsList.sort((a, b) => a.rank - b.rank || b.p[1] - a.p[1]);
     for (const q of boardsList) {

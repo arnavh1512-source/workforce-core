@@ -36,8 +36,8 @@ async function boot() {
 
   const own = OWN, designs = { van: [] };
   const hooks = {
-    cap: mobile ? 10 : 16,
-    built(c) { world.plot(c, c.slot); refit = true; }, popped(c) { const h = world.houses.get(c.id); if (!h || calm) return; h.pop = 0; h.boom = false; h.mesh.scale.setScalar(0.001); },
+    cap: mobile ? 10 : 16, crowd: mobile ? 36 : 40,
+    built(c) { world.plot(c, c.slot); refit = true; }, popped(c) { const h = world.houses.get(c.id); if (!h || calm) return; h.pop = 0; h.boom = false; h.mesh.scale.setScalar(0.001 * h.k); },
     razed(c) { world.unplot(c); const p = PLOTS[c.slot]; burst(p.x, 2, p.z, 'dust'); refit = true; },
     changed: () => ui?.refresh(), live() {},
     burst, bell() { const [x, z] = own.owner; burst(x, 17, z, 'sparkle'); burst(x, 12, z + 3, 'notes'); sound.play('chime'); },
@@ -68,8 +68,8 @@ async function boot() {
     focus(kind, id) {
       cam.follow = null; if (!kind) return; const near = innerWidth < 720 ? 62 : 48;
       if (kind === 'agent') { const a = app.actor(id); if (a) { cam.follow = a; cam.flyDist(clamp(cam.goal.d, 24, 44)); } }
-      else if (kind === 'place') cam.flyTo(own[id][0], own[id][1] + 2, near);
-      else if (kind === 'company') { const c = sim.byId(id); if (c) { const p = PLOTS[c.slot]; cam.flyTo(p.x + Math.sin(p.ry) * 5, p.z + Math.cos(p.ry) * 5, near); } }
+      else if (kind === 'place') cam.flyTo(own[id][0], own[id][1] + 4, near + 6);
+      else if (kind === 'company') { const c = sim.byId(id); if (c) { const p = PLOTS[c.slot]; cam.flyTo(p.x + Math.sin(p.ry) * 8, p.z + Math.cos(p.ry) * 8, near); } }
     },
     whole() { cam.home(true); }, isWhole: () => cam.isWhole,
   };
@@ -84,15 +84,16 @@ async function boot() {
     function points(whole) {
       const pts = [];
       const house = (x, z, ry, w, h) => { const s = Math.sin(ry), c = Math.cos(ry); for (const lx of [-w, w]) pts.push([x + lx * c + 4 * s, 0.5, z - lx * s + 4 * c], [x + lx * c - 4 * s, h, z - lx * s - 4 * c]); };
-      for (const c of sim.companies) { const p = PLOTS[c.slot]; if (whole || p.tier === 1) house(p.x, p.z, p.ry, 5, 9); }
-      for (const [x, z] of Object.values(own)) pts.push([x - 7, 0, z + 10], [x + 7, 0, z + 10], [x, 12, z]);
-      pts.push([-40, 0, -34], [40, 0, -34], [-40, 0, 46], [40, 0, 46], [0, 6, r.edge - 16]); // the ring, and a little sky
+      for (const p of whole ? [...new Set(sim.companies.map((c) => PLOTS[c.slot]))] : []) house(p.x, p.z, p.ry, 8, 14);
+      for (const p of PLOTS) if (p.tier === 1) house(p.x, p.z, p.ry, 6, 8); // the same view whether a company or the town's own place stands there
+      for (const [x, z] of Object.values(own)) pts.push([x - 9, 0, z + 11], [x + 9, 0, z + 11], [x, 18, z]);
+      pts.push([-40, 0, -34], [40, 0, -34], [-40, 0, 46], [40, 0, 46], [0, 4, r.edge - 8]); // the ring, and a little sky
       return pts;
     }
     function fit(whole) {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new THREE.Vector3(); probe.clearViewOffset(); probe.aspect = W / H; probe.fov = W / H < 0.8 ? 40 : 32; probe.updateProjectionMatrix();
       const cards = [...document.querySelectorAll('.head, .stars, .clock, .dock .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
-      const top = document.querySelector('.stars')?.getBoundingClientRect(), pts = points(whole), bottom = H - 76, roof = innerWidth <= 720 ? (top?.bottom || 150) : 60;
+      const top = document.querySelector('.stars')?.getBoundingClientRect(), pts = points(whole), bottom = H - 88, roof = innerWidth <= 720 ? (top?.bottom || 150) : 60;
       const ok = (x, z, d, pitch) => {
         const cp = Math.cos(pitch); probe.position.set(x, 1.4 + Math.sin(pitch) * d, z + cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();
         for (const p of pts) { v.set(p[0], p[1], p[2]).project(probe); const X = (v.x + 1) / 2 * W, Y = (1 - v.y) / 2 * H; if (X < 4 || X > W - 4 || Y < 4 || Y > bottom) return false; if (innerWidth <= 720 && Y < roof) return false; for (const q of cards) if (X > q[0] && X < q[2] && Y > q[1] && Y < q[3]) return false; }
@@ -107,11 +108,11 @@ async function boot() {
       Object.assign(r.goal, best || { x: 0, z: port ? 18 : 4, d: whole ? (port ? 420 : 260) : port ? 225 : 165, pitch: 0.9 }, { yaw: 0 }); r.atHome = true; r.isWhole = whole; r.follow = null;
     };
     r.snap = () => Object.assign(r.now, r.goal);
-    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -70, 70); r.goal.z = clamp(z, -68, 74); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
-    r.pan = (dx, dy) => { const g = r.goal, s = 2 * Math.tan(camera.fov * Math.PI / 360) * r.now.d / innerHeight, c = Math.cos(r.now.yaw), n = Math.sin(r.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(r.now.pitch)); r.follow = null; r.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -70, 70); g.z = clamp(g.z + dx * s * n - fy * c, -68, 74); r.idle = 0; };
+    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -90, 90); r.goal.z = clamp(z, -90, 80); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
+    r.pan = (dx, dy) => { const g = r.goal, s = 2 * Math.tan(camera.fov * Math.PI / 360) * r.now.d / innerHeight, c = Math.cos(r.now.yaw), n = Math.sin(r.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(r.now.pitch)); r.follow = null; r.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -90, 90); g.z = clamp(g.z + dx * s * n - fy * c, -90, 80); r.idle = 0; };
     r.zoom = (f) => { r.goal.d = clamp(r.goal.d * f, 16, 600); r.atHome = false; r.idle = 0; };
     r.update = (dt) => {
-      const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { if (r.follow.gone) r.follow = null; else { g.x = clamp(r.follow.pos.x, -70, 70); g.z = clamp(r.follow.pos.z, -68, 74); } }
+      const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { if (r.follow.gone) r.follow = null; else { g.x = clamp(r.follow.pos.x, -90, 90); g.z = clamp(r.follow.pos.z, -90, 80); } }
       g.pitch = clamp(g.pitch, 0.22, 1.42); const k = 1 - Math.exp(-dt * 6), k2 = 1 - Math.exp(-dt * 4.5);
       n.x += (g.x - n.x) * k; n.z += (g.z - n.z) * k; n.yaw += (g.yaw - n.yaw) * k; n.pitch += (g.pitch - n.pitch) * k; n.d += (g.d - n.d) * k2;
       camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 0.8 ? 40 : 32;
@@ -124,7 +125,7 @@ async function boot() {
   function project(x, y, z) { pv.set(x, y, z).project(camera); if (pv.z > 1) return null; scr[0] = (pv.x + 1) / 2 * innerWidth; scr[1] = (1 - pv.y) / 2 * innerHeight; return scr; }
 
   // ---- rings under the stars -------------------------------------------------------------------------------------------------------
-  const rings = Object.keys(sim.cast).map((k) => { const m = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.17, 6, 36).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: heroes[k].color })); scene.add(m); return { m, a: sim.cast[k] }; });
+  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1.7, 0.17, 6, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial(), Object.keys(sim.cast).length), ringOf = Object.keys(sim.cast).map((k) => sim.cast[k]), rm = new THREE.Matrix4(); Object.keys(sim.cast).forEach((k, i) => rings.setColorAt(i, new THREE.Color(heroes[k].color))); rings.frustumCulled = false; scene.add(rings);
 
   // ---- the pointer and keys ----------------------------------------------------------------------------------------------------------
   const pts = new Map(); let moved = 0, pinch = 0;
@@ -137,8 +138,8 @@ async function boot() {
   function pickHouse(x, y) {
     ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); ray.setFromCamera(ndc, camera); let found = null, bd = 1e9;
     const test = (cx, cz, w, h, kind, id) => { box.min.set(cx - w, 0, cz - w); box.max.set(cx + w, h, cz + w); if (ray.ray.intersectBox(box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < bd) { bd = d; found = [kind, id]; } } };
-    for (const c of sim.companies) { const p = PLOTS[c.slot]; test(p.x, p.z, 5, 10, 'company', c.id); }
-    for (const k in own) test(own[k][0], own[k][1], 6.5, 13, 'place', k);
+    for (const c of sim.companies) { const p = PLOTS[c.slot]; test(p.x, p.z, p.tier > 1 ? 6 : 7, p.tier > 1 ? 13 : 16, 'company', c.id); }
+    for (const k in own) test(own[k][0], own[k][1], 8.5, 18, 'place', k);
     return found;
   }
   canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* gone */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey }); if (pts.size === 1) moved = 0; else { moved = 99; const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
@@ -162,13 +163,14 @@ async function boot() {
     if (refit) { refit = false; if (cam.atHome) cam.home(cam.isWhole); else world.land(sim.companies.reduce((m, c) => Math.max(m, PLOTS[c.slot].tier), 1)); }
     cam.update(real);
     for (const h of world.houses.values()) if (h.pop < 1) {
-      h.pop = Math.min(1, h.pop + dt * 0.9); const u = Math.max(0, (h.pop - 0.25) / 0.75), s = u <= 0 ? 0.001 : 1 + Math.sin(u * Math.PI * 3) * (1 - u) * 0.35 - (1 - u) ** 3, wide = u > 0 ? 1.22 * (1 + (1 - s) * 0.25) : 0.001;
-      h.mesh.scale.set(wide, Math.max(0.001, s) * 1.18, wide); h.mesh.position.x = h.p.x + (u <= 0 ? Math.sin(time * 70) * 0.25 : 0);
-      if (u > 0.15 && !h.boom) { h.boom = true; burst(h.p.x, 9, h.p.z, 'confetti'); burst(h.p.x - 3, 5, h.p.z + 3, 'sparkle'); burst(h.p.x + 3, 5, h.p.z + 3, 'sparkle'); flashAt(h.p.x, 5, h.p.z); shake = 0.5; }
+      h.pop = Math.min(1, h.pop + dt * 0.9); const u = Math.max(0, (h.pop - 0.25) / 0.75), s = u <= 0 ? 0.001 : 1 + Math.sin(u * Math.PI * 3) * (1 - u) * 0.35 - (1 - u) ** 3, wide = u > 0 ? 1 + (1 - s) * 0.25 : 0.001;
+      h.mesh.scale.set(wide * h.k, Math.max(0.001, s) * h.k, wide * h.k); h.mesh.position.x = h.p.x + (u <= 0 ? Math.sin(time * 70) * 0.25 : 0);
+      if (u > 0.15 && !h.boom) { h.boom = true; burst(h.p.x, 14, h.p.z, 'confetti'); burst(h.p.x - 3, 5, h.p.z + 3, 'sparkle'); burst(h.p.x + 3, 5, h.p.z + 3, 'sparkle'); flashAt(h.p.x, 5, h.p.z); shake = 0.5; }
     }
     if (shake > 0) { shake = Math.max(0, shake - dt); camera.position.x += Math.sin(time * 61) * shake * 0.45; camera.position.y += Math.sin(time * 47) * shake * 0.45; camera.updateMatrixWorld(); }
     const vans = designs.van; for (let i = vans.length - 1; i >= 0; i--) { const v = vans[i], d = v.to - v.x, s = Math.sign(d) * Math.min(Math.abs(d), 14 * dt); v.x += s; v.car.root.position.set(v.x, 0, 47.75); v.car.root.rotation.y = d > 0 ? Math.PI / 2 : -Math.PI / 2; v.car.speed = 14; if (Math.abs(v.to - v.x) < 0.1) { world.freeCar(v.car); vans.splice(i, 1); sim.received(); } }
-    for (const r of rings) { r.m.position.set(r.a.pos.x, 0.12, r.a.pos.z); r.m.visible = r.a.pos.y < 2; }
+    ringOf.forEach((a, i) => rings.setMatrixAt(i, a.pos.y < 2 ? rm.makeTranslation(a.pos.x, 0.12, a.pos.z) : rm.makeScale(0, 0, 0))); rings.instanceMatrix.needsUpdate = true;
+    world.settle();
     state.letters = sim.desk.queue.length + sim.desk.checked.length; state.fill = sim.dojo.fill;
     world.update(dt, time, sim.agents, state);
     peopleDetail(camera, innerHeight * Math.min(ratio, 1.5), world.blobs);

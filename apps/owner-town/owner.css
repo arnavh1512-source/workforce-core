@@ -79,3 +79,7 @@ body.popping .oks { visibility: hidden; }
 @media (max-width: 720px) { body.popping :is(.head, .clock) { visibility: hidden; } }
 @media (max-width: 720px) and (max-height: 700px) { body.sheet :is(.head, .clock) { visibility: hidden; } }
 @media (min-width: 721px) and (max-height: 640px) { .pop { z-index: 9; } body.popping :is(.clock, .oks) { visibility: hidden; } }
+/* name boards sit on their houses, like the company town's signs */
+.name { font-size: 12.5px; padding: 2px 8px 2px; border-radius: 9px; max-width: 132px; line-height: 1.15; border-bottom-width: 3px; box-shadow: 0 1px 5px rgba(40, 40, 70, .3); }
+.name.far { font-size: 12px; max-width: 104px; padding: 1px 5px; }
+.name.own { font-size: 13px; }

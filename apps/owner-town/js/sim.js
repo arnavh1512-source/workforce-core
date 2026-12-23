@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createChar, carrierSpec } from './chars.js';
 import { createLife } from './move.js';
+import { createFolk } from './folk.js';
 import { PLOTS, OWN, PALETTE } from './layout.js';
 import { COMPANIES, THEMES, MESSAGES, LATER, TRAINED, feeFor } from './data.js';
 
@@ -14,7 +15,7 @@ const clean = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const TASTES = ['car', 'jetpack', 'glider'];
 export const MAX_CARDS = 3;
 /** A spot in front of a plot, on the pavement. */
-export function doorOf(p, out = 9) { return { x: p.x + Math.sin(p.ry) * out, z: p.z + Math.cos(p.ry) * out }; }
+export function doorOf(p, out = 11) { return { x: p.x + Math.sin(p.ry) * out, z: p.z + Math.cos(p.ry) * out }; }
 
 /** heroes: who plays each of the owner's roles (heroes.js, or a skin). hooks: {built(company, quiet), popped, razed, changed, burst, bell, flash, van, live, cap} */
 export function createSim(world, heroes, hooks, { random = Math.random, calm = false, demo = true } = {}) {
@@ -104,7 +105,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     for (let t = 0; t < 1;) { t = Math.min(1, t + life.dt / dur); const e = t * t * (3 - 2 * t); a.pos.set(x0 + (x - x0) * e, Math.sin(t * Math.PI) * clamp(D * 0.3, 6, 16), z0 + (z - z0) * e); if (!calm) world.fx.jet(a.pos); yield; }
     a.pos.y = 0; a.mode = 'ground'; a.hard = false; life.prop(a, { jetpack: false }); a.stand = 'idle'; world.fx.burst(new THREE.Vector3(x, 0.2, z), 'dust');
   }
-  const office = (k) => [OWN.feedback[0] - 1 + (k % 3) * 1.6, OWN.feedback[1] + 8.6];
+  const office = (k) => [OWN.feedback[0] - 2 + (k % 3) * 1.8, OWN.feedback[1] + 10.5];
   function* carry(a) {
     const m = a.member, l = m.letter, c = a.company; if (!l) return; const p = PLOTS[c.slot], d = doorOf(p);
     a.kind = 'work'; a.t = 0; a.max = 200;
@@ -128,7 +129,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
   }
 
   // ---- the owner's stars ----------------------------------------------------------------------------------------------
-  const SPOT = { feedback: [OWN.feedback[0] - 3, OWN.feedback[1] + 8], trainer: [OWN.trainer[0] + 3, OWN.trainer[1] + 8], owner: [OWN.owner[0] - 3, OWN.owner[1] + 8], pay: [OWN.pay[0] + 3, OWN.pay[1] + 8], companion: [OWN.owner[0] - 7, OWN.owner[1] + 9.5] };
+  const SPOT = { feedback: [OWN.feedback[0] - 4, OWN.feedback[1] + 9.4], trainer: [OWN.trainer[0] + 4, OWN.trainer[1] + 9.4], owner: [OWN.owner[0] - 2, OWN.owner[1] + 9.4], pay: [OWN.pay[0] + 3, OWN.pay[1] + 9.4], companion: [OWN.owner[0] - 6, OWN.owner[1] + 10] };
   function* goSpot(a, x, z) { yield* life.goTo(a, x, z, { run: true, near: 0.8, max: 60 }); if (Math.hypot(a.pos.x - x, a.pos.z - z) > 3) yield* jumpTo(a, x, z); }
   const busy = (a) => !!(a.call || a.ringing);
   const stand = (a, pose, ry) => { a.stand = a.act ? a.act.move.pose : busy(a) ? 'phone' : pose; a.faceTo = ry; };
@@ -194,6 +195,9 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
       yield;
     }
   }
+  // the townspeople: more of them as more companies live here
+  const folk = createFolk({ world, life, make, vanish, random, letters: () => [...letters.values()].some((l) => l.status === 'arrived') });
+  const crowd = () => Math.min(hooks.crowd || 44, 34 + companies.length);
   const SCRIPTS = { feedback: feedbackLife, trainer: trainerLife, owner: ownerLife, pay: payLife, companion: companionLife };
   for (const k in SCRIPTS) {
     const h = heroes[k], a = cast[k] = make(k, { name: h.name, title: h.title, look: { shirt: h.color }, color: h.color }, h.create(), { cast: true, hero: h, spec: { name: h.name, title: h.title } });
@@ -202,6 +206,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
 
   /** Whoever has nothing to do gets the next thing: a waiting call, a letter still in hand, home, or play. */
   function idle(a) {
+    if (a.folk) return folk.idle(a);
     if (a.cast) return life.run(a, SCRIPTS[a.id](a), { kind: 'work', label: 'at work', max: 200 });
     if (a.ringing) { const c = a.ringing; return life.run(a, life.answer(a, c), { kind: 'answer', label: 'on the phone', max: 200 }); }
     if (a.member.letter) return life.run(a, carry(a), { kind: 'work', label: 'carrying a letter', max: 200 });
@@ -255,12 +260,14 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     get live() { return live; }, byId, VERDICTS,
     stats() { const bringing = companies.reduce((n, c) => n + c.members.filter((m) => m.letter).length, 0); return { companies: companies.length, playing: agents.filter((a) => a.company && a.kind === 'play').length, bringing, waiting: Math.min(MAX_CARDS, waiting().length), all: waiting().length }; },
     setDemo(v) { demo = v; },
-    start() { for (const c of COMPANIES) if (demo) { addCompany(c, true); byId(c.id).example = true; } if (!demo) goLive(); },
+    folk,
+    start() { for (const c of COMPANIES) if (demo) { addCompany(c, true); byId(c.id).example = true; } if (!demo) goLive(); folk.sync(crowd(), true); },
     update(dt) {
       if (demo && !live) { nextDemo -= dt; if (nextDemo <= 0) nextDemo = demoStep(); }
       dispatch();
       if ((again -= dt) <= 0) { again = 1.2; if (out() < CAP()) { const c = companies.find((x) => x.members.some((m) => !m.agent && !m.letter)); if (c) comeOut(c, c.members.find((m) => !m.agent && !m.letter)); } }
-      life.frame(dt, idle);
+      folk.sync(crowd()); folk.update(dt);
+      life.frame(dt, idle); folk.roam(dt, life.time);
       for (const k in cast) { const a = cast[k]; if (!a.act) continue; a.act.t += dt; const u = a.act.t / a.act.move.seconds; if (u >= 1) { a.act.move.end?.(a); a.act = null; } else a.act.move.frame?.(a, u, dt); }
       for (let i = agents.length - 1; i >= 0; i--) if (agents[i].gone === 'soon') { const a = agents[i]; a.gone = false; vanish(a); }
     },
@@ -278,6 +285,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     /** Who they are, what they do now, why, what next, and how it connects. */
     about(a) {
       const c = a.company, l = a.member?.letter, now = cap(a.label);
+      if (a.folk) return { now, why: 'Lives in the town.', next: 'Get on with the day.', link: 'Part of the town: not a company or its staff, and carries nobody\'s feedback.' };
       if (c) return { now, why: l ? '"' + l.text + '"' : 'No new feedback from ' + c.name + ' right now.', next: l ? N('feedback') + ' checks it and stamps it.' : 'A call when ' + c.name + ' writes something.', link: 'Carries feedback for ' + c.name + ' only. Never sees or brings their files.' };
       if (a.id === 'feedback') return { now, why: `${desk.queue.length} waiting to be checked, ${desk.checked.length} checked.`, next: desk.checked.length ? `Talk it through with ${N('trainer')}, then bring you the review.` : 'Check the next letter that arrives.', link: `Gets letters from the carriers, works with ${N('trainer')}, reports to you.` };
       if (a.id === 'trainer') return { now, why: 'So the agents get better from what companies say.', next: 'Teach what you approve. Nothing changes until you do.', link: `Gets checked feedback from ${N('feedback')}.` };

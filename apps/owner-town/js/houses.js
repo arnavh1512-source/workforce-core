@@ -11,10 +11,12 @@ const ROOFS = ['#b8513f', '#46608c', '#3f7d6c', '#8a5a9e', '#c4743c'];
 
 /** A paved forecourt with a path to the door and pots at the corners. */
 function forecourt(k, h, w, c, i) {
-  k.add(rbox(w, 0.12, 5, 0.05), dk(STONE, 0.18), { p: [0, -0.04, 6] });
-  const n = Math.round(w / 0.8); for (let j = 0; j < n; j++) k.add(box(w / n - 0.05, 0.06, 4.7), j % 3 ? STONE : lt(STONE, 0.25), { p: [-w / 2 + (j + 0.5) * w / n, 0.01, 6], cast: false });
-  k.add(rbox(2, 0.04, 4.4, 0.015), c, { p: [0, 0.04, 6] });
-  h.pot(-w / 2 + 0.6, 8, 0.95, i); h.pot(w / 2 - 0.6, 8, 0.95, i + 1);
+  k.add(rbox(w, 0.12, 4.2, 0.05), dk(STONE, 0.18), { p: [0, -0.04, 5.6] });
+  const n = Math.round(w / 0.8); for (let j = 0; j < n; j++) k.add(box(w / n - 0.05, 0.06, 3.9), j % 3 ? STONE : lt(STONE, 0.25), { p: [-w / 2 + (j + 0.5) * w / n, 0.01, 5.6], cast: false });
+  k.add(rbox(2, 0.04, 3.8, 0.015), c, { p: [0, 0.04, 5.6] });
+  h.pot(-w / 2 + 0.6, 7.2, 0.95, i); h.pot(w / 2 - 0.6, 7.2, 0.95, i + 1);
+  // a signpost in the company's colour
+  k.add(cyl(0.07, 0.07, 2.2, 6), INKC, { p: [-1.6, 1.1, 7.2] }); k.add(puck(0.55, 0.14, 0.05, 18), c, { p: [-1.6, 2.4, 7.2], r: [PI / 2, 0, 0] }); k.add(puck(0.3, 0.06, 0.02, 14), WHITE, { p: [-1.6, 2.4, 7.34], r: [PI / 2, 0, 0], glow: 0.4 });
 }
 /** What stands on the forecourt: a desk, or a bench. */
 function outside(k, h, x, c, i) {
@@ -49,6 +51,12 @@ export function companyHouse(n, color, simple = false) {
     if (shape % 2 === 1) h.awning(0, 3.55, front, 7.6, 1.2, color);
     forecourt(k, h, 9.2, color, n); outside(k, h, -3, color, n); outside(k, h, 3, color, n + 1);
   }
+  if (!simple) {
+    // a table with a parasol, a string of lamps under the eaves and a pennant on the roof
+    const px = n % 2 ? 2.9 : -2.9; k.add(cyl(0.05, 0.05, 2.5, 6), WHITE, { p: [px, 1.25, 5.3] }); for (let q = 0; q < 8; q++) k.add(new THREE.ConeGeometry(1.35, 0.6, 2, 1, true, q * PI / 4, PI / 4), q % 2 ? WHITE : color, { p: [px, 2.7, 5.3] });
+    for (let i = 0; i < 11; i++) k.add(ball(6, 4), i % 2 ? '#ffd23d' : '#ff8fc0', { p: [-4 + i * 0.8, 3.05 - Math.sin((i % 5) / 4 * PI) * 0.16, front + 0.55], s: 0.13, glow: 1.6 });
+    k.add(cyl(0.06, 0.06, 2.4, 6), INKC, { p: [-3.3, top - 1.6, -2.4] }); k.add(extrude('flag', (s) => { s.moveTo(0, 0); s.lineTo(1.9, -0.55); s.lineTo(0, -1.1); }, 0.1, 0.02), color, { p: [-3.25, top - 0.45, -2.4], sway: 0.12 });
+  }
   const signY = shape % 2 === 1 ? 3.95 : 3.35, sz = front + (shape === 2 ? 1.15 : 0);
   signBoard(k, color, shape === 2 ? 3.05 : signY, sz);
   return { mesh: k.mesh(), sign: new THREE.Vector3(0, signY, front + 0.5), top, front };
@@ -66,6 +74,15 @@ export function payHouse(k) {
   k.add(rbox(10, 0.6, 6.4, 0.14), green, { p: [0, 5.15, 0] }); h.gable(9.6, 6.2, 5.4, 2.2, '#c99a2e');
   k.add(puck(1.15, 0.3, 0.12, 28), green, { p: [0, 6.5, 4.0], r: [PI / 2, 0, 0], gloss: 0.5 });
   for (const y of [6.95, 6.6]) k.add(box(1, 0.15, 0.08), CREAM, { p: [0, y, 4.34] }); k.add(torus(0.32, 0.08, 6, 14, PI), CREAM, { p: [-0.08, 6.78, 4.34], r: [0, 0, -PI / 2] }); k.add(box(0.16, 0.72, 0.08), CREAM, { p: [0.12, 6.2, 4.34], r: [0, 0, 0.7] });
+  // the vault: a great round steel door with its wheel, and a teller's machine
+  k.add(puck(1.5, 0.36, 0.1, 28), '#8b93ad', { p: [3.1, 2.3, 2.6], r: [PI / 2, 0, 0], gloss: 0.8 }); k.add(puck(1.15, 0.2, 0.06, 28), '#c9cddc', { p: [3.1, 2.3, 2.96], r: [PI / 2, 0, 0], gloss: 0.9 });
+  k.add(torus(0.62, 0.09, 6, 20), '#59607e', { p: [3.1, 2.3, 3.14] }); for (let i = 0; i < 3; i++) k.add(box(1.3, 0.11, 0.1), '#59607e', { p: [3.1, 2.3, 3.14], r: [0, 0, i * PI / 3] }); k.add(ball(10, 8), '#ffd23d', { p: [3.1, 2.3, 3.2], s: 0.22, gloss: 0.8 });
+  for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2; k.add(ball(6, 4), '#59607e', { p: [3.1 + Math.cos(a) * 1.32, 2.3 + Math.sin(a) * 1.32, 2.82], s: 0.1 }); }
+  k.add(rbox(1.3, 2.2, 0.6, 0.1), '#2f9e78', { p: [-3.2, 1.6, 2.5] }); k.add(box(0.8, 0.6, 0.06), '#bfe9ff', { p: [-3.2, 2.1, 2.83], glow: -1 }); k.add(box(0.7, 0.12, 0.08), '#1c3a30', { p: [-3.2, 1.45, 2.83] });
+  // a great coin on the roof, and gold bars
+  k.add(cyl(0.12, 0.12, 1, 8), '#59607e', { p: [0, 8.3, 0] }); k.add(puck(1.55, 0.34, 0.12, 30), '#ffcb1f', { p: [0, 10, -0.17], r: [PI / 2, 0, 0], gloss: 0.9, glow: 0.35 });
+  for (const z of [0.22, -0.56]) { for (const y of [10.55, 10.15]) k.add(box(1.3, 0.18, 0.08), '#8a5a00', { p: [0, y, z] }); k.add(torus(0.4, 0.09, 6, 14, PI), '#8a5a00', { p: [-0.1, 10.34, z], r: [0, 0, -PI / 2] }); k.add(box(0.2, 0.9, 0.08), '#8a5a00', { p: [0.16, 9.6, z], r: [0, 0, 0.7] }); }
+  for (let i = 0; i < 6; i++) k.add(rbox(0.9, 0.24, 0.45, 0.06), '#ffd23d', { p: [-1.9 + (i % 3) * 0.55 + (i > 2 ? 0.27 : 0), 0.62 + (i > 2 ? 0.25 : 0), 3.6], gloss: 0.9 });
   h.door(0, 1.85, 2, 2.9, '#1f6f56'); for (const s of [-1, 1]) { for (const f of [1, 3]) h.win(f, 0, 3, 4.32, 1.2, 1.6); for (let i = 0; i < 5; i++) k.add(puck(0.45, 0.2, 0.06, 18), i % 2 ? '#ffd23d' : '#f2b300', { p: [s * 4.6, 0.5 + i * 0.2, 3.3], gloss: 0.6 }); h.pot(s * 3.2, 3.6, 1, 1); }
 }
 export function feedHouse(k) {
@@ -78,6 +95,11 @@ export function feedHouse(k) {
   k.add(rbox(3, 1.9, 0.3, 0.14), WHITE, { p: [3.1, 6.4, 2.2], r: [0, -0.2, 0.14] }); for (const s of [-1, 1]) k.add(box(1.8, 0.11, 0.07), '#d9558a', { p: [3.1 + s * 0.7, 6.72 + s * 0.1, 2.4], r: [0, -0.2, 0.14 - s * 0.55] }); k.add(ball(12, 9), '#e8453c', { p: [3.11, 6.32, 2.4], s: [0.3, 0.3, 0.12], gloss: 0.5 });
   for (const s of [-1, 1]) { h.win(0, s * 3, 2.2, 2.42, 2, 1.8, { box: true }); h.win(s > 0 ? 1 : 3, 0, 2.6, 4.72, 1.4, 1.5); h.pot(s * 4.8, 3.4, 1.1, 0); }
   h.door(0, 2.42, 2.2, 2.9, dk(blue, 0.35)); h.awning(0, 3.8, 2.45, 3.8, 1.1, '#d9558a');
+  // a wall of letter slots, the post box, and a sorting table with its trays
+  k.add(rbox(2.6, 1.9, 0.2, 0.08), CREAM, { p: [-3.1, 4.25, 2.45] }); for (let i = 0; i < 12; i++) { const x = -4.05 + (i % 4) * 0.62, y = 4.85 - (i / 4 | 0) * 0.56; k.add(box(0.48, 0.12, 0.06), '#2c2a3b', { p: [x, y, 2.58] }); if (i % 3) k.add(box(0.34, 0.22, 0.04), i % 2 ? WHITE : '#ffd9e8', { p: [x, y - 0.14, 2.62], r: [0, 0, 0.1] }); }
+  k.add(cyl(0.6, 0.6, 1.6, 14), '#e3282f', { p: [3.6, 1.3, 3.4] }); k.add(dome(14, 6), '#e3282f', { p: [3.6, 2.1, 3.4], s: [0.66, 0.45, 0.66] }); k.add(box(0.6, 0.1, 0.06), '#2c2a3b', { p: [3.6, 1.75, 4.0] });
+  k.add(rbox(3.4, 0.16, 1.2, 0.05), WOOD, { p: [-2.6, 1.15, 4] }); for (const x of [-4.1, -1.1]) k.add(box(0.14, 1.1, 1), INKC, { p: [x, 0.58, 4] }); ['#ff5f8f', '#2f9bff', '#12b886'].forEach((c, i) => { k.add(rbox(0.9, 0.22, 0.85, 0.05), c, { p: [-3.65 + i * 1.05, 1.34, 4] }); for (let j = 0; j < 3 - i % 2; j++) k.add(box(0.66, 0.07, 0.6), j % 2 ? CREAM : WHITE, { p: [-3.65 + i * 1.05, 1.5 + j * 0.08, 4], r: [0, j * 0.3 - 0.2, 0] }); });
+  for (let i = 0; i < 3; i++) k.add(rbox(1.1, 0.8, 0.9, 0.3), '#c9a25c', { p: [1.6 + i * 0.75, 0.75 + (i % 2) * 0.1, 3.9 + (i % 2) * 0.4], r: [0, i, 0.1] });
 }
 export function dojoHouse(k) {
   const h = H(k), red = '#b23a32';
@@ -89,6 +111,11 @@ export function dojoHouse(k) {
   k.add(rbox(9.2, 0.3, 0.4, 0.08), '#6b3f2c', { p: [0, 4.4, 2.2] });
   for (const s of [-1, 1]) { h.win(0, s * 2.9, 2.3, 2.12, 2.1, 2.4, { frame: '#6b3f2c' }); h.win(s > 0 ? 1 : 3, 0, 2.6, 4.52, 1.4, 1.5); lantern(k, s * 4.9, 3.4, 3.1); h.pot(s * 4.9, 3.9, 1, 3); }
   h.door(0, 2.12, 2.4, 3, '#4a2c22');
+  // the training yard: a fence, straw dummies, a board and a rack
+  for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) k.add(box(0.18, 1.1, 0.18), '#6b3f2c', { p: [s * 5.3, 0.6, 2.4 + i * 1.3] }); k.add(box(0.1, 0.14, 5.3), '#6b3f2c', { p: [s * 5.3, 0.95, 5] }); }
+  for (const x of [-3.6, -2.2]) { k.add(box(0.16, 1.8, 0.16), '#6b3f2c', { p: [x, 0.9, 4.2] }); k.add(puck(0.4, 0.9, 0.15, 10), '#e0b45a', { p: [x, 1.1, 4.2] }); k.add(ball(9, 7), '#e0b45a', { p: [x, 2.35, 4.2], s: 0.34 }); k.add(box(1.1, 0.14, 0.14), '#6b3f2c', { p: [x, 1.7, 4.2] }); k.add(torus(0.4, 0.06, 5, 14), red, { p: [x, 1.45, 4.2], r: [PI / 2, 0, 0] }); }
+  k.add(rbox(1.9, 1.5, 0.14, 0.05), '#2f6b52', { p: [3.1, 2, 4.2] }); for (const s of [-1, 1]) k.add(box(0.12, 2.4, 0.12), '#6b3f2c', { p: [3.1 + s * 1, 1.2, 4.2] }); for (let i = 0; i < 3; i++) k.add(box(1.3 - i * 0.25, 0.08, 0.04), WHITE, { p: [3.05, 2.45 - i * 0.38, 4.3] });
+  for (let i = 0; i < 4; i++) k.add(cyl(0.05, 0.05, 2, 6), '#b08868', { p: [4.2 + i * 0.22, 1, 3.2], r: [0, 0, 0.12] });
 }
 export function towerHouse(k) {
   const h = H(k), gold = '#f2c14a', coral = '#d9553f';
@@ -99,6 +126,9 @@ export function towerHouse(k) {
   k.add(puck(1.15, 0.22, 0.08, 28), WHITE, { p: [0, 8.8, 1.55], r: [PI / 2, 0, 0] }); k.add(box(0.12, 0.8, 0.06), '#2c2a3b', { p: [0, 9.12, 1.82] }); k.add(box(0.55, 0.12, 0.06), '#2c2a3b', { p: [0.24, 8.8, 1.82] });
   for (const s of [-1, 1]) { h.win(0, s * 1.8, 4.5, 2.12, 1.2, 1.7, { box: true }); h.win(s > 0 ? 1 : 3, 0, 4, 3.02, 1.4, 1.6); h.pot(s * 3.6, 3, 1.2, 1); }
   h.win(0, 0, 4.6, 2.12, 1.2, 1.7); h.door(0, 2.12, 2.2, 2.9, '#7a3a2a', { arch: true });
+  // the balcony, with its rail, plants and a banner
+  k.add(rbox(6.6, 0.3, 1.5, 0.08), WHITE, { p: [0, 6.6, 2.5] }); for (let i = 0; i < 12; i++) k.add(cyl(0.06, 0.06, 0.9, 6), INKC, { p: [-3.1 + i * 0.564, 7.2, 3.15] }); k.add(rbox(6.5, 0.14, 0.16, 0.05), coral, { p: [0, 7.68, 3.15] });
+  for (const s of [-1, 1]) { k.add(box(0.14, 0.9, 1.4), INKC, { p: [s * 3.2, 7.2, 2.5] }); h.pot(s * 2.6, 2.5, 0.7, 2); k.add(rbox(1, 2.4, 0.08, 0.02), coral, { p: [s * 2.35, 5.4, 3.2], sway: 0.05 }); k.add(puck(0.28, 0.05, 0.02, 14), '#ffd23d', { p: [s * 2.35, 5.8, 3.26], r: [PI / 2, 0, 0] }); }
 }
 function lantern(k, x, y, z) { k.add(ball(12, 9), '#e8553c', { p: [x, y, z], s: [0.42, 0.52, 0.42], glow: 1.3, top: '#ffb347' }); for (const dy of [-0.55, 0.55]) k.add(cyl(0.2, 0.2, 0.12, 10), INKC, { p: [x, y + dy, z] }); k.add(box(0.04, 1, 0.04), INKC, { p: [x, y + 1.05, z] }); }
 
