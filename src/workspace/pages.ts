@@ -11,7 +11,7 @@ export const STYLE = `${CSS}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
-const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
+const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */

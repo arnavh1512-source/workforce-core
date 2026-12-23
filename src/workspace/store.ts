@@ -30,6 +30,9 @@ export type Dashboard = { department: Department; files: number; waiting: number
 export type Notice = { id: number; at: string; kind: string; text: string; department: string | null };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
+export type MyFeedback = { id: number; date: string; rating: number; topic: string; text: string; withdrawn: boolean; question: string | null; answer: string | null; inReview: boolean };
+export type CompanyFeedback = { id: number; date: string; rating: number; topic: string; text: string | null; answer: string | null; withdrawn: boolean };
+
 export class WorkspaceStore {
   private readonly pool: Pool;
   constructor(pool: Pool) {
@@ -104,6 +107,12 @@ export class WorkspaceStore {
   setQuestionLimit = (session: string, department: string, perDay: number) => this.call<void>("ws_question_limit_set", tokenHash(session), department, perDay);
   agentCounts = (session: string) => this.call<AgentCounts>("ws_agent_counts", tokenHash(session));
   guideSearch = (session: string, words: string[]) => this.call<GuideFound>("ws_guide_search", tokenHash(session), words);
+  // ---- feedback (ADR-0049). The text is masked before it gets here. ----
+  sendFeedback = (session: string, rating: number, topic: string, text: string) => this.call<string>("ws_feedback_send", tokenHash(session), rating, topic, text);
+  myFeedback = (session: string) => this.call<MyFeedback[]>("ws_feedback_mine", tokenHash(session));
+  companyFeedback = (session: string) => this.call<CompanyFeedback[]>("ws_feedback_company", tokenHash(session));
+  withdrawFeedback = (session: string, id: number) => this.call<void>("ws_feedback_withdraw", tokenHash(session), id);
+  answerFeedback = (session: string, id: number, text: string) => this.call<void>("ws_feedback_answer", tokenHash(session), id, text);
 }
 
 export type InboxItem = { id: string; department: string; departmentName: string; chosen: boolean; name: string; kind: string; size: number; addedAt: string; state: "waiting" | "placed" | "removed"; file: string | null; job: string | null; unreadable: string | null; suggestion: string | null; question: string | null };

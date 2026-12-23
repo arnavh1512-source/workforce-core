@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Pool } from "pg";
 import { BadRequest, first, readForm, readMultipart, TooLarge, type Upload } from "../console/body.ts";
 import { html, maskPhones, type Safe } from "../console/html.ts";
+import { feedbackRoutes } from "./feedback-routes.ts";
 import { fileRoutes } from "./file-routes.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
@@ -109,6 +110,12 @@ export class WorkspaceServer {
     this.publicRoutes();
     if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
     this.memberRoutes();
+    feedbackRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
   }
 
   /** Loopback unless told otherwise, as the operator console does. */

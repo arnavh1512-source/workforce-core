@@ -75,7 +75,7 @@ const SIGNED: Record<string, Signed> = {
   ws_parcel_undo: { args: () => [1], cross: () => [bParcel.change] },
   ws_parcel_counts: { args: () => [] },
   ws_dashboard: { args: () => ["sales"], cross: () => ["secret_lab"] },
-  // 0040: the Inbox, suggestions, questions, a department's agents and the Guide.
+  // 0041: the Inbox, suggestions, questions, a department's agents and the Guide.
   ws_inbox_add: { args: () => inboxArgs("sales"), cross: () => inboxArgs("secret_lab") },
   ws_inbox: { args: () => [null], cross: () => ["secret_lab"] },
   ws_inbox_item: { args: () => [bAgent.item], cross: () => [bAgent.item] },
@@ -96,11 +96,20 @@ const SIGNED: Record<string, Signed> = {
   ws_question_limit_set: { args: () => ["sales", 5], adminOnly: true, cross: () => ["secret_lab", 5] },
   ws_agent_counts: { args: () => [] },
   ws_guide_search: { args: () => [["beta"]] },
+  // 0042: feedback; its own rules are in workspace-feedback.test.ts.
+  ws_feedback_send: { args: () => [3, "files", "text"] },
+  ws_feedback_mine: { args: () => [] },
+  ws_feedback_company: { args: () => [], adminOnly: true },
+  ws_feedback_withdraw: { args: () => [bFeedback], cross: () => [bFeedback] },
+  ws_feedback_answer: { args: () => [bFeedback, "answer"], cross: () => [bFeedback, "answer"] },
 };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
-const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals"];
+const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals",
+  "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
+  "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard"];
+let bFeedback: number;
 let bChange: number;
 let bNotice: number;
 const bFile = { id: "", change: 0 };
@@ -116,6 +125,7 @@ beforeAll(async () => {
   bAgent.suggestion = (await x.suggest((await x.claim())!, "sales")).suggestion;
   await x.drop(b.token, "sales", "beta-asked.txt");
   bAgent.question = await x.ask((await x.claim())!, ["sales", "hr"]);
+  bFeedback = Number(await api.member("ws_feedback_send", b.token, 2, "files", "made-up complaint"));
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
 });
