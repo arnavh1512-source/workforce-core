@@ -38,7 +38,14 @@ export type ExportLabel = { kind: "export"; label: typeof SOURCE_LABEL; from: st
 export async function exportSources(pool: Pool, clientId: string): Promise<{ sources: ClientSources; label: ExportLabel | null }> {
   const orders = await latestImport<ImportedOrders>(pool, clientId, "orders");
   if (!orders) return { sources: {}, label: null };
-  const returns = await latestImport<ImportedReturns>(pool, clientId, "returns");
+  return sourcesFromImports(orders, await latestImport<ImportedReturns>(pool, clientId, "returns"));
+}
+
+/** The same sources from imports held in memory (the workspace's agents read the company's file, ADR-0057). */
+export function sourcesFromImports(
+  orders: { version: number; content: ImportedOrders & { fileName: string } },
+  returns: { version: number; content: ImportedReturns & { fileName: string } } | null,
+): { sources: ClientSources; label: ExportLabel } {
   // Review C2: an inconsistent stored state (it should not happen: the import
   // page checks before storing) makes this client's orders unavailable, with
   // the reason. It never throws, so startup and other clients are unaffected.

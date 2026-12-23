@@ -57,6 +57,9 @@ export type JobContext = {
   /** The model for one agent run: the company's own key, or the scripted stand-in. */
   provider(standIn: () => FakeBehavior): ModelProvider;
   files(): Promise<JobFile[]>;
+  /** A new objective of this job, for a pipeline that plans its own tasks. */
+  objective(statement?: string): Promise<string>;
+  /** A claimed task, for a pipeline that runs in this program and stores through it. */
   task(): Promise<Task>;
 };
 export type Adapter = (c: JobContext) => Promise<AdapterResult>;
@@ -190,7 +193,15 @@ export class Runner {
     let crashed = false;
     const owned = new Map<string, { scope: string; key: string; owner: string; fence: string }>();
     const tasks: Task[] = [];
-    let objective: string | null = null;
+    const objectives: string[] = [];
+    let steps = 0;
+    const newObjective = async (statement = `Workspace ${job.kind} job`) => {
+      const id = await this.queue.createObjective({ projectId: job.company, statement, hardConstraints: ["Nothing is sent."], maxCostUsd: 2, maxTasks: 10, maxConcurrentAgents: 6, maxAgentSpawns: 100, maxApprovalRequests: 1 });
+      objectives.push(id);
+      // The one a restart drops first is the latest, which may still hold a claimed task.
+      await this.call("wr_objective", job.job, job.fence, id);
+      return id;
+    };
     const beat = setInterval(() => {
       void (async () => {
         try {
@@ -256,10 +267,10 @@ export class Runner {
           },
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
+          objective: newObjective,
           task: async () => {
-            objective ??= await queue.createObjective({ projectId: job.company, statement: `Workspace ${job.kind} job`, hardConstraints: ["Nothing is sent."], maxCostUsd: 2, maxTasks: 10, maxConcurrentAgents: 6, maxAgentSpawns: 100, maxApprovalRequests: 1 });
-            await this.call("wr_objective", job.job, job.fence, objective);
-            await queue.persistPlan(objective, plan(`job-${tasks.length + 1}`));
+            const objective = await newObjective();
+            await queue.persistPlan(objective, plan(`job-${++steps}`));
             const claim = await queue.claim(this.worker, this.lease, { project: job.company, agents: ["workspace-runner"] });
             if (!claim) throw new Error("the job's task could not be claimed");
             await queue.start(claim, this.worker);
@@ -279,7 +290,7 @@ export class Runner {
       this.o.crash?.("finish");
       if (result.status === "failed") {
         await this.call("wr_fail", job.job, job.fence, result.reason);
-        if (objective) await dropObjective(this.queue, objective);
+        for (const id of objectives) await dropObjective(this.queue, id);
         say(`failed (${result.reason})`);
       } else {
         await this.call("wr_finish", job.job, job.fence, result.status === "answer" ? JSON.stringify(result.work) : null);
@@ -302,7 +313,7 @@ export class Runner {
       if (code === "WF272") return "ended";
       say(`did not finish (${code ?? (err as Error).name})`);
       await this.call("wr_fail", job.job, job.fence, "failed").catch(() => {});
-      if (objective) await dropObjective(this.queue, objective);
+      for (const id of objectives) await dropObjective(this.queue, id);
       return "ended";
     } finally {
       clearInterval(beat);
