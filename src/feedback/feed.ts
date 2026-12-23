@@ -1,9 +1,11 @@
+import type { Overview } from "../maker/owner.ts";
 import type { Dashboard } from "./owner.ts";
 
 /** The owner dashboard's data (docs/owner-dashboard.md). Change the version when a field changes its meaning. */
-export function feed(d: Dashboard, csrf: string) {
+export function feed(d: Dashboard, csrf: string, maker: Overview | null = null) {
   const sum = (k: "receivedPaise" | "refundedPaise" | "netPaise") => d.received.reduce((n, x) => n + x[k], 0);
   const lessons = d.lessons;
+  const quotes = new Set((maker?.requests ?? []).flatMap((r) => r.quotes.map((q) => q.reference)));
   return {
     version: 1,
     generatedAt: new Date().toISOString(),
@@ -22,7 +24,8 @@ export function feed(d: Dashboard, csrf: string) {
         const got = d.received.find((r) => r.company === c.id);
         return { company: c.id, plan, receivedPaise: got?.receivedPaise ?? 0, refundedPaise: got?.refundedPaise ?? 0, netPaise: got?.netPaise ?? 0, failed: got?.failed ?? 0, lastPaid: got?.lastPaid ?? null };
       }),
-      unmatched: d.unmatched,
+      // A payment carrying a quote's reference belongs to that agent request, not to nobody.
+      unmatched: d.unmatched.filter((u) => !quotes.has(u.reference ?? "")),
       totals: { receivedPaise: sum("receivedPaise"), refundedPaise: sum("refundedPaise"), netPaise: sum("netPaise") },
     },
     training: {
@@ -30,5 +33,9 @@ export function feed(d: Dashboard, csrf: string) {
       cancelled: lessons.filter((l) => l.status === "cancelled").length,
       lessons,
     },
+    // The Agent Maker (ADR-0052). Added to version 1; nothing above changed its meaning.
+    agentRequests: (maker?.requests ?? []).map((r) => ({ id: r.id, company: r.company, name: r.name, stage: r.stage, date: r.date })),
+    agentFees: maker?.fees ?? [],
+    events: (maker?.events ?? []).map((e) => ({ id: e.id, type: e.type, company: e.company, request: e.request, at: e.at })),
   };
 }

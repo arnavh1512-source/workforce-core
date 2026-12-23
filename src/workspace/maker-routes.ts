@@ -1,0 +1,88 @@
+import { BadRequest, first } from "../console/body.ts";
+import { html, type Safe } from "../console/html.ts";
+import { monthlyAiUsd } from "../maker/definition.ts";
+import { complete, fromForm } from "../maker/spec.ts";
+import type { FileCtx, FileSite } from "./file-routes.ts";
+import * as view from "./maker-pages.ts";
+
+/** "Our agents" (ADR-0052). Sign-in, origin and the form token are checked before these run; the database decides who may. */
+export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
+
+const REFUSED: Record<string, [status: number, text: string]> = {
+  WF153: [400, "Check what you entered: something is missing, too long or not on the list."],
+  WF210: [409, "That is not possible as the request stands. Once work or a payment has started, ask the maker of the app."],
+  WF211: [400, "The request is not complete yet. Answer the Agent Maker's questions first."],
+  WF212: [409, "That quote is no longer open. Reload the page."],
+  WF213: [409, "Not paid, so it cannot be switched on. Nothing was changed."],
+  WF214: [409, "That department was not part of the request. Nothing was changed."],
+  WF216: [409, "It is not approved yet. Nothing was changed."],
+  WF218: [409, "Not possible for this agent now. Reload the page."],
+  WF219: [429, "There are too many open requests. Finish or drop some first."],
+  WF220: [409, "A confirmed request cannot be changed. Make a new one."],
+};
+const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+
+export function makerRoutes(site: MakerSite): void {
+  const { store } = site;
+  const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>) =>
+    site.on(method, new RegExp(`^${path}$`), async (c) => {
+      try {
+        await handler(c);
+      } catch (err) {
+        const refused = REFUSED[(err as { code?: string }).code ?? ""];
+        if (!refused) throw err;
+        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/agents">Back to our agents</a></p>`, refused[0]);
+      }
+    });
+  const request = async (c: FileCtx, id: string, notice?: Safe) => {
+    const r = await store.agentRequest(c.session, id);
+    await site.show(c, r.name, view.requestPage(c.me, c.me.departments, r, notice));
+  };
+  /** An admin's departments are all of the company's. Anyone else proposes for their own. */
+  const form = (c: FileCtx) => fromForm(c.form);
+  const back = (c: FileCtx) => {
+    const id = first(c.form, "request") ?? "";
+    if (!new RegExp(`^${UUID}$`).test(id)) throw new BadRequest("which request?");
+    site.redirect(c.res, `/agents/r/${id}`);
+  };
+
+  on("GET", "/agents", async (c) => {
+    await site.show(c, "Our agents", view.listPage(c.me, await store.agentRequests(c.session), await store.madeAgents(c.session), c.me.departments));
+  });
+  on("GET", "/agents/new", async (c) => {
+    await site.show(c, c.me.isAdmin ? "Ask for a new agent" : "Propose an agent", view.requestForm(c.me, c.me.departments, c.me.isAdmin ? "create" : "propose", c.me.isAdmin ? "Save and see what was understood" : "Send to your admin", null));
+  });
+  on("POST", "/agents/create", async (c) => {
+    site.redirect(c.res, `/agents/r/${await store.saveAgentRequest(c.session, null, form(c))}`);
+  });
+  on("POST", "/agents/propose", async (c) => {
+    site.redirect(c.res, `/agents/r/${await store.proposeAgent(c.session, form(c))}`);
+  });
+  on("GET", `/agents/r/${UUID}`, (c) => request(c, c.params[0]!));
+  on("POST", `/agents/r/${UUID}/save`, async (c) => {
+    await store.saveAgentRequest(c.session, c.params[0]!, form(c));
+    site.redirect(c.res, `/agents/r/${c.params[0]!}`);
+  });
+  on("POST", `/agents/r/${UUID}/confirm`, async (c) => {
+    const r = await store.agentRequest(c.session, c.params[0]!);
+    // The estimate is worked out here, from what is stored, never from the form.
+    await store.confirmAgentRequest(c.session, r.id, complete(r) ? await monthlyAiUsd(r) : 0);
+    site.redirect(c.res, `/agents/r/${r.id}`);
+  });
+  on("POST", `/agents/r/${UUID}/cancel`, async (c) => {
+    await store.cancelAgentRequest(c.session, c.params[0]!);
+    site.redirect(c.res, "/agents");
+  });
+  on("POST", `/agents/quote/${UUID}/(accept|decline)`, async (c) => {
+    await store.decideQuote(c.session, c.params[0]!, c.params[1] === "accept");
+    back(c);
+  });
+  on("POST", `/agents/a/${UUID}/switch`, async (c) => {
+    await store.switchOnAgent(c.session, c.params[0]!, first(c.form, "department") ?? "");
+    back(c);
+  });
+  on("POST", `/agents/a/${UUID}/(pause|resume|undo|remove)`, async (c) => {
+    await store.agentAct(c.session, c.params[0]!, c.params[1] as "pause" | "resume" | "undo" | "remove");
+    back(c);
+  });
+}

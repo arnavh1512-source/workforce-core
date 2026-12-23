@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
+import { overview } from "../maker/owner.ts";
 import { feed } from "./feed.ts";
 import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan, type Dashboard, type Improvement } from "./owner.ts";
 import { KINDS, TOPICS, type Kind, type Topic } from "./topics.ts";
@@ -71,13 +72,13 @@ async function reviewPage(pool: Pool, c: PageContext, notice?: Safe, status = 20
 
 async function paymentsPage(pool: Pool, c: PageContext, notice?: Safe, status = 200): Promise<void> {
   const d = await dashboard(pool);
-  const all = feed(d, c.csrf).payments;
+  const all = feed(d, c.csrf, await overview(pool)).payments;
   c.page("Plans and payments", html`${notice ?? ""}<p><a href="/owner">Back to the review</a></p>
     <p>No payment provider is connected: nothing here can charge, refund or send money.</p>
     ${table(["Company", "Monthly", "Received", "Refunded", "Net", "Failed", "Last paid"],
       all.companies.map((x) => [x.company, x.plan ? rupees(x.plan.monthlyPaise) : "no plan", rupees(x.receivedPaise), rupees(x.refundedPaise), rupees(x.netPaise), x.failed, x.lastPaid ?? "-"]))}
     <h2>Unmatched payments</h2><p>Their reference is no company's. Set a company's reference to match.</p>
-    ${table(["Payment", "Date", "Amount", "Status", "Reference"], d.unmatched.map((u) => [u.id, u.date, rupees(u.amountPaise), u.status, u.reference ?? "none"]))}
+    ${table(["Payment", "Date", "Amount", "Status", "Reference"], all.unmatched.map((u) => [u.id, u.date, rupees(u.amountPaise), u.status, u.reference ?? "none"]))}
     <h2>Plans</h2>
     ${d.companies.map((x) => {
       const p = d.plans.find((y) => y.company === x.id);
@@ -119,7 +120,7 @@ export function ownerPages(pool: Pool): DomainPages {
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },
-      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => c.json(feed(await dashboard(pool), c.csrf)) },
+      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => c.json(feed(await dashboard(pool), c.csrf, await overview(pool))) },
       post("check", reviewPage, "/owner", "feedback_check", (c) => checkFeedback(pool, c.operator)),
       post("review", reviewPage, "/owner", "feedback_review", (c) => makeReview(pool, c.operator)),
       post("improvements/(\\d{1,15})/decide", reviewPage, "/owner", "feedback_decide", (c, f) => decide(pool, c.operator, Number(c.params[0]), field(f, "decision"), field(f, "reason"))),
