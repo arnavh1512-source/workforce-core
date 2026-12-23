@@ -56,6 +56,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 30. **The Automation Agent** (2026-12-23): an n8n expert for heavy automations. A company describes what it needs and gets a quote; nothing is built before payment. The agent works for the owner, not for the client: it drafts, the owner reviews and publishes. n8n's licence allows building for clients for money, but not letting clients build or change workflows, also not through an AI agent. One separate n8n per company. The owner builds and sells the automations (confirmed 2026-12-23).
 
+31. **Infrastructure first** (2026-12-23): the owner's town is parked as it is. Next: finish the clean-up and Outcome, connect the four written departments' agents with each company's own AI key, then backups, then the other departments' agents.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
