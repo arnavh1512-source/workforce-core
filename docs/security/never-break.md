@@ -166,3 +166,13 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | Coding agents may not read `.env` files, hard-reset, force-push or merge, or edit golden and acceptance fixtures, checks, the verifier, or the settings and hook files | `.claude/settings.json` deny rules | `test/unit/dev-setup.test.ts` |
 | An agent cannot stop with a failing typecheck or unit test (at most 3 tries, then a person is told) | `scripts/stop-check.sh` (Stop hook) | `test/unit/dev-setup.test.ts` |
 | Changes to the check script, golden sets, migrations and console sign-in need the owner's review | `.github/CODEOWNERS` (with branch protection, a GitHub setting) | `test/unit/dev-setup.test.ts` |
+
+## Playbooks (ADR-0046)
+On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.test.ts` failed (16 breaks in all, each caught).
+| Rule | Enforced by | Test |
+|---|---|---|
+| A playbook is added as advice that says it overrides nothing; a definition can name only an existing playbook written for it | `src/agents/playbooks.ts`, `src/agents/runtime.ts` | `test/unit/playbooks.test.ts`: "adding playbooks to a definition" |
+| Added text is capped, and a small model gets at most two | `src/agents/playbooks.ts` | same file: "caps the added text" |
+| A source, an allowed licence and, for numbers, a source mark are required; law and tax need an official source | `parsePlaybook` | same file: "the file format" |
+| A law or tax playbook past its review date is left out | `playbooksFor` | same file: "leaves a law or tax playbook past its date out" |
+| No verifier has a playbook | the definitions | same file: "no verifier has any" |

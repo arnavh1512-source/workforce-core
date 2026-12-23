@@ -3,7 +3,7 @@ id: general-good-questions
 title: Asking good questions
 department: general
 kind: general
-for: [planner, worker, boss, front-desk-agent]
+for: [planner, boss, front-desk-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

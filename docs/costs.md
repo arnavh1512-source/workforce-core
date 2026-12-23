@@ -56,6 +56,21 @@ The diagnosis is a range because it depends on how many areas and second passes 
 
 Treat it as **$15 to $60**, mostly moving with the number of leads and tasks. A company with real, large files could cost more.
 
+## Playbooks (ADR-0046)
+The know-how notes make prompts longer. Estimated at about 4 characters a token; each is written to the cache once and read again on later turns.
+
+| Agent | Extra tokens | Extra per run |
+|---|---|---|
+| diagnosis analyst | 1,054 | $0.0031 |
+| BI review-pack agent | 926 | $0.0029 |
+| planner | 668 | $0.0033 |
+| diagnosis challenger, synthesiser | about 380 | $0.0020 |
+| worker, BI report, sales drafter and follow-up planner | about 650 to 700 | $0.0018 to $0.0020 |
+| inbound responder, sales researcher (Haiku) | about 700 | $0.0001 |
+| BI alert agent (Haiku) | 389 | under $0.0001 |
+
+Per job this is a few cents at most (most for a diagnosis), and about $1 or less on the example month below. The job figures on this page were not changed to include it. Switching playbooks off removes the extra. All caps still have room (`test/unit/model-tiers.test.ts`, which counts 500 tokens a playbook).
+
 ## How caps work
 | Cap | What it stops | Today |
 |---|---|---|

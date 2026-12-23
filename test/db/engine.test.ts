@@ -385,7 +385,10 @@ describe("crash recovery with checkpoints and the idempotency ledger (in-process
     expect(new Set(prompts).size).toBe(1);
     expect(prompts[2]).toContain("wording v1");
     const used = await db.pool.query(`SELECT v.versions FROM wf.task_run_versions v JOIN wf.tasks t ON t.id = v.task_id WHERE t.objective_id = $1 AND t.agent_definition_id = 'tool-worker'`, [o]);
-    expect(used.rows).toEqual([{ versions: { "prompt_wording:tool-worker": 1 } }]);
+    // ADR-0046: the playbook versions in the prompt are recorded beside the guidance versions.
+    const books = defs.get("tool-worker")!.playbookVersions!;
+    expect(books.length).toBeGreaterThan(0);
+    expect(used.rows).toEqual([{ versions: { ...Object.fromEntries(books.map((p) => [`playbook:${p.id}@${p.sha}`, p.version])), "prompt_wording:tool-worker": 1 } }]);
   });
 
   async function crashInsideTool(worker: WorkerEngine) {
