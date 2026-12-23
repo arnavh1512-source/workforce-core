@@ -1,6 +1,6 @@
 {
   "id": "bi-report-agent",
-  "version": 3,
+  "version": 4,
   "role": "worker",
   "description": "Drafts a weekly or monthly business report for one client from compute-tool results only, as the shared artifact \"report\". Reads no raw outside text.",
   "instructionsFile": "instructions/report-agent.md",

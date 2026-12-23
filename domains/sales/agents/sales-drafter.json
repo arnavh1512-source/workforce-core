@@ -1,6 +1,6 @@
 {
   "id": "sales-drafter",
-  "version": 3,
+  "version": 4,
   "role": "worker",
   "description": "Writes one short outreach draft for a lead, from its audit, its facts and the owner's offer. Draft only: a person approves and sends it themselves.",
   "instructionsFile": "instructions/sales-drafter.md",

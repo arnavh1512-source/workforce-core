@@ -1,6 +1,6 @@
 {
   "id": "inbound-responder",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "Answers a business's customers from its own knowledge base, qualifies the enquiry, and books (a drafted hold the code places after checks) or hands off to a person. Reads untrusted text (the customer's message), so it holds no tool that writes or sends.",
   "instructionsFile": "instructions/responder.md",

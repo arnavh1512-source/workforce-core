@@ -1,6 +1,6 @@
 {
   "id": "worker",
-  "version": 5,
+  "version": 6,
   "role": "worker",
   "description": "Does one self-contained piece of work and returns a compact result.",
   "instructionsFile": "instructions/worker.md",

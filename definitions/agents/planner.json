@@ -1,6 +1,6 @@
 {
   "id": "planner",
-  "version": 5,
+  "version": 6,
   "role": "planner",
   "description": "Proposes a task graph for an objective. The orchestrator validates and persists it; the planner never does.",
   "instructionsFile": "instructions/planner.md",
