@@ -16,6 +16,7 @@ const STATE: Record<AskLine["state"], string> = { asked: "Asked", working: "Work
 /** Why a request waits or failed, and what to do (ADR-0057). */
 export const WHY: Record<string, string> = {
   no_key: "Your admin must add an AI key.",
+  no_answerer: "No agent answers questions about a result yet. Cancel it, or wait.",
   no_files: "Your admin must choose the files this agent works from.",
   no_info: "Your admin must fill in what this agent works from.",
   stopped: "Agents are stopped. It runs after they are started again.",

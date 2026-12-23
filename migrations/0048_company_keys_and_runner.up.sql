@@ -94,9 +94,10 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER workspace_job_asked AFTER INSERT ON wf.ws_asks FOR EACH ROW
-  WHEN (NEW.department IN ('finance', 'sales', 'reports', 'front_desk')) EXECUTE FUNCTION wf.workspace_job_asked();
+  -- A question about a result is not a new job: it would run the whole job again, at its full cost.
+  WHEN (NEW.department IN ('finance', 'sales', 'reports', 'front_desk') AND NEW.about_result IS NULL) EXECUTE FUNCTION wf.workspace_job_asked();
 INSERT INTO wf.ws_jobs (company, kind, ask_id, created_at)
-SELECT a.company, a.department, a.id, a.created_at FROM wf.ws_asks a WHERE a.state = 'asked' AND a.department IN ('finance', 'sales', 'reports', 'front_desk');
+SELECT a.company, a.department, a.id, a.created_at FROM wf.ws_asks a WHERE a.state = 'asked' AND a.about_result IS NULL AND a.department IN ('finance', 'sales', 'reports', 'front_desk');
 
 -- Finished work of a company's working job belongs to that job, in the same transaction.
 CREATE FUNCTION wf.workspace_job_made() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
@@ -454,6 +455,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
                   WHEN (a).state <> 'done' THEN (a).state
                   WHEN e.state = 'delivered' THEN 'arrived' WHEN e.state = 'returned' THEN 'sent_back' WHEN e.state = 'withdrawn' THEN 'cancelled' ELSE 'being_carried' END,
     'why', CASE WHEN j.state = 'failed' THEN j.reason
+                WHEN j.id IS NULL AND (a).about_result IS NOT NULL AND (a).state = 'asked' THEN 'no_answerer'
                 WHEN j.state = 'waiting' AND (a).state = 'asked' THEN CASE WHEN wf._stopped((a).company) THEN 'stopped' ELSE COALESCE(wf._wr_missing((a).company, j.kind), 'queued') END END,
     'result', (SELECT r.id FROM wf.ws_results r WHERE r.errand_id = e.id AND r.removed_at IS NULL))
     FROM (SELECT 1) one

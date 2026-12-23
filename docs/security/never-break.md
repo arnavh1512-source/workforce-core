@@ -260,6 +260,20 @@ On 2026-12-23, 38 breaks were made one at a time (database rules, downloads, pag
 | The owner's console shows nothing of a company's business and decides nothing for it | `wf.owner_closed_companies`, the console pages | `apps/test/db/outcome-console.test.ts` |
 | A company cannot become the owner's test company once it has people | `wf.workspace_own_test_guard` | "the app's owner" |
 
+## The companies' AI keys and the department agents (ADR-0057)
+On 2026-12-23, 33 breaks were made one at a time. One first went unnoticed; its test was added and it was then caught.
+
+| Rule | Enforced by | Test |
+|---|---|---|
+| A company's AI key opens only for that company, in the runner | sealed with the company's data key, bound to company and purpose; `wf.wr_ai_key` takes the job's company | `workspace-runner-keys.test.ts`; `test/unit/workspace-ai-key.test.ts` |
+| The key is in no page, log, audit row, error or owner's view; changing it needs a fresh check | `runner-routes.ts`, `withFresh`, `runner.ts`, `wf.ws_ai_key_set` | `workspace-runner-keys.test.ts`, `workspace-runner-http.test.ts` |
+| No real provider without the owner's switch and an enforcing spending cap; results made without it are marked | `apps/workspace.ts`, `apps/workspace-agents.ts`, `runner.ts`, `export/document.ts` | the same, and `workspace-runner-departments.test.ts` |
+| An agent reads only the chosen files of its own company and department | `wf.wr_files`, `wf.ws_runner_setup_set` | `workspace-runner.test.ts` |
+| Work is made once, whatever crashes; a runner that lost its job writes nothing about it | `wf.ws_job_made`, lease and fence in `wf.wr_*` | the runner tests: crash points, fence, lease |
+| No company holds up another; a stopped or disabled company's jobs do not run | `wf.wr_claim` | "takes the companies in turn", "waits while agents are stopped" |
+| Nothing is sent | no channel or sender is wired; the Front desk's channel is in memory | `workspace-runner-departments.test.ts` |
+| A removed or do-not-contact lead is not drafted again | `wf.sales_dnc_add`, `wf.sales_lead_erase`, `wf.wr_sales_erased` | "an admin stops contact" |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

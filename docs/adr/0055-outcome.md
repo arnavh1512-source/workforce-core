@@ -21,7 +21,7 @@ The owner asked for one place where all finished work of all agents arrives, car
 
 ## Limits
 - What a company's admin still cannot do anywhere: approve a shop report or alert for sending, or record a sales draft as sent. The owner may no longer approve them, so **for a company with a site these now wait**. They can be copied or downloaded and sent by hand.
-- The owner still uploads files for a company's check-up and sees that upload's preview; the built check-up has no upload on the company site.
+- Since ADR-0057 a company starts its own check-up from files in its Finance department, and its admin can mark a Sales lead "do not contact" or remove it.
 - Clients without a company site are shown in full, as before.
 - Command-line tools on the server still print contents.
 - A question's answer does not arrive until an agent exists for that department.

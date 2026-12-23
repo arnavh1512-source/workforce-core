@@ -6,7 +6,7 @@
 - **Each company uses its own Anthropic API key and pays Anthropic directly** for what its own agents do.
 - **You charge the company for the software only.** AI use is not on your bill.
 - **You still pay, with your key,** for your own testing and for agents only you use.
-- **This is not built.** There is no place to store a company's key and the code that calls Anthropic is unchanged. Until it is built, do not put a company's work on real models.
+- **Built, not tried for real** ([ADR-0057](adr/0057-company-keys-and-runner.md)): a company's admin enters the key on the company site, and the department agents use it once you switch real AI on. The File Sorter and Guide use no AI.
 - **Caps still matter.** They now protect the company's bill, and a surprise bill there is your problem too.
 - **Opus 5.6 needs 30-day data retention** on the account that pays, so on **the company's own Anthropic account**. A company that does not allow that cannot use the Opus agents. In the business diagnosis, its consent form must also allow 30 days.
 

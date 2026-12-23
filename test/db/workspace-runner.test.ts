@@ -39,6 +39,20 @@ describe("Finance, from asking to Outcome", () => {
     expect([await count("wf.diag_reports WHERE project_id = $1", ["fin-a"]), await count("wf.ws_results WHERE company = $1", ["fin-a"])]).toEqual([1, 1]);
   });
 
+  it("a question about a result does not run the job again", async () => {
+    const boss = await w.company("asker");
+    await w.setKey(boss);
+    await w.finance(boss);
+    await w.ask(boss, "finance");
+    await w.runner().runOnce();
+    await w.carry();
+    const [r] = await w.results(boss);
+    await w.rows(`UPDATE wf.ws_results SET admins_only = false WHERE company = 'asker'`);
+    const question = await w.store.resultAsk(boss.token, r!.id, "why this figure?");
+    expect(await w.line(boss, question)).toMatchObject({ state: "asked", why: "no_answerer" });
+    expect(await w.runner().runOnce()).toBe(0);
+  });
+
   it("regular work starts it too", async () => {
     const boss = await w.company("fin-reg");
     await w.setKey(boss);

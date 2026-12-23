@@ -14,6 +14,9 @@ import { departmentAdapters } from "./agent-adapters.ts";
  *   WF_AGENTS_REAL_AI=1            use each company's own key with the real provider (off by default;
  *                                  refused while the monthly spending cap only warns)
  */
+// No fallback to any other key (decision 9): each job is given its own company's key and nothing from the environment.
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.ANTHROPIC_AUTH_TOKEN;
 const once = process.argv.includes("--once");
 const pool = createPool({ statement_timeout: 30_000, idle_in_transaction_session_timeout: 30_000 });
 const refuse = async (why: string) => {

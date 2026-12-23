@@ -100,9 +100,37 @@ Run the carrier beside the site, or nothing arrives:
 1. Sign in as admin, open **Outcome**, open the result.
 2. **Accept** it, or **Change it**, or **Not right**. **Undo** puts it back.
 3. **Take it with you**: PDF, Word, Excel, copy; or save it to the department's files, or send it with the Courier.
-4. On a department's page: **Ask for work**. It stays "Asked" until an agent for that department exists (none does yet). An admin can set it to repeat every week or month.
+4. On a department's page: **Ask for work**. In Finance, Sales, Reports and Front desk an agent does it (next section); elsewhere it stays "Asked". An admin can set it to repeat every week or month.
 
 **What you (the maker of the app) see:** in your console, only that a company's work ran, failed or waits. To see contents while you test, create the company with **My own test company** ticked. It cannot be ticked later.
+
+## Department agents: Finance, Sales, Reports, Front desk
+**Try all four with one command:** `pnpm workspace:demo`. It adds a made-up AI key and made-up files, and runs the agents. Sign in as the admin, open the department, **Ask for work**, type anything, and open **Outcome** a few seconds later. Every result says **Test result made without real AI**.
+
+| Department | What to ask | What comes back |
+|---|---|---|
+| Finance | anything (kept as a note) | a business check-up of the chosen files |
+| Sales | anything | a draft per lead of the chosen list. Nothing is sent |
+| Reports | anything | the weekly numbers of the chosen orders export |
+| Front desk | a customer's message | a draft reply. No channel is connected |
+
+A company admin sets up each one under the department, **The agent**: the files, and for Sales and Front desk a few lines about the business (the page shows how). **Undo the last change** puts the setup back. Sales leads can be marked "do not contact" or removed under **The agent**, **Leads**.
+
+A request shows where it is: waiting (with the reason, for example "Your admin must add an AI key"), working, arrived or failed with what to do.
+
+**On your own database, everything with one command:**
+1. `pnpm migrate`, `pnpm workspace:key create` (once).
+2. Once each: `pnpm workspace:login`, `pnpm workspace:login wf_workspace_runner runner`, `pnpm workspace:login wf_workspace_carrier carrier`, `pnpm workspace:login wf_workspace_agent agent`.
+3. For Sales, a key of your own for the leads' phone numbers: `export WF_SALES_CONTACT_KEY=$(openssl rand -hex 32)`. Keep it; never change it.
+4. `pnpm workspace:up` starts the site, the department agents, Dash and the File Sorter. (`pnpm workspace:agents --once` runs what is waiting and stops.)
+
+**One real run, with a company's own key** (costs money, on that company's Anthropic account):
+1. In the console's **Costs** page set the company's monthly cap, for example 10 (US dollars).
+2. Make the cap stop calls, not only warn, on the database: `SELECT wf.set_gate_mode('spend_caps', 'enforce', 'first real run');`
+3. Start with `WF_AGENTS_REAL_AI=1 pnpm workspace:up`. It refuses to start if step 2 was left out.
+4. The company admin opens **AI key**, confirms it is them, pastes the key into the password field and saves. Never send a key by email or chat.
+5. **Test the key**. Reload after a few seconds: "Working".
+6. Try **Front desk** first (about $0.003 for one message). Then Sales (about $0.17 a lead), Reports (under $0.25), Finance (about $0.90 to $1.75). These are estimates; read the Costs page after each. Finance uses Opus, which needs 30-day data retention on the account that pays.
 
 ## Stop agents
 If something looks wrong, stop first and look after. Agents then take no new work, call no AI, run no tool and send nothing. People can still sign in and work by hand. What was under way waits where it is.
