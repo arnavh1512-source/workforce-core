@@ -30,9 +30,9 @@ export function ownUrl(address, path) {
 /** Where a click goes: the owner's town, or a company user's Home. */
 export const dashboardPath = (role) => role === 'company' ? '/home' : '/owner';
 
-export const CHARACTERS = [['gigi', 'Guide'], ['fern', 'File Sorter'], ['ambrose', 'Advisor'], ['tam', 'Trainer'], ['bruno', 'Boss']];
+export const CHARACTERS = [['mochi', 'Mochi'], ['ryo', 'Ryo'], ['kaito', 'Kaito'], ['noct', 'Noct'], ['kin', 'Kin'], ['gigi', 'Guide'], ['fern', 'File Sorter'], ['ambrose', 'Advisor'], ['tam', 'Trainer'], ['bruno', 'Boss']];
 export const SIZES = { min: 80, max: 180, normal: 110 };
-export const DEFAULTS = Object.freeze({ on: true, size: SIZES.normal, character: 'gigi', startWithComputer: false, quietUntil: 0 });
+export const DEFAULTS = Object.freeze({ on: true, size: SIZES.normal, character: 'mochi', startWithComputer: false, quietUntil: 0 });
 
 /** Saved settings can be old, broken or edited by hand: keep only what makes sense. */
 export function cleanSettings(raw) {

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { countFrom, signText, ownOrigin, ownUrl, cleanSettings, dashboardPath } from '../js/safety.js';
 import { reply, needsMe, OPEN } from '../js/ask.js';
@@ -24,7 +24,7 @@ test('links open only our own secure address', () => {
 
 test('broken settings fall back to safe ones, and it never starts with the computer unasked', () => {
   const s = cleanSettings({ size: 9999, character: '../x', startWithComputer: 'yes', address: 'https://evil.test' });
-  assert.deepEqual([s.size, s.character, s.startWithComputer, s.on, 'address' in s], [180, 'gigi', false, true, false]);
+  assert.deepEqual([s.size, s.character, s.startWithComputer, s.on, 'address' in s], [180, 'mochi', false, true, false]);
   assert.equal(cleanSettings({ size: 10 }).size, 80); assert.equal(cleanSettings(null).size, 110);
 });
 
@@ -42,5 +42,5 @@ test('the chat only talks: every action is sent to the dashboard', () => {
 test('the menu has everything asked for', () => {
   const labels = menuItems(cleanSettings(), { web: false }).map((i) => i.label);
   for (const l of ['Ask something', 'What needs me?', 'Quiet for an hour', 'Smaller or bigger', 'Change character', 'Hide', 'Quit']) assert.ok(labels.includes(l), l);
-  assert.equal(menuItems(cleanSettings())[4].items.length, 5);
+  assert.equal(menuItems(cleanSettings())[4].items.length, 10);
 });

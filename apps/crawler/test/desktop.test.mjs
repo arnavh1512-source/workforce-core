@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -34,7 +34,7 @@ test('the pages can read only the files they need', () => {
 
 test('the dashboard page is served with nothing from the internet and a matching content rule', async () => {
   const html = localise(await readFile(new URL('../../owner-town/index.html', import.meta.url), 'utf8'));
-  assert.doesNotMatch(html, /jsdelivr|googleapis|gstatic/); assert.match(html, /"three":"\/vendor\/three\.module\.min\.js"/);
+  assert.doesNotMatch(html, /jsdelivr|googleapis|gstatic/); assert.match(html, /"three":\s*"\/vendor\/three\.module\.min\.js"/);
   const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1];
   assert.ok(policyFor(html).includes(`'sha256-${createHash('sha256').update(map).digest('base64')}'`));
   assert.match(policyFor(html), /default-src 'none'/); assert.doesNotMatch(policyFor(html), /unsafe-eval|https:/);
