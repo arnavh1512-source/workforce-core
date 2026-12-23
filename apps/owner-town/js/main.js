@@ -154,6 +154,7 @@ async function boot() {
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); ui.measure(); if (cam.atHome) setTimeout(() => cam.home(cam.isWhole), 30); });
 
   // ---- the loop ---------------------------------------------------------------------------------------------------------------------------
+  let preparing = false;
   const cost = { sim: 0, frames: 0 }, state = { letters: 0, fill: 0 };
   function step(real, draw = true) {
     const dt = app.paused ? 0 : real; time += dt;
@@ -176,6 +177,8 @@ async function boot() {
     peopleDetail(camera, innerHeight * Math.min(ratio, 1.5), world.blobs);
     renderer.render(scene, camera);
     ui.update(real);
+    // bodies are built in the gaps between frames, so that calling someone out costs an update nothing
+    if (!preparing) { preparing = true; const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); idle(() => { preparing = false; sim.prepare(); }); }
   }
   window.ownerTown = sim.api;
   window.town = { sim, ui, app, cam, world, renderer, step, cost, project, heroes, fx, manual: query.has('manual') };

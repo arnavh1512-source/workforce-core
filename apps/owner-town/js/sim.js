@@ -36,15 +36,24 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
   }
   function vanish(a) {
     if (a.gone) return; a.gone = true; life.stop(a); if (a.call) life.endCall(a.call, true); if (a.ringing) life.endCall(a.ringing, true);
-    a.person.dispose(); const i = agents.indexOf(a); if (i >= 0) agents.splice(i, 1); if (a.member) a.member.agent = null;
+    // a carrier's body is kept for the next time it is called out: building one is the dearest thing in an update
+    if (a.member) { a.person.root.visible = false; a.person.root.removeFromParent(); } else a.person.dispose(); const i = agents.indexOf(a); if (i >= 0) agents.splice(i, 1); if (a.member) a.member.agent = null;
   }
   const out = () => agents.reduce((n, a) => n + (a.company ? 1 : 0), 0);
+  let born = false;
   function comeOut(c, m) {
     const p = PLOTS[c.slot], s = m.spec;
-    const a = make(m.id, { name: s.name, title: s.title, look: { shirt: s.shirt }, color: c.color }, createChar(s), { company: c, member: m, spec: s }); m.agent = a;
+    m.person ||= createChar(s); m.person.root.visible = true; m.waiting = false;
+    const a = make(m.id, { name: s.name, title: s.title, look: { shirt: s.shirt }, color: c.color }, m.person, { company: c, member: m, spec: s }); m.agent = a;
     // houses on the back streets send their carriers out to the park's edge, so they can play with everyone else
     const d = p.tier === 1 ? doorOf(p) : { x: R(-24, 24), z: R(-17, -12) };
     a.pos.set(d.x + R(-1, 1), 0, d.z); a.ry = p.ry; world.fx.burst(new THREE.Vector3(d.x, 0.4, d.z), 'dust'); return a;
+  }
+  const arrivals = [];
+  /** The next one who has just moved in walks out. */
+  function arrive() {
+    const q = arrivals.shift(); if (!q) return false; q.m.waiting = false; if (!companies.includes(q.c) || q.m.agent || q.m.letter || out() >= CAP()) return false;
+    const a = comeOut(q.c, q.m); life.run(a, hello(a, q.first), { kind: 'work', label: 'saying hello', max: 30 }); return true;
   }
   function* hello(a, first) { a.label = 'saying hello'; a.stand = 'wave'; if (first) say(a, a.company.fresh ? 'We just moved in!' : 'On my way!'); yield* life.wait(2.6); a.company.fresh = false; a.stand = 'idle'; }
 
@@ -60,7 +69,8 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     const plan = clamp(n | 0 || 1, 1, 3), c = { id, name, color: color || PALETTE[made % PALETTE.length], paid: !!paid, plan, fee: feeFor(plan), slot, members: [] };
     for (let i = 0; i < plan; i++) c.members.push({ id: id + ':' + i, spec: carrierSpec(made * 3 + i, c.color), agent: null, letter: null });
     made++; companies.push(c); hooks.built(c, quiet);
-    if (!quiet) c.members.forEach((m, i) => { if (out() < CAP()) { const a = comeOut(c, m); life.run(a, hello(a, i === 0), { kind: 'work', label: 'saying hello', max: 30 }); } });
+    // they walk out one update apart, so that no single update builds them all
+    if (!quiet) c.members.forEach((m, i) => { m.waiting = true; arrivals.push({ c, m, first: i === 0 }); });
     hooks.changed(); return id;
   }
   function removeCompany(id) {
@@ -89,11 +99,11 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
   }
   function dispatch() {
     for (const l of letters.values()) {
-      if (l.status !== 'arrived') continue; const c = byId(l.company); if (!c) continue;
+      if (l.status !== 'arrived') continue; if (born) return; const c = byId(l.company); if (!c) continue;
       if (life.calls.length >= 3) return;
-      const m = c.members.find((x) => !x.letter && x.agent && x.agent.kind === 'play' && !x.agent.call && !x.agent.ringing) || c.members.find((x) => !x.letter && !x.agent); if (!m) continue;
+      const m = c.members.find((x) => !x.letter && x.agent && x.agent.kind === 'play' && !x.agent.call && !x.agent.ringing) || c.members.find((x) => !x.letter && !x.agent && !x.waiting); if (!m) continue;
       const boss = [cast.feedback, cast.owner, cast.trainer, cast.pay].find((x) => !x.call && !x.ringing); if (!boss) return;
-      const a = m.agent || comeOut(c, m); m.letter = l; l.status = 'carried';
+      if (!m.agent) born = true; const a = m.agent || comeOut(c, m); m.letter = l; l.status = 'carried';
       const call = life.openCall(boss, a, [`${a.def.name}, a letter is waiting!`, 'On my way!'], { kind: 'job', job: { title: 'a letter' }, then: (w) => carry(w) });
       a.wantStop = false; life.run(a, life.answer(a, call), { kind: 'answer', label: 'on the phone: feedback has arrived', max: 200 }); say(a, 'New feedback!', 1.6, 'soft');
     }
@@ -261,12 +271,15 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     stats() { const bringing = companies.reduce((n, c) => n + c.members.filter((m) => m.letter).length, 0); return { companies: companies.length, playing: agents.filter((a) => a.company && a.kind === 'play').length, bringing, waiting: Math.min(MAX_CARDS, waiting().length), all: waiting().length }; },
     setDemo(v) { demo = v; },
     folk,
+    /** Builds one carrier's body ahead of time, when the page has nothing else to do. */
+    prepare() { for (const c of companies) for (const m of c.members) if (!m.person && !m.agent) { m.person = createChar(m.spec); m.person.root.visible = false; return true; } return false; },
     start() { for (const c of COMPANIES) if (demo) { addCompany(c, true); byId(c.id).example = true; } if (!demo) goLive(); folk.sync(crowd(), true); },
     update(dt) {
       if (demo && !live) { nextDemo -= dt; if (nextDemo <= 0) nextDemo = demoStep(); }
-      dispatch();
-      if ((again -= dt) <= 0) { again = 1.2; if (out() < CAP()) { const c = companies.find((x) => x.members.some((m) => !m.agent && !m.letter)); if (c) comeOut(c, c.members.find((m) => !m.agent && !m.letter)); } }
-      folk.sync(crowd()); folk.update(dt);
+      // at most one new body is built in any one update
+      born = arrive(); dispatch();
+      if ((again -= dt) <= 0) { again = 1.2; if (!born && out() < CAP()) { const free = (m) => !m.agent && !m.letter && !m.waiting, c = companies.find((x) => x.members.some(free)); if (c) { comeOut(c, c.members.find(free)); born = true; } } }
+      if (!born) folk.sync(crowd()); folk.update(dt);
       life.frame(dt, idle); folk.roam(dt, life.time);
       for (const k in cast) { const a = cast[k]; if (!a.act) continue; a.act.t += dt; const u = a.act.t / a.act.move.seconds; if (u >= 1) { a.act.move.end?.(a); a.act = null; } else a.act.move.frame?.(a, u, dt); }
       for (let i = agents.length - 1; i >= 0; i--) if (agents[i].gone === 'soon') { const a = agents[i]; a.gone = false; vanish(a); }
