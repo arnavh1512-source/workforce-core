@@ -42,13 +42,15 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 
 /* building buttons */
 .dock { position: fixed; z-index: 4; left: 0; right: 0; bottom: max(var(--gap), env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
-.chips { display: flex; gap: 8px; padding: 6px; margin: 0; list-style: none; overflow-x: auto; scrollbar-width: none; pointer-events: auto; max-width: 100%; }
+.chips { display: flex; gap: 4px; padding: 6px; margin: 0; list-style: none; overflow-x: auto; scrollbar-width: none; pointer-events: auto; max-width: 100%; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--paper); box-shadow: 0 2px 0 rgba(60, 40, 20, .08), 0 4px 14px rgba(40, 40, 70, .16); font-weight: 700; font-size: 14px; white-space: nowrap; transition: transform .15s; }
+.chips li { flex: none; }
+/* thirteen places: the drawing stands over the name, so they fit in one row */
+.chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 64px; min-height: 54px; padding: 4px 7px 3px; border-radius: 18px; background: var(--paper); box-shadow: 0 2px 0 rgba(60, 40, 20, .08), 0 4px 14px rgba(40, 40, 70, .16); font-weight: 700; font-size: 13px; line-height: 1.15; white-space: nowrap; transition: transform .15s; }
 .chip:hover { transform: translateY(-2px); } .chip[aria-pressed=true] { background: var(--ink); color: #fff; }
-.chip .mark { width: 26px; height: 26px; margin-left: -6px; border-radius: 9px; flex: none; display: grid; place-items: center; color: #fff; } .chip .mark svg { width: 18px; height: 18px; }
+.chip .mark { width: 28px; height: 28px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff; } .chip .mark svg { width: 19px; height: 19px; }
 .face.house { display: grid; place-items: center; color: #fff; } .face.house svg { width: 32px; height: 32px; }
-.chip em { font-style: normal; font-size: 13px; min-width: 20px; padding: 1px 6px; text-align: center; border-radius: 10px; background: var(--green-soft); color: var(--green); }
+.chip em { position: absolute; top: -3px; right: 2px; font-style: normal; font-size: 13px; min-width: 20px; padding: 0 5px; text-align: center; border-radius: 10px; background: var(--green-soft); color: var(--green); box-shadow: 0 1px 3px rgba(40, 40, 70, .25); }
 .chip em:empty { display: none; }
 
 /* side column */
@@ -118,6 +120,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 .timebtn { display: none; }
 
 @media (max-width: 1480px) and (min-width: 721px) { .dock { left: 176px; justify-content: flex-start; } .chips { padding-right: 14px; } }
+/* tablet and narrow windows: two rows, everything in sight */
+@media (max-width: 1179px) and (min-width: 721px) { .chips { flex-wrap: wrap; justify-content: center; row-gap: 6px; } .dock { justify-content: center; } }
 @media (max-width: 900px) and (min-width: 721px) { .side { width: 336px; } .head, .oks { width: 330px; } .chat { width: 330px; } input[type=range] { width: 110px; } }
 @media (min-width: 721px) { body.chatting .dock { left: 392px; justify-content: flex-start; } }
 @media (max-width: 900px) and (min-width: 721px) { body.chatting .dock { left: 350px; } }
@@ -128,8 +132,8 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
   .clock { top: calc(max(8px, env(safe-area-inset-top)) + 9px); right: 20px; padding: 0; background: none; box-shadow: none; } .clock label { display: none; }
   .clock.open label { display: flex; position: fixed; left: 8px; right: 8px; top: calc(var(--head-h, 150px) + 16px); padding: 4px 16px; background: var(--paper); border-radius: 20px; box-shadow: var(--shadow); } .clock.open input { flex: 1; width: auto; }
   .timebtn { display: grid; }
-  .chips { padding: 4px 8px; gap: 6px; } .dock { bottom: max(6px, env(safe-area-inset-bottom)); }
-  .ask { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 58px); left: auto; right: 10px; }
+  .chips { padding: 6px 8px 4px; gap: 4px; } .dock { bottom: max(4px, env(safe-area-inset-bottom)); }
+  .ask { bottom: calc(max(4px, env(safe-area-inset-bottom)) + 70px); left: auto; right: 10px; }
   .side { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 56dvh; z-index: 8; } .panel { border-radius: 24px 24px 0 0; max-height: 56dvh; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; } @keyframes sheet { from { transform: translateY(60%); } }
   .chat { left: 0; right: 0; bottom: 0; width: auto; height: min(62dvh, 520px); min-height: 0; border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: sheet; z-index: 9; }
   .oks { left: 8px; right: 8px; width: auto; top: calc(var(--head-h, 150px) + 16px); max-height: calc(100dvh - var(--head-h, 150px) - 90px); }
@@ -139,3 +143,6 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 }
 @media (max-width: 720px) and (max-height: 560px) { .head .demo { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
+
+/* the town is wide: on a computer the header stays slim so the corner houses are seen */
+@media (min-width: 721px) { .head { width: 268px; padding: 10px 12px; } .head h1 { font-size: 21px; } .counts { margin-top: 8px; } .counts .n { min-height: 44px; padding: 3px 2px; } .counts b { font-size: 17px; } .counts li:last-child { flex-grow: 1.8; } }

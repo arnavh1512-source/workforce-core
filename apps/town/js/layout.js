@@ -53,16 +53,33 @@ export function ringPoints(side, step = 1.5) {
 
 const N = 0, W = Math.PI / 2, E = -Math.PI / 2;
 export const PLACES = [
-  { id: 'finance', name: 'Finance', x: -29, z: -41, ry: N, w: 18, h: 7.6, color: '#2f9e78' },
+  // north row, front +z; the two corners are Support and Legal
+  { id: 'finance', name: 'Finance', x: -22, z: -41, ry: N, w: 18, h: 7.6, color: '#2f9e78' },
   { id: 'townhall', name: 'Town Hall', x: 0, z: -41, ry: N, w: 22, h: 8.2, color: '#d9553f' },
-  { id: 'sales', name: 'Sales', x: 29, z: -41, ry: N, w: 18, h: 6.6, color: '#ff7a3d' },
-  { id: 'invoice', name: 'Invoices', x: -47, z: -12, ry: W, w: 18, h: 6.6, color: '#3f86e0' },
-  { id: 'hr', name: 'HR', x: -47, z: 12, ry: W, w: 18, h: 6, color: '#ef6f91' },
-  { id: 'frontdesk', name: 'Front Desk', x: -47, z: 36, ry: W, w: 18, h: 6, color: '#e0a21f' },
-  { id: 'marketing', name: 'Marketing', x: 47, z: -12, ry: E, w: 18, h: 6.4, color: '#a65fd4' },
-  { id: 'reports', name: 'Reports', x: 47, z: 12, ry: E, w: 18, h: 6.4, color: '#2aa3b8' },
-  { id: 'skyport', name: 'Skyport', x: 47, z: 36, ry: E, w: 18, h: 6, color: '#4a7fd6' },
+  { id: 'sales', name: 'Sales', x: 22, z: -41, ry: N, w: 18, h: 6.6, color: '#ff7a3d' },
+  // west column, front +x, top to bottom: Invoices, HR, Procurement, Front Desk
+  { id: 'invoice', name: 'Invoices', x: -47, z: -19, ry: W, w: 18, h: 6.6, color: '#3f86e0' },
+  { id: 'hr', name: 'HR', x: -47, z: 2, ry: W, w: 18, h: 6, color: '#ef6f91' },
+  { id: 'frontdesk', name: 'Front Desk', x: -47, z: 44, ry: W, w: 18, h: 6, color: '#e0a21f' },
+  // east column, front -x: Marketing, Reports, IT, Skyport
+  { id: 'marketing', name: 'Marketing', x: 47, z: -19, ry: E, w: 18, h: 6.4, color: '#a65fd4' },
+  { id: 'reports', name: 'Reports', x: 47, z: 2, ry: E, w: 18, h: 6.4, color: '#2aa3b8' },
+  { id: 'skyport', name: 'Skyport', x: 47, z: 44, ry: E, w: 18, h: 6, color: '#4a7fd6' },
+  // added later, kept at the end so the older houses look exactly as before
+  { id: 'support', name: 'Support', x: -43, z: -41, ry: N, w: 17, h: 7, color: '#4f9d2d' },
+  { id: 'legal', name: 'Legal', x: 43, z: -41, ry: N, w: 17, h: 7.4, color: '#a23b62' },
+  { id: 'it', name: 'IT', x: 47, z: 23, ry: E, w: 18, h: 7.2, color: '#4f5b93' },
+  { id: 'procurement', name: 'Procurement', x: -47, z: 23, ry: W, w: 18, h: 6.4, color: '#a8702c' },
 ];
+/** Departments have a Courier post beside them. side: which end (local x) the parcel hut stands at. */
+export const POSTS = { support: -1, finance: -1, sales: 1, legal: 1, invoice: -1, hr: -1, procurement: -1, frontdesk: -1, marketing: 1, reports: 1, it: 1 };
+export function postAt(p) { const x = POSTS[p.id] * (p.w / 2 + 1.05); return { x, z: 6.6 }; }
+/** Corners of the park made for one thing each. */
+export const COFFEE = { x: 11.5, z: -15.5, cart: { x: 16.2, z: -16.6 }, tables: [{ x: 7.6, z: -15.4 }, { x: 11.8, z: -13.8 }, { x: 8.9, z: -11.2 }] };
+export const STALL = { x: -8, z: -16 };
+export const MACHINE = { x: -16.5, z: -16.8 };
+export const LESSON = { x: -20, z: -4.6 };
+export const ENTRANCE = { x: 2.6, z: 39.5 };
 /** Local building space: front faces +z, body z -4.5..4.5, terrace z 4.5..9. */
 export const SEAT_Z = 5.95, DESK_Z = 7.05;
 export const deskXs = (id) => id === 'townhall' ? [-9.4, -6.9, 6.9, 9.4] : [-7.3, -4.6, 4.6, 7.3];
@@ -81,7 +98,7 @@ export const BENCHES = [
   ...[38, 62, 158, 205, 238, 302].map((d) => ({ x: Math.cos(rad(d)) * 8.6, z: Math.sin(rad(d)) * 8.6, ry: Math.atan2(-Math.cos(rad(d)), -Math.sin(rad(d))) })),
   { x: 7.2, z: 14.4, ry: rad(110) }, { x: -20.5, z: 17, ry: rad(140) },
 ];
-export const PICNICS = [{ x: -18, z: -8 }, { x: 19.5, z: -2 }, { x: 5.4, z: 20.6 }];
+export const PICNICS = [{ x: -13, z: -6 }, { x: 19.5, z: -2 }, { x: 5.4, z: 20.6 }];
 /** Footpaths inside the park as centre lines with a width. */
 export const PATHS = [
   { w: 3, p: [[0, -21.2], [0, -7]] }, { w: 3, p: [[7, 0], [14, 1.6], [20, 1], [27.3, 0]] }, { w: 3, p: [[-7, 0], [-14, -1.4], [-20, 0], [-27.3, 0]] },

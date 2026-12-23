@@ -235,10 +235,10 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.5, 0.7, 1) },
   uWarm: { value: new THREE.Color('#ffc163') },
 };
-export function toyMaterial(params = {}, fill = 0) {
+export function toyMaterial(params = {}, fill = 0, lit = null) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U); if (lit) sh.uniforms.uLit = lit;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 fx; varying vec3 vFx; varying vec3 vWP; uniform float uTime;`)
@@ -257,7 +257,7 @@ export function toyMaterial(params = {}, fill = 0) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vFx; varying vec3 vWP; uniform float uNight; uniform sampler2D uLamp; uniform vec4 uMap;
-        uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uWarm;`)
+        uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uWarm;${lit ? ' uniform float uLit;' : ''}`)
       .replace('#include <emissivemap_fragment>', `
         vec3 tV = normalize(vViewPosition);
         vec3 tW = inverseTransformDirection(normal, viewMatrix);
@@ -282,12 +282,14 @@ export function toyMaterial(params = {}, fill = 0) {
             + uSkyC * vFx.z * fr * fr * 0.3;
         }
         if (vFx.x > 0.0) totalEmissiveRadiance += vColor.rgb * vFx.x * uNight * 1.5;
-        else if (vFx.x < 0.0) { diffuseColor.rgb *= 1.0 - 0.7 * uNight; totalEmissiveRadiance += uWarm * -vFx.x * uNight * 1.25; }`);
+        else if (vFx.x < 0.0) { diffuseColor.rgb *= 1.0 - 0.7 * uNight; totalEmissiveRadiance += uWarm * -vFx.x * uNight * 1.25${lit ? ' * uLit' : ''}; }`);
   };
-  m.customProgramCacheKey = () => 'toy' + fill;
+  m.customProgramCacheKey = () => 'toy' + fill + (lit ? 'lit' : '');
   return m;
 }
 export const toy = toyMaterial();
+/** The same look, with its own dial for how bright the windows are at night (userData.lit). */
+export function litMaterial() { const lit = { value: 0.12 }, m = toyMaterial({}, 0, lit); m.userData.lit = lit; return m; }
 
 /** Small seeded random so the town looks the same every time. */
 export function rng(seed) {

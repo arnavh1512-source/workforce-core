@@ -27,6 +27,10 @@ const HOUSES = {
   sales: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r="1"/>',
   marketing: '<path d="M4 10v4h4l9 5V5l-9 5zM8 14l1.500 6h2.500M20 9.500c1.300 1.500 1.300 3.500 0 5"/>',
   reports: '<path d="M4 20h16M7 17v-5M12 17V6M17 17V9"/>',
+  support: '<path d="M4 15v-3a8 8 0 0 1 16 0v3M20 17c0 2-2 3-6 3"/><path d="M4 12.500h3v5H4zM17 12.500h3v5h-3z"/>',
+  legal: '<path d="M12 4v16M7 20h10M4 7h16M4 7l-2.500 6h5zM20 7l-2.500 6h5z"/>',
+  it: '<path d="M4 5h16v11H4zM2 19h20M9 9l-2 2 2 2M15 9l2 2-2 2"/>',
+  procurement: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
   skyport: '<path d="M12 3c5 0 9 3.500 9 7.500-3-2-6-2-9 0-3-2-6-2-9 0C3 6.500 7 3 12 3zM3 10.500L12 19l9-8.500M12 10.500V19M9 21h6"/>',
 };
 const house = (id, color, cls) => { const e = $('span', { class: cls, html: svg(HOUSES[id] || HOUSES.townhall, 2.2) }); e.style.background = color; return e; };
@@ -46,7 +50,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
   const clock = $('div', { class: 'clock card' }, $('button', { class: 'round timebtn', type: 'button', html: I.sun, 'aria-label': 'Time of day', onclick: (e) => { const o = clock.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); } }), pauseBtn, soundBtn, $('label', {}, $('span', { class: 'sr' }, 'Time of day'), slider, clockOut));
   const oks = $('section', { class: 'oks', 'aria-label': 'Waiting for your OK', hidden: true });
   const chips = $('ul', { class: 'chips' }), chipOf = {};
-  for (const id of DOMAIN_ORDER) { const d = DOMAINS[id], em = $('em', {}); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: () => (state.kind === 'building' && state.id === id ? close() : open('building', id)) }, house(id, d.color, 'mark'), d.name, em); chipOf[id] = { b, em }; chips.append($('li', {}, b)); }
+  for (const id of [...DOMAIN_ORDER, 'skyport']) { const d = DOMAINS[id] || { name: 'Skyport', color: '#4a7fd6' }, em = $('em', {}); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: () => (state.kind === 'building' && state.id === id ? close() : open('building', id)) }, house(id, d.color, 'mark'), $('span', {}, d.name), em); chipOf[id] = { b, em }; chips.append($('li', {}, b)); }
   const dock = $('nav', { class: 'dock', 'aria-label': 'Buildings' }, chips);
 
   // ---- side panel ------------------------------------------------------------------------------------------

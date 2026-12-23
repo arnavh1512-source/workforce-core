@@ -43,6 +43,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
   for (const p of PLACES) {
     const front = toWorld(p, 0, 0, 13);
     buildings[p.id] = {
+      post: houses.posts[p.id] || null, setParcels: (states) => houses.setParcels(p.id, states),
       id: p.id, name: p.name, color: p.color, x: p.x, z: p.z, ry: p.ry, w: p.w, d: 9, h: p.h, curb: nearestS(front.x, front.z), door: toWorld(p, 0, 0, 5.4), gate: toWorld(p, 0, 0, 9.4),
       seats: deskXs(p.id).map((x) => seatOf(p, x)), roof: toWorld(p, 0, p.h, 0), labelPos: toWorld(p, 0, p.h + (p.id === 'townhall' ? 7.5 : 4.6), 0), busy: 0,
       setBusy(n) { this.busy = n; houses.setBusy(p.id, n); },

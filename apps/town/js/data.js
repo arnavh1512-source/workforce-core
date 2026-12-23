@@ -11,8 +11,12 @@ export const DOMAINS = {
   invoice:   { id: 'invoice',   name: 'Invoices',   color: '#3f86e0', lead: 'ines',  planned: true, blurb: 'Will prepare invoices and chase late ones.' },
   hr:        { id: 'hr',        name: 'HR',         color: '#ef6f91', lead: 'hana',  planned: true, blurb: 'Will help with hiring and first weeks.' },
   marketing: { id: 'marketing', name: 'Marketing',  color: '#a65fd4', lead: 'milo',  planned: true, blurb: 'Will plan campaigns and draft posts.' },
+  support:   { id: 'support',   name: 'Support',    color: '#4f9d2d', lead: 'suki',  planned: true, blurb: 'Will sort questions from customers and keep track of the open ones.' },
+  legal:     { id: 'legal',     name: 'Legal',      color: '#a23b62', lead: 'lena',  planned: true, blurb: 'Legal and Compliance: will check contracts and rules, for a person to decide.' },
+  it:        { id: 'it',        name: 'IT',         color: '#4f5b93', lead: 'gus',   planned: true, blurb: 'Will connect tools, look after access and build small machines.' },
+  procurement: { id: 'procurement', name: 'Procurement', color: '#a8702c', lead: 'priya', planned: true, blurb: 'Will compare suppliers and prepare orders for a person to approve.' },
 };
-export const DOMAIN_ORDER = ['townhall', 'finance', 'sales', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice'];
+export const DOMAIN_ORDER = ['townhall', 'finance', 'sales', 'support', 'legal', 'it', 'procurement', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice'];
 
 const skins = ['#ffd9b8', '#f2bd94', '#d99a6c', '#a86b42', '#7a4a2c', '#ffe3cb'];
 const A = (id, name, home, title, does, def, taste, look, good = '') =>
