@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { maskAll } from "./extract.ts";
 import { readAndMask } from "./read-file.ts";
-import { newDataKey, openBlob, readKeyRing, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
+import { newDataKey, openBlob, readKeyRing, sealAiKey, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
 import { tokenHash, type Department } from "./store.ts";
 
@@ -59,6 +59,12 @@ export class WorkspaceFiles {
     }
     // Read again: if the key file changed while we were busy, fail now rather than store content under a lost key.
     return { company: row.company, version: row.version, key: unwrapDataKey(readKeyRing(this.keyFile), row.company, row.wrapped, row.master_version) };
+  }
+
+  /** Seals the company's AI key for storing (ADR-0057). Nothing here can read it back from the database. */
+  async sealAiKey(session: string, plain: string): Promise<{ version: number; nonce: Buffer; content: Buffer }> {
+    const { company, version, key } = await this.dataKey(session);
+    return { version, ...sealAiKey(key, company, version, Buffer.from(plain)) };
   }
 
   /** Decides the kind from content and name, encrypts, and stores. Returns the file's id. */

@@ -13,7 +13,7 @@ export const STYLE = `${CSS}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
-const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/outcome", "Outcome"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
+const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/outcome", "Outcome"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"], ["/ai-key", "AI key"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */
@@ -138,6 +138,7 @@ const WHAT: Record<string, string> = {
   owner_reset_link_made: "The app's owner made a password reset link", notice_dismissed: "Dismissed a password reset notice",
   agent_permission_on: "Allowed filing without asking", agent_permission_off: "Withdrew filing without asking", question_limit: "Changed the daily limit of questions",
   agent_requested: "Asked for a new agent", agent_request_cancelled: "Dropped an agent request", agent_quote_accepted: "Accepted an agent quote", agent_quote_declined: "Declined an agent quote",
+  ai_key_added: "Added the AI key", ai_key_replaced: "Replaced the AI key", ai_key_removed: "Removed the AI key", agent_setup: "Changed what an agent works from", agent_setup_undone: "Undid a change to what an agent works from",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",

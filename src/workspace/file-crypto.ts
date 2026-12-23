@@ -171,3 +171,8 @@ export function unwrapDataKey(ring: KeyRing, company: string, wrapped: Buffer, m
 
 export const sealBlob = (dataKey: Buffer, company: string, blobId: string, keyVersion: number, plain: Buffer) => seal(dataKey, blobAad(company, blobId, keyVersion), plain);
 export const openBlob = (dataKey: Buffer, company: string, blobId: string, keyVersion: number, nonce: Buffer, content: Buffer) => unseal(dataKey, blobAad(company, blobId, keyVersion), nonce, content);
+
+/** A company's AI key (ADR-0057): the company's data key, a purpose of its own, bound to the company. */
+const aiKeyAad = (company: string, keyVersion: number) => JSON.stringify(["wf-workspace-ai-key", company, keyVersion]);
+export const sealAiKey = (dataKey: Buffer, company: string, keyVersion: number, plain: Buffer) => seal(dataKey, aiKeyAad(company, keyVersion), plain);
+export const openAiKey = (dataKey: Buffer, company: string, keyVersion: number, nonce: Buffer, sealed: Buffer) => unseal(dataKey, aiKeyAad(company, keyVersion), nonce, sealed);

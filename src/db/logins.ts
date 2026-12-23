@@ -1,6 +1,6 @@
 import type { Client, Pool, PoolClient } from "pg";
 
-export const BASE_ROLES = ["wf_worker", "wf_orchestrator", "wf_verifier", "wf_human", "wf_member", "wf_agent", "wf_carrier"] as const;
+export const BASE_ROLES = ["wf_worker", "wf_orchestrator", "wf_verifier", "wf_human", "wf_member", "wf_agent", "wf_carrier", "wf_runner"] as const;
 export type BaseRole = (typeof BASE_ROLES)[number];
 /** The roles the operator console switches to (reads as wf_human, audit as wf_orchestrator, test runs as wf_worker). Review C5. */
 export const CONSOLE_ROLES = ["wf_human", "wf_orchestrator", "wf_worker"] as const;

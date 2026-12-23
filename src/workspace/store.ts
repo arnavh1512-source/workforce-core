@@ -43,6 +43,9 @@ export type Change = { id: number; at: string; action: string; by: string | null
 export type MyFeedback = { id: number; date: string; rating: number; topic: string; text: string; withdrawn: boolean; question: string | null; answer: string | null; inReview: boolean };
 export type CompanyFeedback = { id: number; date: string; rating: number; topic: string; text: string | null; answer: string | null; withdrawn: boolean };
 
+export type AiKeyState = { set: boolean; last4?: string; setAt?: string; status?: "untested" | "working" | "not_working"; testedAt?: string | null; testing?: boolean };
+export type RunnerSetup = { info: string; sector: string; version: number; missing: string | null; files: Array<{ id: string; name: string; chosen: boolean }> };
+
 export type HelpStatus = { unread: number; outage: string | null };
 export type HelpRow = { id: string; severity: string; state: "open" | "closed"; date: string; mine: boolean; by: string | null; first: string; unread: boolean };
 export type HelpThreadView = {
@@ -118,6 +121,17 @@ export class WorkspaceStore {
     this.call<"ok" | "clone">("ws_passkey_confirmed", tokenHash(session), tokenHash(challenge), credential, counter, action, target);
   passwordConfirmed = (session: string, passwordHash: string, action: string, target: string, passkeysOff: boolean) =>
     this.call<void>("ws_password_confirmed", tokenHash(session), passwordHash, action, target, passkeysOff);
+  // ---- the company's AI key and what its agents work from (ADR-0057) ----
+  aiKey = (session: string) => this.call<AiKeyState>("ws_ai_key", tokenHash(session));
+  aiKeyOpen = (session: string) => this.call<void>("ws_ai_key_open", tokenHash(session));
+  aiKeySet = (session: string, keyVersion: number, nonce: Buffer, sealed: Buffer, last4: string) => this.call<void>("ws_ai_key_set", tokenHash(session), keyVersion, nonce, sealed, last4);
+  aiKeyRemove = (session: string) => this.call<void>("ws_ai_key_remove", tokenHash(session));
+  aiKeyTest = (session: string) => this.call<void>("ws_ai_key_test", tokenHash(session));
+  runnerSetup = (session: string, department: string) => this.call<RunnerSetup>("ws_runner_setup", tokenHash(session), department);
+  runnerSetupSet = (session: string, department: string, files: string[], info: string, sector: string) => this.call<void>("ws_runner_setup_set", tokenHash(session), department, files, info, sector);
+  runnerSetupUndo = (session: string, department: string) => this.call<void>("ws_runner_setup_undo", tokenHash(session), department);
+  spendCapEnforced = () => this.call<boolean>("ws_spend_cap_enforced");
+
   passkeyLeave = (session: string) => this.call<void>("ws_passkey_leave", tokenHash(session));
   passkeysOff = (session: string) => this.call<void>("ws_passkeys_off", tokenHash(session));
   passkeyCounts = (session: string) => this.call<Record<string, number>>("ws_passkey_counts", tokenHash(session));
@@ -245,19 +259,23 @@ export const memberLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_m
 /** The same for the process that runs the agents: wf_agent and nothing else (ADR-0048). */
 export const agentLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_agent", "pnpm workspace:login wf_workspace_agent agent");
 
+/** And for the department agents' runner (ADR-0057): the runner's own functions, and the engine's worker and orchestrator roles. */
+export const runnerLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_runner", "pnpm workspace:login wf_workspace_runner runner", ["wf_worker", "wf_orchestrator"]);
+
 /** And for Dash, who carries finished work to Outcome (ADR-0055): wf_carrier and nothing else. */
 export const carrierLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_carrier", "pnpm workspace:login wf_workspace_carrier carrier");
 
-async function roleLoginProblems(pool: Pool, role: "wf_member" | "wf_agent" | "wf_carrier", how: string): Promise<string[]> {
+/** `also`: further roles the login needs (the engine's). Their table rights are what the engine uses, so tables are not counted then. */
+async function roleLoginProblems(pool: Pool, role: "wf_member" | "wf_agent" | "wf_carrier" | "wf_runner", how: string, also: string[] = []): Promise<string[]> {
   const r = (
     await pool.query(`
       SELECT current_user AS u, r.rolsuper AS su, r.rolbypassrls AS bypass, r.rolcreaterole AS createrole, r.rolcreatedb AS createdb,
              (SELECT n.nspowner = r.oid FROM pg_namespace n WHERE n.nspname = 'wf') AS owner,
              COALESCE((SELECT pg_has_role(current_user, m.oid, 'MEMBER') FROM pg_roles m WHERE m.rolname = $1), false) AS member,
-             ARRAY(SELECT o.rolname::text FROM pg_roles o WHERE o.rolname NOT IN (current_user, $1) AND pg_has_role(current_user, o.oid, 'MEMBER') ORDER BY 1) AS others,
+             ARRAY(SELECT o.rolname::text FROM pg_roles o WHERE o.rolname NOT IN (current_user, $1) AND NOT o.rolname = ANY ($2) AND pg_has_role(current_user, o.oid, 'MEMBER') ORDER BY 1) AS others,
              ARRAY(SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                     WHERE n.nspname = 'wf' AND c.relkind IN ('r', 'v', 'm', 'p') AND has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE') ORDER BY 1) AS tables
-        FROM pg_roles r WHERE r.rolname = current_user`, [role])
+        FROM pg_roles r WHERE r.rolname = current_user`, [role, also])
   ).rows[0] as { u: string; su: boolean; bypass: boolean; createrole: boolean; createdb: boolean; owner: boolean | null; member: boolean; others: string[]; tables: string[] };
   const fix = `create a login with: ${how}`;
   if (r.su) return [`${r.u} is a superuser; ${fix}`];
@@ -266,6 +284,7 @@ async function roleLoginProblems(pool: Pool, role: "wf_member" | "wf_agent" | "w
   if (r.owner) out.push(`${r.u} owns the wf schema; ${fix}`);
   if (!r.member) out.push(`${r.u} is not a member of ${role}; ${fix}`);
   if (r.others.length) out.push(`${r.u} is also a member of ${r.others.slice(0, 5).join(", ")}; ${fix}`);
-  if (r.tables.length) out.push(`${r.u} has rights on tables (${r.tables.slice(0, 5).join(", ")}); ${fix}`);
+  for (const extra of also) if (!(await pool.query(`SELECT pg_has_role(current_user, $1, 'MEMBER') AS m`, [extra])).rows[0]!.m) out.push(`${r.u} is not a member of ${extra}; ${fix}`);
+  if (r.tables.length && !also.length) out.push(`${r.u} has rights on tables (${r.tables.slice(0, 5).join(", ")}); ${fix}`);
   return out;
 }

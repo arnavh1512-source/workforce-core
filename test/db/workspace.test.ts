@@ -167,6 +167,15 @@ const SIGNED: Record<string, Signed> = {
   ws_schedule_set: { args: () => ["sales", "q", "week", 1], adminOnly: true, cross: () => ["secret_lab", "q", "week", 1] },
   ws_schedule_end: { args: () => [bResult.schedule], adminOnly: true, cross: () => [bResult.schedule] },
   ws_schedules: { args: () => [] },
+  // 0048: the company's AI key and what each agent works from; their own rules are in workspace-runner.test.ts.
+  ws_ai_key: { args: () => [], adminOnly: true },
+  ws_ai_key_open: { args: () => [], adminOnly: true },
+  ws_ai_key_set: { args: () => [1, Buffer.alloc(12), Buffer.alloc(60), "abcd"], adminOnly: true },
+  ws_ai_key_remove: { args: () => [], adminOnly: true },
+  ws_ai_key_test: { args: () => [], adminOnly: true },
+  ws_runner_setup: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_runner_setup_set: { args: () => ["sales", [], "info", ""], adminOnly: true, cross: () => ["secret_lab", [], "info", ""] },
+  ws_runner_setup_undo: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
 };
 const bResult = { id: "", change: 0, ask: "", schedule: "" };
 let bHelp = "";
@@ -175,8 +184,8 @@ const bMade = { request: "", quote: "", agent: "" };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept",
-  "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing"];
-const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals",
+  "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing", "ws_spend_cap_enforced"];
+const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals", "ws_owner_ai_keys",
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
   "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
   "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",

@@ -9,6 +9,7 @@ import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
+import { runnerRoutes } from "./runner-routes.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
@@ -35,6 +36,8 @@ export type WorkspaceOptions = {
   allowedHosts?: string[];
   /** How long a request may take to arrive, unless it is a signed-in person's upload. One minute. */
   arrivalMs?: number;
+  /** The owner's switch for the real AI provider (ADR-0057). The site only says which is on. */
+  realAi?: boolean;
   secureCookies?: boolean;
   /** ADR-0054: the passkey RP ID, if not the host name of `publicUrl`. */
   rpId?: string;
@@ -76,6 +79,9 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF241: [401, "Not accepted", "That was not accepted."],
   WF242: [409, "Not added", "That device is already registered, or you have ten already."],
   WF245: [403, "Confirm it is you", "Confirm it is you, then try again."],
+  WF270: [409, "No AI key", "There is no AI key. Nothing was done."],
+  WF271: [409, "Nothing to undo", "There is nothing to undo."],
+  WF273: [404, "Not found", "No such page."],
   WF247: [409, "Shared computer", "This is a shared computer: no passkey is saved here."],
   WF249: [503, "Busy", "Too many sign-ins at once. Try again in a moment."],
   WF159: [409, "Not done", "The history cannot be changed."],
@@ -152,6 +158,14 @@ export class WorkspaceServer {
     this.outcomePages(files); // before the department pages: /d/outcome is its own
     if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
+    runnerRoutes({
+      store: this.store,
+      files,
+      realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
     feedbackRoutes({
       store: this.store,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
@@ -383,7 +397,7 @@ export class WorkspaceServer {
     // The script's request for options sends these fields too, with the answer still empty.
     const confirming = !!first(c.form, "fresh_response") || c.form.has("fresh_password");
     const ask = async (action: string, target: string, problem?: string) => {
-      const keep = [...c.form].filter(([k]) => k !== "_csrf" && !k.startsWith("fresh_")).flatMap(([k, vs]) => vs.map((v) => [k, v] as [string, string]));
+      const keep = [...c.form].filter(([k]) => k !== "_csrf" && k !== "ai_key" && !k.startsWith("fresh_")).flatMap(([k, vs]) => vs.map((v) => [k, v] as [string, string]));
       const byPasskey = this.passkeys.on && (await this.store.passkeyMine(c.session)).exclude.length > 0;
       await this.show(c, "Confirm it is you", confirmPage(c.me, c.url.pathname, action, target, keep, byPasskey, problem), 403);
     };
