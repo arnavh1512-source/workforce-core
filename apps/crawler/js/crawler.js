@@ -2,7 +2,7 @@
 // click, drag, right click and long press. The "host" says where it is and does the outside things.
 import { createState, step, resize, pickUp, drag, drop, wave, box, covers, frameRate } from './rules.js';
 import { createCharacter, frameOf } from './character.js';
-import { signText, cleanSettings } from './safety.js';
+import { signText, urgentShown, cleanSettings } from './safety.js';
 
 export function createCrawler({ canvas, hit, host, settings: first }) {
   let settings = cleanSettings(first);
@@ -28,18 +28,18 @@ export function createCrawler({ canvas, hit, host, settings: first }) {
     const off = !settings.on || hidden || state.hidden;
     if (off !== shown) { shown = off; host.show(!off); key = ''; }
     if (off) { setOver(false); timer = setTimeout(tick, state.hidden ? 500 : 1000); return; }
-    const sign = env.quiet ? '' : signText(env.count, env.signedIn);
+    const sign = env.quiet ? '' : signText(env.count, env.signedIn), urgent = sign ? urgentShown(env.urgent, env.count, env.signedIn) : 0;
     const head = { x: state.x, y: state.y - state.size * 0.75 };
     const pointer = env.pointer ? { x: env.pointer.x - head.x, y: env.pointer.y - head.y } : null;
     const still = !!(env.reducedMotion || env.batterySaver);
     const near = pointer && Math.hypot(pointer.x, pointer.y) < 420;
     const look = near && !still && state.mode !== 'nap' ? `${Math.round(pointer.x / 60)},${Math.round(pointer.y / 60)}` : '';
-    const k = [state.mode, state.edge, Math.round(state.x), Math.round(state.y), sign, settings.character, settings.size].join();
+    const k = [state.mode, state.edge, Math.round(state.x), Math.round(state.y), sign, urgent, settings.character, settings.size].join();
     const fps = frameRate(state), since = now - drew;
     // draw when something moves, changed, or the eyes should follow; otherwise keep the last picture
     if (k !== key || (fps && since >= 1000 / fps - 4) || (look !== lookKey && since >= 160)) {
       if (k !== key) place();
-      character.draw(state, { pointer, sign, still }, Math.min(since / 1000, 0.1));
+      character.draw(state, { pointer, sign, urgent, still }, Math.min(since / 1000, 0.1));
       drew = now; key = k; lookKey = look; drawn++;
     }
     setOver(covers(box(state), env.pointer) || !!press);

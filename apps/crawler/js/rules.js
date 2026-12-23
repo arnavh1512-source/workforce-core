@@ -17,7 +17,7 @@ const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 export const limits = (s) => ({ left: s.size * 0.4, right: s.world.w - s.size * 0.4, top: s.size, floor: s.world.h });
 
 export function createState({ world, size = 110, random = Math.random } = {}) {
-  const s = { world: { ...world }, size, random, x: 0, y: 0, edge: 'bottom', mode: 'idle', t: 0, until: 0, target: null, facing: 1, vy: 0, quietFor: 0, near: 0, onIt: 0, count: 0, last: null, hidden: false, why: '' };
+  const s = { world: { ...world }, size, random, x: 0, y: 0, edge: 'bottom', mode: 'idle', t: 0, until: 0, target: null, facing: 1, vy: 0, quietFor: 0, near: 0, onIt: 0, count: 0, urgent: 0, last: null, hidden: false, why: '' };
   s.x = limits(s).right - size; s.y = world.h;
   return rest(s);
 }
@@ -93,19 +93,19 @@ function choose(s, env) {
 }
 
 /**
- * One step. env: { pointer, avoid, perches, signedIn, count, fullscreen, presentation, game, batterySaver,
+ * One step. env: { pointer, avoid, perches, signedIn, count, urgent, fullscreen, presentation, game, batterySaver,
  * reducedMotion, quiet, hiddenPage }. Returns the same state, changed.
  */
 export function step(s, env, dt) {
   dt = Math.min(Math.max(dt, 0), 0.25);
-  const l = limits(s), count = env.signedIn ? env.count || 0 : 0;
+  const l = limits(s), count = env.signedIn ? env.count || 0 : 0, urgent = env.signedIn ? env.urgent || 0 : 0;
 
   // full screen, presentations, games and a hidden page: gone, and nothing is drawn
   const why = env.fullscreen ? 'fullscreen' : env.presentation ? 'presentation' : env.game ? 'game' : env.hiddenPage ? 'hidden page' : '';
   if (why) { s.hidden = true; s.why = why; if (s.mode === 'held') { s.mode = 'idle'; } return s; }
   if (s.hidden) { s.hidden = false; s.why = ''; s.edge = 'bottom'; s.y = l.floor; if (covers(box(s), env.pointer, CLEAR)) s.x = calmSpot(s, env); rest(s); }
 
-  const news = count > s.count; s.count = count;
+  const news = count > s.count || urgent > s.urgent; s.count = count; s.urgent = urgent;
   const moved = env.pointer && s.last && Math.hypot(env.pointer.x - s.last.x, env.pointer.y - s.last.y) > 2;
   s.last = env.pointer ? { ...env.pointer } : null;
   s.t += dt; s.quietFor += dt;

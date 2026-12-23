@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { fromNotificationState, fromPowerStatus, catches, boundsFor, appFile, localise, policyFor } from '../desktop/logic.js';
 import { createWindowsProbe } from '../desktop/win.js';
 import { createTokenStore } from '../desktop/token.js';
-import { readCount } from '../desktop/feed.js';
+import { readCounts } from '../desktop/feed.js';
 
 test('full screen, games, presentations and a locked screen put it to sleep', () => {
   const asleep = (c) => Object.values(fromNotificationState(c)).some(Boolean);
@@ -48,14 +48,15 @@ test('the token is only ever stored encrypted', async () => {
   await yes.save('secret'); assert.doesNotMatch(await readFile(file, 'utf8'), /secret/); assert.equal(await yes.load(), 'secret'); await yes.clear(); assert.equal(await yes.load(), '');
 });
 
-test('only our address is asked, and only a count is kept', async () => {
-  const asked = [];
-  const server = (status, body) => async (url, opts) => { asked.push([url, opts]); return { status, ok: status === 200, json: async () => body }; };
-  assert.deepEqual(await readCount(server(200, { waiting: 2, files: ['x'] }), 'https://app.example.test', 't'), { signedIn: true, count: 2 });
-  assert.equal(asked[0][0], 'https://app.example.test/api/crawler/count'); assert.equal(asked[0][1].redirect, 'error');
-  assert.deepEqual(await readCount(server(401, {}), 'https://app.example.test', 't'), { signedIn: false, count: 0 });
-  assert.equal(await readCount(async () => { throw new Error('offline'); }, 'https://app.example.test', 't'), null);
+test('only our address is asked, and only the two numbers are kept', async () => {
+  const asked = [], ours = 'https://app.example.test', body = { csrf: 'x', companies: [{ name: 'Acme' }], help: { counts: { waiting: 2, urgent: 1 } } };
+  const server = (status, data) => async (url, opts) => { asked.push([url, opts]); return { status, ok: status === 200, json: async () => data }; };
+  assert.deepEqual(await readCounts(server(200, body), ours, 't'), { signedIn: true, count: 2, urgent: 1 });
+  assert.equal(asked[0][0], 'https://app.example.test/owner/dashboard.json'); assert.equal(asked[0][1].redirect, 'error');
+  assert.deepEqual(await readCounts(server(401, {}), ours, 't'), { signedIn: false, count: 0, urgent: 0 });
+  assert.equal(await readCounts(server(200, { help: null }), ours, 't'), null);
+  assert.equal(await readCounts(async () => { throw new Error('offline'); }, ours, 't'), null);
   asked.length = 0;
-  for (const [a, t] of [['http://app.example.test', 't'], ['', 't'], ['https://app.example.test', '']]) assert.deepEqual(await readCount(server(200, { waiting: 9 }), a, t), { signedIn: false, count: 0 });
+  for (const [a, t] of [['http://app.example.test', 't'], ['', 't'], [ours, '']]) assert.deepEqual(await readCounts(server(200, body), a, t), { signedIn: false, count: 0, urgent: 0 });
   assert.equal(asked.length, 0);
 });

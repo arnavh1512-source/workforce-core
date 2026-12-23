@@ -7,10 +7,11 @@ export const OPEN = 'I cannot do that from here. Open the dashboard: you approve
 const ACTIONS = /\b(approve|sign off|reject|decline|delete|remove|send|pay|add|assign|undo)\b|^(?:hey |hi |ok |please |can you |could you |would you )*(ask|tell|get|have|let|call|make|set|turn|switch|pause|stop|freeze|resume)\b/i;
 const NEEDS = /\b(need(s)? me|waiting|pending|my ok|approval)/i;
 
-export function needsMe({ signedIn, count, example }) {
+export function needsMe({ signedIn, count, urgent = 0, example }) {
   if (!signedIn) return 'You are signed out, so I do not know. Sign in on the dashboard.';
   const tail = example ? ' (An example number: nothing is connected yet.)' : '';
-  return count > 0 ? `${count === 1 ? 'One thing waits' : `${count} things wait`} for you. Press me to open the dashboard and see ${count === 1 ? 'it' : 'them'}.${tail}` : `Nothing needs you right now.${tail}`;
+  const hot = urgent > 0 ? (count === 1 ? ' It is urgent.' : ` ${Math.min(urgent, count)} of them ${urgent === 1 ? 'is' : 'are'} urgent.`) : '';
+  return count > 0 ? `${count === 1 ? 'One thing waits' : `${count} things wait`} for you.${hot} Press me to open the dashboard and see ${count === 1 ? 'it' : 'them'}.${tail}` : `Nothing needs you right now.${tail}`;
 }
 
 function exampleTown() {

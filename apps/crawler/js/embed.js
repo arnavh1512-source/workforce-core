@@ -4,7 +4,7 @@
 import { createCrawler } from './crawler.js';
 import { buildPanel } from './panel.js';
 import { menuItems } from './menu.js';
-import { cleanSettings, countFrom } from './safety.js';
+import { cleanSettings, countsFrom, FEED_PATH } from './safety.js';
 
 const KEY = 'crawler-settings';
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); Object.assign(n, props); n.append(...kids); return n; };
@@ -12,13 +12,14 @@ const load = () => { try { return cleanSettings(JSON.parse(localStorage.getItem(
 const keep = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private browsing */ } };
 
 /**
- * opts: { dashboard: a path on this same site, example: false once the page feeds real numbers with setCount }.
- * Returns { setCount, setSignedIn, turnOn, turnOff, crawler }.
+ * opts: { dashboard: a path on this same site, example: false once the page feeds real numbers with setCounts,
+ *         feed: true on a page served by the console itself, to read the numbers from its dashboard data each minute }.
+ * Returns { setCounts, setSignedIn, turnOn, turnOff, crawler }.
  */
 export function mountCrawler(opts = {}) {
   if (!document.querySelector('link[data-crawler]')) { const l = el('link', { rel: 'stylesheet', href: new URL('../crawler.css', import.meta.url).href }); l.dataset.crawler = ''; document.head.append(l); }
   const dashboard = new URL(opts.dashboard || new URL('../../owner-town/index.html', import.meta.url), location.href);
-  const data = { signedIn: true, count: 0, example: opts.example !== false };
+  const data = { signedIn: true, count: 0, urgent: 0, example: !opts.feed && opts.example !== false };
   let settings = load(), crawler = null, layer = null, back = null, pop = null, pointer = null, lowBattery = false;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   navigator.getBattery?.().then((b) => { const see = () => { lowBattery = !b.charging && b.level <= 0.2; }; b.addEventListener('levelchange', see); b.addEventListener('chargingchange', see); see(); });
@@ -62,7 +63,7 @@ export function mountCrawler(opts = {}) {
       env() {
         const f = document.activeElement, typing = f && f !== document.body && f.matches?.('input, textarea, select, [contenteditable]');
         const perches = [...document.querySelectorAll('[data-crawler-perch]')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 80 && r.top > settings.size && r.top < innerHeight - 40).map((r) => ({ x: r.right - settings.size * 0.6, y: r.top }));
-        return { pointer, avoid: typing ? [rectOf(f)] : [], perches, signedIn: data.signedIn, count: data.count, fullscreen: !!document.fullscreenElement, hiddenPage: document.hidden, reducedMotion: calm.matches, batterySaver: lowBattery };
+        return { pointer, avoid: typing ? [rectOf(f)] : [], perches, signedIn: data.signedIn, count: data.count, urgent: data.urgent, fullscreen: !!document.fullscreenElement, hiddenPage: document.hidden, reducedMotion: calm.matches, batterySaver: lowBattery };
       },
       toWorld: (e) => ({ x: e.clientX, y: e.clientY }),
       menu: (at) => showPop(menuNode(menuItems(settings, { web: true }), at), at),
@@ -82,12 +83,25 @@ export function mountCrawler(opts = {}) {
   function offerBack() { back?.remove(); back = el('button', { className: 'cr-b cr-back', type: 'button', textContent: 'Show helper', onclick: () => { back.remove(); back = null; if (crawler) crawler.act('show'); else save({ on: true }); on(); } }); document.body.append(back); }
   function off() { closePop(); crawler?.destroy(); crawler = null; layer?.remove(); layer = null; offerBack(); }
 
+  const take = (waiting, urgent) => { const c = countsFrom({ help: { counts: { waiting, urgent } } }); if (c) Object.assign(data, c); crawler?.wake(); };
+  const signedIn = (v) => { data.signedIn = !!v; if (!data.signedIn) data.count = data.urgent = 0; crawler?.wake(); };
+  async function read() {
+    try {
+      // only ever this same site, with the sign-in the browser already holds; a redirect means signed out
+      const res = await fetch(FEED_PATH, { credentials: 'same-origin', redirect: 'manual', cache: 'no-store' });
+      if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) signedIn(false);
+      else if (res.ok) { const c = countsFrom(await res.json()); signedIn(true); if (c) take(c.count, c.urgent); }
+    } catch { /* offline: keep what we knew */ }
+    setTimeout(read, 60000);
+  }
+
   if (settings.on) on(); else offerBack();
+  if (opts.feed) read();
   return {
     get crawler() { return crawler; },
-    setCount(n) { data.count = countFrom({ waiting: n }); data.example = false; crawler?.wake(); },
-    setExampleCount(n) { data.count = countFrom({ waiting: n }); crawler?.wake(); },
-    setSignedIn(v) { data.signedIn = !!v; if (v === false) data.count = 0; crawler?.wake(); },
+    setCounts(waiting, urgent = 0) { data.example = false; take(waiting, urgent); },
+    setExampleCounts: take,
+    setSignedIn: signedIn,
     turnOn() { save({ on: true }); on(); },
     turnOff() { save({ on: false }); },
   };
@@ -96,5 +110,6 @@ export function mountCrawler(opts = {}) {
 // a page that only includes the script gets the character; a page that wants to steer it sets this to 'manual'
 if (document.documentElement.dataset.crawler !== 'manual') {
   window.crawler = mountCrawler(window.crawlerConfig || {});
-  if ((window.crawlerConfig || {}).example !== false) setTimeout(() => window.crawler.setExampleCount(2), 25000);
+  const c = window.crawlerConfig || {};
+  if (c.example !== false && !c.feed) setTimeout(() => window.crawler.setExampleCounts(3, 0), 25000);
 }

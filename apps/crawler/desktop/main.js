@@ -12,7 +12,7 @@ const { menuItems } = await import('../js/menu.js');
 const { appFile, localise, policyFor, catches, boundsFor, HOST } = await import('./logic.js');
 const { createWindowsProbe } = await import('./win.js');
 const { createTokenStore } = await import('./token.js');
-const { readCount } = await import('./feed.js');
+const { readCounts } = await import('./feed.js');
 
 const config = JSON.parse(await readFile(join(here, 'config.json'), 'utf8'));
 const address = ownOrigin(config.address);
@@ -39,7 +39,7 @@ async function serve(request) {
 
 let pet, tray, dash, panel, tokens, settingsFile, settings;
 let display, held = false, userHidden = false, petBox = null, catching = null, probe, sent = '';
-const data = { signedIn: true, count: 0, example: !address };
+const data = { signedIn: true, count: 0, urgent: 0, example: !address };
 let system = { fullscreen: false, game: false, presentation: false, batterySaver: false };
 
 const prefs = () => ({ preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false, devTools: !app.isPackaged });
@@ -92,7 +92,7 @@ function act(action, arg) {
   else if (action === 'hide' || action === 'show') { userHidden = action === 'hide'; tell('act', action); }
   else if (action === 'open') openDashboard();
   else if (action === 'quit') app.quit();
-  else if (action === 'pretend') { data.count = data.count ? 0 : 3; }
+  else if (action === 'pretend') Object.assign(data, arg); // made-up numbers, only while nothing is connected
 }
 const template = (items) => items.map((i) => i.items ? { label: i.label, submenu: template(i.items) } : { label: i.label, type: i.checked === undefined ? 'normal' : 'radio', checked: !!i.checked, click: () => act(i.action, i.arg) });
 function popMenu() {
@@ -106,7 +106,7 @@ function trayMenu() {
     ...template(menuItems(settings).filter((i) => i.action !== 'hide')),
     { type: 'separator' },
     { label: userHidden ? 'Show the helper' : 'Hide the helper', click: () => act(userHidden ? 'show' : 'hide') },
-    ...(address ? [] : [{ label: 'Pretend something needs me (example)', click: () => act('pretend') }]),
+    ...(address ? [] : [{ label: 'Try with made-up numbers', submenu: [['3 waiting', 3, 0], ['5 waiting, 2 urgent', 5, 2], ['Nothing waiting', 0, 0]].map(([label, count, urgent]) => ({ label, click: () => act('pretend', { count, urgent }) })) }]),
   ]);
 }
 /** A small pink face, drawn here so the app carries no picture files. */
@@ -180,9 +180,9 @@ async function start() {
   const look = () => { system = probe(); setTimeout(look, 2000); };
   look();
   if (address) {
-    const refresh = async () => { const got = await readCount(net.fetch, address, await tokens.load()); if (got) Object.assign(data, got); setTimeout(refresh, 60000); };
+    const refresh = async () => { const got = await readCounts(net.fetch, address, await tokens.load()); if (got) Object.assign(data, got); setTimeout(refresh, 60000); };
     refresh();
-  } else setTimeout(() => { data.count = 2; }, 30000); // made-up data, so it can be tried: an example number after half a minute
+  } else setTimeout(() => { if (!data.count) data.count = 3; }, 30000); // made-up data, so it can be tried: an example number after half a minute
 
   if (process.env.CRAWLER_SMOKE && !app.isPackaged) (await import('./smoke.js')).run({ app, pet, act, openDashboard, openPanel, data, get dash() { return dash; }, get panel() { return panel; }, get box() { return petBox; } });
 }

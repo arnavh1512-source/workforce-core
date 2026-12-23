@@ -1,15 +1,28 @@
 // What may come in, what may be shown and where a click may go. Plain functions: no page, no network.
 
-/** The only thing taken from the server is a whole number of things waiting. */
-export function countFrom(payload) {
-  const n = payload && typeof payload === 'object' ? payload.waiting : null;
-  return Number.isInteger(n) && n > 0 ? Math.min(n, 100000) : 0;
+const whole = (n) => Number.isInteger(n) && n > 0 ? Math.min(n, 100000) : 0;
+/** Where the numbers come from: the dashboard's own data (docs/owner-dashboard.md, the `help` block). */
+export const FEED_PATH = '/owner/dashboard.json';
+/**
+ * The only things taken from the server are two whole numbers: how many messages wait, and how many of those are
+ * urgent. The rest of the answer (names, messages) is never kept. null when the answer says nothing about them.
+ */
+export function countsFrom(payload) {
+  const c = payload?.help?.counts;
+  if (!c || typeof c !== 'object' || !Number.isInteger(c.waiting)) return null;
+  const count = whole(c.waiting);
+  return { count, urgent: Math.min(whole(c.urgent), count) };
 }
 
 /** What the sign says. Never anything but a number. */
 export function signText(count, signedIn) {
   if (!signedIn || !Number.isInteger(count) || count <= 0) return '';
   return count > 99 ? '99+' : String(count);
+}
+/** How many of them to mark urgent on the sign: never more than it shows, and nothing when signed out. */
+export function urgentShown(urgent, count, signedIn) {
+  if (!signText(count, signedIn) || !Number.isInteger(urgent) || urgent <= 0) return 0;
+  return Math.min(urgent, count, 99);
 }
 
 /** Our own address as an origin, or '' if it is not a plain https address. */

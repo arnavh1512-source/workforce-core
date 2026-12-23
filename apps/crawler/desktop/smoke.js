@@ -13,7 +13,8 @@ export async function run(t) {
     out.bounds = t.pet.getBounds(); out.box = t.box; out.work = screen.getPrimaryDisplay().workArea; out.visible = t.pet.isVisible(); out.onTop = t.pet.isAlwaysOnTop(); out.focusable = t.pet.isFocusable();
     out.node = await js(t.pet, '[typeof require, typeof process, Object.keys(window.desk).join()]');
     out.outside = await js(t.pet, "fetch('https://example.com').then(() => 'reached', () => 'blocked')");
-    t.data.count = 3; await wait(5000); await shot(t.pet, 'pet-sign');
+    t.data.count = 3; await wait(6000); await shot(t.pet, 'pet-sign');
+    t.act('pretend', { count: 5, urgent: 2 }); await wait(6000); await shot(t.pet, 'pet-urgent');
     t.act('character', 'bruno'); t.act('size', 180); await wait(1500); await shot(t.pet, 'pet-boss'); out.big = t.pet.getBounds();
     // press on the character: the dashboard opens
     const b = t.box, at = { x: Math.round(b.x + b.w / 2), y: Math.round(b.y + b.h / 2) };
@@ -31,7 +32,7 @@ export async function run(t) {
     out.windows = BrowserWindow.getAllWindows().length;
     await wait(1000);
     // what resting costs: processor time of every process over half a minute
-    t.data.count = 0; await wait(8000); t.app.getAppMetrics(); await wait(30000);
+    t.data.count = t.data.urgent = 0; await wait(8000); t.app.getAppMetrics(); await wait(30000);
     out.cpuResting = t.app.getAppMetrics().map((m) => `${m.type} ${m.cpu.percentCPUUsage.toFixed(2)}%`);
     out.memoryMB = Math.round(t.app.getAppMetrics().reduce((a, m) => a + m.memory.workingSetSize, 0) / 1024);
   } catch (e) { out.failed = e.stack; }

@@ -1,12 +1,24 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { countFrom, signText, ownOrigin, ownUrl, cleanSettings, dashboardPath } from '../js/safety.js';
+import { countsFrom, urgentShown, signText, ownOrigin, ownUrl, cleanSettings, dashboardPath } from '../js/safety.js';
 import { reply, needsMe, OPEN } from '../js/ask.js';
 import { menuItems } from '../js/menu.js';
 
-test('only a count comes in', () => {
-  assert.equal(countFrom({ waiting: 4, names: ['secret'], html: '<b>' }), 4);
-  for (const bad of [null, 5, 'x', {}, { waiting: '4' }, { waiting: -1 }, { waiting: 1.5 }, { waiting: { n: 1 } }, { waiting: NaN }]) assert.equal(countFrom(bad), 0);
+test('only the two numbers come in, from the help block of the dashboard data', () => {
+  const feed = { version: 1, csrf: 'x', companies: [{ name: 'Acme' }], help: { counts: { urgent: 1, waiting: 4, conversations: 3, alerts: 1 }, conversations: [{ summary: 'secret' }] } };
+  assert.deepEqual(countsFrom(feed), { count: 4, urgent: 1 });
+  for (const none of [null, 5, 'x', {}, { waiting: 4 }, { help: null }, { help: { counts: {} } }, { help: { counts: { waiting: '4' } } }]) assert.equal(countsFrom(none), null);
+  for (const [waiting, urgent, want] of [[-1, 1, [0, 0]], [1.5, 0, null], [2, 9, [2, 2]], [2, -1, [2, 0]], [2, 'all', [2, 0]]]) {
+    const got = countsFrom({ help: { counts: { waiting, urgent } } });
+    assert.deepEqual(got && [got.count, got.urgent], want);
+  }
+});
+
+test('urgent is marked only on a sign that shows, and never more than it counts', () => {
+  assert.equal(urgentShown(2, 5, true), 2); assert.equal(urgentShown(7, 5, true), 5); assert.equal(urgentShown(200, 300, true), 99);
+  for (const [u, c, s] of [[2, 0, true], [2, 5, false], [0, 5, true], ['2', 5, true]]) assert.equal(urgentShown(u, c, s), 0);
+  assert.match(needsMe({ signedIn: true, count: 3, urgent: 1 }), /1 of them is urgent/);
+  assert.doesNotMatch(needsMe({ signedIn: true, count: 3, urgent: 0 }), /urgent/);
 });
 
 test('the sign shows a number or nothing', () => {

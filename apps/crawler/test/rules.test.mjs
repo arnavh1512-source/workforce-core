@@ -78,6 +78,13 @@ test('it runs in when something new needs the person, and holds up the sign', ()
   assert.deepEqual(seen.slice(0, 2), ['runin', 'sign']);
 });
 
+test('something turning urgent brings it in again, even with the same count', () => {
+  const s = make(), e = env({ count: 3 });
+  run(s, e, 30); assert.notEqual(s.mode, 'runin');
+  e.urgent = 1; const seen = new Set(); run(s, e, 3, () => seen.add(s.mode));
+  assert.ok(seen.has('runin') || seen.has('sign'), [...seen].join());
+});
+
 test('signed out it never runs in', () => {
   const s = make(), e = env({ signedIn: false, count: 9 });
   run(s, e, 600, () => assert.ok(s.mode !== 'runin' && s.mode !== 'sign'));

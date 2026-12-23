@@ -20,6 +20,7 @@
   <section class="card" data-crawler-perch>
     <h2>Pretend</h2>
     <button class="t" type="button" data-count="3">Something needs me (3)</button>
+    <button class="t" type="button" data-count="5" data-urgent="2">Urgent (5, 2 urgent)</button>
     <button class="t" type="button" data-count="0">All done</button>
     <button class="t" type="button" id="signed">Sign out</button>
     <button class="t" type="button" id="full">Full screen</button>
@@ -30,7 +31,7 @@
 <script type="module">
   import { mountCrawler } from './js/embed.js';
   const c = window.crawler = mountCrawler();
-  for (const b of document.querySelectorAll('[data-count]')) b.onclick = () => c.setExampleCount(Number(b.dataset.count));
+  for (const b of document.querySelectorAll('[data-count]')) b.onclick = () => c.setExampleCounts(Number(b.dataset.count), Number(b.dataset.urgent || 0));
   let signed = true;
   document.getElementById('signed').onclick = (e) => { signed = !signed; c.setSignedIn(signed); e.target.textContent = signed ? 'Sign out' : 'Sign in'; };
   document.getElementById('full').onclick = () => document.documentElement.requestFullscreen();
