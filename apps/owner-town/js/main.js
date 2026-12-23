@@ -122,7 +122,7 @@ function boot() {
     refit = false; const pts = [];
     // a phone cannot hold dozens of readable names at once: it opens on the front rows, and the rest are a drag away
     const rowsShown = innerWidth < 600 ? Math.min(sim.world.rows, 4) : sim.world.rows, minZ = L.rowZ - (rowsShown - 1) * PITCH_Z - 1;
-    for (const c of sim.companies) { if (c.z < minZ) continue; if (rowsShown > 2) pts.push([c.x, rowsShown > 3 ? 27 : 17, c.z]); const h = houses.get(c.id); pts.push([c.x - 6, 0, c.z + 3], [c.x + 6, 0, c.z + 3], [c.x, h ? h.top : 10, c.z]); }
+    for (const c of sim.companies) { if (c.z < minZ) continue; if (rowsShown > 2) pts.push([c.x, rowsShown > 3 ? 19 : 15, c.z]); const h = houses.get(c.id); pts.push([c.x - 6, 0, c.z + 3], [c.x + 6, 0, c.z + 3], [c.x, h ? h.top : 10, c.z]); }
     if (!sim.companies.length) pts.push([-12, 8, L.rowZ]);
     for (const [k, [x, z]] of Object.entries(L.civic)) pts.push([x - 5.6, 0, z + 5], [x + 5.6, 0, z + 5], [x, k === 'tower' ? 15.6 : 9.4, z]);
     pts.push(...L.points);
@@ -198,7 +198,7 @@ function boot() {
     const edge = project(camera.position.x * 0.3, 0, backEdge(L, sim.world.rows), true); sky.frame(innerWidth / innerHeight, edge ? 1 - edge[1] / innerHeight * 2 : 1.2, rig.now.yaw);
     const tall = sim.world.rows > 2; sky.aim(rig.now.x, rig.now.z - 4, Math.min(150, Math.max(34, rig.now.d * (tall ? 0.6 : 0.46))));
     // name boards may be as wide as one plot is on screen
-    { const c = sim.companies[0]; if (c) { const a = project(c.x, 4, c.z + 3, true), ax = a[0], b = project(c.x + PITCH_X, 4, c.z + 3, true); const w = Math.round(Math.max(rows3() ? 76 : 96, Math.min(150, Math.abs(b[0] - ax) - 6)) / 4) * 4; if (w !== tagW) { tagW = w; document.getElementById('over').style.setProperty('--w', w + 'px'); ui.resized(w); } } }
+    { const c = sim.companies[0]; if (c) { const z = L.rowZ - (Math.min(sim.world.rows, 4) - 1) * PITCH_Z + 3, a = project(c.x, 4, z, true), ax = a[0], b = project(c.x + PITCH_X, 4, z, true); /* the farthest row is the narrowest */ const w = Math.round(Math.max(rows3() ? 76 : 96, Math.min(150, Math.abs(b[0] - ax) - 6)) / 4) * 4; if (w !== tagW) { tagW = w; document.getElementById('over').style.setProperty('--w', w + 'px'); ui.resized(w); } } }
     ink.render(scene, camera);
     ui.update(dt, project, anchors);
   }

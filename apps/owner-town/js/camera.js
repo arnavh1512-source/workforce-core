@@ -14,7 +14,7 @@ export function createRig(camera) {
     goal, now, atHome: true,
     size(w, h, head) { W = w; H = h; top = head; },
     /** pts: [x,y,z] that must all be in the picture, below the header. */
-    fit(pts, rows, zoomOut = 0) {
+    fit(pts, rows) {
       const pitch = Math.min(1.04, 0.52 + Math.max(0, rows - 1) * 0.11 + (W / H < 1 ? 0.16 : 0)), l = liftFor(pitch);
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
       const s = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, d: 30, pitch, yaw: 0 };
@@ -28,7 +28,7 @@ export function createRig(camera) {
       };
       let near = 20, far = 900; for (let i = 0; i < 18; i++) { const mid = (near + far) / 2; if (fitsAt(mid)) far = mid; else near = mid; }
       fitsAt(far);
-      s.d *= 1.01 + zoomOut;
+      s.d *= 1.01;
       Object.assign(goal, s); lift = l; rig.atHome = true;
     },
     snap() { Object.assign(now, goal); liftNow = lift; },

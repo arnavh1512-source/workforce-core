@@ -157,7 +157,7 @@ export function createUI({ sim, app }) {
       for (let i = 0; i < crowd.length; i++) {
         const c = crowd[i]; if (c.t.text !== c.t.sized || width !== sizedFor) { c.t.w = c.t.el.offsetWidth; c.t.h = c.t.el.offsetHeight; c.t.sized = c.t.text; }
         for (let pass = 0; pass < 8; pass++) { const hit = crowd.slice(0, i).find((o) => Math.abs(o.x - c.x) < (o.t.w + c.t.w) / 2 + 1 && c.y > o.y - o.t.h - 1 && c.y - c.t.h < o.y + 1); if (!hit) break; c.y = hit.y - hit.t.h - 2; }
-        place(c.t.el, c.t, c.x, c.y); c.t.el.style.visibility = c.y - c.t.h < app.headBottom() - 6 ? 'hidden' : '';
+        const half = c.t.w / 2 + 3; place(c.t.el, c.t, c.x > -20 && c.x < innerWidth + 20 ? Math.max(half, Math.min(innerWidth - half, c.x)) : c.x, c.y); c.t.el.style.visibility = c.y - c.t.h < app.headBottom() - 6 ? 'hidden' : '';
       }
       sizedFor = width;
       for (let i = bubbles.length - 1; i >= 0; i--) {

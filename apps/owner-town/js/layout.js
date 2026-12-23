@@ -4,7 +4,7 @@ export const PALETTE = ['#ff5f8f', '#2f9bff', '#ff9f1c', '#8a5cff', '#12b886', '
 export const PITCH_X = 13, PITCH_Z = 16, HOUSE = 1.22;
 // wide: company houses across the back; the owner's four houses flank the playground, which fills the front.
 const WIDE = {
-  cols: 8, colsFor: (n) => (n <= 24 ? 8 : n <= 36 ? 10 : 12), rowZ: -14, civic: { pay: [-31, 32], feed: [-24, 15], dojo: [24, 15], tower: [31, 32] },
+  cols: 8, colsFor: (n) => (n <= 24 ? 8 : n <= 36 ? 12 : 15), /* more columns, so never more than four rows */ rowZ: -14, civic: { pay: [-31, 32], feed: [-24, 15], dojo: [24, 15], tower: [31, 32] },
   front: 11, roam: 13, half: 34, points: [[-19, 0, 42], [19, 0, 42]],
   play: { slide: [-12.5, 30], swings: [-10, 12], seesaw: [-16, 20], fountain: [0, 22], carousel: [11, 13], trampoline: [15.5, 25], pitch: [8, 37], sand: [-5, 38], cart: [-19, 39] },
   trees: [[-37, 9], [-36, 45], [-23, 43], [23, 43], [36, 45], [37, 9], [-14, 3], [13.5, 2], [0, 7]],
