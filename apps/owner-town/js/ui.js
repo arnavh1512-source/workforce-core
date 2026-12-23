@@ -2,6 +2,7 @@
 // with the few additions in owner.css: header with live counts, clock, face buttons, cards that need you, the chat, the
 // building buttons, the side panel, name boards and speech bubbles. Outside text is only ever set as text.
 import { Vector3 } from 'three';
+import { createDock } from './dock.js';
 
 const $ = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v; else if (k in e && k !== 'list' && k !== 'form') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c); return e; };
 const svg = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -12,16 +13,17 @@ const I = {
   chat: svg('<path d="M4 6.5A2.5 2.5 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v7a2.500 2.500 0 0 1-2.500 2.500H11l-5 4v-4A2.500 2.500 0 0 1 4 13.500z"/>'),
   office: svg('<path d="M4 7h16v11H4zM4 7l8 6 8-6"/>'), hall: svg('<path d="M3 10l9-6 9 6M6 10v9h12v-9M10 19v-5h4v5"/>'), coin: svg('<circle cx="12" cy="12" r="9"/><path d="M8.500 7.500h7M8.500 10.500h7M10 7.500c5 0 5 6 0 6H8.500l5.500 4.500"/>'), tower: svg('<path d="M7 21l2-13h6l2 13M8 8l4-6 4 6M12 12v3"/>'),
   company: svg('<path d="M4 20V8l8-5 8 5v12zM9 20v-5h6v5M8 11h2M14 11h2"/>'), map: svg('<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"/>'), list: svg('<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>', 2.8),
+  more: svg('<path d="M5 12h1M11.5 12h1M18 12h1"/>', 4), menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>', 2.8), gear: svg('<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'),
 };
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
 const STATUS = { arrived: 'Just arrived', carried: 'On its way', queued: 'Waiting to be checked', checked: 'Checked, in the folder', trained: 'Studied', delivered: 'In your final review' };
 /** The key characters' buttons, then two places that are not built yet. */
 const PLANNED = [{ id: 'help', title: 'Help Agent', color: '#8b86a8', does: 'Companies will message you through it when something goes wrong.' }, { id: 'maker', title: 'Agent Maker', color: '#8b86a8', does: 'It will quote new agents to companies, and build only after payment arrives.' }];
 const ORDER = ['owner', 'trainer', 'feedback', 'companion', 'pay'];
-const PLACES = { feedback: ['Feedback', I.office, 'feedback'], trainer: ['Trainer', I.hall, 'trainer'], pay: ['Payments', I.coin, 'pay'], owner: ['You', I.tower, 'owner'] };
+const PLACES = { feedback: ['Feedback', 'office'], trainer: ['Trainer', 'hall'], pay: ['Payments', 'pay'], owner: ['You', 'tower'] };
 
 export function createUI({ sim, world, root, over, app }) {
-  const phone = () => innerWidth <= 720, later = (f) => setTimeout(f, 0), H = sim.heroes, N = (k) => H[k].name;
+  const phone = () => innerWidth <= 720, short = () => !phone() && innerHeight <= 640, later = (f) => setTimeout(f, 0), H = sim.heroes, N = (k) => H[k].name;
   // ---- header ------------------------------------------------------------------------------------------------------------
   const num = {}; const stat = (k, label, btn) => $('li', {}, $(btn ? 'button' : 'div', { class: 'n', type: btn ? 'button' : undefined, onclick: btn }, (num[k] = $('b', {}, '0')), (num[k + 'L'] = $('span', {}, label))));
   const cname = $('input', { id: 'cname', class: 'field', maxLength: 28, placeholder: 'New company name', 'aria-label': 'New company name', autocomplete: 'off' });
@@ -35,7 +37,11 @@ export function createUI({ sim, world, root, over, app }) {
   drawSound();
   const slider = $('input', { type: 'range', min: 0, max: 24, step: 0.1, oninput: () => app.setHour(+slider.value % 24) }), clockOut = $('output', {}, '');
   const clock = $('div', { class: 'clock card' }, $('button', { class: 'round timebtn', type: 'button', html: I.sun, 'aria-label': 'Time of day', onclick: (e) => { const o = clock.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); } }), pauseBtn, soundBtn, $('label', {}, $('span', { class: 'sr' }, 'Time of day'), slider, clockOut),
-    app.packs && $('select', { class: 'field cast', 'aria-label': 'Characters', onchange: (e) => app.choose(e.target.value) }, app.packs.map(([v, t]) => $('option', { value: v, selected: v === app.pack }, t))));
+    app.packs && $('button', { class: 'round setbtn', type: 'button', html: I.gear, 'aria-label': 'Settings', title: 'Settings', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: () => settings() }));
+  const setBox = app.packs && $('div', { class: 'pop settings card', role: 'dialog', 'aria-label': 'Settings', hidden: true }, $('label', {}, 'Characters',
+    $('select', { class: 'field cast', onchange: (e) => app.choose(e.target.value) }, app.packs.map(([v, t]) => $('option', { value: v, selected: v === app.pack }, t)))));
+  function settings(shut) { if (!setBox) return; setBox.hidden = shut ? true : !setBox.hidden; const b = clock.querySelector('.setbtn'); b.setAttribute('aria-expanded', String(!setBox.hidden)); document.body.classList.toggle('popping', !setBox.hidden); if (!setBox.hidden) setBox.querySelector('select').focus(); else if (shut === 'back') b.focus(); measure(); }
+  setBox?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); settings('back'); } });
   const face = (k, cls = 'face s') => $('span', { class: cls }, $('img', { src: app.portrait(k), alt: '' }));
   const starBtns = $('nav', { class: 'stars card', 'aria-label': 'Your characters' },
     ORDER.map((k) => { const b = $('button', { class: 'star', type: 'button', 'data-star': k, onclick: () => app.show('agent', k) }, face(k), $('span', {}, N(k))); b.style.setProperty('--c', H[k].color); return b; }),
@@ -52,22 +58,21 @@ export function createUI({ sim, world, root, over, app }) {
     if (had) oks.querySelector('button')?.focus(); measure();
   }
 
-  // ---- building buttons -----------------------------------------------------------------------------------------------------------
-  const chips = $('ul', { class: 'chips' }), dock = $('nav', { class: 'dock', 'aria-label': 'Buildings' }, chips); const chipOf = new Map();
-  const chip = (key, name, icon, color, fn) => { const em = $('em', {}), mark = $('span', { class: 'mark', html: icon }); mark.style.background = color; const label = $('span', { class: 'nm' }, name); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: fn }, mark, label, em); const li = $('li', {}, b); chipOf.set(key, { b, em, li, label }); return li; };
-  let dockSig = '';
+  // ---- the bottom row (dock.js) -------------------------------------------------------------------------------------------
+  const toggleShow = (kind, id) => (state.kind === kind && state.id === id ? close() : show(kind, id));
+  const items = () => sim.companies.map((c, order) => {
+    const count = all().filter((l) => l.company === c.id && l.status !== 'delivered').length;
+    const needs = (c.paid ? 0 : 1) + (sim.waiting().some((i) => askers(i.id).includes(c.id)) ? 2 : 0);
+    return { id: c.id, name: c.name, color: c.color, count, order, needs: needs ? 1 : 0, state: (c.paid ? 'paid' : 'not paid yet') + (count ? `, ${count} open ${count > 1 ? 'letters' : 'letter'}` : '') };
+  });
+  const dock = createDock({ $, items, icons: { company: I.company, more: I.more, menu: I.menu }, onCompany: (id) => toggleShow('company', id), onChange: () => measure(),
+    fixed: [{ key: 'talk', name: 'Ask the town', icon: I.chat, color: 'var(--coral)', fn: () => (chat.hidden ? openChat() : closeChat()) },
+      ...Object.entries(PLACES).map(([k, [name, icon]]) => ({ key: k, name, icon: I[icon === 'pay' ? 'coin' : k === 'owner' ? 'tower' : k === 'trainer' ? 'hall' : 'office'], color: H[k].color, fn: () => toggleShow('place', k) })),
+      { key: 'map', name: 'Whole town', icon: I.map, color: '#4a3f7a', fn: () => app.whole() }, { key: 'list', name: 'List', icon: I.list, color: '#4a3f7a', fn: () => show('list') }] });
   function renderDock() {
-    const sig = sim.companies.map((c) => c.id).join();
-    if (sig !== dockSig) {
-      dockSig = sig; const x = chips.scrollLeft; chipOf.clear();
-      chips.replaceChildren(...Object.entries(PLACES).map(([k, [name, icon]]) => chip('@' + k, name, icon, H[k].color, () => (state.kind === 'place' && state.id === k ? close() : show('place', k)))),
-        ...sim.companies.map((c) => { const li = chip(c.id, c.name, I.company, c.color, () => (state.kind === 'company' && state.id === c.id ? close() : show('company', c.id))); li.firstChild.title = c.name; return li; }),
-        chip('@map', 'Whole town', I.map, '#4a3f7a', () => app.whole()), chip('@list', 'List', I.list, '#4a3f7a', () => show('list')));
-      chips.scrollLeft = x; for (const k in PLACES) chipOf.get('@' + k).b.dataset.k = k;
-    }
-    for (const c of sim.companies) { const n = [...sim.letters.values()].filter((l) => l.company === c.id && l.status !== 'delivered').length; const e = chipOf.get(c.id).em, t = n ? String(n) : ''; if (e.textContent !== t) e.textContent = t; }
-    const w = sim.waiting().length, due = sim.companies.filter((c) => !c.paid).length; chipOf.get('@owner').em.textContent = w || ''; chipOf.get('@pay').em.textContent = due || ''; chipOf.get('@feedback').em.textContent = sim.desk.queue.length || '';
-    for (const [k, v] of chipOf) v.b.setAttribute('aria-pressed', String(k === state.id || k === '@' + state.id));
+    dock.refresh();
+    dock.count('owner', sim.waiting().length); dock.count('pay', sim.companies.filter((c) => !c.paid).length); dock.count('feedback', sim.desk.queue.length);
+    dock.mark((k) => k === state.id);
   }
 
   // ---- the side panel ---------------------------------------------------------------------------------------------------------------
@@ -128,7 +133,7 @@ export function createUI({ sim, world, root, over, app }) {
     pBody.replaceChildren(...v.body.flat().filter(Boolean)); pBody.scrollTop = top; if (k) [...panel.querySelectorAll('[data-k]')].find((e) => e.dataset.k === k)?.focus({ preventScroll: true });
   }
   function show(kind, id) {
-    if (state.kind === null) state.from = document.activeElement; const fresh = state.kind !== kind || state.id !== id; state.kind = kind; state.id = id; state.confirm = null; shown = ''; panel.hidden = false; if (phone()) closeChat(true); document.body.classList.toggle('sheet', phone()); if (fresh) pBody.scrollTop = 0;
+    if (state.kind === null) state.from = document.activeElement; const fresh = state.kind !== kind || state.id !== id; state.kind = kind; state.id = id; state.confirm = null; shown = ''; panel.hidden = false; if (phone() || short()) closeChat(true); document.body.classList.toggle('sheet', phone()); if (fresh) pBody.scrollTop = 0;
     render(); panel.setAttribute('aria-label', pHead.querySelector('h2')?.textContent || 'Details'); panel.querySelector('[data-k=x]')?.focus({ preventScroll: true }); renderDock(); app.focus(kind, id); measure();
   }
   function close() { if (state.kind === null) return; state.kind = state.id = null; panel.hidden = true; document.body.classList.toggle('sheet', phone() && !chat.hidden); app.focus(null); renderDock(); measure(); const f = state.from; state.from = null; if (f && f.isConnected && f !== document.body) f.focus({ preventScroll: true }); }
@@ -136,10 +141,9 @@ export function createUI({ sim, world, root, over, app }) {
   // ---- ask the town ------------------------------------------------------------------------------------------------------------------
   const msgs = $('div', { class: 'msgs', role: 'log', 'aria-label': 'Conversation' }), cInput = $('input', { class: 'field', maxLength: 200, autocomplete: 'off', placeholder: 'Ask about your town', 'aria-label': 'Message to the town', enterKeyHint: 'send' });
   const chat = $('section', { class: 'chat card', hidden: true, 'aria-label': 'Talk to the town' }, $('div', { class: 'p-head' }, $('div', {}, $('h2', {}, 'Ask the town'), $('p', {}, 'Answers come from what is on this page')), $('button', { class: 'round', type: 'button', 'aria-label': 'Close chat', html: I.close, onclick: () => closeChat() })), msgs, $('form', { onsubmit: (e) => { e.preventDefault(); const v = cInput.value; cInput.value = ''; send(v); } }, cInput, $('button', { class: 'btn go icon', type: 'submit', 'aria-label': 'Send', html: I.send })));
-  const ask = $('button', { class: 'btn ask', type: 'button', html: I.chat, onclick: () => openChat() }); ask.append('Ask the town');
   const add = (text, me) => { msgs.append($('div', { class: 'msg' + (me ? ' me' : '') }, text)); while (msgs.children.length > 60) msgs.firstChild.remove(); msgs.scrollTop = 1e6; };
-  function openChat() { if (phone()) close(); chat.hidden = false; ask.style.display = 'none'; document.body.classList.toggle('sheet', phone()); if (!msgs.children.length) { add('Hello! Ask what needs you, who has not paid, or what a company said.'); msgs.append($('div', { class: 'sug' }, ['What needs me?', 'Who has not paid?', 'What is everyone doing?', 'Make it night'].map((s) => $('button', { class: 'btn', type: 'button', onclick: () => send(s) }, s)))); } cInput.focus({ preventScroll: true }); measure(); }
-  function closeChat(quiet) { if (chat.hidden) return; chat.hidden = true; ask.style.display = ''; document.body.classList.toggle('sheet', phone() && !!state.kind); if (!quiet) ask.focus({ preventScroll: true }); measure(); }
+  function openChat() { if (phone() || short()) close(); chat.hidden = false; dock.close(); document.body.classList.toggle('sheet', phone()); if (!msgs.children.length) { add('Hello! Ask what needs you, who has not paid, or what a company said.'); msgs.append($('div', { class: 'sug' }, ['What needs me?', 'Who has not paid?', 'What is everyone doing?', 'Make it night'].map((s) => $('button', { class: 'btn', type: 'button', onclick: () => send(s) }, s)))); } cInput.focus({ preventScroll: true }); measure(); }
+  function closeChat(quiet) { if (chat.hidden) return; chat.hidden = true; document.body.classList.toggle('sheet', phone() && !!state.kind); if (!quiet) dock.el.querySelector('[data-chip=talk], [data-chip=menu]')?.focus({ preventScroll: true }); measure(); }
   function answer(text) {
     const q = text.toLowerCase(), c = sim.companies.find((x) => q.includes(x.name.toLowerCase()) || q.includes(x.name.toLowerCase().split(' ')[0]));
     if (/night|sunset|morning|day\b/.test(q)) { const h = /night/.test(q) ? 22 : /sunset/.test(q) ? 18.1 : 10; app.setHour(h); return h === 22 ? 'Night it is. Look up for fireworks.' : 'Done.'; }
@@ -156,16 +160,17 @@ export function createUI({ sim, world, root, over, app }) {
   // ---- toast -----------------------------------------------------------------------------------------------------------------------------
   const toastText = $('span'), live = $('p', { class: 'sr', 'aria-live': 'polite' }); let undo = null, toastT = 0;
   const toastBox = $('div', { id: 'toast', role: 'status', hidden: true }, toastText, $('button', { class: 'btn', type: 'button', onclick: () => { toastBox.hidden = true; const f = undo; undo = null; f?.(); } }, 'Undo'));
-  function toast(text, fn) { toastText.textContent = text; live.textContent = text; undo = fn; toastBox.lastChild.hidden = !fn; toastBox.hidden = false; toastT = 9; }
+  function toast(text, fn) { toastText.textContent = text; live.textContent = text; undo = fn; toastBox.lastChild.hidden = !fn; toastBox.hidden = false; toastT = 9; measure(); }
 
-  root.append(head, starBtns, clock, oks, ask, dock, side, chat, toastBox, live);
-  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (clock.classList.contains('open')) clock.classList.remove('open'); else if (!chat.hidden && (chat.contains(document.activeElement) || !state.kind)) closeChat(); else if (state.kind) close(); else if (oks.classList.contains('open')) { oks.classList.remove('open'); measure(); } });
+  root.append(head, starBtns, clock, oks, dock.el, ...dock.pops, side, chat, toastBox, live); if (setBox) root.append(setBox);
+  document.fonts?.ready.then(() => { dock.layout(true); measure(); });
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (dock.open) return dock.close(); if (setBox && !setBox.hidden) return settings('back'); if (clock.classList.contains('open')) clock.classList.remove('open'); else if (!chat.hidden && (chat.contains(document.activeElement) || !state.kind)) closeChat(); else if (state.kind) close(); else if (oks.classList.contains('open')) { oks.classList.remove('open'); measure(); } });
 
   // ---- what floats over the town: name boards, star tags, bubbles. Names are placed first; a bubble never covers one. ---------------------
   const NUDGE = [[0, 0]]; for (let i = 1; i < 15; i++) NUDGE.push([0, -i], [0, i * 0.7], [-0.55, 1 - i], [0.55, 1 - i], [-1.05, 1 - i], [1.05, 1 - i]);
   const boards = new Map(), v = new Vector3(); let W = innerWidth, Hh = innerHeight, blocks = [];
-  function measure() { later(() => { W = innerWidth; Hh = innerHeight; const r = document.documentElement.style; r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); document.body.classList.toggle('chatting', !chat.hidden); blocks = [head, starBtns, clock, panel, chat, oks, ask, chips].filter((e) => !e.hidden && !(e === chips && document.body.classList.contains('sheet'))).map((e) => { const q = e.getBoundingClientRect(); return [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]; }).filter((q) => q[2] - q[0] > 10); }); }
-  addEventListener('resize', measure); measure();
+  function measure() { later(() => { W = innerWidth; Hh = innerHeight; const r = document.documentElement.style; dock.layout(); r.setProperty('--dock-h', Math.ceil(Hh - dock.el.getBoundingClientRect().top) + 'px'); r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); r.setProperty('--stars-bottom', starBtns.getBoundingClientRect().bottom + 'px'); r.setProperty('--clock-bottom', clock.getBoundingClientRect().bottom + 'px'); document.body.classList.toggle('chatting', !chat.hidden); blocks = [head, starBtns, clock, panel, chat, toastBox, dock.el.firstChild, ...oks.children, ...dock.pops, ...(setBox ? [setBox] : [])].filter((e) => !e.hidden && e.offsetParent !== undefined && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none').map((e) => { const q = e.getBoundingClientRect(); return [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]; }).filter((q) => q[2] - q[0] > 10); }); }
+  addEventListener('resize', () => { dock.close(); measure(); }); measure();
   const screen = (x, y, z) => { v.set(x, y, z).project(world.camera); return v.z < 1 && v.z > -1 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * Hh] : null; };
   const overlaps = (b, r) => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1];
   function board(key, make) { let b = boards.get(key); if (!b) { const el = $('button', { class: 'name', type: 'button' }); over.append(el); b = { el, x: -1e4, y: -1e4, text: null, w: 0, h: 0 }; make(el); boards.set(key, b); } return b; }
@@ -182,8 +187,10 @@ export function createUI({ sim, world, root, over, app }) {
     for (const t of tags) {
       const a = sim.cast[t.k], p = screen(a.pos.x, a.pos.y + 3.6 * (a.person.scale || 1.3) + 0.5, a.pos.z); if (!t.w) t.w = t.el.offsetWidth;
       let on = !!p && p[0] > 0 && p[0] < W && p[1] > 20 && p[1] < Hh; t.el.classList.toggle('on', on); if (!on) continue;
-      let x = Math.max(4, Math.min(W - t.w - 4, p[0] - t.w / 2)), y = p[1] - 24; for (let i = 0; i < 4; i++) { const hit = placed.find((q) => overlaps(q, [x, y, x + t.w, y + 26])); if (!hit) break; y = hit[1] - 28; }
-      placed.push([x, y, x + t.w, y + 26]); t.el.style.transform = `translate3d(${x | 0}px,${y | 0}px,0)`;
+      let x = Math.max(4, Math.min(W - t.w - 4, p[0] - t.w / 2)), y = p[1] - 24; const taken = () => placed.find((q) => overlaps(q, [x, y, x + t.w, y + 26])) || blocks.find((q) => overlaps(q, [x, y, x + t.w, y + 26]));
+      for (let i = 0; i < 5; i++) { const hit = taken(); if (!hit) break; y = hit[1] - 28; }
+      if (taken() || y < 2) { t.el.classList.remove('on'); continue; }
+      placed.push([x - 2, y - 2, x + t.w + 2, y + 28]); t.el.style.transform = `translate3d(${x | 0}px,${y | 0}px,0)`;
     }
     const boardsList = [];
     for (const [k, [name]] of Object.entries(PLACES)) { const [x, z] = OWNPOS[k], p = screen(x, 10.5, z + 1); if (p) boardsList.push({ key: '@' + k, name: k === 'owner' ? 'You' : name, p, rank: 0, fn: () => show('place', k), n: k === 'owner' ? sim.waiting().length : 0 }); }
@@ -192,16 +199,15 @@ export function createUI({ sim, world, root, over, app }) {
     for (const q of boardsList) {
       const b = board(q.key, (el) => { el.onclick = q.fn; if (q.key[0] === '@') el.classList.add('own'); else el.style.setProperty('--c', q.color); });
       want.add(q.key); const text = q.name + (q.n || '') + (q.due ? '*' : ''); if (b.text !== text) { size(b, text); b.el.replaceChildren(...[q.due && $('span', { class: 'due' }), document.createTextNode(q.name), q.n && $('i', {}, String(q.n))].filter(Boolean)); b.el.setAttribute('aria-label', q.name + (q.due ? ', payment waiting' : '')); }
-      b.el.classList.toggle('far', q.rank > 1 || sim.companies.length > 19 && app.isWhole());
+      { const far = q.rank > 1 || sim.companies.length > 19 && app.isWhole(); if (b.el.classList.contains('far') !== far) { b.el.classList.toggle('far', far); b.w = 0; } }
       const inView = q.p[0] > -10 && q.p[0] < W + 10 && q.p[1] > 0 && q.p[1] < Hh;
       b.el.style.visibility = inView ? '' : 'hidden'; if (!inView) continue; if (!b.w) { b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; }
       let x = Math.max(b.w / 2 + 3, Math.min(W - b.w / 2 - 3, q.p[0])) - b.w / 2, y = q.p[1] - b.h;
       // the nearest free place: where it belongs, then a little up, down or aside; never on a card or another name
-      let spot = null; const free = (X, Y) => Y > 2 && !placed.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h])) && !blocks.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h]));
+      let spot = null; const free = (X, Y) => Y > 2 && Y + b.h < Hh - 2 && !placed.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h])) && !blocks.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h]));
       for (const [dx, dy] of NUDGE) { const X = Math.max(3, Math.min(W - b.w - 3, x + dx * b.w)), Y = y + dy * (b.h + 2); if (free(X, Y)) { spot = [X, Y]; break; } }
-      // on the opening view a far street's board is left out rather than moved far; "Whole town" shows them all
-      if (q.rank > 1 && !app.isWhole() && (!spot || Math.abs(spot[1] - y) > b.h * 1.5)) spot = null;
-      else if (!spot) spot = [x, y];
+      // with no free place near by it is left out: the company is still in the bottom row and the list
+      if (spot && q.rank > 1 && !app.isWhole() && Math.abs(spot[1] - y) > b.h * 1.5) spot = null;
       b.el.style.visibility = spot ? '' : 'hidden'; if (!spot) continue; [x, y] = spot;
       placed.push([x, y, x + b.w, y + b.h]); put(b, x, y);
     }
@@ -217,7 +223,7 @@ export function createUI({ sim, world, root, over, app }) {
       const a = p.a, at = screen(a.pos.x, a.pos.y + 3.2 * (a.person.scale || 1.2), a.pos.z); let spot = null;
       if (at && at[0] > 0 && at[0] < W && at[1] > 0 && at[1] < Hh) for (const [dx, up] of [[0, 0], [-0.4, 0], [0.4, 0], [-0.45, 0.8], [0.45, 0.8], [0, 1.1], [-0.9, 0.3], [0.9, 0.3]]) {
         const x = Math.max(6, Math.min(W - p.w - 6, at[0] - p.w / 2 + dx * p.w)), y = at[1] - 10 - p.h - up * p.h, r = [x - 3, y - 3, x + p.w + 3, y + p.h + 9];
-        if (y > 4 && !placed.some((q) => overlaps(q, r)) && !used.some((q) => overlaps(q, r)) && !blocks.some((q) => overlaps(q, r))) { spot = [x, y, r]; break; }
+        if (y > 4 && y + p.h < Hh - 2 && !placed.some((q) => overlaps(q, r)) && !used.some((q) => overlaps(q, r)) && !blocks.some((q) => overlaps(q, r))) { spot = [x, y, r]; break; }
       }
       p.el.classList.toggle('on', !!spot); if (!spot) continue; used.push(spot[2]); p.el.style.transform = `translate3d(${spot[0] | 0}px,${spot[1] | 0}px,0)`; p.tail.style.transform = `translateX(${Math.max(12, Math.min(p.w - 12, at[0] - spot[0])) | 0}px)`;
     }
@@ -228,11 +234,11 @@ export function createUI({ sim, world, root, over, app }) {
     const s = sim.stats(); for (const k of ['companies', 'playing', 'bringing']) if (num[k].textContent !== String(s[k])) num[k].textContent = s[k];
     num.waiting.textContent = String(s.all); num.waiting.parentNode.classList.toggle('hot', s.all > 0);
     if (sim.live) demoLine.textContent = 'Only you see this. Showing what has been sent to this page.';
-    renderOks(); renderDock(); render();
+    renderOks(); renderDock(); render(); measure();
   }
   function setPaused(p) { pauseBtn.innerHTML = p ? I.play : I.pause; pauseBtn.setAttribute('aria-label', p ? 'Resume the town' : 'Pause the town'); } setPaused(false);
   function setHour(h) { if (!slider.matches(':active')) slider.value = h; const m = Math.floor(h * 60 / 10) * 10, t = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (clockOut.textContent !== t) { clockOut.textContent = t; slider.setAttribute('aria-valuetext', t); } }
   return { show, close, toast, measure, setPaused, setHour, openChat, send, state, refresh: slow,
     update(dt) { tick -= dt; if (tick <= 0) { tick = 0.4; slow(); } if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastBox.hidden = true; } frame(); },
-    centre() { if (phone()) return { x: 0, y: document.body.classList.contains('sheet') ? 0.2 : 0 }; return { x: ((!chat.hidden ? 190 : 0) - (!panel.hidden ? 190 : 0)) / W, y: 0 }; } };
+    centre() { if (phone()) return { x: 0, y: document.body.classList.contains('sheet') ? 0.2 : 0 }; return { x: ((!chat.hidden ? (short() ? -190 : 190) : 0) - (!panel.hidden ? 190 : 0)) / W, y: 0 }; } };
 }

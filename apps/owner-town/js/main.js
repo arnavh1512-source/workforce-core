@@ -91,7 +91,7 @@ async function boot() {
     }
     function fit(whole) {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new THREE.Vector3(); probe.clearViewOffset(); probe.aspect = W / H; probe.fov = W / H < 0.8 ? 40 : 32; probe.updateProjectionMatrix();
-      const cards = [...document.querySelectorAll('.head, .stars, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
+      const cards = [...document.querySelectorAll('.head, .stars, .clock, .dock .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
       const top = document.querySelector('.stars')?.getBoundingClientRect(), pts = points(whole), bottom = H - 76, roof = innerWidth <= 720 ? (top?.bottom || 150) : 60;
       const ok = (x, z, d, pitch) => {
         const cp = Math.cos(pitch); probe.position.set(x, 1.4 + Math.sin(pitch) * d, z + cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();
