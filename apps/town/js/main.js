@@ -44,7 +44,8 @@ async function boot() {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new T3.Vector3(); probe.clearViewOffset();
       const cards = [...document.querySelectorAll('.head, .stars, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
       const pts = []; for (const b of Object.values(shown)) { const s = Math.sin(b.ry), c = Math.cos(b.ry), at = (lx, y, lz) => pts.push([b.x + lx * c + lz * s, y, b.z - lx * s + lz * c]); for (const lx of [-b.w / 2, b.w / 2]) { at(lx, 0.6, 8); at(lx, b.h, -4.5); } at(0, b.h + (b.id === 'townhall' ? 6 : 3), -1); }
-      for (const h of Object.values(HOMES)) pts.push([h.x, 0, h.z + 1], [h.x, 7.5, h.z]); // the four stars must be seen
+      for (const h of Object.values(HOMES)) pts.push([h.x, 0, h.z + 1], [h.x, 7.5, h.z]); // the stars must be seen
+      const o = world.outcome.box; pts.push([o.min.x, 0, o.max.z], [o.max.x, 0, o.max.z], [o.min.x, o.max.y, o.min.z], [o.max.x, o.max.y, o.min.z]); // and the Outcome hall
       const ok = (x, z, d, pitch) => {
         for (const yaw of [-HOME_DRIFT, HOME_DRIFT]) {
           const cp = Math.cos(pitch); probe.position.set(x + Math.sin(yaw) * cp * d, 1.4 + Math.sin(pitch) * d, z + Math.cos(yaw) * cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();
@@ -87,7 +88,7 @@ async function boot() {
     const now = performance.now(), [x, y] = ndc(e); const twice = now - lastTap < 320 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 24; lastTap = now; tapX = e.clientX; tapY = e.clientY;
     const i = world.pick(x, y, people, touched(e)); if (i >= 0) return ui.open('agent', sim.agents[i].id);
     if (twice) { const g = world.ground ? world.ground(x, y) : null; if (g) { ui.close(); cam.flyTo(g.x, g.z, Math.min(cam.goal.d, Math.max(22, cam.goal.d * 0.55))); } return; }
-    const b = world.pickBuilding(x, y); if (b) return ui.open('building', b); ui.close();
+    if (world.pickOutcome(x, y)) return ui.hall(); const b = world.pickBuilding(x, y); if (b) return ui.open('building', b); ui.close();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; if (e.ctrlKey || !e.shiftKey) cam.atHome = false, cam.goal.d *= Math.exp(clamp(e.deltaY * k, -240, 240) * (e.ctrlKey ? 0.009 : 0.0013)); cam.idle = 0; }, { passive: false });

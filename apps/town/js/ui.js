@@ -56,13 +56,27 @@ export function createUI({ sim, world, root, over, app, mobile }) {
   const dock = $('nav', { class: 'dock', 'aria-label': 'Buildings' }, chips);
 
   // ---- the four stars: a button each, apart from the building buttons --------------------------------------
-  const starBtns = $('nav', { class: 'stars card', 'aria-label': 'Your four helpers' }, STARS.map((s) => { const b = $('button', { class: 'star', type: 'button', 'data-star': s.id, onclick: () => app.show('star', s.id) }, face(s.id, true), $('span', {}, s.title)); b.style.setProperty('--c', s.color); return b; }));
+  const starBtns = $('nav', { class: 'stars card', 'aria-label': 'Your helpers' }, STARS.map((s) => { const b = $('button', { class: 'star', type: 'button', 'data-star': s.id, onclick: () => app.show('star', s.id) }, face(s.id, true), $('span', {}, s.title)); b.style.setProperty('--c', s.color); return b; }));
   const starTags = STARS.map((s) => { const e = $('div', { class: 'startag' }, s.title); e.style.setProperty('--c', s.color); over.append(e); return { s, e, w: 0, on: false }; });
   let ideasShown = false;
   function mainAction(id) {
     if (id === 'gigi') { openChat(); add('Where would you like to go? Type it, or pick one. Gigi walks there with a dotted trail.'); suggest(['Where is Finance?', 'Where is the coffee corner?', 'How do I give work?'].map((say) => ({ say }))); return; }
+    if (id === 'dash') { showHall(); return; }
     if (id === 'ambrose') ideasShown = true;
     pNote.textContent = sim.starNow(id); pNote.className = 'note tell'; renderPanel();
+  }
+
+  // ---- the Outcome hall ------------------------------------------------------------------------------------
+  // What has arrived, by department. The real thing opens on the company site, which checks who may see it.
+  const siteLink = document.getElementById('get-help'), SITE = siteLink ? new URL(siteLink.href).origin : null;
+  const hallBody = $('div', { class: 'p-body' });
+  const hallCard = $('aside', { class: 'panel card hall', hidden: true, 'aria-label': 'Outcome hall' }, $('div', { class: 'p-head' }, $('h2', {}, 'Outcome'), $('button', { class: 'btn icon', type: 'button', 'aria-label': 'Close', onclick: () => { hallCard.hidden = true; }, html: I.close })), hallBody);
+  function showHall() {
+    close(); const items = world.outcome.items.filter((it) => it.state !== 'ready').slice(-12).reverse(), site = (path, text) => (SITE ? $('a', { class: 'btn go wide', href: SITE + path, target: '_blank', rel: 'noopener' }, text) : null);
+    hallBody.replaceChildren(...[$('p', { class: 'soft' }, sim.live ? 'Finished work that has arrived.' : 'Examples for now: nothing real is connected yet.'),
+      items.length ? $('ul', {}, items.map((it) => $('li', {}, $('b', {}, DOMAINS[it.from].name), ': ', it.live && /^[0-9a-f-]{36}$/.test(it.id) && SITE ? $('a', { href: `${SITE}/outcome/results/${it.id}`, target: '_blank', rel: 'noopener' }, it.title) : it.title, it.state === 'accepted' ? ' (accepted)' : ''))) : $('p', {}, 'Nothing has arrived yet.'),
+      site('/outcome', 'Open Outcome on the company site')].filter(Boolean));
+    hallCard.hidden = false;
   }
 
   // ---- side panel ------------------------------------------------------------------------------------------
@@ -71,12 +85,13 @@ export function createUI({ sim, world, root, over, app, mobile }) {
   const pForm = $('form', { class: 'p-foot', onsubmit: (e) => { e.preventDefault(); if (state.id === 'gigi' && /^\s*(where|how)\b/i.test(pInput.value)) { const q = pInput.value; pInput.value = ''; openChat(); send(q); return; } const r = sim.assign(state.id, pInput.value); if (r.ok) pInput.value = ''; pNote.textContent = r.message; pNote.className = 'note tell'; if (r.ok && state.kind === 'building') open('agent', r.agent, r.message); } }, pInput, $('button', { class: 'btn go icon', type: 'submit', 'aria-label': 'Give this work', html: I.send }));
   const panel = $('aside', { class: 'panel card', hidden: true, 'aria-label': 'Details' }, pHead, pBody, pForm, pNote), side = $('div', { class: 'side' }, panel);
   function open(kind, id, note) {
+    hallCard.hidden = true;
     if (state.kind === null) state.from = document.activeElement; const fresh = state.kind !== kind || state.id !== id; state.kind = kind; state.id = id; state.sig = ''; panel.hidden = false; if (phone()) closeChat(true); document.body.classList.toggle('sheet', phone());
     if (fresh) { pInput.value = ''; pBody.scrollTop = 0; } const name = kind === 'agent' ? sim.byId[id].def.name : DOMAINS[id]?.name || world.buildings[id]?.name || 'Skyport'; pForm.hidden = !(kind === 'agent' || DOMAINS[id]); pForm.style.display = pForm.hidden ? 'none' : '';
     pInput.placeholder = `Give ${name} something to do`; pInput.setAttribute('aria-label', pInput.placeholder); pNote.textContent = note || (pForm.hidden ? '' : 'Demo: they act it out, no real work is done.'); pNote.className = note ? 'note tell' : 'note'; panel.setAttribute('aria-label', name);
     renderPanel(); for (const k in chipOf) chipOf[k].b.setAttribute('aria-pressed', String(kind === 'building' && k === id)); app.focus(kind, id); measure();
   }
-  function close() { if (state.kind === null) return; state.kind = state.id = null; panel.hidden = true; document.body.classList.toggle('sheet', phone() && !chat.hidden); for (const k in chipOf) chipOf[k].b.setAttribute('aria-pressed', 'false'); app.focus(null); measure(); const f = state.from; state.from = null; if (f && f.isConnected && f !== document.body && f.id !== 'view') f.focus({ preventScroll: true }); }
+  function close() { hallCard.hidden = true; if (state.kind === null) return; state.kind = state.id = null; panel.hidden = true; document.body.classList.toggle('sheet', phone() && !chat.hidden); for (const k in chipOf) chipOf[k].b.setAttribute('aria-pressed', 'false'); app.focus(null); measure(); const f = state.from; state.from = null; if (f && f.isConnected && f !== document.body && f.id !== 'view') f.focus({ preventScroll: true }); }
   const part = (el, sig, make) => { if (el._sig === sig) return; el._sig = sig; const id = el.contains(document.activeElement) ? document.activeElement.dataset.k : null; el.replaceChildren(...make().filter(Boolean)); if (id) el.querySelector(`[data-k="${id}"]`)?.focus({ preventScroll: true }); };
   const secs = { now: $('section', { class: 'now' }), why: $('section'), next: $('section'), steps: $('section'), rel: $('section'), log: $('section'), team: $('section'), act: $('section', { class: 'act' }), extra: $('section'), files: $('section'), post: $('section') };
   const placeName = (id) => DOMAINS[id]?.name || id;
@@ -153,7 +168,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
     asking = true; const wait = add('Let me think…'); try { const s = await askSample(app.sample, text, sim); wait.textContent = s ? s.text : FALLBACK; if (s) suggest(s.chips); } catch (e) { wait.textContent = e?.code === 'rate_limited' || /limit/i.test(e?.message || '') ? 'Too many questions at once for me. Try again in a little while, or ask who is working.' : FALLBACK; } asking = false; msgs.scrollTop = 1e6;
   }
 
-  root.append(head, starBtns, clock, oks, ask, dock, side, chat);
+  side.append(hallCard); root.append(head, starBtns, clock, oks, ask, dock, side, chat);
   addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (clock.classList.contains('open')) clock.classList.remove('open'); else if (!chat.hidden && (chat.contains(document.activeElement) || !state.kind)) closeChat(); else if (state.kind) close(); else if (oks.classList.contains('open')) { oks.classList.remove('open'); oks.querySelector('.mini button')?.focus(); measure(); } });
 
   // ---- bubbles --------------------------------------------------------------------------------------------------------
@@ -214,5 +229,5 @@ export function createUI({ sim, world, root, over, app, mobile }) {
   function update(dt) { tick -= dt; if (tick <= 0) { tick = 0.4; slow(); } frame(dt); }
   // Where the middle of the free part of the screen is, so the one you follow is never under a card.
   function centre() { if (phone()) return { x: 0, y: document.body.classList.contains('sheet') ? 0.2 : 0 }; const r = !panel.hidden ? 190 : 0, l = !chat.hidden ? 190 : 0; return { x: (l - r) / W, y: 0 }; }
-  return { update, slow, open, close, openChat, closeChat, send, showOks, setPaused, setHour, measure, centre, state, get chatOpen() { return !chat.hidden; } };
+  return { update, slow, open, close, hall: showHall, openChat, closeChat, send, showOks, setPaused, setHour, measure, centre, state, get chatOpen() { return !chat.hidden; } };
 }

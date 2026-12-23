@@ -163,3 +163,5 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 .act .btn.wide { width: 100%; }
 @media (max-width: 720px) { .stars { left: 8px; right: 8px; justify-content: space-between; padding: 3px 6px; } .star { flex: 1; width: auto; min-height: 54px; } body.sheet .stars { display: none; } }
 @media (max-width: 720px) and (max-height: 560px) { .star > span:last-child { display: none; } .star { min-height: 46px; } }
+/* the Outcome hall's card (ADR-0055) */
+.hall ul { margin: 0 0 10px; padding-left: 18px; } .hall li { margin: 6px 0; } .hall a.btn { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; min-height: 44px; }

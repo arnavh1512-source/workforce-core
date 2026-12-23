@@ -2,8 +2,9 @@
 // the Advisor's one idea and the little machine. Like the rest of the demo, everything is made up.
 import * as THREE from 'three';
 import { Kit, toy, rbox, cyl, ball, torus, box, puck } from './build.js';
-import { PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, HOMES, toWorld } from './layout.js';
+import { PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, HOMES, OUTCOME, toWorld } from './layout.js';
 import { DOMAINS, FILES, CLIENTS, IDEAS, LESSONS, STARS } from './data.js';
+import { createCarrier } from './outcome.js';
 
 const PI = Math.PI, MAX_DOTS = 90;
 const DEPTS = ['finance', 'sales', 'support', 'legal', 'it', 'procurement', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice', 'inventory', 'operations'];
@@ -130,13 +131,14 @@ export function createRoles(c) {
   const HOWTO = [
     [/\b(approve|ok|say yes|accept|decline|reject)\b/, 'cards', 'Cards waiting for your OK appear on the right, under the clock. Press “OK, go ahead” or “Not now”. I never press them for you.'],
     [/\b(give|assign|ask).*\b(work|task|job)|\b(work|task|job)\b/, 'townhall', 'Click a person or a building button, type what you want in the box at the bottom and press send. In this demo they act it out.'],
+    [/\b(results?|outcome|finished)\b/, 'dash', 'Finished work is carried by Dash to the Outcome hall, at the front of town. Click the hall to see it. The real results are on the company site, under Outcome.'],
     [/\b(files?|documents?|papers?)\b/, 'frontdesk', 'Click a building to see its Files list. They are example files until the login step is built.'],
     [/\b(time|night|day|clock)\b/, 'fountain', 'Use the slider at the top right to change the time of day, or ask me to “make it night”.'],
     [/\b(pause|stop|freeze)\b/, 'fountain', 'The button at the top right pauses the town. The space bar does too.'],
     [/\b(feedback|complain|suggest)\b/, 'bea', 'Tell Bea. What you tell her is shared with the maker of this app. In this demo nothing is sent.'],
     [/\b(move|zoom|turn|look around|camera)\b/, 'fountain', 'Drag to move, scroll or pinch to zoom, double click to fly to a spot. Home shows the whole town again.'],
   ];
-  const SPOTS = [[/\bcoffee|barista|cafe\b/, 'the coffee corner', COFFEE.x - 1, COFFEE.z + 3.5, 'This is the coffee corner. People sit here when nobody needs them.'], [/\bstall|market\b/, 'the Advisor’s stall', STALL.x, STALL.z + 2.4, 'Ambrose offers one idea at a time from here. You can always dismiss it.'], [/\bmachine\b/, 'the little machine', MACHINE.x, MACHINE.z + 2.4, 'Every machine shows four stages: preview, dry run, your OK, and undo.'], [/\blesson|school|class\b/, 'the lesson spot', LESSON.x + 2, LESSON.z + 1, 'Tam holds short lessons here.'], [/\bfountain\b/, 'the fountain', 0, 7, 'The fountain: the middle of town.'], [/\bstage\b/, 'the stage', 0, 39, 'The stage. Ask the town to call everyone here.'], [/\bpond|ducks?\b/, 'the pond', 9, 12, 'The pond. The ducks say hello.'], [/\bentrance|gate\b/, 'the entrance', ENTRANCE.x, ENTRANCE.z, 'This is the entrance. I usually wait here.']];
+  const SPOTS = [[/\bcoffee|barista|cafe\b/, 'the coffee corner', COFFEE.x - 1, COFFEE.z + 3.5, 'This is the coffee corner. People sit here when nobody needs them.'], [/\bstall|market\b/, 'the Advisor’s stall', STALL.x, STALL.z + 2.4, 'Ambrose offers one idea at a time from here. You can always dismiss it.'], [/\bmachine\b/, 'the little machine', MACHINE.x, MACHINE.z + 2.4, 'Every machine shows four stages: preview, dry run, your OK, and undo.'], [/\blesson|school|class\b/, 'the lesson spot', LESSON.x + 2, LESSON.z + 1, 'Tam holds short lessons here.'], [/\boutcome|results? hall\b/, 'the Outcome hall', OUTCOME.x, OUTCOME.z + 6, 'The Outcome hall: finished work arrives here.'], [/\bfountain\b/, 'the fountain', 0, 7, 'The fountain: the middle of town.'], [/\bstage\b/, 'the stage', 0, 39, 'The stage. Ask the town to call everyone here.'], [/\bpond|ducks?\b/, 'the pond', 9, 12, 'The pond. The ducks say hello.'], [/\bentrance|gate\b/, 'the entrance', ENTRANCE.x, ENTRANCE.z, 'This is the entrance. I usually wait here.']];
   /** Answers “where is …” and “how do I …” and sends the Guide there. target: what chat.js found in the words. */
   function guide(text, target) {
     const t = String(text).toLowerCase(), how = /\bhow (do|can|to|would)\b/.test(t), g = byId.gigi; let place = null, reply = null;
@@ -209,10 +211,11 @@ export function createRoles(c) {
     while (j.status === 'waiting' && c.time() < until && !a.wantStop) { lookAtYou(a); pose(a, 'idle'); yield; }
     a.look = null;
   }
+  const hall = world.outcome, carrier = createCarrier({ ...c, hall });
   // each star has a place of its own: between rounds it goes back there and faces you
-  const atHome = { gigi: 'waiting at the entrance', fern: 'at the sorting table', ambrose: 'at the idea stall', tam: 'at the open-air classroom' };
-  const CALLS = { gigi: ['Lost? Ask me!', 'Where to?', 'Welcome in!'], fern: ['Any files for me?', 'Tidy trays!'], ambrose: ['Ideas here!', 'I have a thought.'], tam: ['Lesson soon!', 'Who wants to learn?'] };
-  const goingTo = { gigi: 'the entrance', fern: 'the sorting table', ambrose: 'the idea stall', tam: 'the classroom' };
+  const atHome = { gigi: 'waiting at the entrance', fern: 'at the sorting table', ambrose: 'at the idea stall', tam: 'at the open-air classroom', dash: 'waiting beside the Outcome hall' };
+  const CALLS = { gigi: ['Lost? Ask me!', 'Where to?', 'Welcome in!'], fern: ['Any files for me?', 'Tidy trays!'], ambrose: ['Ideas here!', 'I have a thought.'], tam: ['Lesson soon!', 'Who wants to learn?'], dash: ['Anything finished?', 'Ready to roll!'] };
+  const goingTo = { gigi: 'the entrance', fern: 'the sorting table', ambrose: 'the idea stall', tam: 'the classroom', dash: 'the Outcome hall' };
   function* home(a) {
     const h = HOMES[a.id]; a.label = `going back to ${goingTo[a.id]}`;
     if (Math.hypot(a.pos.x - h.x, a.pos.z - h.z) > 0.8 && !(yield* goTo(a, h.x, h.z, { run: true, near: 0.5, max: 60 }))) { yield* wait(1); return; }
@@ -256,6 +259,7 @@ export function createRoles(c) {
     STARS.forEach((s, i) => { const a = byId[s.id], k = (a.pos.y > 1.5 ? 0 : 1) * (1 + Math.sin(c.time() * 2.4 + i * 1.7) * 0.05); rings.setMatrixAt(i, M.compose(V.set(a.pos.x, 0.11, a.pos.z), Q.identity(), S.set(k, 1, k))); }); rings.instanceMatrix.needsUpdate = true;
   }
   const BODIES = { fern: sorter, ambrose: advisor, tam: trainer };
+  // Dash's button opens the hall instead (ui.js).
   /** A button asked a star to do its thing now. Returns words for the person; everything is an example. */
   function starNow(id) {
     const a = byId[id]; if (!BODIES[id]) return '';
@@ -274,7 +278,7 @@ export function createRoles(c) {
   // ---- the pace ----------------------------------------------------------------------------------
   // who, how soon (then how often), what. A duty starts only when its owner is free.
   const DUTIES = [
-    ['fern', 6, 34, sorter, 'work'], ['pip', 3, 3, courier, 'work'], ['tam', 35, 70, trainer], ['ambrose', 20, 80, advisor], 
+    ['fern', 6, 34, sorter, 'work'], ['pip', 3, 3, courier, 'work'], ['dash', 8, 22, carrier.round, 'work'], ['tam', 35, 70, trainer], ['ambrose', 20, 80, advisor], 
     ['bea', 20, 45, feedback], ['nell', 25, 55, lookout], ['ada', 15, 40, tinker],
   ].map(([id, first, every, body, kind]) => ({ id, t: first, every, body, kind }));
   function update(dt) {
@@ -288,8 +292,9 @@ export function createRoles(c) {
       if (!c.idle(a) || a.duty || a.locked || a.mode !== 'ground' || a.hard) continue;
       if (live && (d.body === sorter || d.body === courier && !parcels.some(waits) || d.body === advisor)) continue;
       if (d.body === courier && !parcels.some(waits)) continue;
+      if (live && d.id === 'dash' && !carrier.waiting()) continue;
       if (d.body === advisor && !canOffer()) continue;
-      d.t = d.every * (0.7 + rnd() * 0.6); a.duty = d.body.name;
+      d.t = live && d.id === 'dash' ? 2 : d.every * (0.7 + rnd() * 0.6); a.duty = d.body.name;
       const body = d.body(a); run(a, (function* () { try { yield* body; } finally { a.duty = null; } })(), { kind: 'play', label: 'busy with a round', max: 120 });
     }
     if (trail) {
@@ -297,7 +302,7 @@ export function createRoles(c) {
         const fade = Math.min(1, left / 2); trail.pts.forEach((p, i) => { const s = (0.75 + 0.35 * Math.max(0, Math.sin(c.time() * 5 - i * 0.55))) * fade * (i === trail.pts.length - 1 ? 2.2 : 1); dots.setMatrixAt(i, M.compose(V.set(p[0], 0.14, p[1]), Q.identity(), S.set(s, 1, s))); }); dots.instanceMatrix.needsUpdate = true;
       }
     }
-    starRings();
+    starRings(); carrier.update();
     const m = machineStages().states, blink = Math.sin(c.time() * 7) > 0;
     m.forEach((s, i) => lamps.setColorAt(i, col.set(s === 'done' ? '#2fc46f' : s === 'now' ? (blink ? '#ffb000' : '#ffe08a') : '#c9c3d6'))); lamps.instanceColor.needsUpdate = true;
     // the bike goes where its rider goes
@@ -306,7 +311,7 @@ export function createRoles(c) {
 
   // ---- the live feed -----------------------------------------------------------------------------
   function goLive() {
-    parcels.length = 0; shelves(); trail = null; dots.count = 0; done.length = 0;
+    parcels.length = 0; shelves(); trail = null; dots.count = 0; done.length = 0; hall.clear();
     for (const j of jobs) if ((j.question || j.tip) && (j.status === 'waiting' || j.status === 'held')) { j.status = 'done'; j.dropped = true; }
   }
   return {

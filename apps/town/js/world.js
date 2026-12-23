@@ -8,6 +8,7 @@ import { createCars } from './cars.js';
 import { createBuildings } from './buildings.js';
 import { createPark } from './park.js';
 import { peopleDetail } from './people.js';
+import { createOutcomeHall } from './outcome.js';
 
 const V = THREE.Vector3;
 
@@ -37,7 +38,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
   const map = makeLightMap(), obstacles = [], ctx = { mobile, obstacles, light: map.light, shade: map.shade };
 
   const sky = createSky(scene, camera, ctx), fx = createEffects(scene, ctx), cars = createCars(scene, fx, ctx);
-  const houses = createBuildings(scene, ctx), park = createPark(scene, ctx); map.bake();
+  const houses = createBuildings(scene, ctx), park = createPark(scene, ctx), outcome = createOutcomeHall(scene, ctx); map.bake();
 
   const buildings = {}, seatOf = (p, x, z = SEAT_Z) => ({ pos: toWorld(p, x, 0, z), ry: p.ry, desk: toWorld(p, x, 1.08, z + DESK_Z - SEAT_Z), building: p.id });
   for (const p of PLACES) {
@@ -60,12 +61,12 @@ export function createWorld(renderer, { mobile = false } = {}) {
   const world = {
     scene, camera, mobile, hour: 10, night: 0, buildings, bossSpot: seatOf(hall, -3.6), managerSpot: seatOf(hall, 3.6),
     loopLength: LOOP, loop, curbOf, obstacles, play: park.play || {}, cars: cars.cars, takeCar: cars.takeCar, freeCar: cars.freeCar,
-    links: fx.links, link: fx.link, fx: { burst: fx.burst, jet: fx.jet }, sky,
+    links: fx.links, link: fx.link, fx: { burst: fx.burst, jet: fx.jet }, sky, outcome,
     setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(world.hour); },
     update(dt, time) {
       dt = Math.min(dt, 0.1); U.uTime.value = time;
       sky.update(dt, time); if (sky.wide()) { renderer.shadowMap.autoUpdate = false; if ((tick = !tick)) renderer.shadowMap.needsUpdate = true; } else renderer.shadowMap.autoUpdate = true; // far away, shadows at half rate are enough
-      houses.update(dt, time, world.night, world.hour, camera); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time, camera);
+      houses.update(dt, time, world.night, world.hour, camera); outcome.update(dt, time); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time, camera);
       peopleDetail(camera, size.y * Math.min(renderer.getPixelRatio(), 1.5), blobs);
       renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
     },
@@ -80,6 +81,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
       }
       return best;
     },
+    pickOutcome(x, y) { ndc.set(x, y); ray.setFromCamera(ndc, camera); return !!ray.ray.intersectBox(outcome.box, hit); },
     pickBuilding(x, y) { ndc.set(x, y); ray.setFromCamera(ndc, camera); let id = null, bd = 1e9; for (const k of boxes) { if (ray.ray.intersectBox(k.box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < bd) { bd = d; id = k.id; } } } return id; },
     /** Where a screen point meets the ground. */
     ground(x, y, out = new V()) { ndc.set(x, y); ray.setFromCamera(ndc, camera); const k = -ray.ray.origin.y / ray.ray.direction.y; return out.copy(ray.ray.direction).multiplyScalar(k > 0 ? k : 0).add(ray.ray.origin); },

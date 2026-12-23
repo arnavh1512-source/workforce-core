@@ -235,6 +235,10 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     answered: { check: (e) => !live || !!liveJob(e.id), run: (e) => { const j = liveJob(e.id); if (j.status === 'waiting' || j.status === 'held') { j.answer = txt(e.choice, 40); j.status = 'done'; j.finished = T; promote(); } } },
     filed: { check: (e) => e.name && house(e.building), run: (e) => { roles.addFile(e.building, e.name); const a = byId[findAgent(e.agent) || 'fern']; log(a, `Filed “${txt(e.name, 60)}” in ${world.buildings[e.building].name}.`); const p = world.buildings[e.building]; burst(p.x, p.h + 2, p.z, 'sparkle'); } },
     agent_ready: { check: (e) => e.name && (e.building === undefined || house(e.building)), run: (e) => { const where = e.building ? ` to ${world.buildings[e.building].name}` : ''; log(byId.mira, `“${txt(e.name, 60)}” is ready and goes${where} from the workshop.`); burst(WORKSHOP.x, 4, WORKSHOP.z, 'sparkle'); } },
+    // Outcome (ADR-0055). `id` is the result's id on the company site.
+    resultReady: { check: (e) => e.id && house(e.from) && !world.outcome.find(e.id), run: (e) => { world.outcome.add({ id: String(e.id), from: e.from, title: txt(e.title, 60) || 'Finished work', state: 'ready', live: true }); } },
+    resultDelivered: { check: (e) => e.id && (!!world.outcome.find(e.id) ? world.outcome.find(e.id).state === 'ready' : !!house(e.from)), run: (e) => { const it = world.outcome.find(e.id); if (it) world.outcome.set(it, 'delivered'); else { world.outcome.add({ id: String(e.id), from: e.from, title: txt(e.title, 60) || 'Finished work', state: 'delivered', live: true, fetched: true, picked: true, carried: true }); world.outcome.ring(); } } },
+    resultAccepted: { check: (e) => !live || world.outcome.find(e.id)?.state === 'delivered', run: (e) => { world.outcome.set(world.outcome.find(e.id), 'accepted'); burst(world.outcome.x, 6, world.outcome.z, 'sparkle'); } },
     busy: { check: (e) => !!house(e.building), run: (e) => { lit[e.building] = e.busy === false ? 0 : clamp(Math.round(Number(e.count) || 1), 0, 4); } },
   };
   function goLive() { // the made-up day ends here: everyone drops the pretend work and plays until real news comes in
@@ -309,9 +313,10 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
   const STAR_WORDS = {
     gigi: ['This is where people arrive, so the Guide waits here.', 'Walk you to whatever you ask about.'], fern: ['New files come to this table first.', 'Sort the next file that arrives, and ask you if unsure.'],
-    ambrose: ['The stall is where ideas are kept until there is room for one.', 'Offer one idea, when nothing else needs you more.'], tam: ['The classroom is ready for the next short lesson.', 'Call two or three over for the next lesson.'],
+    dash: ['Finished work ends at the hall, so Dash waits beside it.', 'Fetch the next finished piece and ring the bell.'], ambrose: ['The stall is where ideas are kept until there is room for one.', 'Offer one idea, when nothing else needs you more.'], tam: ['The classroom is ready for the next short lesson.', 'Call two or three over for the next lesson.'],
   };
   const DUTY_WORDS = {
+    round: ['Something is finished and belongs in the Outcome hall.', 'Back beside the hall.'], collect: ['Finished work has arrived.', 'Back to the park.'],
     trainer: ['A short lesson keeps everyone sharp.', 'Back to the park until the next lesson.'], pupil: ['Tam is teaching something useful.', 'Back to the park, a bit wiser.'],
     advisor: ['There is one idea worth your time, if you want it.', 'Put it on a card. You can dismiss it.'], atStall: ['Ideas come to those who watch the whole town.', 'Offer one idea, when there is room for it.'],
     atEntrance: ['New visitors come in this way.', 'Walk you to whatever you ask about.'], feedback: ['What you think should reach the maker of this app.', 'Carry the box to the next person.'],

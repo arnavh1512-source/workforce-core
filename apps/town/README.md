@@ -7,7 +7,8 @@ Everything that happens is **made up** until a live feed is connected, and the p
 ## What is in the town
 
 - 15 places: Town Hall, Finance, Sales, Support, Legal, IT, Procurement, Inventory, Operations, Reports, Front Desk, HR, Marketing, Invoices, Skyport. Each department has a Courier post (parcels on its shelf: brown new, green accepted, red returned). A house with someone at a desk lights its windows and shows "Busy".
-- Four stars (`STARS` in `js/data.js`): the Guide, File Sorter, Advisor and Trainer. Larger, one colour each, a place at the front of town (`HOMES` in `js/layout.js`), a ring, a name tag and a button. Their main actions play examples.
+- The Outcome hall (`js/outcome.js`): a glass hall at the front with a board, a shelf per department and a bell. Dash, the carrier, fetches each finished piece of work from its house with a golden folder on a hand cart, takes it to the hall and rings; people come to collect. Click the hall (or Dash's button) for the list; real results open on the company site, which checks who may see them.
+- Five stars (`STARS` in `js/data.js`): the Guide, File Sorter, Advisor, Trainer and Carrier. Larger, one colour each, a place at the front of town (`HOMES` in `js/layout.js`), a ring, a name tag and a button. Their main actions play examples.
 - Cards: approvals, the File Sorter's questions and at most one idea from the Advisor. Never more than three.
 - The chat sends "where is ..." and "how do I ..." to the Guide, who walks there with a dotted trail.
 
@@ -55,6 +56,9 @@ More kinds of news. Ids of buildings are `finance`, `sales`, `support`, `legal`,
 | `question` | `id`, `title`, `choices` (2 to 4 of `{id, name}`), `summary?`, `agent?` | a card with one button per choice and "Not now" |
 | `answered` | `id`, `choice?` | removes that card (answered somewhere else) |
 | `filed` | `name`, `building`, `agent?` | adds the name to that building's Files list |
+| `resultReady` | `id` (the result's id on the company site), `from` (building), `title?` | Dash fetches it and takes it to the Outcome hall |
+| `resultDelivered` | `id`, `from?`, `title?` | it appears on that department's shelf. Send this only once it has really been delivered |
+| `resultAccepted` | `id` | its folder turns green |
 | `agent_ready` | `name`, `building?` | a new agent is ready: sparkles at the Agent Maker's workshop and a line in her log. No new character walks out yet |
 | `busy` | `building`, `busy` (false to stop), `count?` | lights that house up |
 

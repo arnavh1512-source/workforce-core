@@ -3,12 +3,13 @@
 // HR, Marketing, Invoices, Support, Legal, IT, Procurement, Inventory and Operations are planned: they are in the town, but
 // no such agent exists yet. Single characters can be planned too (`planned: true`).
 
-/** The four the owner wants to find at a glance: their name tag and their one colour. */
+/** The helpers the owner wants to find at a glance: their name tag and their one colour. */
 export const STARS = [
   { id: 'gigi', title: 'Guide', color: '#ff1a8c', action: 'Ask me where something is' },
   { id: 'fern', title: 'File Sorter', color: '#1a46e0', action: 'Give me files to sort' },
   { id: 'ambrose', title: 'Advisor', color: '#7a1fd6', action: 'Show me ideas' },
   { id: 'tam', title: 'Trainer', color: '#e3101f', action: 'Teach the team something' },
+  { id: 'dash', title: 'Carrier', color: '#b87d00', action: 'Show the Outcome hall' },
 ];
 
 export const DOMAINS = {
@@ -99,6 +100,9 @@ export const AGENTS = [
     { skin: skins[5], hair: 'long', hairColor: '#7a3b1d', shirt: '#cbb994', tie: '#5b4422', extra: null }, 'invoice bill create'),
   A('penn', 'Penn', 'invoice', 'Invoice chasing, junior', 'Will draft kind reminders for late payments.', null, 'car',
     { skin: skins[2], hair: 'short', hairColor: '#6e4a2c', shirt: '#9ad0b5', tie: '#23604a', extra: 'cap', pack: '#a65fd4', junior: true, gear: ['backpack', 'lanyard', 'clock'] }, 'late overdue payment chase reminder'),
+  // Dash carries finished work to the Outcome hall (ADR-0055): built, on the company site.
+  A('dash', 'Dash', 'townhall', 'Carrier', 'Carries every finished piece of work to the Outcome hall. Moves it only: never changes it.', null, 'run',
+    { skin: skins[3], hair: 'quiff', hairColor: '#241410', shirt: '#f2b60c', tie: '#7a4a00', pants: '#7a1f14', extra: ['cap'], accent: '#e8333a', scale: 1.62 }, 'outcome result finished deliver carry'),
   // ---- newer townsfolk. None of them is built yet, so each is `planned`. `gear` is the outfit (people.js). --------
   P('fern', 'Fern', 'townhall', 'File Sorter', 'Will look inside each new file and take it to the right building. Asks you when unsure.', 'run',
     { skin: skins[1], hair: 'bob', hairColor: '#8a3f22', shirt: '#1a46e0', tie: '#ffffff', pants: '#16256b', extra: 'roundglasses', gear: ['sortcap', 'satchel'], scale: 1.62 }, 'sort file folder document inbox'),
