@@ -89,6 +89,21 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+## Outcome
+All finished work of your departments arrives in **Outcome** (in the menu), carried by Dash. You see only your own departments' results.
+
+Run the carrier beside the site, or nothing arrives:
+1. `pnpm workspace:login wf_workspace_carrier carrier` (once)
+2. `PGUSER=wf_workspace_carrier PGPASSFILE=~/.workforce/workspace-carrier.pgpass pnpm workspace:carrier`
+
+**Try it** (the demo runs Dash and puts one made-up result there):
+1. Sign in as admin, open **Outcome**, open the result.
+2. **Accept** it, or **Change it**, or **Not right**. **Undo** puts it back.
+3. **Take it with you**: PDF, Word, Excel, copy; or save it to the department's files, or send it with the Courier.
+4. On a department's page: **Ask for work**. It stays "Asked" until an agent for that department exists (none does yet). An admin can set it to repeat every week or month.
+
+**What you (the maker of the app) see:** in your console, only that a company's work ran, failed or waits. To see contents while you test, create the company with **My own test company** ticked. It cannot be ticked later.
+
 ## Stop agents
 If something looks wrong, stop first and look after. Agents then take no new work, call no AI, run no tool and send nothing. People can still sign in and work by hand. What was under way waits where it is.
 

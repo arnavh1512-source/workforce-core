@@ -245,6 +245,21 @@ On 2026-12-23, 39 breaks were made one at a time (database rules, signature chec
 | With two passkeys the console's password alone does not sign in | `domains/shopify-bi/src/console/server.ts` | `console-passkeys.test.ts` |
 | No challenge, credential id, code or handle in logs, history or notices | the functions write ids of people only | "what is written down" |
 
+## The Outcome department and its carrier (ADR-0055)
+On 2026-12-23, 38 breaks were made one at a time (database rules, downloads, pages, the console). Five first went unnoticed; the tests were added or sharpened and each was then caught.
+| Rule | Enforced by | Test |
+|---|---|---|
+| A person sees, counts, finds, opens and decides only results of departments they may open; another's is "not found" | `wf._rs_may`, `_rs_mine`, `ws_outcome` | `test/db/workspace-outcome.test.ts`: "who sees what"; `workspace-outcome-http.test.ts` |
+| A check-up that is not only about money is for admins only | `wf._rs_diagnosis` | "a check-up that mixes departments" |
+| Admins-only work is not put into department files or asked about | `wf.ws_result_taken`, `ws_result_ask`, `outcome-routes.ts` | both files |
+| Finished work is delivered once, whatever crashes, and never in part | unique errand, result and receipt; fence and lease in `wf.wc_*` | "carrying, exactly once", "the carrier as a program" |
+| The carrier moves results only | role `wf_carrier`: five functions, no table | "the database refuses the tables" |
+| A stopped company gets nothing carried | `wf.wc_claim`, `_stop_guard` | "obeys the stop button" |
+| Deleting the source removes the copy | triggers, `wf._rs_wipe` | "a source that is deleted" |
+| A download or copy holds no long number and no formula | `export/document.ts`, `xlsx.ts` | `test/unit/outcome-export.test.ts` |
+| The owner's console shows nothing of a company's business and decides nothing for it | `wf.owner_closed_companies`, the console pages | `apps/test/db/outcome-console.test.ts` |
+| A company cannot become the owner's test company once it has people | `wf.workspace_own_test_guard` | "the app's owner" |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

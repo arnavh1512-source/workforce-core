@@ -1,7 +1,7 @@
 # Workforce
 
 ## What it is
-A multi-agent infrastructure: business intelligence built to help a company save money and time. Each company gets its own workspace with 13 departments. Agents read, sort, check, draft and advise. People decide.
+A multi-agent infrastructure: business intelligence built to help a company save money and time. Each company gets its own workspace with 13 departments, and Outcome, where their finished work arrives. Agents read, sort, check, draft and advise. People decide.
 
 **Status:** still being built, and no company uses it yet. The company workspace works on made-up data: sign-in, files, File Sorter, Guide, Courier, Help and the stop button. **No department's own agents can be started from the product yet.** Four are written and tested with stand-ins, but they still have to be connected.
 

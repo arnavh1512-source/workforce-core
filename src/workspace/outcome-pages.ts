@@ -32,7 +32,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
   const keep = Object.entries(f).filter(([k, v]) => v && k !== "before") as Array<[string, string]>;
   return html`${page.testCompany ? html`<p class="note">This is a test company of the maker of the app: the maker can see its work.</p>` : ""}
     <p>Finished work of your departments arrives here, carried by Dash. Newest first.</p>
-    ${page.departments.length ? html`<div class="cards">${page.departments.map((d) => html`<a href="/outcome?department=${d.slug}">${d.name}<br><small>${d.count} result${d.count === 1 ? "" : "s"}${d.new ? `, ${d.new} new` : ""}</small></a>`)}</div>` : html`<p class="empty">You are not in a department yet, so there is nothing to show. Ask a company admin to add you.</p>`}
+    ${page.departments.length ? html`<div class="cards">${page.departments.filter((d) => d.count).map((d) => html`<a href="/outcome?department=${d.slug}">${d.name}<br><small>${d.count} result${d.count === 1 ? "" : "s"}${d.new ? `, ${d.new} new` : ""}</small></a>`)}</div>` : html`<p class="empty">You are not in a department yet, so there is nothing to show. Ask a company admin to add you.</p>`}
     <form method="get" action="/outcome">
       <label>Words <input type="text" name="q" value="${f.q ?? ""}" maxlength="200"></label>
       <label>Department <select name="department">${option("", "All", f.department)}${page.departments.map((d) => option(d.slug, d.name, f.department))}</select></label>
