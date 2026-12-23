@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fromNotificationState, fromPowerStatus, catches, boundsFor, appFile, localise, policyFor } from '../desktop/logic.js';
+import { createWindowsProbe } from '../desktop/win.js';
+import { createTokenStore } from '../desktop/token.js';
+import { readCount } from '../desktop/feed.js';
+
+test('full screen, games, presentations and a locked screen put it to sleep', () => {
+  const asleep = (c) => Object.values(fromNotificationState(c)).some(Boolean);
+  for (const c of [1, 2, 3, 4, 7]) assert.ok(asleep(c), `state ${c}`);
+  for (const c of [0, 5, 6]) assert.ok(!asleep(c), `state ${c}`);
+  assert.equal(fromPowerStatus(1), true); assert.equal(fromPowerStatus(0), false);
+});
+
+test('off Windows the probe says no to everything', async () => {
+  assert.ok(Object.values((await createWindowsProbe('linux'))()).every((v) => v === false));
+});
+
+test('clicks go through except on the character', () => {
+  const bounds = { x: 100, y: 500, width: 170, height: 200 }, box = { x: 40, y: 80, w: 90, h: 110 };
+  assert.ok(catches({ x: 185, y: 630 }, bounds, box)); assert.ok(!catches({ x: 105, y: 505 }, bounds, box));
+  assert.ok(!catches({ x: 185, y: 630 }, bounds, null)); assert.ok(catches({ x: 0, y: 0 }, bounds, box, true));
+  assert.deepEqual(boundsFor({ x: -1920, y: 0 }, 10.4, 20.6, 170, 200), { x: -1910, y: 21, width: 170, height: 200 });
+});
+
+test('the pages can read only the files they need', () => {
+  assert.equal(appFile('app://crawler/apps/crawler/js/rules.js'), 'apps/crawler/js/rules.js');
+  assert.equal(appFile('app://crawler/apps/owner-town/index.html?x=1'), 'apps/owner-town/index.html');
+  assert.equal(appFile('app://crawler/vendor/three.core.min.js'), 'vendor/three.core.min.js');
+  for (const bad of ['app://crawler/apps/crawler/desktop/main.js', 'app://crawler/apps/crawler/desktop/config.json', 'app://crawler/apps/town/js/%2e%2e/%2e%2e/secret.js', 'app://crawler/..%2f..%2fetc/passwd', 'app://other/apps/town/js/data.js', 'file:///etc/passwd', 'https://crawler/apps/town/js/data.js', 'app://crawler/%']) assert.equal(appFile(bad), null, bad);
+});
+
+test('the dashboard page is served with nothing from the internet and a matching content rule', async () => {
+  const html = localise(await readFile(new URL('../../owner-town/index.html', import.meta.url), 'utf8'));
+  assert.doesNotMatch(html, /jsdelivr|googleapis|gstatic/); assert.match(html, /"three":"\/vendor\/three\.module\.min\.js"/);
+  const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1];
+  assert.ok(policyFor(html).includes(`'sha256-${createHash('sha256').update(map).digest('base64')}'`));
+  assert.match(policyFor(html), /default-src 'none'/); assert.doesNotMatch(policyFor(html), /unsafe-eval|https:/);
+});
+
+test('the token is only ever stored encrypted', async () => {
+  const file = `${process.env.TMPDIR || '/tmp'}/crawler-token-${process.pid}`;
+  const no = createTokenStore({ isEncryptionAvailable: () => false }, file);
+  await assert.rejects(no.save('abc')); assert.equal(await no.load(), '');
+  const yes = createTokenStore({ isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from([...s].reverse().join('')), decryptString: (b) => [...b.toString()].reverse().join('') }, file);
+  await yes.save('secret'); assert.doesNotMatch(await readFile(file, 'utf8'), /secret/); assert.equal(await yes.load(), 'secret'); await yes.clear(); assert.equal(await yes.load(), '');
+});
+
+test('only our address is asked, and only a count is kept', async () => {
+  const asked = [];
+  const server = (status, body) => async (url, opts) => { asked.push([url, opts]); return { status, ok: status === 200, json: async () => body }; };
+  assert.deepEqual(await readCount(server(200, { waiting: 2, files: ['x'] }), 'https://app.example.test', 't'), { signedIn: true, count: 2 });
+  assert.equal(asked[0][0], 'https://app.example.test/api/crawler/count'); assert.equal(asked[0][1].redirect, 'error');
+  assert.deepEqual(await readCount(server(401, {}), 'https://app.example.test', 't'), { signedIn: false, count: 0 });
+  assert.equal(await readCount(async () => { throw new Error('offline'); }, 'https://app.example.test', 't'), null);
+  asked.length = 0;
+  for (const [a, t] of [['http://app.example.test', 't'], ['', 't'], ['https://app.example.test', '']]) assert.deepEqual(await readCount(server(200, { waiting: 9 }), a, t), { signedIn: false, count: 0 });
+  assert.equal(asked.length, 0);
+});

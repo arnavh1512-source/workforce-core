@@ -1,0 +1,6 @@
+html, body { margin: 0; }
+body.pet { overflow: hidden; background: transparent; }
+body.pet canvas { position: absolute; left: 0; top: 0; }
+body.panel { background: #fffdf6; }
+body.panel .cr-panel { width: auto; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+body.panel .cr-x { display: none; }
