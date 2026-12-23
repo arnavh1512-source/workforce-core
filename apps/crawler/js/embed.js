@@ -55,7 +55,7 @@ export function mountCrawler(opts = {}) {
     layer = el('div', { className: 'cr-layer' }, canvas, wrap); document.body.append(layer);
     const host = {
       dpr: () => devicePixelRatio || 1,
-      world: () => ({ w: document.documentElement.clientWidth || innerWidth, h: innerHeight }),
+      world: () => ({ w: document.documentElement.clientWidth || innerWidth, h: floorY() }),
       place(left, top, w, h, b) { canvas.style.transform = `translate(${left}px, ${top}px)`; wrap.style.transform = `translate(${left + b.x}px, ${top + b.y}px)`; hit.style.width = wrap.style.width = `${b.w}px`; hit.style.height = wrap.style.height = `${b.h}px`; },
       show(v) { layer.style.display = v ? '' : 'none'; },
       hit() {},
@@ -71,6 +71,12 @@ export function mountCrawler(opts = {}) {
       hidden: () => offerBack(),
     };
     crawler = createCrawler({ canvas, hit, host, settings });
+  }
+  // a row of buttons along the bottom of the page is the taskbar here: it stands on top of it, never over it
+  function floorY() {
+    let h = innerHeight;
+    for (const n of document.querySelectorAll('[data-crawler-floor], nav, footer')) { const r = n.getBoundingClientRect(); if (r.height && r.height < 160 && r.top > innerHeight * 0.6 && r.bottom > innerHeight - 40) h = Math.min(h, r.top); }
+    return Math.round(h);
   }
   const rectOf = (n) => { const r = n.getBoundingClientRect(); return { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }; };
   function offerBack() { back?.remove(); back = el('button', { className: 'cr-b cr-back', type: 'button', textContent: 'Show helper', onclick: () => { back.remove(); back = null; if (crawler) crawler.act('show'); else save({ on: true }); on(); } }); document.body.append(back); }
