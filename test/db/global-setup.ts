@@ -18,7 +18,7 @@ async function sweepStaleTestLogins(): Promise<void> {
   }
 }
 
-export default async function setup(): Promise<() => Promise<void>> {
+async function build(): Promise<void> {
   // A side run (WF_TEST_TEMPLATE) must not touch logins the main run may be using.
   if (!process.env.WF_TEST_TEMPLATE) await sweepStaleTestLogins();
   await adminQuery(`DROP DATABASE IF EXISTS ${TEMPLATE_DB} WITH (FORCE)`);
@@ -30,7 +30,24 @@ export default async function setup(): Promise<() => Promise<void>> {
   } finally {
     await pool.end();
   }
+}
+
+/**
+ * The db and chaos projects each run this setup in the same process. Building twice dropped the
+ * template while the other project's tests were cloning it, so it is built once, shared, and
+ * dropped by the last project to finish. globalThis, because each project loads its own copy of this file.
+ */
+type Shared = { ready: Promise<void>; users: number };
+const KEY = Symbol.for(`wf.test.template.${TEMPLATE_DB}`);
+const store = globalThis as unknown as Record<symbol, Shared | undefined>;
+
+export default async function setup(): Promise<() => Promise<void>> {
+  const shared = (store[KEY] ??= { ready: build(), users: 0 });
+  shared.users++;
+  await shared.ready;
   return async () => {
+    if (--shared.users > 0) return;
+    store[KEY] = undefined;
     await adminQuery(`DROP DATABASE IF EXISTS ${TEMPLATE_DB} WITH (FORCE)`);
   };
 }
