@@ -161,6 +161,21 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | A department's page shows nothing of other departments | `wf.ws_dashboard` | `test/db/workspace-courier.test.ts`: "the dashboard" |
 | Parcel notices and audit rows hold no titles, notes or reasons | `wf._ws_parcel_send`, `wf._ws_parcel_log` | `test/db/workspace-courier.test.ts` |
 
+## Workspace: agents, the Inbox and the Guide (ADR-0048)
+| Rule | Enforced by | Test |
+|---|---|---|
+| The agents' login can only claim a job, read its masked text and end it; company, department and person come from the job | role `wf_agent`; `wf.wa_*`; `agentLoginProblems` | `test/db/workspace-agents.test.ts`; `apps/test/db/workspace-sorter.test.ts` |
+| An agent changes no file by itself; accepting uses the person's own add and send, in their name | `wf._ws_suggestion_apply`; no other writer | `test/db/workspace-agents.test.ts`: "suggestions" |
+| Sending to another department is never done without a person | `wf.wa_job_suggest`; the permissions table takes `file_place` only | `test/db/workspace-agents.test.ts`: "standing permission" |
+| Filing without asking only with an admin's permission in force now, sure, complete, in the person's own department | `wf.wa_job_suggest` under the company lock | `test/db/workspace-agents.test.ts` |
+| A file is never placed twice and never lost: a failed job or apply leaves it in the Inbox | unique indexes, item state under the company lock | `test/db/workspace-agents.test.ts`; `workspace-sorter.test.ts` |
+| An Inbox file, its suggestions and questions are seen only by the person who added it | `wf._ws_item`, `only_for` | `test/db/workspace-agents.test.ts`; `apps/test/db/workspace-agents-http.test.ts` |
+| Agents get masked text only, and it is gone once the job no longer waits to run | `extract.ts`; constraint `ws_agent_jobs_text_gone` | `apps/test/db/workspace-sorter.test.ts`: "the masked text" |
+| No question asks for a password, key or full card, account or ID number | `wf._ws_question_ok` | `test/db/workspace-agents.test.ts`: "questions" |
+| At most the department's daily limit of questions, also with jobs at once | `wf._ws_questions_release` | `test/db/workspace-agents.test.ts` |
+| Text inside a file is data, never an instruction | `sorter-rules.ts` matches patterns only | `test/unit/workspace-sorter.test.ts`; `workspace-sorter.test.ts` |
+| The Guide shows nothing of a department the person is not in, not even a count | `wf.ws_guide_search` | `test/db/workspace-agents.test.ts`; `workspace-agents-http.test.ts` |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

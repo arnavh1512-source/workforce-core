@@ -70,6 +70,25 @@ The **Courier** is how departments send each other files and requests. The other
 
 A parcel is a copy as of the moment you sent it. Changing or removing your file later does not change it. Withdrawing cannot make anyone forget what they already read.
 
+## The four key agents
+Home starts with four cards: **Guide**, **File Sorter**, **Advisor** and **Trainer**. The same four are at the top of every page, with a number when something waits for you. Advisor and Trainer are not built yet and say "Coming soon".
+
+## File Sorter
+Drop a file on Home, or in a department's **Inbox** (link on its page). Only you see it until it is filed. The File Sorter reads it and either **suggests** where it goes or **asks** you. Nothing moves until you accept. For another department it sends a copy by Courier.
+
+**Try it** (in the demo, signed in with the Admin link):
+1. Open **Suggestions**. One file is for Sales itself; one would go to Invoices by Courier. Press **Accept** on each, then **Undo** on one.
+2. Open **Questions**. It is unsure about a quotation, misses a GST number on a bill, and cannot read a scanned page. Choose an answer; a few seconds later a suggestion appears.
+3. Drop a made-up file of your own on Home and reload after a few seconds.
+4. Open **Sales**. Under **Agents** press **Allow filing without asking**. Then add a price list in the Sales Inbox: it is filed at once, with a notice and an Undo. Withdraw the permission the same way.
+
+It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and pictures are not read yet. It works by fixed rules, not an AI model.
+
+**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop).
+
+## Guide
+Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+
 ## Before real companies use it
 It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
 
