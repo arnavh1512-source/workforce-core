@@ -509,23 +509,32 @@ function gearParts(k, o) {
   const hand = [SHX + 0.04, SHY - A1 - A2 - 0.04, 0.1];
   const strap = (x0, y0, x1, y1, z, c, w = 0.07) => { const dx = x1 - x0, dy = y1 - y0; k.add(rbox(w, Math.hypot(dx, dy), 0.035, 0.012), c, { p: [(x0 + x1) / 2, (y0 + y1) / 2, z], r: [-0.22, 0, Math.atan2(-dx, dy)], bone: T }); };
   if (has('sortcap')) { // a tall round-topped cap with a band and two arrows
-    k.add(dome(18, 7, PI * 0.5), '#3552c9', { p: [0, 2.17, -0.04], r: [-0.1, 0, 0], s: [0.74, 0.86, 0.7], top: '#6f8cf0', bone: H });
-    k.add(torus(0.7, 0.085, 6, 24), '#ffcf45', { p: [0, 2.19, -0.03], r: [PI / 2 - 0.1, 0, 0], s: [1.03, 0.98, 1], bone: H, gloss: 0.5 });
-    k.add(ball(10, 7), '#ffcf45', { p: [0, 3.05, -0.14], s: 0.13, bone: H });
-    for (const s of [-1, 1]) k.add(cone(0.11, 0.2, 6), '#ffffff', { p: [s * 0.16, 2.5, 0.6], r: [0.5, 0, -s * PI / 2], s: [1, 1, 0.4], bone: H, glow: 0.2 });
+    k.add(dome(18, 7, PI * 0.5), '#1a46e0', { p: [0, 2.17, -0.04], r: [-0.1, 0, 0], s: [0.76, 0.98, 0.72], top: '#4a72ff', bone: H });
+    k.add(torus(0.71, 0.1, 6, 24), '#ffcf45', { p: [0, 2.19, -0.03], r: [PI / 2 - 0.1, 0, 0], s: [1.03, 0.98, 1], bone: H, gloss: 0.5 });
+    k.add(ball(10, 7), '#ffcf45', { p: [0, 3.17, -0.14], s: 0.16, bone: H });
+    for (const s of [-1, 1]) k.add(cone(0.14, 0.25, 6), '#ffffff', { p: [s * 0.19, 2.55, 0.62], r: [0.5, 0, -s * PI / 2], s: [1, 1, 0.4], bone: H, glow: 0.2 });
   }
-  if (has('satchel')) {
-    k.add(rbox(0.36, 0.5, 0.6, 0.1), '#a9662f', { p: [0.55, 0.62, 0.02], r: [0, 0, 0.1], bone: HP }); k.add(rbox(0.39, 0.22, 0.63, 0.08), '#c98446', { p: [0.55, 0.8, 0.02], r: [0, 0, 0.1], bone: HP });
-    k.add(rbox(0.07, 0.1, 0.12, 0.02), '#ffcf45', { p: [0.75, 0.7, 0.04], bone: HP, gloss: 0.6 });
-    for (let i = 0; i < 3; i++) k.add(box(0.05, 0.3, 0.14), i % 2 ? '#ffd98a' : '#ffffff', { p: [0.52, 0.96, -0.16 + i * 0.16], r: [0.1 * (i - 1), 0, 0.15], bone: HP });
-    strap(-0.24, 1.17, 0.36, 0.72, 0.37, '#7a451d', 0.1);
+  if (has('satchel')) { // an enormous satchel, stuffed with papers that stick out
+    k.add(rbox(0.52, 0.78, 0.84, 0.14, 2), '#a9662f', { p: [0.72, 0.66, 0.02], r: [0, 0, 0.12], bone: HP }); k.add(rbox(0.56, 0.3, 0.88, 0.1), '#c98446', { p: [0.73, 0.92, 0.02], r: [0, 0, 0.12], bone: HP });
+    k.add(rbox(0.1, 0.16, 0.18, 0.03), '#ffcf45', { p: [1.02, 0.78, 0.06], bone: HP, gloss: 0.6 });
+    for (const [x, y, z, rz, c] of [[0.62, 1.42, 0.24, 0.02, '#ffffff'], [0.8, 1.55, 0.0, -0.22, '#ffd23f'], [0.7, 1.36, -0.24, 0.28, '#ffffff'], [0.95, 1.3, 0.14, -0.45, '#bfe0ff']]) k.add(box(0.07, 0.72, 0.34), c, { p: [x, y, z], r: [0, 0.35, rz], bone: HP, glow: 0.15 });
+    strap(-0.26, 1.17, 0.42, 0.74, 0.37, '#7a451d', 0.13);
   }
-  if (has('guideflag')) { // a flag on a tall pole from the back: seen from anywhere
-    k.add(cyl(0.035, 0.035, 2.5, 6), '#f7f3ea', { p: [-0.34, 2.15, -0.42], bone: T }); k.add(ball(8, 6), '#ffcf45', { p: [-0.34, 3.44, -0.42], s: 0.09, bone: T });
-    k.add(extrude('gflag', (s) => { s.moveTo(0, 0); s.lineTo(1.05, -0.3); s.lineTo(0, -0.66); }, 0.06, 0.01), '#ff8a1f', { p: [-0.32, 3.38, -0.42], bone: T, glow: 0.35 });
-    k.add(ball(8, 6), '#ffffff', { p: [0.02, 3.1, -0.37], s: [0.075, 0.075, 0.03], bone: T, glow: 0.3 }); k.add(rbox(0.09, 0.17, 0.03, 0.015), '#ffffff', { p: [0.02, 2.93, -0.37], bone: T, glow: 0.3 });
-    k.add(rbox(0.4, 0.5, 0.18, 0.07), '#c96a14', { p: [0, 0.95, -0.38], bone: T });
-    strap(-0.2, 1.18, 0.16, 0.7, 0.36, '#ff8a1f', 0.1);
+  if (has('guideflag')) { // a tall flag from the back: the first thing you see
+    k.add(cyl(0.05, 0.05, 3.3, 6), '#ffffff', { p: [-0.42, 2.55, -0.42], bone: T }); k.add(ball(8, 6), '#ffcf45', { p: [-0.42, 4.26, -0.42], s: 0.13, bone: T });
+    k.add(extrude('gflag', (s) => { s.moveTo(0, 0); s.lineTo(1.75, -0.5); s.lineTo(0, -1.1); }, 0.08, 0.01), '#ff1a8c', { p: [-0.39, 4.18, -0.42], bone: T, glow: 0.45 });
+    k.add(ball(10, 7), '#ffffff', { p: [0.14, 3.72, -0.37], s: [0.13, 0.13, 0.05], bone: T, glow: 0.4 }); k.add(rbox(0.15, 0.3, 0.05, 0.02), '#ffffff', { p: [0.14, 3.42, -0.37], bone: T, glow: 0.4 });
+    k.add(rbox(0.46, 0.56, 0.2, 0.08), '#c4106a', { p: [0, 0.95, -0.39], bone: T });
+    strap(-0.2, 1.18, 0.16, 0.7, 0.36, '#ffffff', 0.1);
+  }
+  if (has('bulb')) { // the bright idea: a big glowing bulb held high above the head
+    k.add(cyl(0.035, 0.035, 2.5, 6), '#7a1fd6', { p: [0.46, 2.15, -0.45], r: [0, 0, -0.06], bone: T });
+    k.add(cyl(0.18, 0.15, 0.24, 10), '#8b93ad', { p: [0.54, 3.48, -0.45], bone: T }); k.add(ball(14, 10), '#ffe23a', { p: [0.55, 3.98, -0.45], s: [0.46, 0.5, 0.46], bone: T, glow: 1.3, gloss: 0.8 });
+    for (let i = 0; i < 5; i++) { const a = -0.3 + i / 4 * (PI + 0.6); k.add(capsule(0.04, 0.18, 2, 5), '#ffc400', { p: [0.55 + Math.cos(a) * 0.76, 3.98 + Math.sin(a) * 0.76, -0.45], r: [0, 0, a - PI / 2], bone: T, glow: 1.3 }); }
+  }
+  if (has('pointer')) { // a long pointer held up, red tip
+    const [x, y, z] = hand; k.add(cyl(0.045, 0.06, 2.5, 7), '#a9662f', { p: [x + 0.72, y + 1, z + 0.14], r: [0, 0, -0.64], bone: LH });
+    k.add(ball(9, 7), '#e3101f', { p: [x + 1.47, y + 2, z + 0.14], s: 0.17, bone: LH, glow: 0.6 });
   }
   if (has('badge')) { k.add(puck(0.15, 0.05, 0.02, 16), '#ffffff', { p: [0.17, 0.96, 0.33], r: [PI / 2 - 0.2, 0, 0], bone: T, glow: 0.2 }); k.add(ball(8, 6), '#2464b4', { p: [0.17, 0.965, 0.385], s: [0.07, 0.07, 0.03], bone: T }); }
   if (has('toolbelt')) {
@@ -555,7 +564,7 @@ function gearParts(k, o) {
     k.add(rbox(0.16, 0.07, 0.04, 0.012), '#59607e', { p: [x + 0.13, y + 0.33, z + 0.15], r: [0, 0.25, -0.12], bone: LH });
     for (let i = 0; i < 3; i++) k.add(box(0.2, 0.025, 0.01), i ? '#8fa0bb' : '#2fae7d', { p: [x + 0.09 - i * 0.012, y + 0.16 - i * 0.1, z + 0.168], r: [0, 0.25, -0.12], bone: LH });
   }
-  if (has('whistle')) { for (const s of [-1, 1]) strap(s * 0.2, 1.2, 0, 0.86, 0.36, '#2f3550', 0.035); k.add(cyl(0.09, 0.09, 0.14, 10), '#dfe4f2', { p: [0.02, 0.82, 0.4], r: [0, 0, PI / 2], bone: T, gloss: 1 }); k.add(rbox(0.14, 0.08, 0.08, 0.02), '#dfe4f2', { p: [0.13, 0.85, 0.4], bone: T, gloss: 1 }); }
+  if (has('whistle')) { for (const s of [-1, 1]) strap(s * 0.2, 1.2, 0, 0.86, 0.36, '#2f3550', 0.035); k.add(cyl(0.13, 0.13, 0.2, 12), '#dfe4f2', { p: [0.02, 0.82, 0.42], r: [0, 0, PI / 2], bone: T, gloss: 1 }); k.add(rbox(0.2, 0.11, 0.11, 0.03), '#dfe4f2', { p: [0.18, 0.86, 0.42], bone: T, gloss: 1 }); }
   if (has('sweatband')) { k.add(torus(0.71, 0.075, 6, 24), '#ffffff', { p: [0, 2.18, -0.02], r: [PI / 2 - 0.22, 0, 0], s: [1.01, 0.96, 1], bone: H }); k.add(torus(0.715, 0.03, 4, 24), '#ff5148', { p: [0, 2.19, -0.02], r: [PI / 2 - 0.22, 0, 0], s: [1.02, 0.97, 1], bone: H }); }
   if (has('stripes')) for (const s of [-1, 1]) { limb(k, s * (SHX + 0.035), SHY, A1, A2 - 0.08, 0.11, 0.085, '#ffffff', '#ffffff', undefined, s > 0 ? B.aLU : B.aRU, s > 0 ? B.aLF : B.aRF, 0.9); k.add(rbox(0.06, 0.55, 0.05, 0.02), '#ffffff', { p: [s * 0.3, 0.86, 0.25], r: [-0.18, s * 0.8, 0], bone: T }); }
   if (has('binoculars')) {
@@ -584,8 +593,8 @@ function gearParts(k, o) {
     k.add(lathe([[0.415, 0.6], [0.42, 0.68], [0.405, 0.76]], 16), d, { s: [1, 1, 0.88], weigh: (x, y) => [HP, T, smooth(0.58, 0.86, y)] });
   }
   if (has('blueprint')) { k.add(cyl(0.14, 0.14, 1.45, 12), '#2f6fd0', { p: [0.02, 1.3, -0.5], r: [0, 0, -0.85], bone: T }); for (const s of [-1, 1]) { k.add(cyl(0.15, 0.15, 0.1, 12), '#ffffff', { p: [0.02 + s * 0.53, 1.3 + s * 0.47, -0.5], r: [0, 0, -0.85], bone: T }); } k.add(torus(0.145, 0.025, 5, 12), '#ffffff', { p: [0.02, 1.3, -0.5], r: [PI / 2, -0.85, 0], bone: T }); strap(-0.24, 1.18, 0.3, 0.74, 0.36, '#8a5428', 0.07); }
-  if (has('strawhat')) { k.add(puck(1.02, 0.07, 0.03, 28), '#f2cf6a', { p: [0, 2.2, -0.04], r: [-0.14, 0, 0], bone: H }); k.add(dome(18, 7, PI * 0.5), '#f7dc85', { p: [0, 2.23, -0.05], r: [-0.14, 0, 0], s: [0.64, 0.56, 0.62], bone: H }); k.add(torus(0.63, 0.065, 6, 24), '#e8454a', { p: [0, 2.31, -0.06], r: [PI / 2 - 0.14, 0, 0], s: [1.02, 0.97, 1], bone: H }); }
-  if (has('apron')) { k.add(lathe([[0.43, 0.32], [0.425, 0.5], [0.412, 0.66]], 16), '#2f8f6b', { s: [1, 1, 0.9], weigh: () => [HP, HP, 0] }); k.add(rbox(0.44, 0.4, 0.06, 0.02), '#2f8f6b', { p: [0, 0.88, 0.33], r: [-0.22, 0, 0], bone: T }); k.add(rbox(0.3, 0.14, 0.03, 0.01), '#fff4df', { p: [0, 0.5, 0.395], bone: HP }); for (const s of [-1, 1]) strap(s * 0.14, 1.2, s * 0.2, 1.05, 0.32, '#2f8f6b', 0.05); }
+  if (has('strawhat')) { k.add(puck(1.02, 0.07, 0.03, 28), '#f2cf6a', { p: [0, 2.2, -0.04], r: [-0.14, 0, 0], bone: H }); k.add(dome(18, 7, PI * 0.5), '#f7dc85', { p: [0, 2.23, -0.05], r: [-0.14, 0, 0], s: [0.64, 0.56, 0.62], bone: H }); k.add(torus(0.63, 0.09, 6, 24), '#7a1fd6', { p: [0, 2.31, -0.06], r: [PI / 2 - 0.14, 0, 0], s: [1.02, 0.97, 1], bone: H }); }
+  if (has('apron')) { k.add(lathe([[0.43, 0.32], [0.425, 0.5], [0.412, 0.66]], 16), '#5a12a8', { s: [1, 1, 0.9], weigh: () => [HP, HP, 0] }); k.add(rbox(0.44, 0.4, 0.06, 0.02), '#5a12a8', { p: [0, 0.88, 0.33], r: [-0.22, 0, 0], bone: T }); k.add(rbox(0.3, 0.14, 0.03, 0.01), '#fff4df', { p: [0, 0.5, 0.395], bone: HP }); for (const s of [-1, 1]) strap(s * 0.14, 1.2, s * 0.2, 1.05, 0.32, '#5a12a8', 0.05); }
   if (has('sugbox')) { // the suggestion box, held in front
     k.add(rbox(0.66, 0.52, 0.42, 0.06), '#ffb13d', { p: [0, 0.74, 0.55], bone: T }); k.add(rbox(0.7, 0.09, 0.46, 0.03), '#e98a12', { p: [0, 1.02, 0.55], bone: T }); k.add(box(0.32, 0.02, 0.06), '#3a2a1a', { p: [0, 1.072, 0.55], bone: T });
     k.add(rbox(0.26, 0.2, 0.025, 0.008), '#ffffff', { p: [0.04, 1.13, 0.55], r: [0, 0, 0.16], bone: T, glow: 0.2 }); k.add(extrude('heart', heartShape, 0.3, 0.05), '#ffffff', { p: [0, 0.73, 0.775], s: [0.14, 0.14, 0.08], bone: T, glow: 0.3 });

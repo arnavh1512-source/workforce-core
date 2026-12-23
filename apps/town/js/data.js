@@ -3,6 +3,14 @@
 // HR, Marketing, Invoices, Support, Legal, IT, Procurement, Inventory and Operations are planned: they are in the town, but
 // no such agent exists yet. Single characters can be planned too (`planned: true`).
 
+/** The four the owner wants to find at a glance: their name tag and their one colour. */
+export const STARS = [
+  { id: 'gigi', title: 'Guide', color: '#ff1a8c', action: 'Ask me where something is' },
+  { id: 'fern', title: 'File Sorter', color: '#1a46e0', action: 'Give me files to sort' },
+  { id: 'ambrose', title: 'Advisor', color: '#7a1fd6', action: 'Show me ideas' },
+  { id: 'tam', title: 'Trainer', color: '#e3101f', action: 'Teach the team something' },
+];
+
 export const DOMAINS = {
   townhall:  { id: 'townhall',  name: 'Town Hall',  color: '#d9553f', lead: 'maya',  blurb: 'The boss, the manager and the two all-rounders.' },
   finance:   { id: 'finance',   name: 'Finance',    color: '#2f9e78', lead: 'ana',   blurb: 'Reads a business’s records and finds where money leaks.' },
@@ -93,11 +101,11 @@ export const AGENTS = [
     { skin: skins[2], hair: 'short', hairColor: '#6e4a2c', shirt: '#9ad0b5', tie: '#23604a', extra: 'cap', pack: '#a65fd4', junior: true, gear: ['backpack', 'lanyard', 'clock'] }, 'late overdue payment chase reminder'),
   // ---- newer townsfolk. None of them is built yet, so each is `planned`. `gear` is the outfit (people.js). --------
   P('fern', 'Fern', 'townhall', 'File Sorter', 'Will look inside each new file and take it to the right building. Asks you when unsure.', 'run',
-    { skin: skins[1], hair: 'bob', hairColor: '#8a3f22', shirt: '#7f9cf5', tie: '#2b3f9e', extra: 'roundglasses', gear: ['sortcap', 'satchel'] }, 'sort file folder document inbox'),
+    { skin: skins[1], hair: 'bob', hairColor: '#8a3f22', shirt: '#1a46e0', tie: '#ffffff', pants: '#16256b', extra: 'roundglasses', gear: ['sortcap', 'satchel'], scale: 1.62 }, 'sort file folder document inbox'),
   P('ambrose', 'Ambrose', 'townhall', 'Advisor', 'Will offer one idea at a time from his stall in the park. You decide.', 'run',
-    { skin: skins[2], hair: 'short', hairColor: '#e9e6df', shirt: '#f7ecd6', tie: '#2f8f6b', extra: 'moustache', gear: ['strawhat', 'apron'] }, 'advice idea suggest improve'),
+    { skin: skins[2], hair: 'short', hairColor: '#e9e6df', shirt: '#7a1fd6', tie: '#ffe23a', pants: '#35146b', extra: 'moustache', gear: ['strawhat', 'apron', 'bulb'], scale: 1.62 }, 'advice idea suggest improve'),
   P('gigi', 'Gigi', 'frontdesk', 'Guide', 'Walks you to the place you ask about and explains it. Waits near the entrance.', 'run',
-    { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#2fb8c8', tie: '#ff8a1f', extra: null, gear: ['guideflag', 'badge'] }, 'where how guide help show'),
+    { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#ff1a8c', tie: '#ffffff', pants: '#7a0b45', extra: null, gear: ['guideflag', 'badge'], scale: 1.62 }, 'where how guide help show'),
   P('pip', 'Pip', 'frontdesk', 'Courier', 'Will carry parcels of work between the Courier posts, with a record of each.', 'run',
     { skin: skins[0], hair: 'short', hairColor: '#5a321c', shirt: '#ffb400', tie: '#8a4b00', extra: ['cap', 'freckles'], accent: '#e8333a', pants: '#2f4a7a' }, 'courier parcel deliver send between'),
   P('bea', 'Bea', 'frontdesk', 'Feedback Collector', 'Will collect what you think of the town. Feedback is shared with the maker of the app.', 'run',
@@ -121,7 +129,7 @@ export const AGENTS = [
   P('bo', 'Bo', 'procurement', 'Order checker', 'Will check that what arrived is what was ordered.', 'run',
     { skin: skins[5], hair: 'buzz', hairColor: '#6e4a2c', shirt: '#8fb0d6', tie: '#26456f', extra: 'cap', accent: '#a8702c', gear: ['carton'] }, 'delivery stock arrived'),
   P('tam', 'Tam', 'hr', 'Training agent', 'Will hold short lessons for the others in the park.', 'run',
-    { skin: skins[4], hair: 'buzz', hairColor: '#17100d', shirt: '#e8454a', tie: '#7a1f14', extra: null, pants: '#2a3050', gear: ['whistle', 'clipboard', 'sweatband', 'stripes'] }, 'train training lesson teach learn'),
+    { skin: skins[4], hair: 'buzz', hairColor: '#17100d', shirt: '#e3101f', tie: '#ffffff', extra: 'cap', accent: '#e3101f', pants: '#2a2c3d', gear: ['whistle', 'pointer', 'stripes'], scale: 1.62 }, 'train training lesson teach learn'),
   P('sam', 'Sam', 'hr', 'Scheduling, junior', 'Will find times that suit everyone.', 'run',
     { skin: skins[1], hair: 'side', hairColor: '#c8702f', shirt: '#ffc2d1', tie: '#a12f3f', extra: null, pack: '#4aa8ff', junior: true, gear: ['backpack', 'lanyard', 'calendar'] }, 'schedule calendar meeting appointment rota'),
   P('nell', 'Nell', 'marketing', 'Competitor Analyst', 'Will watch what competitors show in public. In Marketing, because it feeds the campaign ideas.', 'glider',

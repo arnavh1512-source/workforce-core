@@ -40,7 +40,7 @@ export function createNav(world) {
   function build() {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const x = i + X0, z = j + Z0, rd = ringDist(x, z), t = terrace(x, z);
-      let c = t < 0 ? 0 : insideRing(x, z) || rd < 6.2 || t > 0 || (z > 46 && z <= 78 && Math.abs(x) <= 34) ? 1 : 0; // the lawn round the south houses
+      let c = t < 0 ? 0 : insideRing(x, z) || rd < 6.2 || t > 0 || (z > 46 && z <= 78 && Math.abs(x) <= 42) ? 1 : 0; // the lawn round the south houses
       if (c && rd < 3.9) c = 2.6;            // roads: cross them, do not stroll along them
       cost[j * W + i] = c;
     }

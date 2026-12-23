@@ -154,3 +154,12 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 .files li > span.dot-p { width: 14px; height: 14px; border-radius: 4px; background: #d9a25c; } .files li > span.dot-p.accepted { background: #57c08a; } .files li > span.dot-p.returned { background: #ff6b5e; }
 .mini-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; line-height: 1.3; } .mini-table th, .mini-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; } .mini-table th { font-family: var(--display); font-weight: 600; }
 .ok .acts.wrap { flex-wrap: wrap; } .ok .acts.wrap .btn { flex: 1 1 40%; }
+
+/* the four stars: their buttons, and the name that is always over each of them */
+.stars { position: fixed; z-index: 5; top: var(--stars-top, 156px); left: var(--gap); display: flex; gap: 2px; padding: 5px; }
+.star { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 68px; min-height: 58px; padding: 4px 1px 3px; border-radius: 16px; font-weight: 800; font-size: 13px; line-height: 1.15; white-space: nowrap; letter-spacing: -.01em; }
+.star:hover { background: var(--well); } .star .face.s { width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 0 3px var(--c); margin-top: 2px; }
+.startag { position: absolute; left: 0; top: 0; height: 26px; padding: 0 10px; border-radius: 13px; background: var(--c); color: #fff; font: 600 15px/22px var(--display); white-space: nowrap; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(20, 20, 50, .35); opacity: 0; } .startag.on { opacity: 1; }
+.act .btn.wide { width: 100%; }
+@media (max-width: 720px) { .stars { left: 8px; right: 8px; justify-content: space-between; padding: 3px 6px; } .star { flex: 1; width: auto; min-height: 54px; } body.sheet .stars { display: none; } }
+@media (max-width: 720px) and (max-height: 560px) { .star > span:last-child { display: none; } .star { min-height: 46px; } }

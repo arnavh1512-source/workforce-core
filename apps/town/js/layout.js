@@ -79,10 +79,13 @@ export const POSTS = { inventory: -1, operations: 1, support: -1, finance: -1, s
 export function postAt(p) { const x = POSTS[p.id] * (p.w / 2 + 1.05); return { x, z: 6.6 }; }
 /** Corners of the park made for one thing each. */
 export const COFFEE = { x: 11.5, z: -15.5, cart: { x: 16.2, z: -16.6 }, tables: [{ x: 7.6, z: -15.4 }, { x: 11.8, z: -13.8 }, { x: 8.9, z: -11.2 }] };
-export const STALL = { x: -8, z: -16 };
 export const MACHINE = { x: -16.5, z: -16.8 };
-export const LESSON = { x: -20, z: -4.6 };
-export const ENTRANCE = { x: 2.6, z: 39.5 };
+/* The four stars stand on the open lawn at the very front, where nothing can come between them and you. */
+export const SORTING = { x: -36, z: 58 };   // the File Sorter's table (she stands in front of it)
+export const ENTRANCE = { x: -5.5, z: 59 }; // where the Guide waits
+export const STALL = { x: 5.5, z: 55.6 };   // the Advisor's stall
+export const LESSON = { x: 36, z: 57.4 };   // the Trainer's open-air classroom
+export const HOMES = { gigi: ENTRANCE, fern: { x: SORTING.x, z: SORTING.z + 2.9 }, ambrose: { x: STALL.x, z: STALL.z + 3 }, tam: { x: LESSON.x, z: LESSON.z + 2.4 } };
 /** Local building space: front faces +z, body z -4.5..4.5, terrace z 4.5..9. */
 export const SEAT_Z = 5.95, DESK_Z = 7.05;
 export const deskXs = (id) => id === 'townhall' ? [-9.4, -6.9, 6.9, 9.4] : [-7.3, -4.6, 4.6, 7.3];

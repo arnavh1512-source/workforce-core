@@ -2,8 +2,8 @@
 // the Advisor's one idea and the little machine. Like the rest of the demo, everything is made up.
 import * as THREE from 'three';
 import { Kit, toy, rbox, cyl, ball, torus, box, puck } from './build.js';
-import { PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, toWorld } from './layout.js';
-import { DOMAINS, FILES, CLIENTS, IDEAS, LESSONS } from './data.js';
+import { PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, HOMES, toWorld } from './layout.js';
+import { DOMAINS, FILES, CLIENTS, IDEAS, LESSONS, STARS } from './data.js';
 
 const PI = Math.PI, MAX_DOTS = 90;
 const DEPTS = ['finance', 'sales', 'support', 'legal', 'it', 'procurement', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice', 'inventory', 'operations'];
@@ -90,7 +90,7 @@ export function createRoles(c) {
       prop(a, { file: true }); a.label = 'looking inside the file'; pose(a, 'think'); say(a, 'Let me look inside…', 2.2, 'thought'); yield* wait(2.6); step.progress = 0.4;
       let dest = to;
       if (unsure) {
-        a.label = 'coming to ask you'; const spot = c.nav.nearestFree((rnd() - 0.5) * 8, 24 + rnd() * 3, { road: false }); yield* goTo(a, spot.x, spot.z, { run: true });
+        a.label = 'coming to ask you'; yield* goTo(a, HOMES.fern.x, HOMES.fern.z, { run: true, near: 0.8 });
         const alt = pick(others.filter((d) => d !== to));
         q = c.makeJob({ id: 'question', domain: 'townhall', title: `Where does “${file}” belong?`, why: 'The File Sorter is not sure.', result: '', steps: [] }, { duty: true, heldBy: a.id, question: { text: `It could be for ${nameOf(to)} or ${nameOf(alt)}.`, choices: [{ id: to, name: nameOf(to) }, { id: alt, name: nameOf(alt) }] } });
         ask(q); a.label = 'waiting for your answer'; a.asking = q; lookAtYou(a); pose(a, 'wave'); say(a, 'I am not sure. Can you tell me?', 3.5, 'you-reply'); const until = c.time() + 75; let n = 0;
@@ -159,7 +159,7 @@ export function createRoles(c) {
   // ---- lessons, the brief, the Advisor, Feedback, the machine -------------------------------------
   let lesson = null;
   function* pupil(a, i) {
-    const x = LESSON.x + 0.9 + (i % 2) * 1.9, z = LESSON.z - 1.5 + i * 1.3;
+    const [x, z] = [[LESSON.x - 3.7, LESSON.z + 1.4], [LESSON.x + 3.7, LESSON.z + 1.4], [LESSON.x - 3.2, LESSON.z + 3.4]][i];
     a.label = 'joining a short lesson'; if (!(yield* goTo(a, x, z, { run: true, near: 0.6 }))) return;
     const t = byId.tam; const until = c.time() + 40; a.label = 'at a short lesson with Tam';
     while (lesson && !a.wantStop && c.time() < until) { face(a, t.pos.x, t.pos.z); a.look = t; pose(a, lesson.reply === a ? 'cheer' : lesson.on ? 'think' : 'idle'); yield; }
@@ -171,9 +171,9 @@ export function createRoles(c) {
     lesson = { on: false, reply: null }; const topic = pick(LESSONS);
     try {
       pool.forEach((b, i) => { const body = pupil(b, i); run(b, (function* () { b.duty = 'pupil'; try { yield* body; } finally { b.duty = null; } })(), { kind: 'play', label: 'joining a short lesson', max: 70 }); });
-      a.label = `holding a lesson: ${topic[0]}`; yield* goTo(a, LESSON.x - 0.6, LESSON.z + 0.9, { run: true }); say(a, 'Tweet! Lesson time!', 2); pose(a, 'wave');
-      const end = c.time() + 14; while (c.time() < end && pool.some((b) => Math.hypot(b.pos.x - LESSON.x - 1.5, b.pos.z - LESSON.z) > 3.6)) { face(a, LESSON.x + 2, LESSON.z); yield; }
-      lesson.on = true; for (let i = 1; i < topic.length && !a.wantStop; i++) { face(a, LESSON.x + 2, LESSON.z); pose(a, 'talk'); a.person.talking = true; say(a, topic[i], 3.2); yield* wait(3.6); a.person.talking = false; pose(a, 'idle'); }
+      a.label = `holding a lesson: ${topic[0]}`; yield* goTo(a, HOMES.tam.x, HOMES.tam.z, { run: true, near: 0.8 }); say(a, 'Tweet! Lesson time!', 2); pose(a, 'wave');
+      const end = c.time() + 14; while (c.time() < end && pool.some((b) => Math.hypot(b.pos.x - LESSON.x, b.pos.z - LESSON.z - 2.4) > 5)) { lookAtYou(a); yield; }
+      lesson.on = true; for (let i = 1; i < topic.length && !a.wantStop; i++) { lookAtYou(a); pose(a, 'talk'); a.person.talking = true; say(a, topic[i], 3.2); yield* wait(3.6); a.person.talking = false; pose(a, 'idle'); }
       lesson.reply = pool[0]; say(pool[0], pick(['Got it!', 'I wrote that down.', 'Makes sense!']), 1.8); yield* wait(1.8);
       log(a, `Held a short lesson for ${pool.map((b) => b.def.name).join(', ')}: ${topic[0]} (demo).`);
     } finally { lesson = null; a.person.talking = false; }
@@ -200,7 +200,7 @@ export function createRoles(c) {
   function canOffer() { return !tip() && jobs.filter((j) => j.status === 'waiting').length < 2 && !jobs.some((j) => j.status === 'held'); }
   function* advisor(a) {
     if (!canOffer()) return;
-    a.label = 'coming over with one idea'; const spot = c.nav.nearestFree(-4 + rnd() * 3, 27 + rnd() * 3, { road: false }); yield* goTo(a, spot.x, spot.z, { run: false, max: 50 });
+    a.label = 'coming over with one idea'; yield* goTo(a, HOMES.ambrose.x, HOMES.ambrose.z + 3.2, { run: false, max: 50 });
     if (!canOffer()) return;
     const [title, text] = IDEAS[idea++ % IDEAS.length];
     const j = c.makeJob({ id: 'tip', domain: 'townhall', title, why: 'The Advisor has one idea.', result: '', steps: [] }, { duty: true, tip: text, heldBy: a.id, status: 'waiting' });
@@ -209,14 +209,15 @@ export function createRoles(c) {
     while (j.status === 'waiting' && c.time() < until && !a.wantStop) { lookAtYou(a); pose(a, 'idle'); yield; }
     a.look = null;
   }
-  function* atStall(a) {
-    a.label = 'minding the idea stall'; if (!(yield* goTo(a, STALL.x + 0.2, STALL.z - 1.6, { run: false, max: 40 }))) return;
-    const end = c.time() + 14 + rnd() * 10; while (c.time() < end && !a.wantStop) { face(a, STALL.x, STALL.z + 8); pose(a, rnd() < 0.003 ? 'wave' : a.stand === 'think' && rnd() > 0.004 ? 'think' : rnd() < 0.002 ? 'think' : 'idle'); yield; }
-  }
-  function* atEntrance(a) {
-    a.label = 'waiting by the entrance'; if (!(yield* goTo(a, ENTRANCE.x, ENTRANCE.z, { run: true, max: 50 }))) return;
-    const end = c.time() + 18 + rnd() * 10; let wave = 2; while (c.time() < end && !a.wantStop) { lookAtYou(a); wave -= c.dt(); pose(a, wave < 0 ? 'wave' : 'idle'); if (wave < -2) { wave = 5 + rnd() * 5; if (rnd() < 0.3) say(a, pick(['Lost? Ask me!', 'Where to?', 'Welcome in!']), 2); } yield; }
-    a.look = null;
+  // each star has a place of its own: between rounds it goes back there and faces you
+  const atHome = { gigi: 'waiting at the entrance', fern: 'at the sorting table', ambrose: 'at the idea stall', tam: 'at the open-air classroom' };
+  const CALLS = { gigi: ['Lost? Ask me!', 'Where to?', 'Welcome in!'], fern: ['Any files for me?', 'Tidy trays!'], ambrose: ['Ideas here!', 'I have a thought.'], tam: ['Lesson soon!', 'Who wants to learn?'] };
+  const goingTo = { gigi: 'the entrance', fern: 'the sorting table', ambrose: 'the idea stall', tam: 'the classroom' };
+  function* home(a) {
+    const h = HOMES[a.id]; a.label = `going back to ${goingTo[a.id]}`;
+    if (Math.hypot(a.pos.x - h.x, a.pos.z - h.z) > 0.8 && !(yield* goTo(a, h.x, h.z, { run: true, near: 0.5, max: 60 }))) { yield* wait(1); return; }
+    a.label = atHome[a.id]; const end = c.time() + 14 + rnd() * 8; let wave = 2 + rnd() * 4;
+    while (c.time() < end && !a.wantStop) { face(a, h.x, h.z + 30); wave -= c.dt(); pose(a, wave < 0 ? 'wave' : 'idle'); if (wave < -1.8) { wave = 6 + rnd() * 7; if (rnd() < 0.2) say(a, pick(CALLS[a.id]), 2); } yield; }
   }
   function* feedback(a) {
     const b = pick(agents.filter((x) => x !== a && c.idle(x) && x.mode === 'ground' && !x.hard && x.pos.y < 0.3 && Math.abs(x.pos.x) < 24 && x.pos.z > -18 && x.pos.z < 38)); if (!b) return;
@@ -248,11 +249,33 @@ export function createRoles(c) {
     const ok = j.status === 'waiting' || j.status === 'held' ? 'now' : s(2); return { job: j, states: [s(0), s(1), ok, j.approved && j.steps[3]?.state === 'done' ? 'done' : j.approved ? 'now' : 'off'] };
   }
 
+  // a soft ring under each star, wherever it goes
+  const rings = new THREE.InstancedMesh(new THREE.RingGeometry(1.55, 2.2, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), STARS.length);
+  rings.frustumCulled = false; rings.renderOrder = 2; STARS.forEach((s, i) => rings.setColorAt(i, col.set(s.color))); world.scene.add(rings);
+  function starRings() {
+    STARS.forEach((s, i) => { const a = byId[s.id], k = (a.pos.y > 1.5 ? 0 : 1) * (1 + Math.sin(c.time() * 2.4 + i * 1.7) * 0.05); rings.setMatrixAt(i, M.compose(V.set(a.pos.x, 0.11, a.pos.z), Q.identity(), S.set(k, 1, k))); }); rings.instanceMatrix.needsUpdate = true;
+  }
+  const BODIES = { fern: sorter, ambrose: advisor, tam: trainer };
+  /** A button asked a star to do its thing now. Returns words for the person; everything is an example. */
+  function starNow(id) {
+    const a = byId[id]; if (!BODIES[id]) return '';
+    if (c.live()) return 'Connected: this comes from your workforce, so there is no example to play.';
+    if (a.duty === BODIES[id].name) return `${a.def.name} is already on it.`;
+    if (a.call || a.ringing || a.job || a.inbox.length) return `${a.def.name} is busy just now and will be back soon.`;
+    if (id === 'ambrose' && !canOffer()) return 'Here are the example ideas. No new card while others wait for you.';
+    const body = BODIES[id](a); a.duty = BODIES[id].name; a.wantStop = false;
+    run(a, (function* () { try { yield* body; } finally { a.duty = null; } })(), { kind: 'play', label: 'starting a round', max: 130 });
+    return { fern: 'Fern is off to collect an example file.', ambrose: 'Ambrose is bringing one example idea.', tam: 'Tam is calling a short example lesson.' }[id];
+  }
+
+  /** When the town opens the stars are at their places; their first rounds come a little later. */
+  function settle() { for (const d of DUTIES) { const at = { fern: 30, ambrose: 50, tam: 75 }[d.id]; if (at) d.t = at; } }
+
   // ---- the pace ----------------------------------------------------------------------------------
   // who, how soon (then how often), what. A duty starts only when its owner is free.
   const DUTIES = [
-    ['fern', 6, 9, sorter, 'work'], ['pip', 3, 3, courier, 'work'], ['tam', 35, 70, trainer], ['ambrose', 30, 80, advisor], ['ambrose', 2, 12, atStall],
-    ['gigi', 1, 6, atEntrance], ['bea', 20, 45, feedback], ['nell', 25, 55, lookout], ['ada', 15, 40, tinker],
+    ['fern', 6, 34, sorter, 'work'], ['pip', 3, 3, courier, 'work'], ['tam', 35, 70, trainer], ['ambrose', 20, 80, advisor], 
+    ['bea', 20, 45, feedback], ['nell', 25, 55, lookout], ['ada', 15, 40, tinker],
   ].map(([id, first, every, body, kind]) => ({ id, t: first, every, body, kind }));
   function update(dt) {
     const h = world.hour; if (h < lastHour - 1) { done.length = 0; briefed = false; } lastHour = h;
@@ -274,6 +297,7 @@ export function createRoles(c) {
         const fade = Math.min(1, left / 2); trail.pts.forEach((p, i) => { const s = (0.75 + 0.35 * Math.max(0, Math.sin(c.time() * 5 - i * 0.55))) * fade * (i === trail.pts.length - 1 ? 2.2 : 1); dots.setMatrixAt(i, M.compose(V.set(p[0], 0.14, p[1]), Q.identity(), S.set(s, 1, s))); }); dots.instanceMatrix.needsUpdate = true;
       }
     }
+    starRings();
     const m = machineStages().states, blink = Math.sin(c.time() * 7) > 0;
     m.forEach((s, i) => lamps.setColorAt(i, col.set(s === 'done' ? '#2fc46f' : s === 'now' ? (blink ? '#ffb000' : '#ffe08a') : '#c9c3d6'))); lamps.instanceColor.needsUpdate = true;
     // the bike goes where its rider goes
@@ -286,7 +310,7 @@ export function createRoles(c) {
     for (const j of jobs) if ((j.question || j.tip) && (j.status === 'waiting' || j.status === 'held')) { j.status = 'done'; j.dropped = true; }
   }
   return {
-    update, goLive, guide, answerQuestion, dayBrief, machineStages, parcels, addParcel, addFile, filed, shelves, ask, bike,
+    settle, home, starNow, update, goLive, guide, answerQuestion, dayBrief, machineStages, parcels, addParcel, addFile, filed, shelves, ask, bike,
     finished(j) { if (!j.duty && !j.dropped) { done.push(j.title); while (done.length > 200) done.shift(); } },
     stages: STAGES, ideas: IDEAS, clients: CLIENTS,
   };

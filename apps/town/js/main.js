@@ -7,15 +7,15 @@ function sorry(text) { helloText.textContent = text; document.getElementById('he
 
 async function boot() {
   let THREE, mods;
-  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js'), import('./sound.js')]); }
+  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js'), import('./sound.js'), import('./layout.js')]); }
   catch (e) { console.error(e); return sorry('The town could not be loaded. Please check your connection and reload the page.'); }
-  const [{ createWorld }, { createSim }, { createUI }, { createSound }] = mods; let renderer;
+  const [{ createWorld }, { createSim }, { createUI }, { createSound }, { HOMES }] = mods; let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return sorry('This browser cannot draw 3D pictures (WebGL is off), so the town cannot be shown here. Another browser or device should work.'); }
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
   await new Promise((r) => setTimeout(r, 20));
   const world = createWorld(renderer, { mobile }), sound = createSound(), sim = createSim(world, { onEvent: (e) => sound.event(e) }), people = sim.people;
-  const cam = createRig(THREE, world.camera, world.buildings);
+  const cam = createRig(THREE, world.camera, world.buildings, HOMES);
   sim.warm(45); sim.stageOpening();
 
   const app = {
@@ -23,7 +23,7 @@ async function boot() {
     setPaused(p) { app.paused = p; ui.setPaused(p); },
     setHour(h) { app.hour = ((h % 24) + 24) % 24; world.setHour(app.hour); ui.setHour(app.hour); },
     focus(kind, id) { cam.follow = null; cam.turnTo = null; cam.byHand = false; if (kind === 'agent') { cam.follow = sim.byId[id]; cam.flyDist(clamp(cam.goal.d, 24, 40)); } else if (kind === 'building') { const b = world.buildings[id]; if (b) { cam.flyTo(b.x + Math.sin(b.ry) * 5, b.z + Math.cos(b.ry) * 5, innerWidth < 720 ? 62 : 50); cam.turnTo = b.ry * 0.62; } } },
-    show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'view') { ui.close(); cam.flyTo(id.x, id.z, id.d * (innerWidth < 720 ? 1.25 : 1)); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
+    show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'star') { ui.open('agent', id); cam.flyDist(innerWidth < 720 ? 52 : 42); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'view') { ui.close(); cam.flyTo(id.x, id.z, id.d * (innerWidth < 720 ? 1.25 : 1)); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
   };
   const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile });
   window.town = { sim, world, app, ui, cam, renderer }; app.setHour(app.hour);
@@ -31,7 +31,7 @@ async function boot() {
   opening(); document.fonts?.ready.then(() => { if (cam.atHome) cam.home(); });
   try { window.claude?.use?.('sample')?.then?.((s) => { app.sample = s || null; }, () => {}); } catch { /* not on claude.ai */ }
 
-  function createRig(T3, camera, shown) {
+  function createRig(T3, camera, shown, HOMES) {
     const r = { goal: { x: 0, z: 6, yaw: 0, pitch: 0.74, d: 118 }, now: {}, follow: null, turnTo: null, byHand: false, idle: 0, off: { x: 0, y: 0 } }, look = new T3.Vector3();
     r.size = () => { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = w / h < 0.8 ? 40 : 32; };
     // The opening view is measured, not guessed: the closest view in which all nine houses are on screen and clear of the cards.
@@ -42,8 +42,9 @@ async function boot() {
     };
     function fit() {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new T3.Vector3(); probe.clearViewOffset();
-      const cards = [...document.querySelectorAll('.head, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
+      const cards = [...document.querySelectorAll('.head, .stars, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
       const pts = []; for (const b of Object.values(shown)) { const s = Math.sin(b.ry), c = Math.cos(b.ry), at = (lx, y, lz) => pts.push([b.x + lx * c + lz * s, y, b.z - lx * s + lz * c]); for (const lx of [-b.w / 2, b.w / 2]) { at(lx, 0.6, 8); at(lx, b.h, -4.5); } at(0, b.h + (b.id === 'townhall' ? 6 : 3), -1); }
+      for (const h of Object.values(HOMES)) pts.push([h.x, 0, h.z + 1], [h.x, 7.5, h.z]); // the four stars must be seen
       const ok = (x, z, d, pitch) => {
         for (const yaw of [-HOME_DRIFT, HOME_DRIFT]) {
           const cp = Math.cos(pitch); probe.position.set(x + Math.sin(yaw) * cp * d, 1.4 + Math.sin(pitch) * d, z + Math.cos(yaw) * cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();

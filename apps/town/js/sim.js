@@ -2,7 +2,8 @@
 // Nothing here is real work: until a live feed calls applyEvent(), all jobs are made up.
 import * as THREE from 'three';
 import { createPerson } from './people.js';
-import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, fill } from './data.js';
+import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, STARS, fill } from './data.js';
+import { HOMES } from './layout.js';
 import { createNav } from './nav.js';
 import { createTraffic } from './traffic.js';
 import { createPlay } from './play.js';
@@ -28,7 +29,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const a = { id: def.id, def, person, pos: person.root.position, ry: rnd() * 6.28, vel: { x: 0, z: 0 }, mode: 'ground', stand: 'idle', path: null, pi: 0, steer: null, faceTo: null, spd: WALK, look: null,
       flip: 0, bank: 0, held: new Map(), props: {}, gen: null, kind: 'none', label: 'looking around', t: 0, max: 60, hard: false, wantStop: false, ghost: 0, stuckT: 0, bestD: 1e9,
       job: null, step: null, call: null, ringing: null, reserved: null, inbox: [], recent: [], prefer: null, say: null, log: [], alt: 14 + (agents.length % 5) * 1.1, lookV: new THREE.Vector3() };
-    agents.push(a); byId[def.id] = a;
+    def.star = STARS.find((s) => s.id === def.id) || null; agents.push(a); byId[def.id] = a;
   }
   const people = agents.map((a) => a.person);
   const other = (o) => (typeof o === 'string' ? byId[o] : o);
@@ -109,12 +110,12 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     let vx = dx * sp, vz = dz * sp; a.ghost -= dt;
     let px = 0, pz = 0;
     for (const o of agents) {
-      if (o === a || o.mode !== 'ground') continue; const ex = a.pos.x - o.pos.x, ez = a.pos.z - o.pos.z, q = ex * ex + ez * ez; if (q > 4.4 || q === 0) continue;
-      const d = Math.sqrt(q), near = a.ghost > 0 ? 0.6 : sp > 0.3 ? 2.1 : 1.25; if (d > near) continue; const f = (near - d) / near;
+      if (o === a || o.mode !== 'ground') continue; const ex = a.pos.x - o.pos.x, ez = a.pos.z - o.pos.z, q = ex * ex + ez * ez; if (q > (o.def.star ? 14 : 4.4) || q === 0 || a.def.star && !o.def.star) continue;
+      const d = Math.sqrt(q), near = a.ghost > 0 ? 0.6 : o.def.star && !a.def.star ? 3.6 : sp > 0.3 ? 2.1 : 1.25; if (d > near) continue; const f = (near - d) / near;
       if (sp > 0.3) { // step aside, always to the same hand, so two people never dance on the spot
         const fwd = -(ex * dx + ez * dz) / d; if (fwd > 0.1) { px += dz * f * sp * 1.1; pz -= dx * f * sp * 1.1; }
         px += ex / d * f * 2.2; pz += ez / d * f * 2.2;
-      } else if (d < 1.15) { px += ex / d * f * 1.6; pz += ez / d * f * 1.6; }
+      } else if (d < (o.def.star ? 3.2 : 1.15)) { px += ex / d * f * 1.6; pz += ez / d * f * 1.6; }
     }
     for (const c of traffic.cars) { // let cars pass, walk round parked ones
       const ex = a.pos.x - c.x, ez = a.pos.z - c.z; if (ex * ex + ez * ez > 90) continue; const s1 = Math.sin(c.ry), c1 = Math.cos(c.ry), f = ex * s1 + ez * c1, l = ex * c1 - ez * s1, al = Math.abs(l), sg = l < 0 ? -1 : 1;
@@ -376,7 +377,9 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     day.hold = true; // the boss saves a call for the opening
     for (let k = 0; k < 160; k++) { flyer(); quiet(0.5); if (runner() && calls.length < MAX_CALLS - 1 && idle(byId.boss) && sendWork([byId.boss])) break; }
     day.hold = false; if (byId.boss.call === null && idle(byId.boss)) sendWork([byId.boss]); quiet(1.2);
-    day.job = 5; quiet(0.25); for (const a of agents) a.person.update(0.05, T);
+    day.job = 5; quiet(0.25);
+    for (const a of agents) if (a.def.star) { if (a.gen) { const g = a.gen; a.gen = null; g.return(); } a.job = a.step = a.desk = null; a.inbox.length = 0; a.mode = 'ground'; a.pos.set(HOMES[a.id].x, 0, HOMES[a.id].z); a.ry = 0; a.vel.x = a.vel.z = 0; a.say = null; nextThing(a); }
+    roles.settle(); for (const a of agents) a.person.update(0.05, T);
   }
   const roles = createRoles({ world, agents, byId, jobs, nav, rnd, pick, wait, goTo, say, prop, pose, face, run, idle, log, emit, promote, makeJob, burst, time: () => T, dt: () => DT, live: () => live });
   const play = createPlay({ world, nav, traffic, rnd, pick, wait, goTo, hop, land, face, take, drop, count, say, prop, pose, setHard, steer, route, follow, burst, yawOf, drive, flyLaps, dt: () => DT, time: () => T, vec: () => new THREE.Vector3() });
@@ -384,6 +387,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   function nextThing(a) {
     if (a.ringing) { const c = a.ringing; return run(a, answer(a, c), { kind: 'answer', label: 'answering the phone', max: 90 }); }
     if (a.party) { const p = a.party; a.party = null; return run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); }
+    if (a.def.star) return run(a, roles.home(a), { kind: 'play', label: 'going back to its place', max: 120 });
     const x = play.choose(a); a.prefer = null; a.recent.push(x.key2 || x.key); if (a.recent.length > 3) a.recent.shift(); run(a, x.run(a), { kind: 'play', label: x.label, max: x.max * 1.3 + 15 }); // walks are longer in a bigger town
   }
   function ringFromYou(a) { const q = a.inbox.shift(); const c = openCall(null, a, q.lines, { kind: 'you', job: q.job, then: (w) => doStep(w, q.job, q.i) }); c.i0 = q.i; }
@@ -506,7 +510,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   };
 
   // Everyone starts somewhere in the park.
-  for (const a of agents) { let p = play.randomPark(); for (let k = 0; k < 30 && agents.some((b) => b !== a && hypot(b.pos.x - p.x, b.pos.z - p.z) < 1.6); k++) p = play.freeNear(p.x, p.z, 8); a.pos.set(p.x, 0, p.z); nextThing(a); }
+  for (const a of agents) { if (a.def.star) { a.pos.set(HOMES[a.id].x, 0, HOMES[a.id].z); a.ry = 0; nextThing(a); continue; } let p = play.randomPark(); for (let k = 0; k < 30 && agents.some((b) => b !== a && hypot(b.pos.x - p.x, b.pos.z - p.z) < 1.6); k++) p = play.freeNear(p.x, p.z, 8); a.pos.set(p.x, 0, p.z); nextThing(a); }
 
-  return { guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
+  return { starNow: roles.starNow, guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
 }
