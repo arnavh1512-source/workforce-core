@@ -4,3 +4,6 @@ node_modules/
 *.log
 coverage/
 .claude/.stop-check/
+
+# The owner's own character skins: never part of the product
+apps/owner-town/private-skins/
