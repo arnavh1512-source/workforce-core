@@ -33,3 +33,9 @@ describe("choosing a department", () => {
     expect(String(filePage(me, { id: "f", name: "a.txt", kind: "txt", size: 1, addedBy: "Asha", addedAt: "2026-01-01T00:00:00Z", department: "sales", state: "active" } as never, html``)).match(empty)).toHaveLength(1);
   });
 });
+
+describe("forgotten password", () => {
+  it("is answered on the sign-in page, with and without passkeys", () => {
+    for (const passkeys of [false, true]) expect(String(loginPage("t", undefined, passkeys))).toContain("Forgot your password? Ask your company admin for a reset link.");
+  });
+});

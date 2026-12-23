@@ -53,7 +53,8 @@ export function loginPage(token: string, notice?: Safe, passkeys = false, added 
   const password = html`<form method="post" action="/login">${formField(token)}${added ? html`<input type="hidden" name="new" value="1">` : ""}
     <label>Company id <input type="text" name="company" autocomplete="organization" required maxlength="41"></label>
     <label>Email <input type="text" name="email" autocomplete="username" required maxlength="254"></label>
-    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}<button>Sign in</button></form>`;
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}<button>Sign in</button></form>
+    <p>Forgot your password? Ask your company admin for a reset link.</p>`;
   if (!passkeys) return html`${notice ?? ""}${password}<p><a href="/login/code">Sign in with a backup code</a></p>`;
   return html`${notice ?? ""}<form method="post" action="/login/passkey">
     ${passkeyButton("get", "/login/passkey/options", "Use your fingerprint, face or PIN")}${sharedBox}</form>
