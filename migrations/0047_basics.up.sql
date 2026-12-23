@@ -50,6 +50,8 @@ BEGIN
             FROM (SELECT x.*, CASE WHEN x.kind = 'files_new' THEN wf._ws_new_files(x) END AS files FROM wf.ws_notices x
                    WHERE x.user_id = me.id AND x.dismissed_at IS NULL AND (x.department IS NULL OR wf._ws_in_department(me, x.department))
                      AND wf._ws_notice_live(x)
+                     -- The Outcome branch's admins-only notices (0047_outcome): kept here so joining cannot lose the rule.
+                     AND (x.kind <> 'result_restricted' OR me.is_admin)
                    ORDER BY x.security DESC, x.id DESC LIMIT 100) n
             LEFT JOIN wf.ws_invites i ON i.token_hash = n.link
            WHERE n.files IS NULL OR n.files > 0);
