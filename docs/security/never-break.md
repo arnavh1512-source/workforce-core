@@ -175,6 +175,15 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | At most the department's daily limit of questions, also with jobs at once | `wf._ws_questions_release` | `test/db/workspace-agents.test.ts` |
 | Text inside a file is data, never an instruction | `sorter-rules.ts` matches patterns only | `test/unit/workspace-sorter.test.ts`; `workspace-sorter.test.ts` |
 | The Guide shows nothing of a department the person is not in, not even a count | `wf.ws_guide_search` | `test/db/workspace-agents.test.ts`; `workspace-agents-http.test.ts` |
+## Workspace: feedback, review and payments (ADR-0049)
+| Rule | Enforced by | Test |
+|---|---|---|
+| Only masked feedback is stored, after the person saw exactly that text | `src/feedback/mask.ts`, the preview step, `wf._ws_feedback_text` | `test/unit/feedback.test.ts`; `apps/test/db/workspace-feedback-http.test.ts` |
+| The owner never gets a company's people, departments, files, parcels or changes through feedback | `wf.ws_owner_*`; no table grants | `test/db/workspace-feedback.test.ts`: "what the owner can reach" |
+| Withdrawn feedback is not shown or counted again | `wf._ws_feedback_visible` | `test/db/workspace-feedback.test.ts` |
+| Feedback text is data: it changes no check, count or decision | rules in `check.ts`; model reply limited to a list of kinds | `test/unit/feedback.test.ts` |
+| A decision is recorded with a reason, can be undone, and changes no agent | append-only `ws_decisions` | `test/db/workspace-feedback.test.ts`: "decisions" |
+| Nothing can charge, refund or send money; amounts are never guessed and never counted twice | one-method `PaymentReader`; `parsePayment`; `wf.ws_owner_payment_record` | `test/unit/feedback.test.ts`; `test/db/workspace-feedback.test.ts`: "payments" |
 
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |

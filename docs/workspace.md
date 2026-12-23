@@ -88,6 +88,18 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+## Feedback, the final review and payments
+Every signed-in page has **Give feedback**. It is shared with the maker of the app (you); names cannot be hidden for certain.
+
+**Try it** (in the demo above, which already holds made-up feedback and payments):
+1. Sign in as the user for Sales. Press **Give feedback**, give a rating, choose a topic, write something with a made-up phone number, press **Show what will be shared**, then **Send it**.
+2. Sign in as the admin: **Give feedback** also shows the company's feedback, without names. The admin's notices hold a question about the made-up feedback that only said "bad": answer it.
+3. In the console open **Feedback review**. Press **Make the final review now**. Read the improvements and the Trainer's proposal; type a reason and press **Approve**, **Not now** or **Ask**. Press **Undo**.
+4. As the Sales user press **Withdraw** on your feedback; reload the console page: it is gone from there.
+5. Open **Plans and payments**: change the demo company's plan, then **Undo** it. One made-up payment is unmatched.
+6. The same data as JSON is at `/owner/dashboard.json` ([its shape](owner-dashboard.md)).
+
+For a weekly review on your own database, run `pnpm feedback:weekly` with the console's database login.
 
 ## Before real companies use it
 It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
