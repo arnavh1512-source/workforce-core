@@ -127,14 +127,14 @@ export function createUI({ sim, app }) {
   }
   function show(kind, id, again) {
     const c = content(kind, id); if (!c) return close();
-    const old = dlg.querySelector('.vn'), scroll = again && old ? old.scrollTop : 0, focus = again && dlg.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    const old = dlg.querySelector('.in'), scroll = again && old ? old.scrollTop : 0, focus = again && dlg.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     open = { kind, id };
     const wrap = el('div', 'vnwrap'), pic = el('img', 'pic'), nm = el('h2', 'nm', c.name), vn = el('div', 'vn');
     pic.src = app.portrait(c.who, c.spec); pic.alt = ''; if (again) pic.style.animation = 'none'; nm.id = 'nm';
-    vn.append(el('p', 'line', c.line), c.box, c.ch); c.ch.append(btn('Back to town', close));
+    const body = el('div', 'in'); body.append(el('p', 'line', c.line), c.box, c.ch); vn.append(body); c.ch.append(btn('Back to town', close));
     wrap.append(pic, nm, vn); dlg.textContent = ''; dlg.append(wrap);
-    if (!dlg.open) dlg.showModal(); vn.scrollTop = scroll;
-    if (focus) [...dlg.querySelectorAll('button')].find((b) => b.dataset.k === focus)?.focus(); else if (!again) { dlg.querySelector('.ch:last-child button')?.focus({ preventScroll: true }); vn.scrollTop = 0; }
+    if (!dlg.open) dlg.showModal(); body.scrollTop = scroll;
+    if (focus) [...dlg.querySelectorAll('button')].find((b) => b.dataset.k === focus)?.focus(); else if (!again) { dlg.querySelector('.ch:last-child button')?.focus({ preventScroll: true }); body.scrollTop = 0; }
   }
   function close() { open = null; if (dlg.open) dlg.close(); }
   dlg.addEventListener('close', () => { open = null; });

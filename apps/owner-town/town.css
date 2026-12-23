@@ -36,11 +36,12 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 /* story-game talking */
 dialog{border:0;padding:0;background:transparent;width:min(860px,100vw);max-width:100vw;max-height:100dvh;margin:auto auto 0;overflow:visible;color:var(--ink)}
 dialog::backdrop{background:rgb(27 21 51/.35)}
-.vn{position:relative;background:#fff;border:5px solid var(--ink);border-radius:22px 22px 0 0;padding:26px 22px max(20px,env(safe-area-inset-bottom));max-height:64vh;overflow-y:auto}
+.vn{position:relative;background:#fff;border:5px solid var(--ink);border-radius:22px 22px 0 0;padding:18px 14px max(14px,env(safe-area-inset-bottom));max-height:64vh;display:flex;flex-direction:column}
+.vn .in{overflow-y:auto;min-height:0;padding:8px 8px 6px}
 .vnwrap{position:relative}
 .pic{position:absolute;left:10px;bottom:100%;height:clamp(150px,30vh,290px);margin-bottom:-6px;pointer-events:none;animation:slide .35s cubic-bezier(.2,1.3,.4,1)}
 @keyframes slide{from{transform:translateX(-60px);opacity:0}}
-.nm{position:absolute;right:18px;bottom:100%;margin-bottom:-6px;z-index:1;background:var(--ink);color:#fff;font:400 20px/1.15 var(--t);padding:10px 22px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);max-width:min(58%,430px)}
+.nm{position:absolute;right:18px;bottom:100%;margin-bottom:-6px;z-index:1;background:var(--ink);color:#fff;font:400 20px/1.15 var(--t);padding:10px 22px;border-radius:14px 14px 0 0;max-width:min(58%,430px)}
 .vn .line{font-size:17px;font-weight:800}
 .vn h3{font-size:18px;margin:14px 0 4px}
 .vn ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
