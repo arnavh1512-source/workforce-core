@@ -52,6 +52,13 @@ function run(behavior: FakeBehavior, over: Partial<RunOptions> & { def?: AgentDe
 }
 
 describe("generic runtime", () => {
+  it("makes no call when the client's spending cap cannot be checked (ADR-0045)", async () => {
+    const meter = { reserve: async () => { throw new Error("no database"); } };
+    const a = run(() => ({ submit: ok }), { meter });
+    expect(await a.p).toMatchObject({ status: "failed", reason: "internal_error", retryable: true, detail: expect.stringMatching(/spending cap could not be checked/) });
+    expect(a.provider.calls).toBe(0);
+  });
+
   it("checks the next request against the input token budget with a real count, before the call", async () => {
     const tiny = { ...worker, limits: { ...worker.limits, maxInputTokens: 1 } } as AgentDefinition;
     const a = run(() => ({ submit: ok }), { def: tiny });
