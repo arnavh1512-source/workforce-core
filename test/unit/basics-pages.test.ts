@@ -53,3 +53,11 @@ describe("Changes", () => {
     expect(page).not.toContain("disabled");
   });
 });
+
+describe("feedback topics", () => {
+  it("lists only what is there", () => {
+    const page = String(feedbackPage(me, [], null));
+    expect(page).toContain("File Sorter (agent)");
+    expect(page).not.toMatch(/Competitor Analyst|Marketing/);
+  });
+});
