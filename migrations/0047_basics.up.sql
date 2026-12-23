@@ -19,8 +19,6 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
       AND (n).body = 'A parcel from ' || wf._ws_department_name(p.company, p.from_department) || ' is waiting in the ' || wf._ws_department_name(p.company, p.to_department) || ' Courier.')
     WHEN (n).body = 'A colleague proposed a new agent. Open Our agents to read it.' THEN
       EXISTS (SELECT 1 FROM wf.ws_agent_requests r WHERE r.company = (n).company AND r.state = 'proposed')
-    WHEN (n).kind = 'feedback_question' THEN EXISTS (SELECT 1 FROM wf.ws_feedback f WHERE f.user_id = (n).user_id
-      AND f.question IS NOT NULL AND f.answer IS NULL AND f.withdrawn_at IS NULL)
     ELSE true END
 $$;
 
