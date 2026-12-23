@@ -1,6 +1,6 @@
 # ADR-0049: Feedback from companies, the owner's final review, and payments
 
-**Status:** Implemented with made-up data only (2026-12-23). No model, payment provider or key is connected. Code: migration 0040, `src/feedback/`, `src/workspace/feedback-{routes,pages}.ts`. On ADR-0042 and ADR-0047.
+**Status:** Implemented with made-up data only (2026-12-23). No model, payment provider or key is connected. Code: migration 0042, `src/feedback/`, `src/workspace/feedback-{routes,pages}.ts`. On ADR-0042 and ADR-0047.
 
 ## Context
 The maker of the app needs to hear from companies what to improve, without seeing into them, and to see what they have paid.
@@ -16,7 +16,7 @@ The maker of the app needs to hear from companies what to improve, without seein
 8. **The final review** groups clear, not praising, not already approved feedback by topic and kind; most companies first, then the worst rating. Counts are computed from the items every time they are read. It is made on request or weekly (`pnpm feedback:weekly`), one at a time, and not twice for the same items.
 9. **Decisions** are approve, not now or ask, with a reason; append-only, with undo (which brings back the decision before). Only the newest review can be decided. Approving queues the lesson in the sense that it is listed; nothing changes an agent.
 10. **The owner reads through `wf.ws_owner_*` only.** None reads people (but for one look at whether an author can still be told a question is waiting), departments, files, parcels or changes.
-11. **The data feed** is `GET /owner/dashboard.json` in the operator console (`docs/owner-dashboard.md`). A console page can only send HTML, and the console's server is not changed: the app that starts the console remembers each response (`raw-response.ts`), and the page handler writes the JSON after the console's own host and sign-in checks.
+11. **The data feed** is `GET /owner/dashboard.json` in the operator console (`docs/owner-dashboard.md`). Console pages can now answer with data through `json()` in `src/console/pages.ts`, behind the same sign-in and host checks and with the same security headers.
 12. **Payments** are integer paise, INR. The provider is behind a reader with one method, which lists. A record that is not exactly right is rejected and reported, never rounded or guessed. One row per provider id; a status never goes back; a refunded amount never shrinks; the same id with another amount, reference or time is a conflict and changes nothing. A payment belongs to the company whose plan has its reference, worked out when read.
 13. **Company removal** removes its feedback (foreign keys cascade). Payments stay. A disabled company's feedback is hidden until it is enabled.
 
@@ -28,7 +28,7 @@ The maker of the app needs to hear from companies what to improve, without seein
 - There is no real payment adapter. A sync reads what a reader gives it; refunds of payments older than the `since` it is asked for are not seen.
 - Changing a company's reference moves which payments match it.
 - Decisions about "ask" are recorded only; nothing is sent to the company.
-- Rolling back 0040 drops all feedback, reviews, decisions, plans and payments.
+- Rolling back 0042 drops all feedback, reviews, decisions, plans and payments.
 
 ## Tests
 `test/unit/feedback.test.ts`, `test/db/workspace-feedback.test.ts`, `apps/test/db/workspace-feedback-http.test.ts`, `workspace-demo.test.ts`, the function table in `test/db/workspace.test.ts`.

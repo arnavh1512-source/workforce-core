@@ -10,8 +10,8 @@ export type FeedbackSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
 
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF153: [400, "Check what you entered: a rating of 1 to 5 and at most 2,000 characters."],
-  WF190: [429, "That is a lot of feedback for one day. Try again tomorrow. Nothing was sent."],
-  WF191: [409, "Nothing was done: it is already withdrawn or answered. Reload the page."],
+  WF200: [429, "That is a lot of feedback for one day. Try again tomorrow. Nothing was sent."],
+  WF201: [409, "Nothing was done: it is already withdrawn or answered. Reload the page."],
 };
 
 export function feedbackRoutes(site: FeedbackSite): void {

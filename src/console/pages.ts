@@ -21,6 +21,8 @@ export type PageContext = {
   operator: string;
   csrf: string;
   page(title: string, body: Safe, status?: number): void;
+  /** Answers with data instead of a page, behind the same sign-in and host checks. */
+  json(body: unknown): void;
   redirect(to: string): void;
   /** Reads a form and checks its CSRF token; on a bad token the 403 is already sent and this returns null. */
   form(): Promise<Map<string, string[]> | null>;

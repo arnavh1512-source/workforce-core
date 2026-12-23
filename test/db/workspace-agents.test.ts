@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
-import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
+import { migrateUp } from "../../src/db/migrate.ts";
+import { migrateDownThrough, asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { agents, calls, files, newHash } from "./workspace-helpers.ts";
 
 /** The Inbox, agent jobs, suggestions, permissions, questions and the Guide's search (0041, ADR-0048). */
@@ -548,7 +548,7 @@ describe("news of a new file", () => {
 describe("rollback", () => {
   it("0041 goes down and up again, keeping filed files", async () => {
     const before = (await one(`SELECT count(*)::int AS n FROM wf.ws_files`)).n;
-    await migrateDown(db.pool, MIGRATIONS, 1);
+    await migrateDownThrough(db.pool, "workspace_agents");
     expect((await one(`SELECT to_regclass('wf.ws_inbox_items') AS t`)).t).toBeNull();
     expect((await one(`SELECT count(*)::int AS n FROM wf.ws_files`)).n).toBe(before);
     expect((await one(`SELECT has_schema_privilege('wf_agent', 'wf', 'USAGE') AS u`)).u).toBe(false);

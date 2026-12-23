@@ -3,7 +3,6 @@ import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { feed } from "./feed.ts";
 import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan, type Dashboard, type Improvement } from "./owner.ts";
-import { sendJson } from "./raw-response.ts";
 import { KINDS, TOPICS, type Kind, type Topic } from "./topics.ts";
 
 /**
@@ -17,19 +16,24 @@ const WHY: Record<string, [number, string]> = {
   WF154: [409, "Another company already has that reference."],
   WF157: [409, "Cannot undo: it has changed since. Nothing was changed."],
   WF158: [409, "Nothing would change."],
-  WF192: [409, "There is nothing new to review."],
-  WF193: [409, "A newer review or decision replaced this one. Reload the page. Nothing was changed."],
+  WF202: [409, "There is nothing new to review."],
+  WF203: [409, "A newer review or decision replaced this one. Reload the page. Nothing was changed."],
 };
 
 const topic = (t: string) => TOPICS[t as Topic] ?? t;
 const kind = (k: string) => KINDS[k as Kind] ?? k;
 export const rupees = (paise: number) => `₹${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
-/** Rupees as typed, to paise, without floating point. NaN (refused by the database) if it is not an amount. */
+/** Rupees as typed, to paise, without floating point. NaN if it is not an amount. */
 export const toPaise = (s: string): number => {
   const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(s.trim());
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : Number.NaN;
 };
 const field = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
+const amount = (f: Map<string, string[]>, k: string) => {
+  const paise = toPaise(field(f, k));
+  if (Number.isNaN(paise)) throw Object.assign(new Error("not an amount"), { code: "WF153" });
+  return paise;
+};
 
 function improvement(c: PageContext, d: Dashboard, m: Improvement, rank: number): Safe {
   const n = m.counts;
@@ -115,13 +119,13 @@ export function ownerPages(pool: Pool): DomainPages {
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },
-      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => sendJson(feed(await dashboard(pool), c.csrf)) },
+      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => c.json(feed(await dashboard(pool), c.csrf)) },
       post("check", reviewPage, "/owner", "feedback_check", (c) => checkFeedback(pool, c.operator)),
       post("review", reviewPage, "/owner", "feedback_review", (c) => makeReview(pool, c.operator)),
       post("improvements/(\\d{1,15})/decide", reviewPage, "/owner", "feedback_decide", (c, f) => decide(pool, c.operator, Number(c.params[0]), field(f, "decision"), field(f, "reason"))),
       post("decisions/(\\d{1,15})/undo", reviewPage, "/owner", "feedback_decision_undo", (c) => undoDecision(pool, c.operator, Number(c.params[0]))),
       post("plans/([a-z][a-z0-9-]{1,40})", paymentsPage, "/owner/payments", "plan_set", (c, f) =>
-        setPlan(pool, c.operator, c.params[0]!, toPaise(field(f, "base")), toPaise(field(f, "perDepartment")), /^\d{1,3}$/.test(field(f, "departments")) ? Number(field(f, "departments")) : -1, field(f, "reference"))),
+        setPlan(pool, c.operator, c.params[0]!, amount(f, "base"), amount(f, "perDepartment"), /^\d{1,3}$/.test(field(f, "departments")) ? Number(field(f, "departments")) : -1, field(f, "reference"))),
       post("plan-changes/(\\d{1,15})/undo", paymentsPage, "/owner/payments", "plan_undo", (c) => undoPlan(pool, c.operator, Number(c.params[0]))),
     ],
   };

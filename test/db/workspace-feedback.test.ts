@@ -1,13 +1,13 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
+import { migrateUp } from "../../src/db/migrate.ts";
 import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan } from "../../src/feedback/owner.ts";
 import { FakePaymentReader, syncPayments } from "../../src/feedback/payments.ts";
-import { asRole, freshDb, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
+import { migrateDownThrough, asRole, freshDb, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
 import { BAD, FIRST, T0 } from "./payments-records.ts";
 import { calls, files } from "./workspace-helpers.ts";
 
-/** Feedback, the final review, decisions, plans and payments (0040, ADR-0049). Made-up data only. */
+/** Feedback, the final review, decisions, plans and payments (0042, ADR-0049). Made-up data only. */
 let db: TestDb;
 let api: ReturnType<typeof calls>;
 type Who = { token: string; id: string; email: string; company: string };
@@ -59,7 +59,7 @@ describe("sending, seeing and withdrawing", () => {
     for (const text of ["write to ravi@example.com", "number 987654321", "a‮b", "x".repeat(2501)]) expect(await code(send(sam, text)), text.slice(0, 20)).toBe("WF153");
     for (const [rating, topic] of [[0, "files"], [6, "files"], [3, "sales"], [3, "hr"]] as const) expect(await code(send(sam, "text here", rating, topic))).toBe("WF153");
     for (let i = 0; i < 20; i++) await send(sue, `made-up complaint number ${i}`);
-    expect(await code(send(sue, "one more"))).toBe("WF190");
+    expect(await code(send(sue, "one more"))).toBe("WF200");
     await reset();
   });
 });
@@ -73,7 +73,7 @@ describe("the check and the one follow-up question", () => {
     for (const other of [sue, a, bob]) expect(await notices(other)).toEqual([]);
     expect(await checkFeedback(owner(), "owner")).toBe(0);
     await api.member("ws_feedback_answer", sam.token, id, "uploading a sheet fails with an error");
-    expect(await code(api.member("ws_feedback_answer", sam.token, id, "again"))).toBe("WF191");
+    expect(await code(api.member("ws_feedback_answer", sam.token, id, "again"))).toBe("WF201");
     expect(await checkFeedback(owner(), "owner")).toBe(1);
     expect((await dashboard(owner())).feedback[0]!.check).toMatchObject({ result: "clear", kind: "not_working" });
     expect(await notices(sam)).toHaveLength(1);
@@ -144,7 +144,7 @@ describe("the final review", () => {
     const beta = (await mine(b)).find((f) => f.topic === "files")!;
     expect(beta.inReview).toBe(true);
     await api.member("ws_feedback_withdraw", b.token, beta.id);
-    expect(await code(api.member("ws_feedback_withdraw", b.token, beta.id))).toBe("WF191");
+    expect(await code(api.member("ws_feedback_withdraw", b.token, beta.id))).toBe("WF201");
     const files_ = (await top())[0]!;
     expect([files_.counts.companies, files_.counts.items, files_.counts.withdrawnSince]).toEqual([2, 2, 1]);
     expect(JSON.stringify(await dashboard(owner()))).not.toContain("shows an error and stops");
@@ -162,13 +162,13 @@ describe("the final review", () => {
   });
 
   it("is made once for the same feedback, also when two are asked at once; weekly means weekly", async () => {
-    expect(await code(makeReview(owner(), "owner"))).toBe("WF192");
+    expect(await code(makeReview(owner(), "owner"))).toBe("WF202");
     await send(c, "please add a search to the parcel list", 3, "courier");
     const both = await Promise.allSettled([makeReview(owner(), "one"), makeReview(owner(), "two")]);
     expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect((await rows(`SELECT count(*)::int AS n FROM wf.ws_reviews`))[0].n).toBe(2);
     await send(c, "please add dark colours to the home page", 3, "home");
-    expect(await code(makeReview(owner(), "w", "weekly"))).toBe("WF192");
+    expect(await code(makeReview(owner(), "w", "weekly"))).toBe("WF202");
     await db.pool.query(`UPDATE wf.ws_reviews SET made_at = made_at - interval '8 days'`);
     expect((await dashboard(owner())).reviewDue).toBe(true);
     await makeReview(owner(), "w", "weekly");
@@ -188,11 +188,11 @@ describe("the owner's decisions", () => {
     const yes = await decide(owner(), "owner", m!.id, "approve", "worth it");
     expect(await code(decide(owner(), "owner", m!.id, "approve", "again"))).toBe("WF158");
     expect((await dashboard(owner())).lessons.map((l) => [l.agent, l.status])).toEqual([["file_sorter", "queued"]]);
-    expect(await code(undoDecision(owner(), "owner", later))).toBe("WF193");
+    expect(await code(undoDecision(owner(), "owner", later))).toBe("WF203");
     await undoDecision(owner(), "owner", yes);
     expect((await top())[0]!.decision).toMatchObject({ decision: "not_now", reason: "next month" });
     expect((await dashboard(owner())).lessons.map((l) => l.status)).toEqual(["cancelled"]);
-    expect(await code(undoDecision(owner(), "owner", yes))).toBe("WF193");
+    expect(await code(undoDecision(owner(), "owner", yes))).toBe("WF203");
     await undoDecision(owner(), "owner", later);
     expect((await top())[0]!.decision).toBeNull();
     expect((await dashboard(owner())).decisions.map((d) => d.decision)).toEqual([null, null, "approve", "not_now"]);
@@ -207,7 +207,7 @@ describe("the owner's decisions", () => {
     await send(b, "please add a search to the parcel list", 3, "courier");
     await makeReview(owner(), "owner");
     expect((await top()).map((x) => x.topic)).toEqual(["courier"]);
-    expect(await code(decide(owner(), "owner", m!.id, "not_now", "late"))).toBe("WF193");
+    expect(await code(decide(owner(), "owner", m!.id, "not_now", "late"))).toBe("WF203");
     await undoDecision(owner(), "owner", yes);
     await makeReview(owner(), "owner");
     expect((await top()).map((x) => x.topic).sort()).toEqual(["courier", "file_sorter"]);
@@ -247,7 +247,7 @@ describe("what the owner can reach", () => {
     await send(c, "uploading a sheet fails with an error");
     await api.owner("ws_owner_disable_company", "owner", "cora");
     expect((await dashboard(owner())).feedback).toEqual([]);
-    expect(await code(makeReview(owner(), "owner"))).toBe("WF192");
+    expect(await code(makeReview(owner(), "owner"))).toBe("WF202");
     expect((await dashboard(owner())).companies.find((x) => x.id === "cora")!.disabled).toBe(true);
     await api.owner("ws_owner_enable_company", "owner", "cora");
     c.token = await api.signIn("cora", c.email);
@@ -329,7 +329,7 @@ describe("plans and payments", () => {
   });
 });
 
-describe("rollback of 0040", () => {
+describe("rollback of 0042", () => {
   it("removes everything with data in place and applies again", async () => {
     const d = await freshDb({ fromTemplate: false });
     try {
@@ -338,7 +338,7 @@ describe("rollback of 0040", () => {
       const boss = await x.company("roll");
       await x.member("ws_feedback_send", boss.token, 2, "files", "made up text");
       await makeReview(d.pool as pg.Pool, "owner");
-      await migrateDown(d.pool, MIGRATIONS, 1);
+      await migrateDownThrough(d.pool, "feedback_and_payments");
       expect((await d.pool.query(`SELECT count(*)::int AS n FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND proname ~ 'ws_(feedback|owner_review|owner_dashboard|plan|decision)'`)).rows[0].n).toBe(0);
       expect((await d.pool.query(`SELECT count(*)::int AS n FROM pg_class WHERE relnamespace = 'wf'::regnamespace AND relname ~ '^ws_(feedback|reviews|improvement|decisions|plan|payments)'`)).rows[0].n).toBe(0);
       await migrateUp(d.pool, MIGRATIONS);

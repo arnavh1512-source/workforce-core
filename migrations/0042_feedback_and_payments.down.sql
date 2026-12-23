@@ -1,4 +1,4 @@
--- Rollback of 0040. All feedback, reviews, decisions, plans and payments are dropped.
+-- Rollback of 0042. All feedback, reviews, decisions, plans and payments are dropped.
 DROP FUNCTION wf.ws_owner_dashboard();
 DROP FUNCTION wf.ws_owner_payment_record(text, text, bigint, text, text, bigint, text, timestamptz);
 DROP FUNCTION wf.ws_owner_plan_undo(text, bigint);

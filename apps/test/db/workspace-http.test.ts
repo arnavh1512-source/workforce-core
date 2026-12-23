@@ -221,6 +221,12 @@ describe("every signed-in page and action, against other companies and other peo
     "GET ^\\/changes$": { path: "/changes", adminOnly: true },
     "POST ^\\/changes\\/(\\d{1,15})\\/undo$": { path: "/changes/1/undo", adminOnly: true, foreign: "/changes/BETA/undo" },
     "POST ^\\/notices\\/(\\d{1,15})\\/dismiss$": { path: "/notices/1/dismiss" },
+    "GET ^/feedback$": { path: "/feedback" },
+    "POST ^/feedback/preview$": { path: "/feedback/preview" },
+    "POST ^/feedback/send$": { path: "/feedback/send" },
+    preview_answer: { path: "/feedback/1/answer" },
+    answer: { path: "/feedback/1/answer-send", fields: [["text", "x"]], foreign: "/feedback/BETA/answer-send" },
+    withdraw: { path: "/feedback/1/withdraw", foreign: "/feedback/BETA/withdraw" },
   });
   const method = (k: string, path: string) => (k.startsWith("GET") || path === "/changes" || path === "/people" ? "GET" : "POST");
 

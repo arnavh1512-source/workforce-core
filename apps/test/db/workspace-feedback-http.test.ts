@@ -12,7 +12,6 @@ import { ConsoleServer } from "../../../domains/shopify-bi/src/console/server.ts
 import { TestRunner } from "../../../domains/shopify-bi/src/console/test-runs.ts";
 import { ConsoleClient } from "../../../domains/shopify-bi/test/db/console-helpers.ts";
 import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../../../src/db/logins.ts";
-import { rememberResponses } from "../../../src/feedback/raw-response.ts";
 import { WorkspaceServer } from "../../../src/workspace/server.ts";
 import { tokenHash } from "../../../src/workspace/store.ts";
 import { adminConfig, freshDb, tcpTarget, type TestDb } from "../../../test/db/helpers.ts";
@@ -81,7 +80,6 @@ beforeAll(async () => {
   const host = await buildHost(consolePool, clients);
   runner = new TestRunner({ pool: consolePool, host, clients });
   console_ = new ConsoleServer({ pool: consolePool, clients, clientsDir: dir, operator: { username: "owner", passwordHash: await hashPassword(PW) }, host, testRunner: runner, pages: domainPages(consolePool) });
-  rememberResponses(console_.server);
   consoleBase = `http://127.0.0.1:${await console_.listen(0)}`;
   expect(await consoleLoginProblems(consolePool)).toEqual([]);
 

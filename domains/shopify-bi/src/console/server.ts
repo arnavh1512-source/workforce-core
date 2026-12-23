@@ -142,6 +142,10 @@ export class ConsoleServer {
             operator: this.op(c),
             csrf: c.session!.csrf,
             page: (title, body, status = 200) => this.page(c, title, body, status),
+            json: (body) => {
+              c.res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" });
+              c.res.end(JSON.stringify(body));
+            },
             redirect: (to) => this.redirect(c.res, to),
             form: () => this.form(c),
             multipart: async (limit) => {

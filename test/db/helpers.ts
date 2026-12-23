@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { resolve } from "node:path";
 import pg from "pg";
+import { loadMigrations, migrateDown } from "../../src/db/migrate.ts";
 
 export const MIGRATIONS = resolve(import.meta.dirname, "../../migrations");
 /** WF_TEST_TEMPLATE lets separate test runs work side by side on one server. */
@@ -220,4 +221,12 @@ export async function waitPastShortLease(q: pg.Pool | pg.PoolClient, id: string)
     await sleep(20);
   }
   throw new Error(`short lease for ${id} did not expire`);
+}
+
+/** Rolls back the migration of this name and everything after it, wherever it stands in the order. */
+export async function migrateDownThrough(pool: pg.Pool, name: string): Promise<void> {
+  const mine = (await loadMigrations(MIGRATIONS)).find((m) => m.name === name);
+  if (!mine) throw new Error(`no migration named ${name}`);
+  const newest = Number((await pool.query(`SELECT max(version) AS v FROM public.wf_schema_migrations`)).rows[0].v);
+  await migrateDown(pool, MIGRATIONS, newest - mine.version + 1);
 }

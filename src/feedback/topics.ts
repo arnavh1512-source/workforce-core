@@ -1,4 +1,4 @@
-/** The fixed lists (also checked by migration 0040). No department is a topic: it would tell the maker which one a person is in. */
+/** The fixed lists (also checked by migration 0042). No department is a topic: it would tell the maker which one a person is in. */
 export const TOPICS = {
   home: "Home page",
   files: "Files",

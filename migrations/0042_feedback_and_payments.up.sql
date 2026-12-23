@@ -1,4 +1,4 @@
--- 0040: feedback from companies, the owner's review of it, and payments (ADR-0049).
+-- 0042: feedback from companies, the owner's review of it, and payments (ADR-0049).
 --   * Same rules as 0036: wf_member has no table access and every member function
 --     takes the session token's hash first.
 --   * What leaves a company: the masked text, the rating, the topic, the company and
@@ -10,10 +10,10 @@
 --     else: no agent is changed.
 --   * Money is integer paise, INR. No function moves money.
 --   * New error codes:
---       WF190  too much feedback today
---       WF191  not possible for this feedback (already withdrawn or answered, or no question)
---       WF192  there is nothing new to review, or a review was made in the last 7 days
---       WF193  that decision is not possible (old review, already undone or replaced)
+--       WF200  too much feedback today
+--       WF201  not possible for this feedback (already withdrawn or answered, or no question)
+--       WF202  there is nothing new to review, or a review was made in the last 7 days
+--       WF203  that decision is not possible (old review, already undone or replaced)
 -- Rollback: the matching down file. It drops all feedback, reviews, decisions, plans and payments.
 
 CREATE TABLE wf.ws_feedback (
@@ -164,7 +164,7 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM wf.ws_feedback f WHERE f.user_id = me.id AND f.created_at > clock_timestamp() - interval '24 hours') >= 20
      OR (SELECT count(*) FROM wf.ws_feedback f WHERE f.company = me.company AND f.created_at > clock_timestamp() - interval '24 hours') >= 500 THEN
-    RAISE EXCEPTION 'too much feedback today' USING ERRCODE = 'WF190';
+    RAISE EXCEPTION 'too much feedback today' USING ERRCODE = 'WF200';
   END IF;
   INSERT INTO wf.ws_feedback (company, user_id, rating, topic, body) VALUES (me.company, me.id, p_rating, p_topic, v_body) RETURNING id INTO v_id;
   PERFORM wf._ws_audit('workspace_feedback_sent', me.company, jsonb_build_object('feedback', v_id, 'by', me.id));
@@ -200,7 +200,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); f wf.ws_feedback;
 BEGIN
   f := wf._ws_feedback_mine(me, p_id);
-  IF f.withdrawn_at IS NOT NULL THEN RAISE EXCEPTION 'already withdrawn' USING ERRCODE = 'WF191'; END IF;
+  IF f.withdrawn_at IS NOT NULL THEN RAISE EXCEPTION 'already withdrawn' USING ERRCODE = 'WF201'; END IF;
   UPDATE wf.ws_feedback SET withdrawn_at = clock_timestamp() WHERE id = f.id;
   -- What repeated it is checked again, so the complaint is not lost with it.
   UPDATE wf.ws_feedback SET result = NULL, check_reason = NULL, kind = NULL, checked_topic = NULL, duplicate_of = NULL, checked_at = NULL
@@ -216,7 +216,7 @@ BEGIN
   f := wf._ws_feedback_mine(me, p_id);
   v_answer := wf._ws_feedback_text(p_answer);
   IF length(v_answer) NOT BETWEEN 1 AND 2500 THEN RAISE EXCEPTION 'write an answer' USING ERRCODE = 'WF153'; END IF;
-  IF f.withdrawn_at IS NOT NULL OR f.question IS NULL OR f.answer IS NOT NULL THEN RAISE EXCEPTION 'no question is waiting' USING ERRCODE = 'WF191'; END IF;
+  IF f.withdrawn_at IS NOT NULL OR f.question IS NULL OR f.answer IS NOT NULL THEN RAISE EXCEPTION 'no question is waiting' USING ERRCODE = 'WF201'; END IF;
   UPDATE wf.ws_feedback SET answer = v_answer, result = NULL, check_reason = NULL, kind = NULL, checked_topic = NULL, duplicate_of = NULL, checked_at = NULL
    WHERE id = f.id;
   PERFORM wf._ws_audit('workspace_feedback_answered', me.company, jsonb_build_object('feedback', f.id, 'by', me.id));
@@ -273,7 +273,7 @@ BEGIN
   IF p_trigger IS NULL OR p_trigger NOT IN ('request', 'weekly') THEN RAISE EXCEPTION 'unknown trigger' USING ERRCODE = 'WF153'; END IF;
   PERFORM pg_advisory_xact_lock(hashtext('wf.ws_review'));
   IF p_trigger = 'weekly' AND EXISTS (SELECT 1 FROM wf.ws_reviews r WHERE r.made_at > clock_timestamp() - interval '7 days') THEN
-    RAISE EXCEPTION 'a review was made in the last 7 days' USING ERRCODE = 'WF192';
+    RAISE EXCEPTION 'a review was made in the last 7 days' USING ERRCODE = 'WF202';
   END IF;
   v_items := ARRAY(SELECT f.id FROM wf._ws_feedback_visible() f WHERE f.result = 'clear' AND f.kind <> 'praise'
     AND NOT EXISTS (SELECT 1 FROM wf.ws_improvement_items i WHERE i.feedback_id = f.id AND (wf._ws_decision(i.improvement_id)).decision = 'approve')
@@ -281,7 +281,7 @@ BEGIN
   SELECT max(r.id) INTO v_last FROM wf.ws_reviews r;
   IF cardinality(v_items) = 0 OR v_items = ARRAY(SELECT i.feedback_id FROM wf.ws_improvements m JOIN wf.ws_improvement_items i ON i.improvement_id = m.id
        JOIN wf._ws_feedback_visible() f ON f.id = i.feedback_id WHERE m.review_id = v_last ORDER BY i.feedback_id) THEN
-    RAISE EXCEPTION 'there is nothing new to review' USING ERRCODE = 'WF192';
+    RAISE EXCEPTION 'there is nothing new to review' USING ERRCODE = 'WF202';
   END IF;
   INSERT INTO wf.ws_reviews (made_by, trigger) VALUES (p_operator, p_trigger) RETURNING id INTO v_review;
   FOR g IN SELECT f.checked_topic AS topic, f.kind, array_agg(f.id) AS ids FROM wf.ws_feedback f WHERE f.id = ANY (v_items) GROUP BY 1, 2 ORDER BY 1, 2 LOOP
@@ -316,7 +316,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('wf.ws_review'));
   SELECT * INTO m FROM wf.ws_improvements x WHERE x.id = p_improvement;
   IF m.id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
-  IF m.review_id <> (SELECT max(r.id) FROM wf.ws_reviews r) THEN RAISE EXCEPTION 'a newer review replaced this one' USING ERRCODE = 'WF193'; END IF;
+  IF m.review_id <> (SELECT max(r.id) FROM wf.ws_reviews r) THEN RAISE EXCEPTION 'a newer review replaced this one' USING ERRCODE = 'WF203'; END IF;
   IF (wf._ws_decision(m.id)).decision IS NOT DISTINCT FROM p_decision THEN RAISE EXCEPTION 'nothing would change' USING ERRCODE = 'WF158'; END IF;
   INSERT INTO wf.ws_decisions (improvement_id, decision, reason, decided_by) VALUES (m.id, p_decision, v_reason, p_operator) RETURNING id INTO v_id;
   PERFORM wf._ws_audit('workspace_review_decided', '-', jsonb_build_object('decision', v_id, 'improvement', m.id, 'operator', p_operator));
@@ -332,7 +332,7 @@ BEGIN
   SELECT * INTO d FROM wf.ws_decisions x WHERE x.id = p_decision;
   IF d.id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
   -- Only the decision that stands now.
-  IF d.id IS DISTINCT FROM (wf._ws_decision(d.improvement_id)).id THEN RAISE EXCEPTION 'that decision no longer stands' USING ERRCODE = 'WF193'; END IF;
+  IF d.id IS DISTINCT FROM (wf._ws_decision(d.improvement_id)).id THEN RAISE EXCEPTION 'that decision no longer stands' USING ERRCODE = 'WF203'; END IF;
   INSERT INTO wf.ws_decisions (improvement_id, decided_by, undoes) VALUES (d.improvement_id, p_operator, d.id) RETURNING id INTO v_id;
   UPDATE wf.ws_decisions SET undone_by = v_id WHERE id = d.id;
   PERFORM wf._ws_audit('workspace_review_decision_undone', '-', jsonb_build_object('decision', d.id, 'undo', v_id, 'operator', p_operator));

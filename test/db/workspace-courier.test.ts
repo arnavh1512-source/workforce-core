@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
-import { asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
+import { migrateUp } from "../../src/db/migrate.ts";
+import { migrateDownThrough, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { calls, files, newHash } from "./workspace-helpers.ts";
 
 /** Department dashboards and the Courier (0039, ADR-0047). */
@@ -455,8 +455,7 @@ describe("the migration", () => {
   it("goes down and up again", async () => {
     const t = await freshDb();
     try {
-      const newest = Number((await t.pool.query(`SELECT max(version) AS v FROM public.wf_schema_migrations`)).rows[0].v);
-      await migrateDown(t.pool, MIGRATIONS, newest - 38); // the Courier is 0039
+      await migrateDownThrough(t.pool, "workspace_courier");
       expect((await t.pool.query(`SELECT to_regclass('wf.ws_parcels') AS a, (SELECT count(*)::int FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND proname ~ 'parcel|courier|dashboard') AS n`)).rows[0]).toEqual({ a: null, n: 0 });
       await migrateUp(t.pool, resolve(MIGRATIONS));
     } finally {
