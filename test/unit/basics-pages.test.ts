@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { CSS, html, layout } from "../../src/console/html.ts";
+import { sendPage } from "../../src/workspace/courier-pages.ts";
+import { feedbackPage } from "../../src/workspace/feedback-pages.ts";
+import { filePage } from "../../src/workspace/file-pages.ts";
+import { requestPage } from "../../src/workspace/maker-pages.ts";
+import { changesPage, loginPage, signedIn } from "../../src/workspace/pages.ts";
+import type { AgentRequest, Change, Me } from "../../src/workspace/store.ts";
+
+/** Small faults found by using the two sites (basics check, 2026-12-23). */
+const me: Me = { userId: "u", company: "made-co", companyName: "Made Co", email: "a@made.example", name: "Asha", isAdmin: false, csrf: "t", departments: [{ slug: "sales", name: "Sales" }, { slug: "hr", name: "HR" }] };
+
+describe("layout", () => {
+  it("the account button stays inside the top bar, and wide tables scroll on a phone", () => {
+    expect(CSS).toContain("display:flow-root");
+    expect(CSS).toMatch(/@media\(max-width:40rem\)\{table\{display:block;overflow-x:auto\}/);
+  });
+});

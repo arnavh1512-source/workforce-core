@@ -58,7 +58,7 @@ export function table(headers: string[], rows: unknown[][]): Safe {
 
 export const CSS = `
 body{font:14px/1.45 system-ui,sans-serif;margin:0;color:#111;background:#fafafa}
-nav{background:#222;padding:.5rem 1rem}nav a{color:#eee;margin-right:1rem;text-decoration:none}nav form{display:inline;float:right}
+nav{background:#222;padding:.5rem 1rem;display:flow-root}nav a{color:#eee;margin-right:1rem;text-decoration:none}nav form{display:inline;float:right}
 main{max-width:72rem;margin:1rem auto;padding:0 1rem}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem;background:#fff}th,td{border:1px solid #ddd;padding:.3rem .5rem;text-align:left;vertical-align:top}
 th{background:#f0f0f0}.untrusted{background:#fff4d6;border:1px dashed #c90;padding:0 .2rem;white-space:pre-wrap}
@@ -66,7 +66,8 @@ th{background:#f0f0f0}.untrusted{background:#fff4d6;border:1px dashed #c90;paddi
 .warn{background:#fde8e8;padding:.5rem;border-left:4px solid #c00}.ok{background:#e8f6ea;padding:.5rem;border-left:4px solid #090}
 .empty{color:#777}pre{white-space:pre-wrap;background:#fff;border:1px solid #ddd;padding:.5rem}
 form.inline{display:inline}label{display:block;margin:.3rem 0}input[type=text],input[type=password],input[type=number],select,textarea{min-width:16rem}
-button{padding:.3rem .8rem;margin:.2rem}`;
+button{padding:.3rem .8rem;margin:.2rem}
+@media(max-width:40rem){table{display:block;overflow-x:auto}input[type=text],input[type=password],input[type=number],select,textarea{min-width:0;max-width:100%}}`;
 
 export type NavItem = readonly [href: string, label: string];
 
