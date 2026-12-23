@@ -84,29 +84,62 @@ export class WorkspaceStore {
   returnParcel = (session: string, parcel: string, reason: string) => this.call<void>("ws_parcel_return", tokenHash(session), parcel, reason);
   withdrawParcel = (session: string, parcel: string) => this.call<void>("ws_parcel_withdraw", tokenHash(session), parcel);
   undoParcel = (session: string, change: number) => this.call<string>("ws_parcel_undo", tokenHash(session), change);
+
+  // ---- the Inbox, suggestions, questions and the Guide (ADR-0048) ----
+  inbox = (session: string, department: string | null = null) => this.call<Inbox>("ws_inbox", tokenHash(session), department);
+  inboxItem = (session: string, item: string) => this.call<InboxItem>("ws_inbox_item", tokenHash(session), item);
+  inboxPlace = (session: string, item: string, department: string, name: string | null) => this.call<string>("ws_inbox_place", tokenHash(session), item, department, name);
+  inboxRemove = (session: string, item: string) => this.call<void>("ws_inbox_remove", tokenHash(session), item);
+  inboxRestore = (session: string, item: string) => this.call<void>("ws_inbox_restore", tokenHash(session), item);
+  suggestions = (session: string, department: string | null = null) => this.call<Suggestion[]>("ws_suggestions", tokenHash(session), department);
+  acceptSuggestion = (session: string, id: string) => this.call<Suggestion>("ws_suggestion_accept", tokenHash(session), id);
+  declineSuggestion = (session: string, id: string) => this.call<void>("ws_suggestion_decline", tokenHash(session), id);
+  undoSuggestion = (session: string, id: string) => this.call<void>("ws_suggestion_undo", tokenHash(session), id);
+  questions = (session: string) => this.call<{ held: number; questions: Question[] }>("ws_questions", tokenHash(session));
+  answerQuestion = (session: string, id: string, answer: string) => this.call<void>("ws_question_answer", tokenHash(session), id, answer);
+  questionLater = (session: string, id: string) => this.call<void>("ws_question_later", tokenHash(session), id);
+  questionNotNeeded = (session: string, id: string) => this.call<void>("ws_question_not_needed", tokenHash(session), id);
+  agentPanel = (session: string, department: string) => this.call<AgentPanel>("ws_agent_panel", tokenHash(session), department);
+  setFiling = (session: string, department: string, on: boolean) => this.call<void>("ws_agent_permission_set", tokenHash(session), department, "file_sorter", "file_place", on);
+  setQuestionLimit = (session: string, department: string, perDay: number) => this.call<void>("ws_question_limit_set", tokenHash(session), department, perDay);
+  agentCounts = (session: string) => this.call<AgentCounts>("ws_agent_counts", tokenHash(session));
+  guideSearch = (session: string, words: string[]) => this.call<GuideFound>("ws_guide_search", tokenHash(session), words);
 }
 
+export type InboxItem = { id: string; department: string; departmentName: string; chosen: boolean; name: string; kind: string; size: number; addedAt: string; state: "waiting" | "placed" | "removed"; file: string | null; job: string | null; unreadable: string | null; suggestion: string | null; question: string | null };
+export type Inbox = { department: Department | null; items: InboxItem[] };
+export type Suggestion = { id: string; agent: string; kind: "file_place" | "file_send_by_courier"; from: string; to: string; name: string; was: string; item: string; why: string; sureness: "sure" | "unsure"; missing: string[]; state: "waiting" | "accepted" | "declined" | "done" | "undone"; automatic: boolean; createdAt: string; decidedBy: string | null; decidedAt: string | null; file: string | null; parcel: string | null };
+export type Question = { id: string; agent: string; text: string; department: string; item: string; file: string; options: Array<{ slug: string; name: string; mine: boolean }> };
+export type AgentPanel = { department: Department; working: number; filing: boolean; questionLimit: number };
+export type AgentCounts = { suggestions: number; questions: number };
+export type GuideHit = { id: string; title: string; where: string };
+export type GuideFound = { files: GuideHit[]; parcels: GuideHit[]; suggestions: GuideHit[]; questions: GuideHit[]; inbox: GuideHit[] };
+
 /**
- * Why this login may not run the workspace site. It must be a member of
- * wf_member and of no other role, own nothing in wf and have no table rights.
+ * Why this login may not run the workspace site or its agents. It must be a
+ * member of its one role and of no other, own nothing in wf and have no table rights.
  */
-export async function memberLoginProblems(pool: Pool): Promise<string[]> {
+export const memberLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_member", "pnpm workspace:login");
+/** The same for the process that runs the agents: wf_agent and nothing else (ADR-0048). */
+export const agentLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_agent", "pnpm workspace:login wf_workspace_agent agent");
+
+async function roleLoginProblems(pool: Pool, role: "wf_member" | "wf_agent", how: string): Promise<string[]> {
   const r = (
     await pool.query(`
       SELECT current_user AS u, r.rolsuper AS su, r.rolbypassrls AS bypass, r.rolcreaterole AS createrole, r.rolcreatedb AS createdb,
              (SELECT n.nspowner = r.oid FROM pg_namespace n WHERE n.nspname = 'wf') AS owner,
-             COALESCE((SELECT pg_has_role(current_user, m.oid, 'MEMBER') FROM pg_roles m WHERE m.rolname = 'wf_member'), false) AS member,
-             ARRAY(SELECT o.rolname::text FROM pg_roles o WHERE o.rolname NOT IN (current_user, 'wf_member') AND pg_has_role(current_user, o.oid, 'MEMBER') ORDER BY 1) AS others,
+             COALESCE((SELECT pg_has_role(current_user, m.oid, 'MEMBER') FROM pg_roles m WHERE m.rolname = $1), false) AS member,
+             ARRAY(SELECT o.rolname::text FROM pg_roles o WHERE o.rolname NOT IN (current_user, $1) AND pg_has_role(current_user, o.oid, 'MEMBER') ORDER BY 1) AS others,
              ARRAY(SELECT c.relname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                     WHERE n.nspname = 'wf' AND c.relkind IN ('r', 'v', 'm', 'p') AND has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE') ORDER BY 1) AS tables
-        FROM pg_roles r WHERE r.rolname = current_user`)
+        FROM pg_roles r WHERE r.rolname = current_user`, [role])
   ).rows[0] as { u: string; su: boolean; bypass: boolean; createrole: boolean; createdb: boolean; owner: boolean | null; member: boolean; others: string[]; tables: string[] };
-  const fix = "create a login with: pnpm workspace:login";
+  const fix = `create a login with: ${how}`;
   if (r.su) return [`${r.u} is a superuser; ${fix}`];
   const out: string[] = [];
   if (r.bypass || r.createrole || r.createdb) out.push(`${r.u} can bypass row security, create roles or create databases; ${fix}`);
   if (r.owner) out.push(`${r.u} owns the wf schema; ${fix}`);
-  if (!r.member) out.push(`${r.u} is not a member of wf_member; ${fix}`);
+  if (!r.member) out.push(`${r.u} is not a member of ${role}; ${fix}`);
   if (r.others.length) out.push(`${r.u} is also a member of ${r.others.slice(0, 5).join(", ")}; ${fix}`);
   if (r.tables.length) out.push(`${r.u} has rights on tables (${r.tables.slice(0, 5).join(", ")}); ${fix}`);
   return out;

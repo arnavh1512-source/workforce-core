@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
+import { maskAll } from "./extract.ts";
+import { readAndMask } from "./read-file.ts";
 import { newDataKey, openBlob, readKeyRing, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
 import { tokenHash, type Department } from "./store.ts";
@@ -69,13 +71,31 @@ export class WorkspaceFiles {
     return this.call<string>("ws_file_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content);
   }
 
+  /**
+   * Puts a file in the person's Inbox (ADR-0048): encrypted like any file, with
+   * its masked text for the File Sorter. `department` null: dropped on the home page.
+   */
+  async addToInbox(session: string, department: string | null, name: string, data: Buffer): Promise<string> {
+    if (data.length > MAX_FILE_BYTES) throw new FileTooLarge("a file is 20 MB at most");
+    const kind = fileKind(name, data);
+    const read = await readAndMask(kind, data);
+    const { company, version, key } = await this.dataKey(session);
+    const blob = randomUUID();
+    const sealed = sealBlob(key, company, blob, version, data);
+    const safeName = maskAll(name.trim()) ?? `file.${kind}`;
+    return this.call<string>("ws_inbox_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content, safeName.slice(0, 300), read.text, read.unreadable);
+  }
+
+  /** An Inbox file in the clear, for the person who added it. */
+  openItem = (session: string, item: string) => this.opened("ws_inbox_content", session, item);
+
   /** The content in the clear. For an admin from outside the department the database records this. */
   open = (session: string, file: string) => this.opened("ws_file_content", session, file);
 
   /** A parcel's snapshot in the clear, for the receiving department only (ADR-0047). */
   openParcel = (session: string, parcel: string) => this.opened("ws_parcel_content", session, parcel);
 
-  private async opened(fn: "ws_file_content" | "ws_parcel_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
+  private async opened(fn: "ws_file_content" | "ws_parcel_content" | "ws_inbox_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
     const r = (
       await this.pool.query<{ company: string; blob_id: string; key_version: number; wrapped: Buffer; master_version: number; nonce: Buffer; content: Buffer; name: string; kind: Kind }>(
         `SELECT * FROM wf.${fn}($1, $2)`, [tokenHash(session), id])
