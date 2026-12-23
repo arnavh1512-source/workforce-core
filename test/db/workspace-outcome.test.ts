@@ -183,6 +183,16 @@ describe("carrying, exactly once", () => {
     expect(await mk.frontDesk("nosite")).toBe("no company");
   });
 
+  it("a claim that outlived a return delivers nothing, even when the work is handed again", async () => {
+    await mk.frontDesk("acme", "2026-11-30", { byReason: {} });
+    const j = (await mk.dash.claim())!;
+    expect(await mk.dash.back(j)).toBe("returned");
+    await mk.frontDesk("acme", "2026-11-30");
+    expect(await mk.dash.deliver(j)).toEqual({ state: "waiting" });
+    expect(await count("ws_results")).toBe(0);
+    expect(await mk.dash.run()).toEqual(["delivered"]);
+  });
+
   it("obeys the stop button and carries on after the start", async () => {
     await mk.draft("acme");
     await mk.draft("beta");
@@ -280,6 +290,8 @@ describe("who sees what", () => {
   it("notices go to the department, or to admins when only they may see, and never name the work", async () => {
     const texts = async (w: Who) => (await notices(w)).map((n) => n.text).sort();
     expect(await texts(sam)).toEqual(["A new result from Sales is in Outcome."]);
+    // A department with people of its own tells them, not every admin.
+    expect((await notices(boss)).filter((n) => n.kind === "result_new")).toEqual([]);
     expect(await texts(hana)).toEqual(["A new result from HR is in Outcome."]);
     expect(await texts(fay)).toEqual(["A new result from Finance is in Outcome."]);
     expect(await texts(olive)).toEqual([]);
@@ -509,6 +521,8 @@ describe("ask for work and regular work", () => {
     const id = await m("ws_ask", sam, "sales", "q");
     expect(await code(m("ws_ask_cancel", hana, id))).toBe("WF151");
     expect(await code(m("ws_ask_cancel", beta, id))).toBe("WF151");
+    const sue = await api.person(boss, "sue", ["sales"]);
+    expect(await code(m("ws_ask_cancel", sue, id))).toBe("WF152");
     await m("ws_ask_cancel", sam, id);
     expect(await code(m("ws_ask_cancel", sam, id))).toBe("WF259");
     for (let i = 0; i < 20; i++) await m("ws_ask", sam, "sales", `q${i}`);

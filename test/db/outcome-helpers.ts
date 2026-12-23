@@ -14,7 +14,7 @@ export function makers(pool: pg.Pool) {
   async function diagnosis(company: string, o: Diag = {}): Promise<{ report: string; finding: string; source: number; record: number }> {
     const run = randomUUID(), result = randomUUID();
     const source = Number((await one(`INSERT INTO wf.diag_sources (project_id, tool, file_name, sha256, bytes, rows_read, imported_by)
-      VALUES ($1, 'read_bank', 'bank.csv', $2, 10, 1, 'test') RETURNING id`, [company, createHash("sha256").update(randomUUID()).digest("hex")])).id);
+      VALUES ($1, 'read_bank', $3, $2, 10, 1, 'test') RETURNING id`, [company, createHash("sha256").update(randomUUID()).digest("hex"), o.files?.[0] ?? "bank.csv"])).id);
     const record = Number((await one(`INSERT INTO wf.diag_records (project_id, source_id, row_no, type, data) VALUES ($1, $2, 1, 'transaction', '{"amount": 4500000, "party": "Demo Traders"}') RETURNING id`, [company, source])).id);
     await pool.query(`INSERT INTO wf.diag_results (id, project_id, run_id, tool, content) VALUES ($1, $2, $3, 'compute_duplicate_payments', $4)`,
       [result, company, run, { calc: { inputs: [] }, figures: [{ key: "twice", label: "Paid twice", value: 4500000, unit: "paise", recordIds: [record] }] }]);

@@ -107,10 +107,12 @@ describe("what the owner sees of a company", () => {
   it("nothing of a company is decided from the console", async () => {
     await c.get("/companies/acme");
     const s = seeded.acme;
+    // The real hash: only the refusal for a company stands between this and an approval.
+    const hash = (await db.pool.query(`SELECT content_hash FROM wf.sales_drafts WHERE id = $1`, [s.draft])).rows[0].content_hash as string;
     const posts: Array<[string, Record<string, string>]> = [
       [`/approvals/${s.approval}/decide`, { note: "n" }], [`/approvals/${s.approval}/approve`, { content_hash: "a".repeat(64) }],
       [`/approvals/${s.approval}/reject`, { reason: "r" }], [`/approvals/${s.approval}/edit`, {}],
-      [`/sales/drafts/${s.draft}/decide`, { decision: "approve", hash: "x" }], [`/sales/drafts/${s.draft}/sent`, {}],
+      [`/sales/drafts/${s.draft}/decide`, { decision: "approve", hash }], [`/sales/drafts/${s.draft}/sent`, {}],
       [`/sales/leads/${s.lead}/outcome`, { outcome: "won" }], [`/sales/leads/${s.lead}/dnc`, { kind: "phone", reason: "r" }],
       [`/sales/leads/${s.lead}/erase`, { fingerprint: "f", reason: "r" }],
       ["/test-runs", { client: "acme", weekStart: "2026-12-14" }],
