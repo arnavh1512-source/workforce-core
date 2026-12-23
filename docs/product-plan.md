@@ -40,7 +40,7 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 21. **Sign-in with a fingerprint** (2026-12-23): passkeys on the companies' site and the owner's dashboard. On a computer without a sensor the browser shows a QR code to scan with a nearby phone. Fingerprints never reach us. The password stays as a backup at first, with one-time backup codes, a device list, and a new check before big actions. The web address must be final before the first company joins, because passkeys belong to it.
 
-22. **Late monthly payments** (2026-12-23): a friendly reminder on the due date, another after 4 days, and after 7 days the company's custom agents pause. Files, people and the rest of the workspace stay open. When it is paid, they go on by themselves. Nobody is paused if our own payment check is not working. The owner can give a company more time.
+22. **Late monthly payments** (2026-12-23): a friendly reminder on the due date, another after 4 days, and after 7 days the company's custom agents pause. Files, people and the rest of the workspace stay open. When it is paid, they go on by themselves. Nobody is paused if our own payment check is not working. The owner can give a company more time. A company's month starts on the day it joins, so everyone always pays a full month.
 23. **Refunds** (2026-12-23): a refund of an agent's setup fee pauses that agent at once.
 
 ## Steps
