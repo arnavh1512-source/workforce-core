@@ -36,6 +36,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 19. **The Agent Maker** (2026-12-23): an agent whose only work is making agents for companies. The company explains what the agent is, how it works and what it may touch. It gets a quote. Nothing is made until the payment has arrived, and the database enforces that. The agent gets only the rights the company confirmed, and only that company can see it.
 
+20. **Main characters of the owner's town** (2026-12-23), all original designs: Ryo, a martial-arts hero, is the owner; Kaito, a spirit swordsman, is the Trainer; Noct, a dramatic mastermind, is the Feedback Agent; Mochi, a slime, follows the owner and is also the first screen crawler. Characters from existing anime are not used, because this product is sold.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
