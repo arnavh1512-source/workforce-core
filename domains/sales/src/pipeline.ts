@@ -183,9 +183,16 @@ export class SalesPipeline {
     return out;
   }
 
+  /** The lead is owned for as long as its runs may take (ADR-0045): a second worker must not take it over mid-run. */
+  private leadTtl(...roles: Role[]): number {
+    const attempts = this.d.maxDraftAttempts ?? 2;
+    const seconds = roles.reduce((n, r) => n + (this.d.definitions[r].timeoutMs / 1000) * (r === "drafter" || r === "reviewer" ? attempts : 1), 0);
+    return Math.min(3600, Math.ceil(seconds) + 60); // 3600 is the database's limit
+  }
+
   /** One owner per lead: another worker holding it means "busy", never a second pass. */
   private async owned(leadId: string): Promise<LeadOutcome> {
-    const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, 300);
+    const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, this.leadTtl("researcher", "drafter", "reviewer"));
     if (fence === null) return { leadId, outcome: "busy" };
     try {
       if (this.capped) return { leadId, outcome: "spend_cap", detail: this.capped };
@@ -260,7 +267,7 @@ export class SalesPipeline {
         out.push({ leadId, planned: null, why: this.capped });
         continue;
       }
-      const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, 120);
+      const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, this.leadTtl("followup-planner"));
       if (fence === null) {
         out.push({ leadId, planned: null, why: "busy" });
         continue;

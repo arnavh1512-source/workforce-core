@@ -1,6 +1,6 @@
 {
   "id": "planner",
-  "version": 4,
+  "version": 5,
   "role": "planner",
   "description": "Proposes a task graph for an objective. The orchestrator validates and persists it; the planner never does.",
   "instructionsFile": "instructions/planner.md",
@@ -323,7 +323,7 @@
     "maxOutputTokens": 32000,
     "maxCostUsd": 0.75
   },
-  "timeoutMs": 120000,
+  "timeoutMs": 600000,
   "evaluationCriteria": [
     {
       "id": "schema-valid",

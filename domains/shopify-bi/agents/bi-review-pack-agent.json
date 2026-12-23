@@ -1,6 +1,6 @@
 {
   "id": "bi-review-pack-agent",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "Drafts the monthly review pack for one client: the monthly report (artifact \"report\"), a month-over-month comparison, and draft-only proposals (win-back, cart reminders, reorder). Sends nothing.",
   "instructionsFile": "instructions/review-pack-agent.md",
@@ -276,7 +276,7 @@
     "maxOutputTokens": 40000,
     "maxCostUsd": 1.0
   },
-  "timeoutMs": 300000,
+  "timeoutMs": 600000,
   "evaluationCriteria": [
     {
       "id": "schema-valid",

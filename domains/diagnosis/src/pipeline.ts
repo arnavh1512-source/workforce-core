@@ -39,6 +39,8 @@ import { checkFinding, checkReport, type CheckContext, type CheckResult } from "
 export const MAX_CONCURRENCY = 6;
 export const MAX_ANALYSTS = 4;
 export const RUN_SCOPE = "diag_run";
+/** The run is renewed between steps; one step can be four analysts one after another, or two long attempts (ADR-0045). */
+export const RUN_TTL_SECONDS = 2700;
 const AGENTS_DIR = join(import.meta.dirname, "../agents");
 
 export type Ownership = {
@@ -121,11 +123,11 @@ export class DiagnosisPipeline {
 
   async run(q: DiagnosisRequest): Promise<DiagnosisOutcome> {
     const o = this.d.ownership;
-    const fence = await o.ownClaim(RUN_SCOPE, this.d.project, "run", this.d.owner, 900);
+    const fence = await o.ownClaim(RUN_SCOPE, this.d.project, "run", this.d.owner, RUN_TTL_SECONDS);
     if (fence === null) return { status: "busy" };
     try {
       return await this.owned(q, async () => {
-        if (!(await o.ownRenew(RUN_SCOPE, this.d.project, "run", this.d.owner, fence, 900))) throw new Error("this run lost its ownership; another worker has it");
+        if (!(await o.ownRenew(RUN_SCOPE, this.d.project, "run", this.d.owner, fence, RUN_TTL_SECONDS))) throw new Error("this run lost its ownership; another worker has it");
       });
     } finally {
       await o.ownRelease(RUN_SCOPE, this.d.project, "run", this.d.owner, fence);

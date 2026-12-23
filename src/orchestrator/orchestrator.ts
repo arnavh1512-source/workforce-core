@@ -123,7 +123,7 @@ export class Orchestrator {
   /** Add-on D: the fingerprint of the verifier's rules as they were when this orchestrator started. */
   readonly rulesAtStart: string;
   constructor(o: OrchestratorOptions) {
-    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), reviewTimeoutMs: REVIEW_TIMEOUT_MS, ...o, honeytokens: o.honeytokens ?? guardLoader(o.queue) };
+    this.o = { plannerId: "planner", defaultTaskAgent: "worker", maxPlanningAttempts: 2, verifierId: "verifier", observers: [], shadowVerifier: false, checks: new Map(), ...o, reviewTimeoutMs: o.reviewTimeoutMs ?? Math.max(REVIEW_TIMEOUT_MS, (o.definitions.get(o.verifierId ?? "verifier")?.timeoutMs ?? 0) + 30_000), honeytokens: o.honeytokens ?? guardLoader(o.queue) };
     // Add-on D: private copies, so a caller changing its maps later cannot change the judge.
     this.o.definitions = new Map(this.o.definitions);
     this.o.checks = new Map(this.o.checks);

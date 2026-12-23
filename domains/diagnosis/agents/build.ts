@@ -90,14 +90,14 @@ const MODELS: Record<Role, { tier: "medium" | "large"; model: string; normalRunU
 export function definition(role: Role): Record<string, unknown> {
   const m = MODELS[role];
   return {
-    id: `diagnosis-${role}`, version: 2, role: "worker",
+    id: `diagnosis-${role}`, version: 3, role: "worker",
     description: `Diagnosis ${role}: reads one client's records and results and submits; it holds no tool that writes, sends or pays.`,
     instructionsFile: `instructions/${role}.md`,
     model: { provider: "anthropic", tiers: { [m.tier]: m.model }, defaultTier: m.tier, maxOutputTokensPerCall: 8000 },
     tools: TOOLS[role], permissions: ["diagnosis:read"], stepType: role === "synthesiser" ? "client_text" : "judgment",
     effort: "medium", normalRunUsd: m.normalRunUsd,
     inputSchema: jsonSchema(INPUTS[role]), outputSchema: jsonSchema(OUTPUTS[role]),
-    limits: { maxTurns: 12, maxToolCalls: 20, maxInputTokens: 150000, maxOutputTokens: 32000, maxCostUsd: m.maxCostUsd }, timeoutMs: 180000,
+    limits: { maxTurns: 12, maxToolCalls: 20, maxInputTokens: 150000, maxOutputTokens: 32000, maxCostUsd: m.maxCostUsd }, timeoutMs: 600000,
     evaluationCriteria: [{ id: "schema-valid", description: "Output matches the result schema.", method: "schema" }],
   };
 }

@@ -105,7 +105,7 @@ export class Responder {
     // 2. Silence for a customer who opted out.
     if (conv.optedOut) return { kind: "ignored_opted_out" };
     // 3. One owner per lead.
-    const fence = await this.d.ownership.ownClaim("lead", m.clientId, conv.id, this.d.owner, 60);
+    const fence = await this.d.ownership.ownClaim("lead", m.clientId, conv.id, this.d.owner, Math.ceil(this.d.definition.timeoutMs / 1000) + 30);
     if (fence === null) return { kind: "busy" };
     try {
       return await this.handleOwned(m, conv.id);

@@ -1,6 +1,6 @@
 {
   "id": "sales-drafter",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "Writes one short outreach draft for a lead, from its audit, its facts and the owner's offer. Draft only: a person approves and sends it themselves.",
   "instructionsFile": "instructions/sales-drafter.md",
@@ -205,7 +205,7 @@
     "maxOutputTokens": 16000,
     "maxCostUsd": 0.3
   },
-  "timeoutMs": 120000,
+  "timeoutMs": 300000,
   "evaluationCriteria": [
     {
       "id": "schema-valid",

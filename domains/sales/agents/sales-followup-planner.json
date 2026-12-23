@@ -1,6 +1,6 @@
 {
   "id": "sales-followup-planner",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "For a lead the owner contacted with no reply, proposes whether and when to follow up once. Code enforces the limits (at most 2 follow-ups, at least 4 days apart, never after a no).",
   "instructionsFile": "instructions/sales-followup-planner.md",
@@ -71,7 +71,7 @@
     "maxOutputTokens": 16000,
     "maxCostUsd": 0.25
   },
-  "timeoutMs": 120000,
+  "timeoutMs": 300000,
   "evaluationCriteria": [
     {
       "id": "schema-valid",

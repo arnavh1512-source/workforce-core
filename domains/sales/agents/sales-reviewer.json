@@ -1,6 +1,6 @@
 {
   "id": "sales-reviewer",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "Reads a draft, its check results and the lead, and says whether it is ready for the owner or needs a revision. It cannot approve or send anything.",
   "instructionsFile": "instructions/sales-reviewer.md",
@@ -157,7 +157,7 @@
     "maxOutputTokens": 16000,
     "maxCostUsd": 0.25
   },
-  "timeoutMs": 120000,
+  "timeoutMs": 300000,
   "evaluationCriteria": [
     {
       "id": "schema-valid",

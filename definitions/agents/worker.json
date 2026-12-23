@@ -1,6 +1,6 @@
 {
   "id": "worker",
-  "version": 4,
+  "version": 5,
   "role": "worker",
   "description": "Does one self-contained piece of work and returns a compact result.",
   "instructionsFile": "instructions/worker.md",
@@ -254,7 +254,7 @@
     "maxOutputTokens": 32000,
     "maxCostUsd": 0.75
   },
-  "timeoutMs": 300000,
+  "timeoutMs": 600000,
   "evaluationCriteria": [
     {
       "id": "schema-valid",
