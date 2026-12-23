@@ -54,7 +54,7 @@ function hair(k, o, T) {
   const fringe = s0.fringe || [[-0.46, 1.9, 0.19], [-0.24, 2.02, 0.2], [0.02, 1.96, 0.21], [0.27, 2.04, 0.2], [0.48, 1.92, 0.18]];
   for (const [x, tip, r] of fringe) lock([x * 0.72, 2.45, onHead(x * 0.72, 2.3, 0.0)], [x, tip, onHead(x, tip, 0.075)], r, 0.42);
   // side locks framing the face
-  for (const s of [-1, 1]) lock([s * 0.62, 2.22, 0.2], [s * 0.64, style === 'short' || style === 'boss' || style === 'spike' ? 1.74 : 1.28, 0.3], 0.16, 0.6);
+  for (const s of [-1, 1]) lock([s * 0.62, 2.22, 0.2], [s * 0.64, ['short', 'boss', 'spike', 'wind', 'tail'].includes(style) ? 1.74 : 1.28, 0.3], 0.16, 0.6);
   // the bright ring of light on top
   for (let i = -4; i <= 4; i++) { const a = i * 0.22, y = 2.4 + (i % 2) * 0.022; k.add(ball(6, 4), lite(c, 0.62), { p: [Math.sin(a) * 0.53, y, Math.cos(a) * 0.485 + 0.012], r: [-0.85, a, 0], s: [0.072, 0.026 + (i % 2 ? 0 : 0.014), 0.02], bone: h, glow: 0.15 }); }
   if (style === 'bob') {
@@ -77,6 +77,17 @@ function hair(k, o, T) {
     for (const x of [-0.45, -0.15, 0.15, 0.45]) lock([x, 1.7, -0.42], [x * 1.4, 0.82, -0.5], 0.26, 0.55, c, B.hair);
   } else if (style === 'boss') {
     lock([-0.25, 2.36, 0.34], [0.62, 2.34, 0.42], 0.24, 0.7); lock([-0.3, 2.46, 0.2], [0.55, 2.58, 0.1], 0.2, 0.7);
+  } else if (style === 'wind') { // swept all one way by the wind, with one bright streak
+    for (const [a, b, r, col] of [[[0.3, 2.36, 0.25], [-0.95, 2.62, 0.3], 0.26, c], [[0.35, 2.45, 0], [-0.85, 3.02, -0.05], 0.27, c], [[0.2, 2.48, -0.2], [-0.45, 3.12, -0.45], 0.25, c], [[0.4, 2.3, -0.3], [-0.2, 2.55, -1.15], 0.3, c], [[0.2, 2.5, 0.2], [-0.55, 2.9, 0.42], 0.15, s0.streak], [[0.45, 2.2, 0], [0.92, 2.5, -0.1], 0.2, c]]) lock(a, b, r, 0.62, col, B.hair);
+    lock([0.2, 2.44, 0.45], [-0.5, 2.06, 0.66], 0.13, 0.4, s0.streak);
+  } else if (style === 'tail') { // swept back and tied
+    for (const x of [-0.34, 0, 0.34]) lock([x, 2.42, 0.34], [x * 1.3, 2.62, -0.62], 0.2, 0.55);
+    k.add(torus(0.12, 0.06, 6, 12), '#ffd9a0', { p: [0, 2.14, -0.72], r: [0.3, 0, 0], bone: h });
+    lock([0, 2.14, -0.76], [0.1, 1.2, -1.02], 0.2, 0.7, c, B.hair); lock([0, 2.14, -0.76], [-0.3, 1.45, -1.0], 0.13, 0.7, deep, B.hair);
+  } else if (style === 'veil') { // smooth, one side falling over an eye
+    lock([-0.1, 2.5, 0.42], [0.48, 1.52, 0.7], 0.3, 0.3); lock([-0.2, 2.46, 0.45], [0.66, 1.72, 0.55], 0.22, 0.3, lite(c, 0.2));
+    k.add(ball(14, 10), deep, { p: [0, 1.82, -0.3], s: [0.72, 0.62, 0.48], bone: h });
+    for (const s of [-1, 1]) lock([s * 0.55, 2.1, -0.25], [s * 0.66, 1.15, -0.2], 0.24, 0.6, c, B.hair);
   } else if (style === 'short') {
     for (const [x, tx, ty] of [[-0.2, -0.56, 2.72], [0.12, 0.2, 2.86], [0.34, 0.72, 2.6]]) lock([x, 2.34, 0], [tx, ty, -0.06], 0.2, 0.6);
     for (const s of [-1, 1]) lock([s * 0.5, 1.95, -0.3], [s * 0.82, 1.55, -0.36], 0.18, 0.6);
@@ -91,6 +102,7 @@ function uniform(k, o, T) {
     for (const s of [-1, 1]) k.add(rbox(0.09, 0.4, 0.04, 0.015), lite(c, 0.45), { p: [s * 0.14, 1.0, 0.33], r: [-0.34, s * 0.3, s * -0.34], bone: B.torso });
     k.add(puck(0.055, 0.03, 0.01, 8), '#ffd23d', { p: [0.21, 0.92, 0.3], r: [PI / 2 - 0.3, 0, 0], bone: B.torso, gloss: 0.6 });
   }
+  s0.extra?.(k, o, T);
   if (s0.skirt) k.add(lathe([[0.55, 0.36], [0.5, 0.46], [0.43, 0.6], [0.4, 0.7]], 16), s0.skirt, { s: [1, 1, 0.9], bone: B.hips, top: lite(s0.skirt, 0.2) });
 }
 
@@ -102,12 +114,6 @@ export function createChar(spec) {
 }
 
 export const SKINS = ['#ffe3cd', '#ffd3ac', '#e0a476', '#a96e48'];
-export const CAST = {
-  fumi: { name: 'Fumi', title: 'Feedback Agent', hair: '#22b8f0', cut: 'bob', eyes: '#ff4f9c', skin: SKINS[0], shirt: '#ffffff', tie: '#ff3f80', skirt: '#2a5fc4', glasses: '#c2245f', scale: 1.2 },
-  tam: { name: 'Tam', title: 'Trainer', hair: '#ff4a26', cut: 'spike', eyes: '#f0a000', skin: SKINS[2], shirt: '#e3132a', tie: '#ffffff', gear: ['whistle', 'sweatband'], accent: '#ffffff', pants: '#7a0f1c', scale: 1.24, fringe: [[-0.42, 2.1, 0.19], [-0.14, 2.16, 0.19], [0.14, 2.08, 0.2], [0.42, 2.14, 0.19]] },
-  bruno: { name: 'Bruno', title: 'The boss', hair: '#8f97b8', cut: 'boss', eyes: '#2f78e0', skin: SKINS[1], shirt: '#ffffff', tie: '#e8333a', role: 'boss', glasses: '#22263a', scale: 1.2, fringe: [[-0.42, 2.22, 0.2], [-0.14, 2.26, 0.2], [0.16, 2.24, 0.2], [0.44, 2.18, 0.18]] },
-  kin: { name: 'Kin', title: 'Payments keeper', hair: '#ffcb1f', cut: 'twin', eyes: '#0fae78', skin: SKINS[0], shirt: '#108a60', tie: '#ffd23d', skirt: '#0a5741', ribbon: '#0fae78', scale: 1.2 },
-};
 const HAIRS = ['#ff6fae', '#7a55ff', '#22c58a', '#3b2a66', '#ff9a2e', '#46c0ff', '#b8503a', '#f4f0ff', '#2a2438', '#ff5f6d'];
 const EYES = ['#2f9bff', '#ff4f9c', '#12b886', '#8a5cff', '#e07a10', '#d9355a'];
 const CUTS = ['twin', 'short', 'bob', 'spike', 'pony', 'long'];

@@ -1,174 +1,233 @@
-// Everything over the town: name boards, speech bubbles, story-game talking panels and the text list.
-// All text from outside is written with textContent, never as markup.
-import { CAST } from './chars.js';
+// Everything on top of the town, in the same places and with the same class names as the company town (town.css),
+// dressed for anime by anime.css: header with live counts, clock, face buttons, cards that need you, the chat, the
+// building buttons, the side panel, name boards and speech bubbles. Outside text is only ever set as text.
+import { Vector3 } from 'three';
 
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const $ = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v; else if (k in e && k !== 'list' && k !== 'form') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c); return e; };
+const svg = (d, w = 2.4) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  pause: svg('<path d="M8 5v14M16 5v14"/>', 3.4), play: svg('<path d="M8 5l11 7-11 7z" fill="currentColor"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>', 2.8), send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 2.8),
+  sun: svg('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/>'),
+  sound: svg('<path d="M4 9.500v5h3.500L13 19V5L7.500 9.500z"/><path d="M16.500 9a4 4 0 0 1 0 6M19 6.500a7.500 7.500 0 0 1 0 11"/>'), mute: svg('<path d="M4 9.500v5h3.500L13 19V5L7.500 9.500z"/><path d="M16.500 9.500l5 5M21.500 9.500l-5 5"/>'),
+  chat: svg('<path d="M4 6.5A2.5 2.5 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v7a2.500 2.500 0 0 1-2.500 2.500H11l-5 4v-4A2.500 2.500 0 0 1 4 13.500z"/>'),
+  office: svg('<path d="M4 7h16v11H4zM4 7l8 6 8-6"/>'), hall: svg('<path d="M3 10l9-6 9 6M6 10v9h12v-9M10 19v-5h4v5"/>'), coin: svg('<circle cx="12" cy="12" r="9"/><path d="M8.500 7.500h7M8.500 10.500h7M10 7.500c5 0 5 6 0 6H8.500l5.500 4.500"/>'), tower: svg('<path d="M7 21l2-13h6l2 13M8 8l4-6 4 6M12 12v3"/>'),
+  company: svg('<path d="M4 20V8l8-5 8 5v12zM9 20v-5h6v5M8 11h2M14 11h2"/>'), map: svg('<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"/>'), list: svg('<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>', 2.8),
+};
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
+const STATUS = { arrived: 'Just arrived', carried: 'On its way', queued: 'Waiting to be checked', checked: 'Checked, in the folder', trained: 'Studied', delivered: 'In your final review' };
+/** The key characters' buttons, then two places that are not built yet. */
+const PLANNED = [{ id: 'help', title: 'Help Agent', color: '#8b86a8', does: 'Companies will message you through it when something goes wrong.' }, { id: 'maker', title: 'Agent Maker', color: '#8b86a8', does: 'It will quote new agents to companies, and build only after payment arrives.' }];
+const ORDER = ['owner', 'trainer', 'feedback', 'companion', 'pay'];
+const PLACES = { feedback: ['Feedback', I.office, 'feedback'], trainer: ['Trainer', I.hall, 'trainer'], pay: ['Payments', I.coin, 'pay'], owner: ['You', I.tower, 'owner'] };
 
-export function createUI({ sim, app }) {
-  const over = document.getElementById('over'), dlg = document.getElementById('dlg'), dock = document.getElementById('dock'), toastBox = document.getElementById('toast'), liveBox = document.getElementById('live');
-  const tags = new Map(), bubbles = [];
-  let open = null, undo = null, toastT = 0;
+export function createUI({ sim, world, root, over, app }) {
+  const phone = () => innerWidth <= 720, later = (f) => setTimeout(f, 0), H = sim.heroes, N = (k) => H[k].name;
+  // ---- header ------------------------------------------------------------------------------------------------------------
+  const num = {}; const stat = (k, label, btn) => $('li', {}, $(btn ? 'button' : 'div', { class: 'n', type: btn ? 'button' : undefined, onclick: btn }, (num[k] = $('b', {}, '0')), (num[k + 'L'] = $('span', {}, label))));
+  const cname = $('input', { id: 'cname', class: 'field', maxLength: 28, placeholder: 'New company name', 'aria-label': 'New company name', autocomplete: 'off' });
+  const form = $('form', { class: 'add', onsubmit: (e) => { e.preventDefault(); const v = cname.value.trim(); if (!v) return; const id = sim.ui.add(v); cname.value = ''; cname.blur(); if (id) toast(sim.byId(id).name + ' moved into town', () => sim.ui.remove(id)); else toast('The town is full.'); } }, cname, $('button', { class: 'btn go', type: 'submit' }, 'Add company'));
+  const demoLine = $('p', { class: 'demo' }, 'Only you see this. Example data until it is connected.');
+  const head = $('header', { class: 'head card' }, $('h1', {}, 'Owner Town'), demoLine,
+    $('ul', { class: 'counts', 'aria-label': 'Right now' }, stat('companies', 'companies'), stat('playing', 'playing'), stat('bringing', 'bringing'), stat('waiting', 'need you', () => show('review'))), form);
+  const pauseBtn = $('button', { class: 'round', type: 'button', onclick: () => app.setPaused(!app.paused) });
+  const soundBtn = $('button', { class: 'round', type: 'button', onclick: () => { app.sound.set(!app.sound.on); drawSound(); if (app.sound.on) app.sound.play('chime'); } });
+  function drawSound() { const on = app.sound.on; soundBtn.innerHTML = on ? I.sound : I.mute; soundBtn.setAttribute('aria-pressed', String(on)); soundBtn.setAttribute('aria-label', 'Sound'); soundBtn.title = on ? 'Sound is on' : 'Sound is off'; }
+  drawSound();
+  const slider = $('input', { type: 'range', min: 0, max: 24, step: 0.1, oninput: () => app.setHour(+slider.value % 24) }), clockOut = $('output', {}, '');
+  const clock = $('div', { class: 'clock card' }, $('button', { class: 'round timebtn', type: 'button', html: I.sun, 'aria-label': 'Time of day', onclick: (e) => { const o = clock.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); } }), pauseBtn, soundBtn, $('label', {}, $('span', { class: 'sr' }, 'Time of day'), slider, clockOut),
+    app.packs && $('select', { class: 'field cast', 'aria-label': 'Characters', onchange: (e) => app.choose(e.target.value) }, app.packs.map(([v, t]) => $('option', { value: v, selected: v === app.pack }, t))));
+  const face = (k, cls = 'face s') => $('span', { class: cls }, $('img', { src: app.portrait(k), alt: '' }));
+  const starBtns = $('nav', { class: 'stars card', 'aria-label': 'Your characters' },
+    ORDER.map((k) => { const b = $('button', { class: 'star', type: 'button', 'data-star': k, onclick: () => app.show('agent', k) }, face(k), $('span', {}, N(k))); b.style.setProperty('--c', H[k].color); return b; }),
+    PLANNED.map((p) => { const b = $('button', { class: 'star planned', type: 'button', 'aria-label': `${p.title}, planned`, onclick: () => show('planned', p.id) }, $('span', { class: 'face s' }, '?'), $('span', {}, p.id === 'help' ? 'Help' : 'Maker')); b.style.setProperty('--c', p.color); return b; }));
 
-  // ---- name boards -----------------------------------------------------------------------------------------------------
-  function tag(key, make) { let t = tags.get(key); if (!t) { const b = el('button', 'tag'); b.type = 'button'; over.append(b); t = { el: b, x: -1e4, y: -1e4, text: null }; make(b, t); tags.set(key, t); } return t; }
-  const civic = [['pay', 'Payments'], ['feed', 'Feedback Agent'], ['dojo', 'Trainer'], ['tower', 'You']];
-  for (const [k, name] of civic) tag('@' + k, (b, t) => { b.classList.add('own'); t.name = name; b.onclick = () => show(k === 'tower' ? 'review' : k); });
-  const waiting = () => [...sim.improvements.values()].filter((i) => i.ready && i.state === 'wait').length;
-  function refreshTags() {
-    const keep = new Set(civic.map((c) => '@' + c[0]));
-    for (const c of sim.companies) {
-      keep.add(c.id); const t = tag(c.id, (b) => { b.onclick = () => show('company', c.id); });
-      const n = [...sim.letters.values()].filter((l) => l.company === c.id && l.status === 'arrived').length, sig = c.name + c.paid + n + sim.companies.length;
-      if (t.text !== sig) {
-        t.text = sig; t.el.textContent = ''; t.el.style.setProperty('--c', c.color); t.el.classList.toggle('small', sim.companies.length > 12);
-        if (!c.paid) t.el.append(el('span', 'due')); t.el.append(document.createTextNode(c.name));
-        t.el.setAttribute('aria-label', c.name + (c.paid ? '' : ', payment waiting') + '. Open its feedback.'); t.el.title = c.name;
-      }
+  // ---- cards that need you -----------------------------------------------------------------------------------------------------
+  const oks = $('section', { class: 'oks', 'aria-label': 'Waiting for your OK', hidden: true }); let okSig = null, okOpen = null;
+  const decide = (i, d) => { sim.ui.decide({ id: i.id, decision: d }); if (d === 'approve') toast('Approved: ' + i.title, () => sim.ui.decide({ id: i.id, decision: 'undo' })); else if (d === 'later') toast('Kept for later', () => sim.ui.decide({ id: i.id, decision: 'undo' })); };
+  function renderOks() {
+    const w = sim.waiting().slice(0, 3); if (okOpen && !w.some((j) => j.id === okOpen)) okOpen = null; const sig = w.map((j) => j.id).join() + okOpen + oks.classList.contains('open'); if (sig === okSig) return; okSig = sig; oks.hidden = !w.length; if (!w.length) oks.classList.remove('open');
+    const had = oks.contains(document.activeElement);
+    oks.replaceChildren(...w.map((j) => $('article', { class: 'ok card' }, $('div', { class: 'mini' }, $('span', {}, j.title), $('button', { class: 'btn', type: 'button', 'aria-label': `Look at: ${j.title}`, onclick: () => { okOpen = j.id; oks.classList.add('open'); renderOks(); measure(); } }, 'Look')),
+      $('div', { class: 'big' }, $('h2', {}, j.title), $('p', { class: 'by' }, `From ${N('feedback')} and ${N('trainer')}. Nothing changes until you say.`), $('blockquote', {}, j.what), $('div', { class: 'acts' }, $('button', { class: 'btn go', type: 'button', onclick: () => { decide(j, 'approve'); renderOks(); } }, 'Approve'), $('button', { class: 'btn', type: 'button', onclick: () => { decide(j, 'later'); renderOks(); } }, 'Not now'), $('button', { class: 'btn', type: 'button', onclick: () => show('review') }, 'Why'))))));
+    if (had) oks.querySelector('button')?.focus(); measure();
+  }
+
+  // ---- building buttons -----------------------------------------------------------------------------------------------------------
+  const chips = $('ul', { class: 'chips' }), dock = $('nav', { class: 'dock', 'aria-label': 'Buildings' }, chips); const chipOf = new Map();
+  const chip = (key, name, icon, color, fn) => { const em = $('em', {}), mark = $('span', { class: 'mark', html: icon }); mark.style.background = color; const label = $('span', { class: 'nm' }, name); const b = $('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: fn }, mark, label, em); const li = $('li', {}, b); chipOf.set(key, { b, em, li, label }); return li; };
+  let dockSig = '';
+  function renderDock() {
+    const sig = sim.companies.map((c) => c.id).join();
+    if (sig !== dockSig) {
+      dockSig = sig; const x = chips.scrollLeft; chipOf.clear();
+      chips.replaceChildren(...Object.entries(PLACES).map(([k, [name, icon]]) => chip('@' + k, name, icon, H[k].color, () => (state.kind === 'place' && state.id === k ? close() : show('place', k)))),
+        ...sim.companies.map((c) => { const li = chip(c.id, c.name, I.company, c.color, () => (state.kind === 'company' && state.id === c.id ? close() : show('company', c.id))); li.firstChild.title = c.name; return li; }),
+        chip('@map', 'Whole town', I.map, '#4a3f7a', () => app.whole()), chip('@list', 'List', I.list, '#4a3f7a', () => show('list')));
+      chips.scrollLeft = x; for (const k in PLACES) chipOf.get('@' + k).b.dataset.k = k;
     }
-    for (const [k, name] of civic) { const t = tags.get('@' + k), n = k === 'tower' ? waiting() : 0, sig = name + n; if (t.text !== sig) { t.text = sig; t.el.textContent = name; if (n) t.el.append(el('i', '', String(n))); t.el.setAttribute('aria-label', name + (n ? ', ' + n + ' improvements wait' : '')); } }
-    for (const [k, t] of tags) if (!keep.has(k)) { t.el.remove(); tags.delete(k); }
-    const n = waiting();
-    for (const b of dock.children) { const s = b.querySelector('.badge'); if (s) { s.textContent = n; s.hidden = !n; } }
-  }
-  function place(node, st, x, y) { x = Math.round(x); y = Math.round(y); if (x !== st.x || y !== st.y) { st.x = x; st.y = y; node.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; } }
-
-  // ---- speech bubbles ----------------------------------------------------------------------------------------------------
-  function say(who, text, delay = 0) {
-    who.saying = 1.6;
-    let b = bubbles.find((q) => q.who === who);
-    if (!b) { if (bubbles.length >= (innerWidth < 600 ? 2 : 4)) drop(0); b = { who, el: el('div', 'say'), x: -1e4, y: -1e4 }; b.el.append(el('span')); over.append(b.el); bubbles.push(b); }
-    b.el.firstChild.textContent = text; b.life = 2.8 + delay; b.delay = delay; b.el.hidden = delay > 0;
-  }
-  const drop = (i) => { bubbles[i].el.remove(); bubbles.splice(i, 1); };
-
-  dock.textContent = '';
-  for (const [k, name] of [['review', 'Final review'], ['feed', 'Feedback'], ['dojo', 'Training'], ['pay', 'Payments']]) {
-    const b = el('button', 'b', name); b.type = 'button'; if (k === 'review') b.append(el('span', 'badge')); b.onclick = () => show(k); dock.append(b);
+    for (const c of sim.companies) { const n = [...sim.letters.values()].filter((l) => l.company === c.id && l.status !== 'delivered').length; const e = chipOf.get(c.id).em, t = n ? String(n) : ''; if (e.textContent !== t) e.textContent = t; }
+    const w = sim.waiting().length, due = sim.companies.filter((c) => !c.paid).length; chipOf.get('@owner').em.textContent = w || ''; chipOf.get('@pay').em.textContent = due || ''; chipOf.get('@feedback').em.textContent = sim.desk.queue.length || '';
+    for (const [k, v] of chipOf) v.b.setAttribute('aria-pressed', String(k === state.id || k === '@' + state.id));
   }
 
-  // ---- toast ---------------------------------------------------------------------------------------------------------------
-  function toast(text, fn) { toastBox.querySelector('span').textContent = text; liveBox.textContent = text; undo = fn; toastBox.querySelector('button').hidden = !fn; toastBox.hidden = false; toastT = 9; }
-  toastBox.querySelector('button').onclick = () => { toastBox.hidden = true; const f = undo; undo = null; f && f(); };
-
-  // ---- panels --------------------------------------------------------------------------------------------------------------
-  const btn = (label, fn, go) => { const b = el('button', 'b' + (go ? ' go' : ''), label); b.type = 'button'; b.dataset.k = label; b.onclick = fn; return b; };
-  const items = (list) => { const u = el('ul'); for (const [a, b] of list) { const li = el('li', '', a); if (b) li.append(el('small', '', b)); u.append(li); } return u; };
-  const chips = (ids) => { const d = el('div'); for (const id of ids) { const c = sim.byId(id); if (!c) continue; const s = el('span', 'chip', c.name); s.style.background = c.color + '44'; d.append(s); } if (!d.childNodes.length) d.append(el('span', 'chip', 'No company asks for this now')); return d; };
-  const letterList = () => [...sim.letters.values()].filter((l) => sim.byId(l.company));
-  const askers = (id) => [...new Set(letterList().filter((l) => l.theme === id && l.verdict !== 'unclear').map((l) => l.company))];
-  const STATUS = { arrived: 'Just arrived', carried: 'On its way to Fumi', queued: 'Waiting for Fumi to check it', checked: 'Checked, in the folder', trained: 'Studied with Tam', delivered: 'In your final review' };
-  const letterLine = (l, name) => ['“' + l.text + '”' + (name ? ' ' + l.companyName : ''), (l.verdict ? 'Fumi: ' + sim.VERDICTS[l.verdict] + (l.note ? '. ' + l.note : '') + '. ' : '') + STATUS[l.status]];
-
-  function reviewCards(box) {
-    const list = [...sim.improvements.values()].filter((i) => i.ready).sort((a, b) => askers(b.id).length - askers(a.id).length);
-    if (!list.length) box.append(el('p', 'line', 'Nothing to decide yet. Fumi is still checking the letters.'));
-    for (const i of list) {
-      const who = askers(i.id), n = letterList().filter((l) => l.theme === i.id && l.status === 'delivered').length, card = el('article', 'card' + (i.state === 'approved' ? ' done' : ''));
-      card.append(el('h3', '', i.title));
-      const dl = el('dl');
-      const row = (t, d) => { dl.append(el('dt', '', t)); const dd = el('dd'); d instanceof Node ? dd.append(d) : (dd.textContent = d); dl.append(dd); };
-      row('What', i.what); row('Why', i.why); row('Asked by', chips(who));
-      row('Fumi checked', `${n} ${n === 1 ? 'message' : 'messages'}; asked for by ${who.length} of ${sim.companies.length} companies.`);
-      row('Tam will teach', i.who + '. ' + i.teach);
-      card.append(dl);
-      const ch = el('div', 'ch');
-      if (i.state === 'wait') ch.append(btn('Approve', () => decide(i, 'approve'), true), btn('Not now', () => decide(i, 'later')), btn('Ask', () => decide(i, 'ask')));
-      else ch.append(el('b', '', { approved: 'Approved. Tam will teach the ' + i.who + '.', later: 'Kept for later.', asked: 'Fumi: ' + i.ask }[i.state]), btn('Undo', () => decide(i, 'undo')));
-      ch.querySelectorAll('button').forEach((b) => { b.dataset.k = i.id + b.textContent; }); card.append(ch); box.append(card);
+  // ---- the side panel ---------------------------------------------------------------------------------------------------------------
+  const state = { kind: null, id: null, from: null };
+  const pHead = $('div', { class: 'p-head' }), pBody = $('div', { class: 'p-body' }), panel = $('aside', { class: 'panel card', hidden: true, 'aria-label': 'Details' }, pHead, pBody), side = $('div', { class: 'side' }, panel);
+  const all = () => [...sim.letters.values()].filter((l) => sim.byId(l.company));
+  const letterRow = (l, name) => $('li', {}, '“' + l.text + '”' + (name ? ' ' + l.companyName : ''), $('small', {}, (l.verdict ? sim.VERDICTS[l.verdict] + (l.note ? '. ' + l.note : '') + '. ' : '') + STATUS[l.status]));
+  const list = (items) => $('ul', { class: 'rows' }, items);
+  const sec = (h, ...kids) => $('section', {}, h && $('h3', {}, h), ...kids);
+  const btn = (label, fn, go) => $('button', { class: 'btn' + (go ? ' go' : ''), type: 'button', 'data-k': label, onclick: fn }, label);
+  const askers = (id) => [...new Set(all().filter((l) => l.theme === id && l.verdict !== 'unclear').map((l) => l.company))];
+  function reviewCards() {
+    const l = [...sim.improvements.values()].filter((i) => i.ready).sort((a, b) => askers(b.id).length - askers(a.id).length);
+    const cards = l.map((i) => { const who = askers(i.id), n = all().filter((x) => x.theme === i.id && x.status === 'delivered').length;
+      return $('article', { class: 'imp' + (i.state === 'approved' ? ' done' : '') }, $('h3', {}, i.title), $('dl', {}, $('dt', {}, 'What'), $('dd', {}, i.what), $('dt', {}, 'Why'), $('dd', {}, i.why), $('dt', {}, 'Asked by'), $('dd', {}, who.map((id) => sim.byId(id)?.name).join(', ') || 'No company now'), $('dt', {}, 'Checked'), $('dd', {}, `${n} ${n === 1 ? 'message' : 'messages'}`), $('dt', {}, 'Lesson'), $('dd', {}, `${i.who}. ${i.teach}`)),
+        $('div', { class: 'acts' }, i.state === 'wait' ? [btn('Approve', () => decide(i, 'approve'), true), btn('Not now', () => decide(i, 'later')), btn('Ask', () => decide(i, 'ask'))] : [$('b', {}, { approved: 'Approved. It will be taught.', later: 'Kept for later.', asked: i.ask }[i.state]), btn('Undo', () => decide(i, 'undo'))])); });
+    const aside = all().filter((x) => x.status === 'delivered' && x.verdict && x.verdict !== 'clear');
+    return [sec(null, cards.length ? cards : $('p', {}, 'Nothing to decide yet. The letters are still being checked.')), aside.length && sec('Set aside', list(aside.map((x) => letterRow(x, true))))];
+  }
+  function payRows() {
+    const total = sim.payments.reduce((s, p) => s + p.amount, 0) + (sim.live ? 0 : sim.companies.filter((c) => c.paid && !sim.payments.some((p) => p.company === c.id)).reduce((s, c) => s + c.fee, 0));
+    return [sec('This month', $('p', { class: 'big-n' }, inr(total)), $('p', {}, 'Razorpay is not linked yet' + (sim.live ? '.' : ', so these are examples.')), $('p', { class: 'soft' }, 'Once linked it only reads which payments arrived. It can never send, refund or move money.')),
+      sec('Companies', list([...sim.companies].sort((a, b) => a.paid - b.paid).map((c) => $('li', {}, c.name, $('small', {}, `${inr(c.fee)}, ${c.paid ? 'paid' : 'not paid yet'}`)))))];
+  }
+  function training() {
+    const ok = [...sim.improvements.values()].filter((i) => i.state === 'approved');
+    return [ok.length && sec('Approved, waiting to be measured', list(ok.map((i) => $('li', {}, i.title, $('small', {}, i.teach))))), sim.trained.length ? sec('Taught, before and after (examples)', list(sim.trained.map((t) => $('li', {}, `${t.who}: ${t.before}% to ${t.after}%`, $('small', {}, t.what))))) : !ok.length && sec(null, $('p', {}, 'No training has been measured yet.'))];
+  }
+  const aboutBlock = (a) => { const d = sim.about(a); return [sec('Now', $('p', { class: 'strong' }, d.now)), sec('Why', $('p', {}, d.why)), sec('Next', $('p', {}, d.next)), sec('Connected to', $('p', {}, d.link))]; };
+  function view(kind, id) {
+    const x = (title, sub, pic, body) => ({ title, sub, pic, body });
+    if (kind === 'agent') { const a = app.actor(id); if (!a) return null; const star = a.cast; return x(a.def.name, star ? a.def.title : `Feedback carrier, ${a.company.name}`, app.portrait(star ? a.id : a.id, a.spec), [...aboutBlock(a), sec(null, $('div', { class: 'acts' }, star && a.id === 'owner' && btn('Open the final review', () => show('review'), true), star && a.id === 'feedback' && btn('See the letters', () => show('place', 'feedback'), true), star && a.id === 'trainer' && btn('See the training', () => show('place', 'trainer'), true), star && a.id === 'pay' && btn('See payments', () => show('place', 'pay'), true), !star && btn(a.company.name, () => show('company', a.company.id), true)))]); }
+    if (kind === 'planned') { const p = PLANNED.find((q) => q.id === id); return x(p.title, 'Planned, not built yet', null, [sec('What it will do', $('p', {}, p.does))]); }
+    if (kind === 'place') {
+      const a = sim.cast[id];
+      if (id === 'owner') return x('Your tower', `${a.def.name}`, app.portrait(id), [...reviewCards(), ...aboutBlock(a)]);
+      if (id === 'feedback') { const l = all(); return x('Feedback office', a.def.name, app.portrait(id), [...aboutBlock(a), sec(`Letters (${l.length})`, l.length ? list(l.slice(-12).reverse().map((q) => letterRow(q, true))) : $('p', {}, 'No letters yet.'))]); }
+      if (id === 'trainer') return x('Trainer hall', a.def.name, app.portrait(id), [...training(), ...aboutBlock(a)]);
+      return x('Payments', a.def.name, app.portrait(id), [...payRows(), ...aboutBlock(a)]);
     }
-    const aside = letterList().filter((l) => l.status === 'delivered' && l.verdict && l.verdict !== 'clear');
-    if (aside.length) { box.append(el('h3', '', 'Set aside by Fumi'), items(aside.map((l) => letterLine(l, true)))); }
-  }
-  function decide(i, d) { sim.ui.decide({ id: i.id, decision: d }); if (d === 'approve') toast('Approved: ' + i.title, () => sim.ui.decide({ id: i.id, decision: 'undo' })); else if (d === 'later') toast('Kept for later', () => sim.ui.decide({ id: i.id, decision: 'undo' })); }
-  function payRows(box) {
-    const paid = sim.payments.reduce((s, p) => s + p.amount, 0) + (sim.live ? 0 : sim.companies.filter((c) => c.paid && !sim.payments.some((p) => p.company === c.id)).reduce((s, c) => s + c.fee, 0));
-    box.append(el('p', 'big', inr(paid)), el('p', '', 'came in this month. Razorpay is not linked yet' + (sim.live ? '.' : ', so these are examples.')));
-    for (const c of [...sim.companies].sort((a, b) => a.paid - b.paid)) { const r = el('div', 'row'); r.append(el('b', '', c.name), el('span', '', inr(c.fee)), el('span', 'st' + (c.paid ? '' : ' due'), c.paid ? 'Paid' : 'To pay')); box.append(r); }
-  }
-  function training(box) {
-    const approved = [...sim.improvements.values()].filter((i) => i.state === 'approved');
-    if (approved.length) box.append(el('h3', '', 'Approved, waiting to be measured'), items(approved.map((i) => [i.who + ': ' + i.title, i.teach])));
-    if (sim.trained.length) box.append(el('h3', '', 'What was taught, before and after (examples)')); else if (!approved.length) box.append(el('p', '', 'No training has been measured yet.'));
-    for (const t of sim.trained) { const r = el('div', 'row'); r.style.gridTemplateColumns = '1fr auto'; const bar = el('div', 'bar'), fill = el('i'); fill.style.width = t.after + '%'; fill.style.background = `linear-gradient(90deg,#1b1533 ${t.before / t.after * 100}%,#ff3f80 0)`; bar.append(fill); r.append(el('b', '', t.who), el('span', '', `${t.before}% to ${t.after}%`), el('span', '', t.what), bar); box.append(r); }
-  }
-
-  // who is talking, what they say, then the matter
-  function content(kind, id) {
-    const box = document.createDocumentFragment(), ch = el('div', 'ch');
-    let who = 'bruno', spec, name, line;
-    if (kind === 'review') { const n = waiting(); line = n ? `Boss, ${n} ${n > 1 ? 'improvements wait' : 'improvement waits'} for your answer. Nothing changes until you give it.` : 'Nothing waits for you right now, boss.'; reviewCards(box); }
-    else if (kind === 'feed') { who = 'fumi'; const all = letterList(), done = all.filter((l) => l.verdict), aside = done.filter((l) => l.verdict !== 'clear'); line = `${all.length} ${all.length === 1 ? 'message' : 'messages'} so far. I checked ${done.length}: ${done.length - aside.length} clear, ${aside.length} set aside.`; box.append(items(all.slice(-12).reverse().map((l) => letterLine(l, true)))); ch.append(btn('See the final review', () => show('review'), true)); }
-    else if (kind === 'dojo') { who = 'tam'; line = 'I go through the checked feedback with Fumi, then say what I can teach and to whom.'; training(box); ch.append(btn('See the final review', () => show('review'), true)); }
-    else if (kind === 'pay') { who = 'kin'; const due = sim.companies.filter((c) => !c.paid).length; line = due ? `${due} still to pay. A quiet lamp marks them in town.` : 'Everyone has paid!'; payRows(box); ch.append(btn('How will Razorpay link?', () => show('razorpay'), true)); }
-    else if (kind === 'razorpay') { who = 'kin'; line = 'Razorpay is not linked yet. On the real site you link it once, on a secure page.'; box.append(items([['I only read which payments arrived. I can never send, refund or move money.'], ['Your key is never typed in chat or shown on this page.'], ['Each payment is matched to its company building.']])); ch.append(btn('Back to payments', () => show('pay'), true)); }
-    else if (kind === 'company') {
-      const c = sim.byId(id); if (!c) return null; const a = c.agents[0]; who = a.id; spec = a.spec; name = c.name; const mine = letterList().filter((l) => l.company === id);
-      line = mine.length ? `We carry feedback from ${c.name}. Only feedback: we never see or bring their files.` : `${c.name} has sent no feedback yet. We will run over as soon as someone writes some.`;
-      box.append(el('p', '', `Plan: ${c.plan} feedback ${c.plan > 1 ? 'agents' : 'agent'}, ${inr(c.fee)} a month, ${c.paid ? 'paid' : 'not paid yet'}.`), items(mine.slice().reverse().map((l) => letterLine(l))));
-      ch.append(btn('Remove this building', () => show('remove', id)));
-    } else if (kind === 'remove') {
-      const c = sim.byId(id); if (!c) return null; who = c.agents[0].id; spec = c.agents[0].spec; name = c.name; line = `Remove ${c.name} from your town? You can undo it right after.`;
-      ch.append(btn('Yes, remove it', () => { const back = sim.ui.remove(id); close(); toast(c.name + ' was removed', back); }, true), btn('Keep it', () => show('company', id)));
-    } else if (kind === 'agent') {
-      const a = app.actor(id); if (!a) return null; const d = sim.about(a); who = a.id; spec = a.spec; name = a.company ? a.spec.name + ', ' + a.company.name : null; line = d.now;
-      const card = el('article', 'card'), dl = el('dl'); for (const [t, v] of [['Now', d.now], ['Why', d.why], ['Next', d.next], ['Connected', d.link]]) dl.append(el('dt', '', t), el('dd', '', v)); card.append(dl); box.append(card);
-      const go = { bruno: ['review', 'Open the final review'], fumi: ['feed', 'See the letters'], tam: ['dojo', 'See the training'], kin: ['pay', 'See payments'] }[a.id]; if (go) ch.append(btn(go[1], () => show(go[0]), true)); else ch.append(btn(a.company.name, () => show('company', a.company.id), true));
-    } else if (kind === 'list') {
-      line = 'Here is the whole town as text.';
-      box.append(el('h3', '', 'Companies'), items(sim.companies.map((c) => [c.name, `${c.plan} agents, ${inr(c.fee)} a month, ${c.paid ? 'paid' : 'payment waiting'}`])));
-      for (const c of sim.companies) { const b = btn('Open ' + c.name, () => show('company', c.id)); box.append(b, document.createTextNode(' ')); }
-      box.append(el('h3', '', 'Who is doing what'), items(app.actors().map((a) => [a.spec.name + (a.company ? ' of ' + a.company.name : ', ' + a.spec.title), sim.about(a).now])));
-      box.append(el('h3', '', 'All feedback'), items(letterList().map((l) => letterLine(l, true))));
-      box.append(el('h3', '', 'Final review')); reviewCards(box); box.append(el('h3', '', 'Payments')); payRows(box); box.append(el('h3', '', 'Training')); training(box);
+    if (kind === 'review') return x('Your final review', `${sim.waiting().length} waiting for you`, app.portrait('owner'), reviewCards());
+    if (kind === 'company') {
+      const c = sim.byId(id); if (!c) return null; const mine = all().filter((l) => l.company === id);
+      return x(c.name, `${c.plan} feedback ${c.plan > 1 ? 'agents' : 'agent'}, ${inr(c.fee)} a month, ${c.paid ? 'paid' : 'not paid yet'}`, app.portrait(c.members[0].id, c.members[0].spec), [sec('Now', $('p', { class: 'strong' }, mine.some((l) => l.status !== 'delivered') ? 'Feedback is on its way through the town.' : 'No feedback waiting.')), sec('Why', $('p', {}, 'This building holds only what the company said. Never its files.')), sec('Next', $('p', {}, `A carrier takes each new message to ${N('feedback')}.`)), sec('Connected to', $('p', {}, `${N('feedback')}, ${N('trainer')} and you.`)), sec('Their feedback', mine.length ? list(mine.slice().reverse().map((l) => letterRow(l))) : $('p', {}, 'Nothing yet.')),
+        sec(null, state.confirm === id ? $('div', { class: 'acts' }, $('b', {}, 'Remove it? You can undo.'), btn('Yes, remove it', () => { const back = sim.ui.remove(id); state.confirm = null; close(); toast(c.name + ' was removed', back); }, true), btn('Keep it', () => { state.confirm = null; render(); })) : $('div', { class: 'acts' }, btn('Remove this building', () => { state.confirm = id; render(); })))]);
     }
-    if (!spec) { spec = CAST[who]; who = who; }
-    return { box, ch, spec, who, name: name || spec.name + ', ' + spec.title, line };
+    return x('The town as text', 'Everything in one list', null, [
+      sec('Companies', list(sim.companies.map((c) => $('li', {}, $('button', { class: 'btn', type: 'button', 'data-k': c.id, onclick: () => show('company', c.id) }, c.name), $('small', {}, `${c.plan} agents, ${inr(c.fee)} a month, ${c.paid ? 'paid' : 'payment waiting'}`))))),
+      sec('Who is doing what', list(app.actors().map((a) => $('li', {}, a.cast ? `${a.def.name}, ${a.def.title}` : `${a.def.name} of ${a.company.name}`, $('small', {}, sim.about(a).now))))),
+      sec('All feedback', list(all().map((l) => letterRow(l, true)))), $('h3', {}, 'Final review'), ...reviewCards(), ...payRows(), ...training()]);
   }
-  function show(kind, id, again) {
-    const c = content(kind, id); if (!c) return close();
-    const old = dlg.querySelector('.in'), scroll = again && old ? old.scrollTop : 0, focus = again && dlg.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-    open = { kind, id };
-    const wrap = el('div', 'vnwrap'), pic = el('img', 'pic'), nm = el('h2', 'nm', c.name), vn = el('div', 'vn');
-    pic.src = app.portrait(c.who, c.spec); pic.alt = ''; if (again) pic.style.animation = 'none'; nm.id = 'nm';
-    const body = el('div', 'in'); body.append(el('p', 'line', c.line), c.box, c.ch); vn.append(body); c.ch.append(btn('Back to town', close));
-    wrap.append(pic, nm, vn); dlg.textContent = ''; dlg.append(wrap);
-    if (!dlg.open) dlg.showModal(); body.scrollTop = scroll;
-    if (focus) [...dlg.querySelectorAll('button')].find((b) => b.dataset.k === focus)?.focus(); else if (!again) { dlg.querySelector('.ch:last-child button')?.focus({ preventScroll: true }); body.scrollTop = 0; }
+  let shown = '';
+  function render() {
+    if (!state.kind) return; const v = view(state.kind, state.id); if (!v) return close();
+    const sig = v.title + v.sub + v.body.map((e) => (e ? e.textContent : '')).join('|'); if (sig === shown) return; shown = sig;
+    const top = pBody.scrollTop, k = panel.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    pHead.replaceChildren(...[v.pic && $('span', { class: 'face' }, $('img', { src: v.pic, alt: '' })), $('div', {}, $('h2', {}, v.title), $('p', {}, v.sub)), $('button', { class: 'round', type: 'button', 'aria-label': 'Close', html: I.close, 'data-k': 'x', onclick: close })].filter(Boolean));
+    pBody.replaceChildren(...v.body.flat().filter(Boolean)); pBody.scrollTop = top; if (k) [...panel.querySelectorAll('[data-k]')].find((e) => e.dataset.k === k)?.focus({ preventScroll: true });
   }
-  function close() { open = null; if (dlg.open) dlg.close(); }
-  dlg.addEventListener('close', () => { open = null; });
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  function show(kind, id) {
+    if (state.kind === null) state.from = document.activeElement; const fresh = state.kind !== kind || state.id !== id; state.kind = kind; state.id = id; state.confirm = null; shown = ''; panel.hidden = false; if (phone()) closeChat(true); document.body.classList.toggle('sheet', phone()); if (fresh) pBody.scrollTop = 0;
+    render(); panel.setAttribute('aria-label', pHead.querySelector('h2')?.textContent || 'Details'); panel.querySelector('[data-k=x]')?.focus({ preventScroll: true }); renderDock(); app.focus(kind, id); measure();
+  }
+  function close() { if (state.kind === null) return; state.kind = state.id = null; panel.hidden = true; document.body.classList.toggle('sheet', phone() && !chat.hidden); app.focus(null); renderDock(); measure(); const f = state.from; state.from = null; if (f && f.isConnected && f !== document.body) f.focus({ preventScroll: true }); }
 
-  let dirty = true, sizedFor = 0, width = 0;
-  return {
-    resized(w) { width = w; },
-    say, toast, show, close, tags,
-    changed() { dirty = true; },
-    get open() { return open; },
-    /** project(x,y,z) gives screen pixels, or null when behind the camera. */
-    update(dt, project, anchors) {
-      over.classList.toggle('talking', dlg.open);
-      if (dirty) { dirty = false; refreshTags(); if (open && open.kind !== 'agent') show(open.kind, open.id, true); }
-      const crowd = [];
-      for (const [k, t] of tags) { const a = anchors(k); const p = a && project(a.x, a.y, a.z); t.el.hidden = !p; if (!p) continue; if (k[0] !== '@' && sim.companies.length > 8) crowd.push({ t, x: p[0], y: p[1] + 13 }); else place(t.el, t, p[0], p[1] + 13); }
-      // many name boards: the front ones stay, those that would cover them move up
-      crowd.sort((a, b) => b.y - a.y);
-      for (let i = 0; i < crowd.length; i++) {
-        const c = crowd[i]; if (c.t.text !== c.t.sized || width !== sizedFor) { c.t.w = c.t.el.offsetWidth; c.t.h = c.t.el.offsetHeight; c.t.sized = c.t.text; }
-        for (let pass = 0; pass < 8; pass++) { const hit = crowd.slice(0, i).find((o) => Math.abs(o.x - c.x) < (o.t.w + c.t.w) / 2 + 1 && c.y > o.y - o.t.h - 1 && c.y - c.t.h < o.y + 1); if (!hit) break; c.y = hit.y - hit.t.h - 2; }
-        const half = c.t.w / 2 + 3; place(c.t.el, c.t, c.x > -20 && c.x < innerWidth + 20 ? Math.max(half, Math.min(innerWidth - half, c.x)) : c.x, c.y); c.t.el.style.visibility = c.y - c.t.h < app.headBottom() - 6 ? 'hidden' : '';
+  // ---- ask the town ------------------------------------------------------------------------------------------------------------------
+  const msgs = $('div', { class: 'msgs', role: 'log', 'aria-label': 'Conversation' }), cInput = $('input', { class: 'field', maxLength: 200, autocomplete: 'off', placeholder: 'Ask about your town', 'aria-label': 'Message to the town', enterKeyHint: 'send' });
+  const chat = $('section', { class: 'chat card', hidden: true, 'aria-label': 'Talk to the town' }, $('div', { class: 'p-head' }, $('div', {}, $('h2', {}, 'Ask the town'), $('p', {}, 'Answers come from what is on this page')), $('button', { class: 'round', type: 'button', 'aria-label': 'Close chat', html: I.close, onclick: () => closeChat() })), msgs, $('form', { onsubmit: (e) => { e.preventDefault(); const v = cInput.value; cInput.value = ''; send(v); } }, cInput, $('button', { class: 'btn go icon', type: 'submit', 'aria-label': 'Send', html: I.send })));
+  const ask = $('button', { class: 'btn ask', type: 'button', html: I.chat, onclick: () => openChat() }); ask.append('Ask the town');
+  const add = (text, me) => { msgs.append($('div', { class: 'msg' + (me ? ' me' : '') }, text)); while (msgs.children.length > 60) msgs.firstChild.remove(); msgs.scrollTop = 1e6; };
+  function openChat() { if (phone()) close(); chat.hidden = false; ask.style.display = 'none'; document.body.classList.toggle('sheet', phone()); if (!msgs.children.length) { add('Hello! Ask what needs you, who has not paid, or what a company said.'); msgs.append($('div', { class: 'sug' }, ['What needs me?', 'Who has not paid?', 'What is everyone doing?', 'Make it night'].map((s) => $('button', { class: 'btn', type: 'button', onclick: () => send(s) }, s)))); } cInput.focus({ preventScroll: true }); measure(); }
+  function closeChat(quiet) { if (chat.hidden) return; chat.hidden = true; ask.style.display = ''; document.body.classList.toggle('sheet', phone() && !!state.kind); if (!quiet) ask.focus({ preventScroll: true }); measure(); }
+  function answer(text) {
+    const q = text.toLowerCase(), c = sim.companies.find((x) => q.includes(x.name.toLowerCase()) || q.includes(x.name.toLowerCase().split(' ')[0]));
+    if (/night|sunset|morning|day\b/.test(q)) { const h = /night/.test(q) ? 22 : /sunset/.test(q) ? 18.1 : 10; app.setHour(h); return h === 22 ? 'Night it is. Look up for fireworks.' : 'Done.'; }
+    if (/pause|stop/.test(q)) { app.setPaused(true); return 'The town is paused.'; } if (/resume|play again|go on/.test(q)) { app.setPaused(false); return 'Moving again.'; }
+    if (c) { const m = all().filter((l) => l.company === c.id); return `${c.name}: ${c.paid ? 'paid' : 'not paid yet'}, ${inr(c.fee)} a month.\n${m.length ? m.slice(-3).map((l) => '“' + l.text + '” (' + STATUS[l.status].toLowerCase() + ')').join('\n') : 'No feedback yet.'}`; }
+    if (/paid|pay|money|owe/.test(q)) { const due = sim.companies.filter((x) => !x.paid); return due.length ? 'Still to pay: ' + due.map((x) => `${x.name} (${inr(x.fee)})`).join(', ') + '.' : 'Everyone has paid.'; }
+    if (/need|wait|review|approve|improve/.test(q)) { const w = sim.waiting(); return w.length ? `${w.length} waiting for you:\n` + w.map((i) => i.title).join('\n') + '\nApprove them with the buttons; I never do it for you.' : 'Nothing needs you right now.'; }
+    if (/doing|who|busy|work/.test(q)) return ORDER.map((k) => `${N(k)}: ${sim.about(sim.cast[k]).now}`).join('\n');
+    if (/how many|companies/.test(q)) return `${sim.companies.length} companies live here.`;
+    return 'I can tell you what needs you, who has not paid, what a company said, or what everyone is doing.';
+  }
+  function send(text) { text = text.trim(); if (!text) return; add(text, true); add(answer(text)); }
+
+  // ---- toast -----------------------------------------------------------------------------------------------------------------------------
+  const toastText = $('span'), live = $('p', { class: 'sr', 'aria-live': 'polite' }); let undo = null, toastT = 0;
+  const toastBox = $('div', { id: 'toast', role: 'status', hidden: true }, toastText, $('button', { class: 'btn', type: 'button', onclick: () => { toastBox.hidden = true; const f = undo; undo = null; f?.(); } }, 'Undo'));
+  function toast(text, fn) { toastText.textContent = text; live.textContent = text; undo = fn; toastBox.lastChild.hidden = !fn; toastBox.hidden = false; toastT = 9; }
+
+  root.append(head, starBtns, clock, oks, ask, dock, side, chat, toastBox, live);
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (clock.classList.contains('open')) clock.classList.remove('open'); else if (!chat.hidden && (chat.contains(document.activeElement) || !state.kind)) closeChat(); else if (state.kind) close(); else if (oks.classList.contains('open')) { oks.classList.remove('open'); measure(); } });
+
+  // ---- what floats over the town: name boards, star tags, bubbles. Names are placed first; a bubble never covers one. ---------------------
+  const boards = new Map(), v = new Vector3(); let W = innerWidth, Hh = innerHeight, blocks = [];
+  function measure() { later(() => { W = innerWidth; Hh = innerHeight; const r = document.documentElement.style; r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); document.body.classList.toggle('chatting', !chat.hidden); blocks = [head, starBtns, clock, panel, chat, oks, ask, chips].filter((e) => !e.hidden && !(e === chips && document.body.classList.contains('sheet'))).map((e) => { const q = e.getBoundingClientRect(); return [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]; }).filter((q) => q[2] - q[0] > 10); }); }
+  addEventListener('resize', measure); measure();
+  const screen = (x, y, z) => { v.set(x, y, z).project(world.camera); return v.z < 1 && v.z > -1 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * Hh] : null; };
+  const overlaps = (b, r) => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1];
+  function board(key, make) { let b = boards.get(key); if (!b) { const el = $('button', { class: 'name', type: 'button' }); over.append(el); b = { el, x: -1e4, y: -1e4, text: null, w: 0, h: 0 }; make(el); boards.set(key, b); } return b; }
+  function put(b, x, y) { x = Math.round(x); y = Math.round(y); if (x !== b.x || y !== b.y) { b.x = x; b.y = y; b.el.style.transform = `translate(${x}px,${y}px)`; } }
+  const size = (b, text) => { if (b.text !== text) { b.text = text; b.w = 0; } };
+  const tags = ORDER.map((k) => { const el = $('div', { class: 'startag' }, N(k)); el.style.setProperty('--c', H[k].color); over.append(el); return { k, el, w: 0 }; });
+  const bubbles = Array.from({ length: 8 }, () => { const name = $('b'), text = $('span'), tail = $('i'), el = $('div', { class: 'bub' }, name, text, tail); over.append(el); return { el, name, text, tail, a: null, say: null, w: 0, h: 0 }; });
+  const KIND = { phone: 30, talk: 14, soft: 5, thought: 9 };
+  /** Where each company's board hangs: over its front wall. */
+  const anchor = (c) => { const h = world.houses.get(c.id); if (!h || h.pop < 0.8) return null; const p = h.p; return screen(p.x + Math.sin(p.ry) * 3.4, 5.4, p.z + Math.cos(p.ry) * 3.4); };
+  function frame() {
+    const placed = []; // [x0,y0,x1,y1] of everything with a name on it
+    const want = new Set();
+    for (const t of tags) {
+      const a = sim.cast[t.k], p = screen(a.pos.x, a.pos.y + 3.6 * (a.person.scale || 1.3) + 0.5, a.pos.z); if (!t.w) t.w = t.el.offsetWidth;
+      let on = !!p && p[0] > 0 && p[0] < W && p[1] > 20 && p[1] < Hh; t.el.classList.toggle('on', on); if (!on) continue;
+      let x = Math.max(4, Math.min(W - t.w - 4, p[0] - t.w / 2)), y = p[1] - 24; for (let i = 0; i < 4; i++) { const hit = placed.find((q) => overlaps(q, [x, y, x + t.w, y + 26])); if (!hit) break; y = hit[1] - 28; }
+      placed.push([x, y, x + t.w, y + 26]); t.el.style.transform = `translate3d(${x | 0}px,${y | 0}px,0)`;
+    }
+    const boardsList = [];
+    for (const [k, [name]] of Object.entries(PLACES)) { const [x, z] = OWNPOS[k], p = screen(x, 10.5, z + 1); if (p) boardsList.push({ key: '@' + k, name: k === 'owner' ? 'You' : name, p, rank: 0, fn: () => show('place', k), n: k === 'owner' ? sim.waiting().length : 0 }); }
+    for (const c of sim.companies) { const p = anchor(c); if (p) boardsList.push({ key: c.id, name: c.name, p, rank: world.houses.get(c.id).p.tier, fn: () => show('company', c.id), due: !c.paid, color: c.color }); }
+    boardsList.sort((a, b) => a.rank - b.rank || b.p[1] - a.p[1]);
+    for (const q of boardsList) {
+      const b = board(q.key, (el) => { el.onclick = q.fn; if (q.key[0] === '@') el.classList.add('own'); else el.style.setProperty('--c', q.color); });
+      want.add(q.key); const text = q.name + (q.n || '') + (q.due ? '*' : ''); if (b.text !== text) { size(b, text); b.el.replaceChildren(...[q.due && $('span', { class: 'due' }), document.createTextNode(q.name), q.n && $('i', {}, String(q.n))].filter(Boolean)); b.el.setAttribute('aria-label', q.name + (q.due ? ', payment waiting' : '')); }
+      b.el.classList.toggle('far', q.rank > 1 || sim.companies.length > 19 && app.isWhole());
+      const inView = q.p[0] > -10 && q.p[0] < W + 10 && q.p[1] > 0 && q.p[1] < Hh;
+      b.el.style.visibility = inView ? '' : 'hidden'; if (!inView) continue; if (!b.w) { b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; }
+      const x = Math.max(b.w / 2 + 3, Math.min(W - b.w / 2 - 3, q.p[0])) - b.w / 2; let y = q.p[1] - b.h;
+      for (let i = 0; i < 10; i++) { const hit = placed.find((r) => overlaps(r, [x, y, x + b.w, y + b.h])); if (!hit) break; y = hit[1] - b.h - 2; }
+      // on the opening view a far street's board is left out rather than laid over another; "Whole town" shows them all
+      const ok = q.rank <= 1 || app.isWhole() || Math.abs(y - (q.p[1] - b.h)) < b.h * 1.5;
+      b.el.style.visibility = ok ? '' : 'hidden'; if (!ok) continue; placed.push([x, y, x + b.w, y + b.h]); put(b, x, y);
+    }
+    for (const [k, b] of boards) if (!want.has(k)) { b.el.remove(); boards.delete(k); }
+    // bubbles
+    const live = new Set(), chosen = state.kind === 'agent' ? app.actor(state.id) : null;
+    for (const p of bubbles) if (p.a && (p.a.say !== p.say || p.a.gone)) { p.a = null; p.el.classList.remove('on'); }
+    for (const p of bubbles) if (p.a) live.add(p.a);
+    const max = phone() ? 3 : 6;
+    for (const a of sim.agents) { if (live.size >= max) break; if (!a.say || live.has(a) || a.say.until - sim.life.time < 0.5) continue; const p = bubbles.find((q) => !q.a); if (!p) break; p.a = a; p.say = a.say; live.add(a); p.el.className = 'bub ' + a.say.kind; p.name.textContent = a.say.kind === 'soft' ? '' : a.def.name; p.name.style.display = a.say.kind === 'soft' ? 'none' : ''; p.text.textContent = a.say.text; p.w = p.el.offsetWidth; p.h = p.el.offsetHeight; }
+    const used = [];
+    for (const p of bubbles.filter((q) => q.a).sort((x, y) => (y.a === chosen) - (x.a === chosen) || KIND[y.say.kind] - KIND[x.say.kind])) {
+      const a = p.a, at = screen(a.pos.x, a.pos.y + 3.2 * (a.person.scale || 1.2), a.pos.z); let spot = null;
+      if (at && at[0] > 0 && at[0] < W && at[1] > 0 && at[1] < Hh) for (const [dx, up] of [[0, 0], [-0.4, 0], [0.4, 0], [-0.45, 0.8], [0.45, 0.8], [0, 1.1], [-0.9, 0.3], [0.9, 0.3]]) {
+        const x = Math.max(6, Math.min(W - p.w - 6, at[0] - p.w / 2 + dx * p.w)), y = at[1] - 10 - p.h - up * p.h, r = [x - 3, y - 3, x + p.w + 3, y + p.h + 9];
+        if (y > 4 && !placed.some((q) => overlaps(q, r)) && !used.some((q) => overlaps(q, r)) && !blocks.some((q) => overlaps(q, r))) { spot = [x, y, r]; break; }
       }
-      sizedFor = width;
-      for (let i = bubbles.length - 1; i >= 0; i--) {
-        const b = bubbles[i]; b.life -= dt; if (b.delay > 0) { b.delay -= dt; if (b.delay <= 0) b.el.hidden = false; }
-        if (b.life <= 0 || (b.who.company && !b.who.person)) { drop(i); continue; }
-        const a = b.who, p = project(a.x, a.y + 4.5 * (a.spec.scale || 1), a.z); if (!p) continue;
-        const x = Math.max(108, Math.min(innerWidth - 108, p[0])); let y = Math.max(90, p[1] - 8);
-        for (let j = bubbles.length - 1; j > i; j--) { const o = bubbles[j]; if (o.delay <= 0 && Math.abs(o.x - x) < 180 && Math.abs(o.y - y) < 42) y = o.y - 44; } // never on top of each other
-        place(b.el, b, x, y);
-      }
-      if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastBox.hidden = true; }
-    },
-  };
+      p.el.classList.toggle('on', !!spot); if (!spot) continue; used.push(spot[2]); p.el.style.transform = `translate3d(${spot[0] | 0}px,${spot[1] | 0}px,0)`; p.tail.style.transform = `translateX(${Math.max(12, Math.min(p.w - 12, at[0] - spot[0])) | 0}px)`;
+    }
+  }
+  const OWNPOS = app.own;
+  let tick = 0;
+  function slow() {
+    const s = sim.stats(); for (const k of ['companies', 'playing', 'bringing']) if (num[k].textContent !== String(s[k])) num[k].textContent = s[k];
+    num.waiting.textContent = String(s.all); num.waiting.parentNode.classList.toggle('hot', s.all > 0);
+    if (sim.live) demoLine.textContent = 'Only you see this. Showing what has been sent to this page.';
+    renderOks(); renderDock(); render();
+  }
+  function setPaused(p) { pauseBtn.innerHTML = p ? I.play : I.pause; pauseBtn.setAttribute('aria-label', p ? 'Resume the town' : 'Pause the town'); } setPaused(false);
+  function setHour(h) { if (!slider.matches(':active')) slider.value = h; const m = Math.floor(h * 60 / 10) * 10, t = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (clockOut.textContent !== t) { clockOut.textContent = t; slider.setAttribute('aria-valuetext', t); } }
+  return { show, close, toast, measure, setPaused, setHour, openChat, send, state, refresh: slow,
+    update(dt) { tick -= dt; if (tick <= 0) { tick = 0.4; slow(); } if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastBox.hidden = true; } frame(); },
+    centre() { if (phone()) return { x: 0, y: document.body.classList.contains('sheet') ? 0.2 : 0 }; return { x: ((!chat.hidden ? 190 : 0) - (!panel.hidden ? 190 : 0)) / W, y: 0 }; } };
 }
