@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in</title>
+<link rel="stylesheet" href="../look.css">
+</head>
+<body class="welcome">
+<div class="view"><img src="town.svg" alt="Agent Town: the department buildings, with the Guide, the File Sorter and Dash the carrier"></div>
+<main id="main"><h1>Sign in</h1><p class="muted">Your company's office in Agent Town.</p>
+<ul class="notices"><li class="notice bad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><p>The company id, email or password is not right. After 5 tries you wait 15 minutes.</p></li></ul>
+<form method="post" action="#">
+<label class="field"><span>Company id</span><input type="text" name="company" autocomplete="organization" required maxlength="41" value="shreeji-agro"></label>
+<label class="field"><span>Email</span><input type="text" name="email" autocomplete="username" required maxlength="254" value="asha@shreejiagro.example" aria-invalid="true"></label>
+<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required aria-invalid="true"></label>
+<label class="check"><input type="checkbox" name="shared" value="yes"> This is a shared computer</label>
+<button class="go wide">Sign in</button></form>
+<p class="block">Forgot your password? Ask your company admin for a reset link.</p>
+<p><a href="#code">Sign in with a backup code</a></p></main>
+</body>
+</html>
