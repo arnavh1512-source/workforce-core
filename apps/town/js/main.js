@@ -23,7 +23,7 @@ async function boot() {
     setPaused(p) { app.paused = p; ui.setPaused(p); },
     setHour(h) { app.hour = ((h % 24) + 24) % 24; world.setHour(app.hour); ui.setHour(app.hour); },
     focus(kind, id) { cam.follow = null; cam.turnTo = null; cam.byHand = false; if (kind === 'agent') { cam.follow = sim.byId[id]; cam.flyDist(clamp(cam.goal.d, 24, 40)); } else if (kind === 'building') { const b = world.buildings[id]; if (b) { cam.flyTo(b.x + Math.sin(b.ry) * 5, b.z + Math.cos(b.ry) * 5, innerWidth < 720 ? 62 : 50); cam.turnTo = b.ry * 0.62; } } },
-    show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
+    show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'view') { ui.close(); cam.flyTo(id.x, id.z, id.d * (innerWidth < 720 ? 1.25 : 1)); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
   };
   const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile });
   window.town = { sim, world, app, ui, cam, renderer }; app.setHour(app.hour);

@@ -65,7 +65,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
     update(dt, time) {
       dt = Math.min(dt, 0.1); U.uTime.value = time;
       sky.update(dt, time); if (sky.wide()) { renderer.shadowMap.autoUpdate = false; if ((tick = !tick)) renderer.shadowMap.needsUpdate = true; } else renderer.shadowMap.autoUpdate = true; // far away, shadows at half rate are enough
-      houses.update(dt, time, world.night, world.hour); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time, camera);
+      houses.update(dt, time, world.night, world.hour, camera); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time, camera);
       peopleDetail(camera, size.y * Math.min(renderer.getPixelRatio(), 1.5), blobs);
       renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
     },

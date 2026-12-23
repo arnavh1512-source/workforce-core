@@ -152,8 +152,8 @@ export function createRoles(c) {
     const free = g.kind === 'play' && !g.call && !g.ringing && !g.job && !g.inbox.length;
     if (free) { g.wantStop = false; run(g, guideTo(g, place), { kind: 'play', label: `walking to ${place.name}`, max: 70 }); }
     else drawTrail(g.pos.x, g.pos.z, place.x, place.z);
-    const b = place.id && byId[place.id] ? null : place.id;
-    return { text: `${reply || place.line}\n${free ? 'Follow the dotted trail: Gigi is walking there.' : 'Gigi is busy just now, so here is the trail.'}`, focus: b ? ['building', b] : null, chips: [{ label: 'Follow Gigi', show: ['agent', 'gigi'] }] };
+        const len = Math.hypot(place.x - g.pos.x, place.z - g.pos.z);
+    return { view: { x: (place.x + g.pos.x) / 2, z: (place.z + g.pos.z) / 2 + 4, d: Math.max(62, Math.min(150, len * 2.1)) }, text: `${reply || place.line}\n${free ? 'Follow the dotted trail: Gigi is walking there.' : 'Gigi is busy just now, so here is the trail.'}`, chips: [{ label: 'Follow Gigi', show: ['agent', 'gigi'] }] };
   }
 
   // ---- lessons, the brief, the Advisor, Feedback, the machine -------------------------------------
@@ -170,7 +170,7 @@ export function createRoles(c) {
     if (pool.length < 2) return;
     lesson = { on: false, reply: null }; const topic = pick(LESSONS);
     try {
-      pool.forEach((b, i) => run(b, pupil(b, i), { kind: 'play', label: 'joining a short lesson', max: 70 }));
+      pool.forEach((b, i) => { const body = pupil(b, i); run(b, (function* () { b.duty = 'pupil'; try { yield* body; } finally { b.duty = null; } })(), { kind: 'play', label: 'joining a short lesson', max: 70 }); });
       a.label = `holding a lesson: ${topic[0]}`; yield* goTo(a, LESSON.x - 0.6, LESSON.z + 0.9, { run: true }); say(a, 'Tweet! Lesson time!', 2); pose(a, 'wave');
       const end = c.time() + 14; while (c.time() < end && pool.some((b) => Math.hypot(b.pos.x - LESSON.x - 1.5, b.pos.z - LESSON.z) > 3.6)) { face(a, LESSON.x + 2, LESSON.z); yield; }
       lesson.on = true; for (let i = 1; i < topic.length && !a.wantStop; i++) { face(a, LESSON.x + 2, LESSON.z); pose(a, 'talk'); a.person.talking = true; say(a, topic[i], 3.2); yield* wait(3.6); a.person.talking = false; pose(a, 'idle'); }
@@ -256,7 +256,7 @@ export function createRoles(c) {
   ].map(([id, first, every, body, kind]) => ({ id, t: first, every, body, kind }));
   function update(dt) {
     const h = world.hour; if (h < lastHour - 1) { done.length = 0; briefed = false; } lastHour = h;
-    if (!evening()) briefed = false; else if (!briefed && c.idle(byId.boss) && !byId.boss.locked && byId.boss.mode === 'ground') { briefed = true; run(byId.boss, evebrief(byId.boss), { kind: 'play', label: 'giving the end-of-day brief', max: 80 }); }
+    if (!evening()) briefed = false; else if (!briefed && c.idle(byId.boss) && !byId.boss.locked && byId.boss.mode === 'ground') { briefed = true; const body = evebrief(byId.boss); run(byId.boss, (function* () { byId.boss.duty = 'evebrief'; try { yield* body; } finally { byId.boss.duty = null; } })(), { kind: 'play', label: 'giving the end-of-day brief', max: 80 }); }
     const live = c.live();
     if (!live) { nextParcel -= dt; if (nextParcel < 0) { nextParcel = 14 + rnd() * 12; if (parcels.filter(waits).length < 3) { const from = pick(DEPTS); addParcel(from, pick(DEPTS.filter((d) => d !== from))); } } }
     for (let i = parcels.length - 1; i >= 0; i--) { const p = parcels[i]; if (p.live || p.state === 'new' || !p.where) continue; p.age += dt; if (p.age > 40) { parcels.splice(i, 1); shelves(); } }

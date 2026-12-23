@@ -1,7 +1,7 @@
 // The houses, and the Courier posts beside the departments. Each is drawn in its own space: front +z, body z -4.5..4.5, terrace z 4.5..9.
 // One merged mesh per house, plus one small moving piece on most roofs.
 import * as THREE from 'three';
-import { Kit, toy, rbox, box, ball, dome, cyl, cone, torus, puck, capsule, lathe, tube, extrude, heartShape, rng, U, litMaterial } from './build.js';
+import { Kit, toy, rbox, box, ball, dome, cyl, cone, torus, puck, capsule, lathe, tube, extrude, heartShape, rng, U, litMaterial, clamp } from './build.js';
 import { PLACES, SEAT_Z, DESK_Z, deskXs, toWorld, POSTS, postAt } from './layout.js';
 
 const PI = Math.PI, CREAM = '#fff4df', WHITE = '#ffffff', WOOD = '#d79a5e', GLASS = '#7cc3ea', GLASS2 = '#d2f0ff', LEAF = '#5db84b', LEAF2 = '#8fdc62';
@@ -398,7 +398,7 @@ export function createBuildings(scene, ctx) {
     // each house has its own material, so its windows glow at night only while someone works there
     const material = litMaterial(), m = k.mesh({ material }); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.name = p.id; scene.add(m);
     paneAt[p.id] = [panes.length, lights.length]; for (const l of lights) panes.push(l.premultiply(m.matrixWorld));
-    { const [x, y, z] = SIGNS[p.id][0]; signAt[p.id] = { pos: toWorld(p, x, y + 1.5, z + 0.5), ry: p.ry }; }
+    { const [x, y, z] = SIGNS[p.id][0]; signAt[p.id] = { pos: toWorld(p, x, y + 2.3, z + 0.8), ry: p.ry }; }
     if (piece) {
       const g = new THREE.Group(); g.position.copy(m.position); g.rotation.y = p.ry; const o = piece.kit.mesh({ cast: !!piece.clock || p.id === 'finance' || p.id === 'hr' }); o.position.set(...piece.at); o.rotation.set(piece.tilt || 0, piece.ry || 0, 0, 'YXZ'); g.add(o); scene.add(g); moving.push({ o, move: piece.move, id: p.id, material });
       if (piece.clock) { const hk = new Kit(); hk.add(rbox(0.16, 0.95, 0.06, 0.02), '#3a3556', { p: [0, 0.38, 0] }); const mk = new Kit(); mk.add(rbox(0.11, 1.35, 0.06, 0.02), '#3a3556', { p: [0, 0.55, 0.05] }); mk.add(ball(8, 6), '#ff5f52', { p: [0, 0, 0.06], s: [0.14, 0.14, 0.08] }); clock = { h: hk.mesh({ cast: false }), m: mk.mesh({ cast: false }) }; for (const q of [clock.h, clock.m]) { q.position.set(...piece.clock); g.add(q); } }
@@ -420,10 +420,10 @@ export function createBuildings(scene, ctx) {
   // one instanced mesh each for: lit windows of busy houses, their "Busy" signs, and the parcels on the shelves
   const HIDE = new THREE.Matrix4().makeScale(0, 0, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), S = new THREE.Vector3(), tint = new THREE.Color();
   const lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffd873', transparent: true, opacity: 0.82, depthWrite: false, toneMapped: false }), panes.length);
-  const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.7, 1.02), new THREE.MeshBasicMaterial({ map: busyTexture(), transparent: true, toneMapped: false, side: THREE.DoubleSide }), PLACES.length);
+  const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.7, 1.02), new THREE.MeshBasicMaterial({ map: busyTexture(), transparent: true, toneMapped: false, depthTest: false, depthWrite: false }), PLACES.length);
   const parcels = new THREE.InstancedMesh(parcelGeometry(), toy, PLACES.length * PARCELS);
   for (let i = 0; i < panes.length; i++) lamps.setMatrixAt(i, HIDE); for (let i = 0; i < PLACES.length; i++) flags.setMatrixAt(i, HIDE); for (let i = 0; i < parcels.count; i++) { parcels.setMatrixAt(i, HIDE); parcels.setColorAt(i, tint.set('#ffffff')); }
-  lamps.frustumCulled = flags.frustumCulled = parcels.frustumCulled = false; lamps.renderOrder = 2; parcels.castShadow = false; scene.add(lamps, flags, parcels);
+  lamps.frustumCulled = flags.frustumCulled = parcels.frustumCulled = false; lamps.renderOrder = 2; flags.renderOrder = 9; parcels.castShadow = false; scene.add(lamps, flags, parcels);
   const shown = {};
   function showBusy(id, on) {
     if (shown[id] === on) return; shown[id] = on; const [from, n] = paneAt[id];
@@ -437,10 +437,10 @@ export function createBuildings(scene, ctx) {
       for (let i = 0; i < PARCELS; i++) { const k = at * PARCELS + i, s = post_.states[i]; if (s) { M.compose(post_.slot(i), Q.setFromEuler(E.set(0, post_.ry + (i % 3 - 1) * 0.18, 0)), S.set(1, 1, 1)); parcels.setColorAt(k, tint.set(PARCEL_COLORS[s] || PARCEL_COLORS.new)); } else M.copy(HIDE); parcels.setMatrixAt(k, M); }
       parcels.instanceMatrix.needsUpdate = true; parcels.instanceColor.needsUpdate = true;
     },
-    update(dt, time, night, hour) {
+    update(dt, time, night, hour, camera) {
       for (const m of moving) { cur[m.id] = (cur[m.id] || 0) + (Math.min(busy[m.id] || 0, 3) - (cur[m.id] || 0)) * Math.min(1, dt * 2); m.t = (m.t || 0) + dt * (1 + cur[m.id] * 0.3); m.move(m.o, m.t, 0); const u = m.material.userData.lit; u.value += ((busy[m.id] ? 1.35 : 0.12) - u.value) * Math.min(1, dt * 3); }
       lamps.material.opacity = 0.62 + night * 0.3 + Math.sin(time * 2.4) * 0.05;
-      PLACES.forEach((p, i) => { const s = signAt[p.id]; if (busy[p.id]) M.compose(v.copy(s.pos).setY(s.pos.y + Math.sin(time * 2.2 + i) * 0.1), Q.setFromEuler(E.set(-0.5, s.ry, 0)), S.set(1, 1, 1)); else M.copy(HIDE); flags.setMatrixAt(i, M); }); flags.instanceMatrix.needsUpdate = true;
+      PLACES.forEach((p, i) => { const s = signAt[p.id]; if (busy[p.id]) { const k = clamp(camera.position.distanceTo(s.pos) / 75, 0.75, 2); M.compose(v.copy(s.pos).setY(s.pos.y + Math.sin(time * 2.2 + i) * 0.1), camera.quaternion, S.set(k, k, 1)); } else M.copy(HIDE); flags.setMatrixAt(i, M); }); flags.instanceMatrix.needsUpdate = true;
       if (clock) { clock.m.rotation.z = -(hour % 1) * PI * 2; clock.h.rotation.z = -(hour % 12) / 12 * PI * 2; }
       sm.emissiveIntensity = 0.12 + night * 0.62;
     },
