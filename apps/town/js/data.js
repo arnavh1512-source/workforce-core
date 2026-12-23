@@ -387,11 +387,13 @@ export const TEMPLATES = [
   {
     id: 'automation', domain: 'it', title: 'A little machine for {client}', why: 'The same list is copied by hand every week.',
     result: 'A small automation with a preview, a dry run, your approval and an undo.', needsOk: 'Switch on the new little machine for {client}', okBy: 'ada',
+    sendLabel: 'Switch on (pretend), undo ready', sendDoing: 'switching it on, only pretend, with undo ready',
     preview: 'Preview: each Monday, copy last week’s orders into one list. Dry run: {m} rows, nothing changed. Undo: switch it off and the list is removed.',
     steps: [
-      S('ada', 'Preview and dry run', 'drawing the preview, then doing a dry run', 22, [
+      S('ada', 'Preview', 'drawing a preview of what it would do', 12, [
         ['{you}, can a machine do this list?', 'Likely. Preview first?', 'Preview, dry run, then we ask.'],
-      ], ['Preview looks right', 'Dry run: nothing changed']),
+      ], ['Preview looks right']),
+      S('ada', 'Dry run', 'doing a dry run that changes nothing', 12, [['Ready for the dry run?', 'Nothing will change.', 'Exactly. Go on.']], ['Dry run: nothing changed']),
     ],
     report: [['The machine passed its dry run.', 'Is it on?', 'Only if you say so. Undo stays ready.', 'Good.']],
   },
@@ -475,6 +477,48 @@ export const SHOUTS = {
   carousel: ['So dizzy!', 'Faster!'], trampoline: ['Watch this!', 'Boing!', 'Double flip!'], football: ['Pass!', 'Over here!', 'Mine!', 'Nice one!'],
   goal: ['Goal!', 'Did you see that?', 'Yes!'], dance: ['I love this song!', 'Everybody!'], pond: ['Here, ducky!', 'One each!'], tag: ['You’re it!', 'Catch me!', 'Too slow!'],
   air: ['Woohoo!', 'Hello down there!', 'What a view!'], drive: ['Beep beep!', 'Sunday drive!'], wave: ['Hello, you!', 'Hi there!'], icecream: ['Yum.', 'Brain freeze!'],
+};
+
+// Made-up file names for the Files list in a building's card. Real files come with the login step.
+export const FILES = {
+  townhall: ['Weekly plan.docx', 'Team rota.xlsx', 'Meeting notes.txt'],
+  finance: ['Sales ledger March.xlsx', 'Supplier costs.csv', 'Bank summary.pdf'],
+  sales: ['Lead list.csv', 'First message draft.docx', 'Price sheet.pdf'],
+  support: ['Open questions.csv', 'Answers we use.docx', 'Returns notes.pdf'],
+  legal: ['Lease agreement.pdf', 'Supplier contract.docx', 'Privacy checklist.pdf'],
+  it: ['Laptop list.xlsx', 'Backup report.txt', 'Access checklist.docx'],
+  procurement: ['Quote for boxes.pdf', 'Order 0142.pdf', 'Delivery note.pdf'],
+  reports: ['Weekly shop report.pdf', 'Monthly pack.pdf', 'Alert log.csv'],
+  frontdesk: ['Opening hours.docx', 'Booking sheet.xlsx', 'Welcome note.txt'],
+  hr: ['Job applications.pdf', 'First week plan.docx', 'Holiday calendar.xlsx'],
+  marketing: ['Spring ideas.docx', 'Post calendar.xlsx', 'Photo list.csv'],
+  invoice: ['Invoice 2041.pdf', 'Payments received.csv', 'Late list.xlsx'],
+  skyport: ['Flight log.txt', 'Jetpack checks.pdf'],
+};
+// The Advisor's ideas: a title and two short sentences.
+export const IDEAS = [
+  ['Send invoices the same day', 'Jobs that are billed the day they finish tend to be paid sooner. Penn could draft them for you to check.'],
+  ['One list for supplier prices', 'Keeping quotes side by side makes a price rise easy to spot. Priya could keep the list.'],
+  ['A note for quiet days', 'A small offer on the quietest weekday costs little to try. Milo could draft it.'],
+  ['Read contract end dates early', 'A reminder a month before a renewal leaves time to decide. Noor could keep the dates.'],
+  ['Answer the oldest question first', 'People who have waited longest are the most likely to give up. Tilly could put them on top.'],
+];
+// Tam's lessons: the topic, then what is said.
+export const LESSONS = [
+  ['Checking before sending', 'Today: check before you send.', 'Read it as the customer would.', 'If unsure, ask a person.'],
+  ['Where a fact came from', 'Today: note your sources.', 'No source, no claim.', 'Say what you do not know.'],
+  ['Kind replies', 'Today: kind and short.', 'One question, one answer.', 'Never promise what you cannot.'],
+  ['Private things stay private', 'Today: privacy.', 'Share only what is needed.', 'When in doubt, leave it out.'],
+];
+// Who the newer people mostly work with, and how.
+export const LINKS = {
+  fern: [['pip', 'carries what belongs elsewhere'], ['maya', 'manager']], pip: [['fern', 'hands over files to move'], ['ivy', 'at the Front Desk']],
+  gigi: [['ivy', 'greets customers beside her'], ['bea', 'passes on feedback']], bea: [['gigi', 'waits by the entrance'], ['ambrose', 'turns ideas into advice']],
+  ambrose: [['boss', 'advises the boss'], ['maya', 'would plan an idea you like']], cody: [['gus', 'IT lead'], ['ada', 'her machines use his plugs']], ada: [['cody', 'connects the tools'], ['gus', 'IT lead']],
+  nell: [['milo', 'turns findings into ideas'], ['cleo', 'drafts the posts']], tam: [['tilly', 'a regular pupil'], ['dot', 'a regular pupil']], suki: [['tilly', 'labels the questions'], ['ivy', 'Front Desk']],
+  tilly: [['suki', 'her lead'], ['tam', 'teaches her']], lena: [['noor', 'keeps the contracts'], ['boss', 'decides with a person']], noor: [['lena', 'her lead'], ['priya', 'supplier contracts']],
+  gus: [['cody', 'connects tools'], ['ada', 'builds machines']], priya: [['bo', 'checks deliveries'], ['lena', 'reads the contracts']], bo: [['priya', 'his lead'], ['pip', 'brings parcels']],
+  sam: [['hana', 'interview times'], ['tam', 'lesson times']], dot: [['ines', 'invoice numbers'], ['tam', 'teaches her']], robin: [['remy', 'whose research this helps'], ['tam', 'teaches the basics']],
 };
 
 export function fill(text, v) { return text.replace(/\{(\w+)\}/g, (m, k) => (v[k] ?? m)); }

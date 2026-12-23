@@ -213,6 +213,17 @@ export function createPlay(ctx) {
       prop(a, { icecream: false }); pose(a, 'cheer'); yield* wait(0.6);
     } }); }
 
+  if (P.coffee) add('coffee', 'at the coffee corner', { max: 70, night: 0.5, weight: () => (count('coffee') >= P.coffee.seats.length ? 0 : count('coffee') ? 2.6 : 1.7), *run(a) {
+    const n = P.coffee.seats.length, o = Math.floor(rnd() * n); let i = -1; for (let k = 0; k < n; k++) if (take(a, 'coffee', (k + o) % n)) { i = (k + o) % n; break; } if (i < 0) return;
+    const s = P.coffee.seats[i], q = P.coffee.cart; a.label = 'getting a coffee';
+    if (!(yield* goTo(a, q.x + (i % 3 - 1) * 1.1, q.z + (i % 2) * 0.5, { near: 0.8 }))) return;
+    face(a, P.coffee.at.x, P.coffee.at.z); pose(a, 'talk'); if (rnd() < 0.35) say(a, pick(['A small one, please.', 'Oat milk, please!', 'The usual!']), 1.6); yield* wait(1.6); prop(a, { cup: true });
+    a.label = 'taking the coffee to a table'; if (!(yield* goTo(a, s.x - Math.sin(s.ry) * 0.9, s.z - Math.cos(s.ry) * 0.9, { near: 0.5 }))) return;
+    yield* hop(a, s.x, 0, s.z, { ry: s.ry, dur: 0.4, h: 0.3 }); pose(a, 'sit'); a.label = 'drinking a coffee'; const end = T(16, 30);
+    while (ctx.time() < end && !a.wantStop) { if (rnd() < 0.0022) { a.person.talking = true; say(a, pick(['Mmm, foam art.', 'Just five minutes.', 'Good coffee here.', 'Did you try the muffin?']), 1.8); } else if (!a.say) a.person.talking = false; yield; }
+    a.person.talking = false; prop(a, { cup: false }); yield* land(a);
+  } });
+
   { const e = P.pond.edge, c = P.pond.pos ? at(P.pond.pos) : P.pond.x !== undefined ? P.pond : { x: 16, z: 12 };
     add('ducks', 'feeding the ducks', { max: 50, night: 0.3, weight: () => (count('ducks') < Math.min(3, e.length) ? 1 : 0), *run(a) {
       const o = Math.floor(rnd() * e.length); let i = -1; for (let k = 0; k < e.length; k++) if (take(a, 'ducks', (k + o) % e.length)) { i = (k + o) % e.length; break; } if (i < 0) return;

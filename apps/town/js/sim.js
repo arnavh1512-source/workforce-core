@@ -2,10 +2,11 @@
 // Nothing here is real work: until a live feed calls applyEvent(), all jobs are made up.
 import * as THREE from 'three';
 import { createPerson } from './people.js';
-import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, fill } from './data.js';
+import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, fill } from './data.js';
 import { createNav } from './nav.js';
 import { createTraffic } from './traffic.js';
 import { createPlay } from './play.js';
+import { createRoles } from './roles.js';
 
 const WALK = 2.7, RUN = 6.2, MAX_CARDS = 3, MAX_CALLS = 4;
 const NEEDS_OK = /\b(send|sent|sending|email|e-mail|mail|message|text|whatsapp|publish|post|pay|reply|call|invoice|remind|tell (the|our|a) (customer|client))/i;
@@ -64,7 +65,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   function route(a, x, z, speed) { const p = nav.path(a.pos.x, a.pos.z, x, z); a.path = p; a.pi = 0; a.steer = null; a.spd = speed; a.bestD = 1e9; a.stuckT = 0; return !!p; }
   function steer(a, x, z, speed = WALK, flow = false) { if (x === null) { a.steer = null; return; } a.path = null; a.steer = a.steer || {}; a.steer.x = x; a.steer.z = z; a.steer.flow = flow; a.spd = speed; }
   function* goTo(a, x, z, { run: r = false, near = 0.45, max = 45 } = {}) {
-    if (!route(a, x, z, r ? RUN * (0.92 + rnd() * 0.16) : WALK * (0.9 + rnd() * 0.25))) return false;
+    if (!route(a, x, z, r ? RUN * (a.bikeOn ? 1.15 : 0.92 + rnd() * 0.16) : WALK * (0.9 + rnd() * 0.25))) return false;
     a.stand = 'idle'; a.faceTo = null; const end = T + max;
     while (a.path) {
       if (a.wantStop && a.kind === 'play') { a.path = null; return false; }
@@ -134,7 +135,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const moving = a.shown > 0.35 && (sp > 0 || a.shown > 0.8); let want = null;
     if (moving) want = Math.atan2(a.vel.x, a.vel.z); else if (a.faceTo !== null) want = a.faceTo;
     if (want !== null) { const d = wrapA(want - a.ry), m = dt * (moving ? 9 : 7); a.ry += clamp(d * Math.min(1, m), -dt * 11, dt * 11); }
-    a.person.speed = a.shown; a.showPose = moving ? (a.shown > 3.7 ? 'run' : 'walk') : a.stand;
+    a.person.speed = a.shown; a.showPose = a.bikeOn ? 'drive' : moving ? (a.shown > 3.7 ? 'run' : 'walk') : a.stand;
   }
 
   // ---- cars, jetpacks, gliders ---------------------------------------------------------------------
@@ -220,7 +221,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     if (who) say(who, text, c.dur + 1.3, 'phone'); else c.to.say = { text, until: T + c.dur + 1.3, kind: 'you', at: T };
     if (c.from) c.from.person.talking = who === c.from; c.to.person.talking = who === c.to;
   }
-  const canRing = (b, by) => b.kind === 'play' && !b.party && !b.call && !b.ringing && !b.job && (!b.reserved || b.reserved === by);
+  const canRing = (b, by) => b.kind === 'play' && !b.locked && !b.party && !b.call && !b.ringing && !b.job && (!b.reserved || b.reserved === by);
   function* phoneOut(a, b, lines, opts) {
     const until = T + (opts.kind === 'job' ? 150 : 9); let waited = 0; a.t = 0;
     while (!canRing(b, a) || calls.length >= MAX_CALLS) { if (T > until) return null; if (!b.reserved && opts.kind === 'job') b.reserved = a; waited += DT; pose(a, 'think'); if (waited > 2 && waited - DT <= 2 && opts.kind === 'job') say(a, `${b.def.name} is busy, one moment.`, 2, 'soft'); yield; }
@@ -244,7 +245,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   function makeJob(tpl, extra = {}) {
     const v = { client: pick(CLIENTS), n: 2 + Math.floor(rnd() * 4), m: 8 + Math.floor(rnd() * 11) }, f = (s) => (s ? fill(s, v) : s);
     const steps = tpl.steps.map((s) => ({ ...s, label: f(s.label), doing: f(s.doing), state: 'next', progress: 0, kind: 'work' }));
-    if (tpl.needsOk) steps.push({ kind: 'ok', agent: null, label: 'Your OK', state: 'next', progress: 0 }, { kind: 'send', agent: tpl.okBy, label: 'Send it (pretend)', doing: 'sending it, only pretend: this is a demo', secs: 7, state: 'next', progress: 0, thoughts: ['Pretend send!'] });
+    if (tpl.needsOk) steps.push({ kind: 'ok', agent: null, label: 'Your OK', state: 'next', progress: 0 }, { kind: 'send', agent: tpl.okBy, label: tpl.sendLabel || 'Send it (pretend)', doing: tpl.sendDoing || 'sending it, only pretend: this is a demo', secs: 7, state: 'next', progress: 0, thoughts: [tpl.sendLabel ? 'Undo is ready' : 'Pretend send!'] });
     const j = { id: 'job' + ++jobNo, tpl: tpl.id, title: f(tpl.title), domain: tpl.domain, why: f(tpl.why), result: f(tpl.result), needsOk: f(tpl.needsOk) || null, preview: f(tpl.preview), report: tpl.report, vars: v, steps, status: 'running', approved: false, custom: false, from: null, created: T, demo: true, ...extra };
     jobs.push(j); if (jobs.length > 60) { const i = jobs.findIndex((x) => x.status === 'done' || x.status === 'declined'); if (i >= 0) jobs.splice(i, 1); } emit('job', { job: j }); return j;
   }
@@ -289,20 +290,24 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     endJob(a); yield* cheer(a, 1.4, !n);
   }
   function* cheer(a, secs, big = false) { a.label = 'celebrating'; pose(a, 'cheer'); if (big) burst(a.pos.x, 2.8, a.pos.z, 'confetti'); yield* wait(secs); }
-  function finish(j) { j.status = 'done'; j.finished = T; emit('finished', { job: j }); }
+  function finish(j) { j.status = 'done'; j.finished = T; roles.finished(j); emit('finished', { job: j }); }
   function promote() {
     let n = jobs.filter((j) => j.status === 'waiting').length;
+    // the Advisor's idea never takes the place of something that needs an answer
+    if (n >= MAX_CARDS && jobs.some((j) => j.status === 'held')) { const t = jobs.find((j) => j.tip && j.status === 'waiting'); if (t) { t.status = 'done'; t.dropped = true; n--; } }
     for (const j of jobs) if (j.status === 'held' && n < MAX_CARDS) { j.status = 'waiting'; j.waitingSince = T; n++; emit('waiting', { job: j }); }
   }
   const waitingJobs = () => jobs.filter((j) => j.status === 'waiting');
   // Only the person's click comes here. Nothing in the simulation calls approve().
   function approve(id) {
-    const j = jobs.find((x) => x.id === id); if (!j || j.status !== 'waiting') return false; const k = j.steps.findIndex((s) => s.kind === 'ok'); j.steps[k].state = 'done'; j.approved = true; promote2(j);
+    const j = jobs.find((x) => x.id === id); if (!j || j.status !== 'waiting' || j.tip || j.question) return false; const k = j.steps.findIndex((s) => s.kind === 'ok'); j.steps[k].state = 'done'; j.approved = true; promote2(j);
     if (j.liveId) { finish(j); emit('approve', { job: j, liveId: j.liveId }); return true; }
     const s = j.steps[k + 1], a = byId[s.agent]; log(a, `You said OK to “${j.needsOk}”.`); a.inbox.push({ job: j, i: k + 1, lines: [`You have my OK for “${short(j.title)}”.`, pick(['Hooray! Going now.', 'Thank you! On it.', 'Perfect, off I go!'])] }); emit('approved', { job: j }); return true;
   }
   function decline(id) {
-    const j = jobs.find((x) => x.id === id); if (!j || j.status !== 'waiting') return false; j.status = 'declined'; j.finished = T; const s = j.steps.find((x) => x.kind === 'ok'); s.state = 'declined'; s.label = 'You said not now'; const a = byId[j.heldBy]; if (a) log(a, `You said “not now” to “${j.needsOk}”. Nothing was sent.`); promote(); if (j.liveId) emit('decline', { job: j, liveId: j.liveId }); emit('declined', { job: j }); return true;
+    const j = jobs.find((x) => x.id === id); if (!j || j.status !== 'waiting') return false; j.status = 'declined'; j.finished = T;
+    if (j.tip || j.question) { j.dropped = true; promote(); if (j.liveId) emit('decline', { job: j, liveId: j.liveId }); emit('declined', { job: j }); return true; }
+    const s = j.steps.find((x) => x.kind === 'ok'); s.state = 'declined'; s.label = 'You said not now'; const a = byId[j.heldBy]; if (a) log(a, `You said “not now” to “${j.needsOk}”. Nothing was sent.`); promote(); if (j.liveId) emit('decline', { job: j, liveId: j.liveId }); emit('declined', { job: j }); return true;
   }
   function promote2(j) { j.status = 'running'; promote(); }
   const short = (s) => (s.length > 34 ? s.slice(0, 32).trimEnd() + '…' : s);
@@ -339,13 +344,13 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   function* social(a, b) {
     const c = yield* phoneOut(a, b, pick(PHONE_CHATS), { kind: 'social' }); if (c && !c.failed) { if (rnd() < 0.5) b.prefer = a.recent[a.recent.length - 1]; pose(a, 'cheer'); yield* wait(0.5); }
   }
-  const idle = (a) => a.kind === 'play' && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
-  const day = { job: 0.5, chat: 3, target: 8, retarget: 0 };
+  const idle = (a) => a.kind === 'play' && !a.locked && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
+  const day = { job: 0.5, chat: 3, target: 10, retarget: 0 };
   function direct(dt) {
-    day.job -= dt; day.chat -= dt; day.retarget -= dt; if (day.retarget < 0) { day.retarget = 25 + rnd() * 20; day.target = 8 + Math.floor(rnd() * 2); }
+    day.job -= dt; day.chat -= dt; day.retarget -= dt; if (day.retarget < 0) { day.retarget = 25 + rnd() * 20; day.target = 10 + Math.floor(rnd() * 3); }
     if (!live && day.job <= 0 && calls.length < MAX_CALLS) {
       const act = running(), busy = agents.filter((a) => a.job).length;
-      if (act.filter((j) => !j.queued).length < day.target && busy < 8) {
+      if (act.filter((j) => !j.queued && !j.duty).length < day.target && busy < 12) {
         day.job = sendWork([byId.boss, byId.maya].filter((x) => idle(x) && !(day.hold && x === byId.boss)).sort(() => rnd() - 0.6)) ? 2.5 + rnd() * 2.5 : 0.6;
       } else day.job = 1;
     }
@@ -373,6 +378,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     day.hold = false; if (byId.boss.call === null && idle(byId.boss)) sendWork([byId.boss]); quiet(1.2);
     day.job = 5; quiet(0.25); for (const a of agents) a.person.update(0.05, T);
   }
+  const roles = createRoles({ world, agents, byId, jobs, nav, rnd, pick, wait, goTo, say, prop, pose, face, run, idle, log, emit, promote, makeJob, burst, time: () => T, dt: () => DT, live: () => live });
   const play = createPlay({ world, nav, traffic, rnd, pick, wait, goTo, hop, land, face, take, drop, count, say, prop, pose, setHard, steer, route, follow, burst, yawOf, drive, flyLaps, dt: () => DT, time: () => T, vec: () => new THREE.Vector3() });
 
   function nextThing(a) {
@@ -393,7 +399,9 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   // ---- live feed -----------------------------------------------------------------------------------------
   // See README.md. The first event switches the made-up jobs off.
   function applyEvent(e) {
-    if (!e || typeof e !== 'object') return false; const a = other(findAgent(e.agent || e.to)); if (!a && e.type !== 'waiting') return false;
+    if (!e || typeof e !== 'object') return false;
+    const news = NEWS[e.type]; if (news) { if (!live) { const ok = news.check(e); if (!ok) return false; goLive(); } return news.check(e) ? (news.run(e), true) : false; }
+    const a = other(findAgent(e.agent || e.to)); if (!a && e.type !== 'waiting') return false;
     if (!live) goLive();
     const str = (v, n = 90) => String(v ?? '').slice(0, n);
     let j = e.job ? jobs.find((x) => x.liveId === String(e.job)) : null; const need = () => j || (j = makeJob({ id: 'live', title: str(e.title) || 'Work', domain: a ? a.def.home : 'townhall', why: str(e.why, 160) || 'It came from your workforce.', result: '', steps: [] }, { liveId: String(e.job || 'live-' + (jobNo + 1)), demo: false, from: findAgent(e.from) || null }));
@@ -406,10 +414,23 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     if (e.type === 'idle') { a.inbox = a.inbox.filter((q) => !q.job.liveId); if (a.step?.external) a.step.externalDone = true; return true; }
     return false;
   }
+  const house = (id) => (typeof id === 'string' && world.buildings[id] ? id : null);
+  const liveJob = (id) => jobs.find((x) => x.liveId === String(id));
+  const parcel = (e) => roles.parcels.find((p) => p.id === String(e.id));
+  const txt = (v, n) => String(v ?? '').slice(0, n);
+  const NEWS = { // each: is it usable, then do it
+    parcel_sent: { check: (e) => e.id && house(e.from) && house(e.to) && e.from !== e.to && world.buildings[e.from].post && world.buildings[e.to].post && !parcel(e), run: (e) => roles.addParcel(e.from, e.to, { id: String(e.id), title: txt(e.title, 60) || undefined }) },
+    parcel_accepted: { check: (e) => !live || !!parcel(e), run: (e) => { const p = parcel(e); p.state = 'accepted'; p.where = p.to; p.live = false; p.age = 0; roles.shelves(); } },
+    parcel_returned: { check: (e) => !live || !!parcel(e), run: (e) => { const p = parcel(e); p.state = 'returned'; p.where = p.from; p.live = false; p.age = 0; roles.shelves(); } },
+    question: { check: (e) => e.id && e.title && Array.isArray(e.choices) && e.choices.length >= 2 && !liveJob(e.id), run: (e) => { const by = findAgent(e.agent) || 'fern'; roles.ask(makeJob({ id: 'question', domain: byId[by].def.home, title: txt(e.title, 120), why: 'It came from your workforce.', result: '', steps: [] }, { liveId: String(e.id), demo: false, duty: true, heldBy: by, question: { text: txt(e.summary, 300), choices: e.choices.slice(0, 4).map((c) => ({ id: txt(c?.id ?? c, 40), name: txt(c?.name ?? c, 40) })) } })); } },
+    answered: { check: (e) => !live || !!liveJob(e.id), run: (e) => { const j = liveJob(e.id); if (j.status === 'waiting' || j.status === 'held') { j.answer = txt(e.choice, 40); j.status = 'done'; j.finished = T; promote(); } } },
+    filed: { check: (e) => e.name && house(e.building), run: (e) => { roles.addFile(e.building, e.name); const a = byId[findAgent(e.agent) || 'fern']; log(a, `Filed “${txt(e.name, 60)}” in ${world.buildings[e.building].name}.`); const p = world.buildings[e.building]; burst(p.x, p.h + 2, p.z, 'sparkle'); } },
+    busy: { check: (e) => !!house(e.building), run: (e) => { lit[e.building] = e.busy === false ? 0 : clamp(Math.round(Number(e.count) || 1), 0, 4); } },
+  };
   function goLive() { // the made-up day ends here: everyone drops the pretend work and plays until real news comes in
-    live = true; for (const c of [...calls]) if (c.job) { c.then = null; endCall(c); }
+    live = true; roles.goLive(); for (const c of [...calls]) if (c.job) { c.then = null; endCall(c); }
     for (const j of jobs) if (j.status !== 'done' && j.status !== 'declined') { j.status = 'done'; j.dropped = true; }
-    for (const a of agents) { a.inbox.length = 0; a.reserved = null; if (a.job || a.kind === 'boss') { a.job = a.step = a.desk = null; if (a.hard) { a.wantStop = true; a.kind = 'play'; } else run(a, cheer(a, 0.5), { kind: 'play', label: 'putting the pretend files away', max: 20 }); } }
+    for (const a of agents) { a.inbox.length = 0; a.reserved = null; if (a.duty) { a.wantStop = true; if (!a.job) continue; } if (a.job || a.kind === 'boss') { a.job = a.step = a.desk = null; if (a.hard) { a.wantStop = true; a.kind = 'play'; } else run(a, cheer(a, 0.5), { kind: 'play', label: 'putting the pretend files away', max: 20 }); } }
   }
   function findAgent(id) { if (!id) return null; if (byId[id]) return id; const a = AGENTS.find((x) => x.def === id || x.name.toLowerCase() === String(id).toLowerCase()); return a ? a.id : null; }
 
@@ -423,7 +444,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     DT = clamp(dt, 0, 0.1); T += DT; if (DT <= 0) return;
     direct(DT); traffic.update(DT);
     for (let i = calls.length - 1; i >= 0; i--) if (calls[i]) updateCall(calls[i], DT);
-    play.machines(DT);
+    play.machines(DT); roles.update(DT);
     for (const a of agents) {
       a.t += DT; if (a.reserved && (a.reserved.kind === 'play' || a.reserved.kind === 'answer')) a.reserved = null;
       if (a.inbox.length && a.kind === 'play' && !a.call && !a.ringing && !a.reserved && !a.job) takeInbox(a);
@@ -441,9 +462,9 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
       a.person.pose = a.showPose || 'idle'; if (a.look) { if (a.look.person) a.look.person.headWorld(a.lookV); else a.lookV.copy(a.look.pos); a.person.look = a.lookV; } else a.person.look = null;
       if (!warming) a.person.update(DT, time ?? T);
     }
-    if (world.buildings) for (const id in world.buildings) { let n = 0; for (const a of agents) if (a.desk === id) n++; if (busyN[id] !== n) { busyN[id] = n; world.buildings[id].setBusy?.(n); } }
+    if (world.buildings) for (const id in world.buildings) { let n = lit[id] || 0; for (const a of agents) if (a.desk === id) n++; if (busyN[id] !== n) { busyN[id] = n; world.buildings[id].setBusy?.(n); } }
   }
-  const busyN = {};
+  const busyN = {}, lit = {}; // lit: houses the live feed says are busy
   // Run the town for a while before anyone looks, so the first picture is already full of life.
   function warm(secs = 40) { warming = true; for (let t = 0; t < secs; t += 0.08) update(0.08, t); warming = false; for (const a of agents) a.person.update(0.05, T); }
 
@@ -459,14 +480,16 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
       next = c.kind === 'job' || c.kind === 'you' ? (c.to === a ? `Pick up the file, go to ${DOMAINS[a.def.home].name} and start.` : 'Hand over the file, then back to play.') : 'Back to the park.';
     } else if (st === 'work') {
       const s = a.step; now = a.desk ? `At a desk in ${DOMAINS[a.desk].name}${s.external ? ':' : ','} ${a.label}.` : `${cap(a.label)}${/over$/.test(a.label) ? ` to ${DOMAINS[a.def.home].name} with the file` : ''}.`; why = j.why; const n = j.steps[j.steps.indexOf(s) + 1];
-      next = !n ? (j.from === 'you' ? 'Tell you it is done, then go and play.' : 'Report to the boss, then go and play.') : n.kind === 'ok' ? 'Stop and wait for your OK. Nothing goes out without it.' : `Phone ${byId[n.agent].def.name}, who will ${lower(n.label)}.`;
+      next = j.duty ? (a.asking ? 'Your answer decides where the file goes.' : 'Then back to the park.') : !n ? (j.from === 'you' ? 'Tell you it is done, then go and play.' : 'Report to the boss, then go and play.') : n.kind === 'ok' ? 'Stop and wait for your OK. Nothing goes out without it.' : `Phone ${byId[n.agent].def.name}, who will ${lower(n.label)}.`;
     } else {
       now = `${cap(a.label)}.`; const b = bookedIn(a), w = jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id));
       why = w ? `“${w.title}” is waiting for your OK, so there is time to play.` : `Nobody needs ${name} right now, so it is playtime.`;
       if (a.inbox.length) next = `Pick up your request: “${a.inbox[0].job.title}”.`;
       else if (b) { const s = b.steps.find((x) => x.agent === id && x.state === 'next'), cur = b.steps.find((x) => x.state === 'now'); next = `${cur ? `${byId[cur.agent]?.def.name || 'Someone'} is busy with “${b.title}”. ` : ''}When it is ready, ${name} will ${lower(s.label)}.`; if (cur) link(byId[cur.agent], 'working before you'.replace('you', name)); }
       else next = w ? 'Your answer decides.' : a.def.role === 'boss' ? 'Look at what matters and call someone.' : 'Wait for the boss or the manager to call.';
+      const d = a.duty && DUTY_WORDS[a.duty]; if (d) { why = d[0]; next = d[1]; }
     }
+    for (const [o, how] of LINKS[id] || []) link(byId[o], how);
     const show = j || bookedIn(a) || jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id)) || null;
     if (show) { const k = show.steps.findIndex((s) => s.agent === id); if (byId[show.from]) link(byId[show.from], 'asked for this'); show.steps.forEach((s, i) => { if (s.agent) link(byId[s.agent], i < k ? 'works before' : 'works after'); }); }
     if (rel.length < 2) { const l = TEMPLATES.find((t) => t.steps.some((s) => s.agent === id)); if (l) { const k = l.steps.findIndex((s) => s.agent === id); if (l.steps[k - 1]) link(byId[l.steps[k - 1].agent], 'usually hands work over'); if (l.steps[k + 1]) link(byId[l.steps[k + 1].agent], 'usually works next'); } if (a.def.role === 'worker') link(byId.maya, 'manager'); }
@@ -474,9 +497,16 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
       job: show && { id: show.id, title: show.title, status: show.status, demo: show.demo, steps: show.steps.map((s) => ({ label: s.label, state: s.state, agent: s.agent, name: s.agent ? byId[s.agent].def.name : 'You' })) } };
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const DUTY_WORDS = {
+    trainer: ['A short lesson keeps everyone sharp.', 'Back to the park until the next lesson.'], pupil: ['Tam is teaching something useful.', 'Back to the park, a bit wiser.'],
+    advisor: ['There is one idea worth your time, if you want it.', 'Put it on a card. You can dismiss it.'], atStall: ['Ideas come to those who watch the whole town.', 'Offer one idea, when there is room for it.'],
+    atEntrance: ['New visitors come in this way.', 'Walk you to whatever you ask about.'], feedback: ['What you think should reach the maker of this app.', 'Carry the box to the next person.'],
+    lookout: ['Campaign ideas start with what others are doing.', 'Note what was seen, and where.'], tinker: ['A machine is only useful if it can be undone.', 'Preview, dry run, your OK, then undo ready.'],
+    evebrief: ['It is evening: time to say what got done.', 'Plan tomorrow.'],
+  };
 
   // Everyone starts somewhere in the park.
   for (const a of agents) { let p = play.randomPark(); for (let k = 0; k < 30 && agents.some((b) => b !== a && hypot(b.pos.x - p.x, b.pos.z - p.z) < 1.6); k++) p = play.freeNear(p.x, p.z, 8); a.pos.set(p.x, 0, p.z); nextThing(a); }
 
-  return { agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
+  return { guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
 }

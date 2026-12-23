@@ -668,7 +668,17 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const PROPS = ['file', 'phone', 'icecream', 'cup', 'parcel', 'jetpack', 'glider'];
 const all = new Set(), _d = new THREE.Vector3();
 /** Small on screen means the simple body; the world calls this every frame. */
-export function peopleDetail(camera, pixels) { const k = 2.7 * pixels / (2 * Math.tan(camera.fov * PI / 360)); for (const p of all) { const h = k * p.scale / max(0.1, _d.copy(p.root.position).distanceTo(camera.position)); p.setFar(h < (p.wasFar ? 74 : 64)); p.wasFar = h < 70; } }
+export function peopleDetail(camera, pixels, blobs) {
+  const k = 2.7 * pixels / (2 * Math.tan(camera.fov * PI / 360)); let n = 0;
+  for (const p of all) {
+    const h = k * p.scale / max(0.1, _d.copy(p.root.position).distanceTo(camera.position)); p.setFar(h < (p.wasFar ? 74 : 64)); p.wasFar = h < 70;
+    // from far away one soft spot on the ground stands in for each shadow: one drawing for everybody
+    p.mesh.castShadow = !p.wasFar;
+    if (blobs && p.wasFar && p.root.visible && n < blobs.instanceMatrix.count) { const q = p.root.position, s = p.scale * max(0.35, 1 - q.y * 0.08); _m.makeScale(s, 1, s).setPosition(q.x, q.y < 1.5 ? max(0.03, q.y - 0.02) : 0.05, q.z); blobs.setMatrixAt(n++, _m); }
+  }
+  if (blobs) { blobs.count = n; blobs.instanceMatrix.needsUpdate = true; }
+}
+const _m = new THREE.Matrix4();
 let made = 0;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 

@@ -400,7 +400,7 @@ export function createBuildings(scene, ctx) {
     paneAt[p.id] = [panes.length, lights.length]; for (const l of lights) panes.push(l.premultiply(m.matrixWorld));
     { const [x, y, z] = SIGNS[p.id][0]; signAt[p.id] = { pos: toWorld(p, x, y + 1.5, z + 0.5), ry: p.ry }; }
     if (piece) {
-      const g = new THREE.Group(); g.position.copy(m.position); g.rotation.y = p.ry; const o = piece.kit.mesh(); o.position.set(...piece.at); o.rotation.set(piece.tilt || 0, piece.ry || 0, 0, 'YXZ'); g.add(o); scene.add(g); moving.push({ o, move: piece.move, id: p.id, material });
+      const g = new THREE.Group(); g.position.copy(m.position); g.rotation.y = p.ry; const o = piece.kit.mesh({ cast: !!piece.clock || p.id === 'finance' || p.id === 'hr' }); o.position.set(...piece.at); o.rotation.set(piece.tilt || 0, piece.ry || 0, 0, 'YXZ'); g.add(o); scene.add(g); moving.push({ o, move: piece.move, id: p.id, material });
       if (piece.clock) { const hk = new Kit(); hk.add(rbox(0.16, 0.95, 0.06, 0.02), '#3a3556', { p: [0, 0.38, 0] }); const mk = new Kit(); mk.add(rbox(0.11, 1.35, 0.06, 0.02), '#3a3556', { p: [0, 0.55, 0.05] }); mk.add(ball(8, 6), '#ff5f52', { p: [0, 0, 0.06], s: [0.14, 0.14, 0.08] }); clock = { h: hk.mesh({ cast: false }), m: mk.mesh({ cast: false }) }; for (const q of [clock.h, clock.m]) { q.position.set(...piece.clock); g.add(q); } }
       if (piece.smoke) smokes.push(toWorld(p, ...piece.smoke));
     }

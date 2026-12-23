@@ -10,6 +10,9 @@ const FLOWERS = ['#ff6f7d', '#ffd23f', '#ffffff', '#ff9ed0', '#b98cff', '#ff9a3d
 const curve = (pts, step = 0.8) => { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'); return c.getSpacedPoints(Math.max(2, Math.round(c.getLength() / step))).map((p) => [p.x, p.z]); };
 const circle = (x, z, r, n = 40, rz = r) => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * PI * 2) * r, z + Math.sin(i / n * PI * 2) * rz]);
 
+/** The three stools round a coffee table, open towards the camera side. */
+export const seatsOf = (t) => [-1.9, 1.9, Math.PI].map((a) => ({ x: t.x + Math.sin(a) * 1.55, z: t.z + Math.cos(a) * 1.55, ry: Math.atan2(-Math.sin(a), -Math.cos(a)) }));
+
 const PATHLINES = PATHS.map((p) => ({ w: p.w, pts: curve(p.p, 1.3) }));
 function nearPath(x, z, m) { for (const p of PATHLINES) for (const q of p.pts) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < (p.w / 2 + m) ** 2) return true; return false; }
 
@@ -54,6 +57,46 @@ export function createPark(scene, ctx) {
   k.add(lathe([[0.01, 0], [1.05, 0], [1.05, 0.5], [0.5, 0.75], [0.42, 1.5], [0.6, 1.85], [1.9, 2.25], [2.02, 2.42], [1.9, 2.5], [0.6, 2.3], [0.01, 2.28]], 28), '#fff3dc', { top: WHITE }); k.add(lathe([[0.01, 2.2], [0.34, 2.2], [0.24, 2.9], [0.3, 3.1], [0.85, 3.3], [0.92, 3.42], [0.84, 3.46], [0.01, 3.36]], 20), '#fff3dc', { top: WHITE });
   for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; k.add(ball(6, 4), i % 2 ? '#ffd58a' : '#9fe8ff', { p: [Math.cos(a) * 2.7, 0.66, Math.sin(a) * 2.7], s: 0.1, glow: 2 }); }
   block(0, 0, 3.9); ctx.shade(0, 0, 2.6, 2.6, 0, 0.4, 2.4); ctx.light(0, 0, 11, '#9fd4ff', 0.55); ctx.light(0, 0, 6, '#ffd9a0', 0.5);
+
+  // --- coffee corner: a barista cart and three little tables with stools ---
+  { const C = COFFEE; gk.add(flat(circle(C.x, C.z + 1.9, 6.4, 40, 4.6)), '#d9a877', { p: [0, 0.008, 0] }); gk.add(flat(circle(C.x, C.z + 1.9, 6, 40, 4.2)), '#efc99a', { p: [0, 0.012, 0] });
+    C.tables.forEach((t, i) => {
+      k.add(cyl(0.09, 0.09, 0.95, 8), '#59607e', { p: [t.x, 0.48, t.z] }); k.add(puck(0.5, 0.07, 0.03, 14), '#59607e', { p: [t.x, 0, t.z] }); k.add(puck(0.95, 0.13, 0.05, 22), WHITE, { p: [t.x, 0.92, t.z] });
+      k.add(cyl(0.05, 0.05, 2.9, 6), WHITE, { p: [t.x, 2.4, t.z] }); for (let q = 0; q < 8; q++) k.add(new THREE.ConeGeometry(1.45, 0.55, 2, 1, true, q * PI / 4, PI / 4), q % 2 ? '#fff4df' : ['#e8815a', '#2fae9d', '#e0a21f'][i], { p: [t.x, 4, t.z] }); k.add(ball(8, 6), '#ffcf45', { p: [t.x, 4.34, t.z], s: 0.13 });
+      for (const s of seatsOf(t)) { k.add(puck(0.45, 0.14, 0.05, 14), '#c9793f', { p: [s.x, 0.42, s.z] }); k.add(cyl(0.08, 0.14, 0.44, 8), '#8a5428', { p: [s.x, 0.22, s.z] }); }
+      block(t.x, t.z, 0.9); ctx.shade(t.x, t.z, 1, 1, 0, 0.3, 1);
+    });
+    k.at(C.cart.x, 0, C.cart.z, -0.5, () => {
+      k.add(rbox(3.2, 1.35, 1.5, 0.2, 2), '#2f8f6b', { p: [0, 1.05, 0] }); k.add(rbox(3.4, 0.16, 1.75, 0.06), '#e8b57a', { p: [0, 1.8, 0] });
+      for (const s of [-1, 1]) { k.add(torus(0.42, 0.11, 6, 16), '#3a3556', { p: [s * 1.05, 0.45, 0.82] }); k.add(cyl(0.07, 0.07, 2.3, 6), WHITE, { p: [s * 1.5, 2.9, -0.55] }); }
+      for (let i = 0; i < 7; i++) k.add(rbox(0.52, 0.12, 1.9, 0.05), i % 2 ? '#fff4df' : '#e8815a', { p: [-1.56 + i * 0.52, 4.05, 0.1], r: [0.18, 0, 0] });
+      k.add(rbox(1.1, 0.85, 0.75, 0.14), '#d9dff2', { p: [-0.75, 2.3, -0.2], gloss: 0.8 }); k.add(rbox(0.8, 0.2, 0.4, 0.06), '#59607e', { p: [-0.75, 2.2, 0.28] }); k.add(ball(8, 6), '#ff5148', { p: [-0.45, 2.55, 0.2], s: 0.07, glow: 1.2 });
+      for (let i = 0; i < 4; i++) k.add(cyl(0.14, 0.11, 0.3, 10), i % 2 ? WHITE : '#ffcf45', { p: [0.25 + i * 0.34, 2.03, 0.35] });
+      // a giant cup on the roof says what this is
+      k.add(cyl(0.62, 0.46, 0.95, 18), WHITE, { p: [0.3, 4.75, 0.1], gloss: 0.5 }); k.add(cyl(0.64, 0.6, 0.3, 18), '#e8454a', { p: [0.3, 4.8, 0.1] }); k.add(cyl(0.55, 0.55, 0.06, 18), '#6b3f22', { p: [0.3, 5.23, 0.1] }); k.add(torus(0.3, 0.1, 6, 14, PI * 1.1), WHITE, { p: [0.9, 4.75, 0.1], r: [0, 0, -PI * 0.55] });
+      for (let i = 0; i < 3; i++) k.add(ball(8, 6), WHITE, { p: [0.15 + i * 0.2, 5.6 + i * 0.32, 0.1], s: 0.13 - i * 0.02, glow: 0.3, sway: 0.08 });
+    });
+    block(C.cart.x, C.cart.z, 1.9); ctx.shade(C.cart.x, C.cart.z, 1.8, 0.9, 0, 0.4, 1.4); ctx.light(C.x, C.z + 1, 6, '#ffc06a', 0.6); }
+  // --- the Advisor's market stall ---
+  { const S0 = STALL; k.at(S0.x, 0, S0.z, 0, () => {
+      k.add(rbox(3.4, 1.15, 1.2, 0.1), '#c9793f', { p: [0, 0.6, 0] }); k.add(rbox(3.7, 0.14, 1.45, 0.05), '#e8b57a', { p: [0, 1.22, 0] });
+      for (const s of [-1, 1]) for (const z of [-0.6, 0.6]) k.add(cyl(0.07, 0.07, 3.1, 6), WOOD, { p: [s * 1.72, 1.55, z] });
+      for (let i = 0; i < 8; i++) { const c = i % 2 ? WHITE : '#7a5ad0'; k.add(rbox(0.5, 0.1, 1.9, 0.04), c, { p: [-1.75 + i * 0.5, 3.2, 0.1], r: [0.2, 0, 0] }); k.add(cyl(0.25, 0.25, 0.07, 12), c, { p: [-1.75 + i * 0.5, 3.0, 1.04], r: [PI / 2, 0, 0], s: [1, 1, 0.8] }); }
+      k.add(ball(12, 9), '#ffd23f', { p: [0, 3.95, 0], s: 0.42, glow: 1.1 }); k.add(cyl(0.2, 0.2, 0.28, 10), '#8b93ad', { p: [0, 3.55, 0] }); // a bright idea
+      for (let i = 0; i < 3; i++) { k.add(box(0.55, 0.06, 0.42), ['#fff4df', '#bfe0ff', '#ffd9e8'][i], { p: [-0.9 + i * 0.9, 1.32, 0.15], r: [0, i * 0.3 - 0.3, 0] }); }
+    }); block(S0.x, S0.z, 1.9); ctx.shade(S0.x, S0.z, 1.9, 0.8, 0, 0.4, 1.2); ctx.light(S0.x, S0.z + 1.5, 4, '#ffc06a', 0.5); }
+  // --- the little machine (its four lamps and labels are drawn by roles.js) ---
+  { const M0 = MACHINE; k.at(M0.x, 0, M0.z, 0, () => {
+      k.add(rbox(3.3, 1.5, 1.4, 0.2, 2), '#8b93c9', { p: [0, 0.8, 0] }); k.add(rbox(3.5, 0.2, 1.6, 0.07), '#4f5b93', { p: [0, 0.1, 0] }); k.add(rbox(3.4, 0.16, 1.5, 0.05), '#d9dff2', { p: [0, 1.62, 0] });
+      k.add(cyl(0.45, 0.2, 0.7, 12), '#ffcf45', { p: [-1, 2.05, 0], gloss: 0.6 }); k.add(tube([[-1, 2.3, 0], [-0.5, 2.9, 0], [0.5, 2.8, 0], [0.9, 1.7, 0]], 0.14, 14, 7), '#ff7a5c'); k.add(torus(0.42, 0.11, 6, 12), '#59607e', { p: [0.95, 0.9, 0.74], gloss: 0.6 }); for (let i = 0; i < 6; i++) k.add(rbox(0.16, 0.24, 0.14, 0.03), '#59607e', { p: [0.95 + Math.cos(i * PI / 3) * 0.55, 0.9 + Math.sin(i * PI / 3) * 0.55, 0.74], r: [0, 0, i * PI / 3 + PI / 2] });
+      for (const s of [-1, 1]) k.add(cyl(0.07, 0.07, 3.6, 6), '#59607e', { p: [s * 1.95, 1.8, -0.4] });
+    }); block(M0.x, M0.z, 2); ctx.shade(M0.x, M0.z, 1.9, 0.9, 0, 0.4, 1.2); }
+  // --- the lesson spot: a blackboard on an easel and cushions ---
+  { const L0 = LESSON; gk.add(flat(circle(L0.x + 1.4, L0.z, 3.3, 32, 2.6)), '#e8c98e', { p: [0, 0.008, 0] });
+    k.at(L0.x - 1.6, 0, L0.z - 0.4, 0.7, () => { for (const s of [-1, 1]) k.add(cyl(0.07, 0.07, 2.9, 6), WOOD, { p: [s * 0.95, 1.4, 0], r: [-0.12, 0, s * 0.08] }); k.add(rbox(2.6, 1.7, 0.14, 0.05), WOOD, { p: [0, 2.1, 0.08] }); k.add(rbox(2.36, 1.46, 0.16, 0.03), '#2f6b52', { p: [0, 2.1, 0.09] }); for (let i = 0; i < 3; i++) { k.add(box(1.3 - i * 0.25, 0.08, 0.02), WHITE, { p: [0.2 - i * 0.1, 2.5 - i * 0.38, 0.18] }); k.add(box(0.14, 0.14, 0.02), '#ffd23f', { p: [-0.85, 2.5 - i * 0.38, 0.18] }); } });
+    block(L0.x - 1.6, L0.z - 0.4, 1.1); }
+  // --- the welcome sign by the entrance, where the Guide waits ---
+  { const E0 = ENTRANCE; const x = E0.x + 2.2, z = E0.z + 0.2; k.add(cyl(0.1, 0.13, 2.6, 8), '#59607e', { p: [x, 1.3, z] }); k.add(rbox(1.5, 1.1, 0.16, 0.08), '#ff8a1f', { p: [x, 2.75, z] }); k.add(puck(0.36, 0.06, 0.02, 18), WHITE, { p: [x, 2.75, z + 0.09], r: [PI / 2, 0, 0], glow: 0.5 }); k.add(ball(8, 6), '#2464b4', { p: [x, 2.93, z + 0.18], s: 0.07 }); k.add(rbox(0.11, 0.3, 0.05, 0.02), '#2464b4', { p: [x, 2.66, z + 0.18] }); block(x, z, 0.4); }
 
   // --- slide: ladder on the west, chute to the east, shape follows y = 1 - sin(e*PI/2) ---
   const sx0 = -17.5, sx1 = -12.9, sz = PLAY.slide.z, topY = 3.2, botY = 0.72, chute = (e) => [sx0 + (sx1 - sx0) * e, topY - (topY - botY) * Math.sin(Math.min(1, e) * PI / 2)];
@@ -216,7 +259,7 @@ export function createPark(scene, ctx) {
 
   let lastB = new V().copy(fb.position); const ax = new V(), qr = new THREE.Quaternion();
   return {
-    play: { slide, seesaw, swings, carousel, trampoline, pitch: { x: F.x, z: F.z, w: F.w, d: F.d, goals, ball: fb }, stage, benches, cart, pond, picnic },
+    play: { coffee: { cart: { x: COFFEE.cart.x - 1.5, z: COFFEE.cart.z + 2.3 }, at: { x: COFFEE.cart.x, z: COFFEE.cart.z }, seats: COFFEE.tables.flatMap(seatsOf) }, slide, seesaw, swings, carousel, trampoline, pitch: { x: F.x, z: F.z, w: F.w, d: F.d, goals, ball: fb }, stage, benches, cart, pond, picnic },
     update(dt, time, night, pxv) {
       if (pxv) px.value = pxv;
       swim(ducks, 3.6, 0.16, 0, time, 0); swim(ducks, 2.6, -0.2, 2, time, 1); swim(ducks, 4.1, 0.13, 3.6, time, 2); for (let i = 0; i < 4; i++) swim(lings, 3.6, 0.16, -0.26 - i * 0.13, time, i); ducks.instanceMatrix.needsUpdate = lings.instanceMatrix.needsUpdate = true;
