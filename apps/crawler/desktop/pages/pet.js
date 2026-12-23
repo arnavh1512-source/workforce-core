@@ -1,9 +1,12 @@
 // The character in its own small see-through window. The window moves; the character stays put inside it.
 import { createCrawler } from '../../js/crawler.js';
+import { addCharacters } from '../../js/safety.js';
+import { loadOwn } from '../../js/cast.js';
 
 const canvas = document.getElementById('c'), hit = document.getElementById('hit');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const first = await window.desk.start();
+if (addCharacters(first.own)) await loadOwn();
 let env = first.env, box = { x: 0, y: 0, w: 0, h: 0 };
 
 const host = {

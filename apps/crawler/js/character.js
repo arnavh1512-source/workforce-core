@@ -163,7 +163,9 @@ export function createCharacter(canvas) {
     if (sign.visible) {
       paintSign(view.sign, view.urgent || 0);
       // Mochi balances it on its head; the others hold it up in front
-      const y = onTop ? -0.2 : wall ? UNIT + 0.5 : slime ? 3.55 : 1.15;
+      const small = k * UNIT < 80, grow = !small ? 1 : slime ? 1.45 : 0.95; // on a small character the number is drawn larger, so it can be read
+      sign.scale.setScalar(grow);
+      const y = onTop ? -0.2 : wall ? UNIT + 0.5 : slime ? (small ? 3.9 : 3.55) : 1.15;
       sign.position.set(slime ? 0 : Math.sin(yaw) * 1.1, y + Math.sin(time * 3) * 0.05, 6);
       sign.rotation.z = view.urgent ? Math.sin(time * 11) * 0.07 : 0;
       if (!slime && !onTop && !wall) { hold(); p.root.updateMatrixWorld(true); }

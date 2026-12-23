@@ -44,7 +44,13 @@ export function ownUrl(address, path) {
 export const dashboardPath = (role) => role === 'company' ? '/home' : '/owner';
 
 export const CHARACTERS = [['mochi', 'Mochi'], ['ryo', 'Ryo'], ['kaito', 'Kaito'], ['noct', 'Noct'], ['kin', 'Kin'], ['gigi', 'Guide'], ['fern', 'File Sorter'], ['ambrose', 'Advisor'], ['tam', 'Trainer'], ['bruno', 'Boss']];
-export const SIZES = { min: 80, max: 180, normal: 110 };
+/** The owner's own copy can carry characters of their own (see pack.mjs --own). They come first in the list. */
+export function addCharacters(own) {
+  const fresh = (Array.isArray(own) ? own : []).filter((c) => Array.isArray(c) && /^own-[a-z]{1,20}$/.test(c[0]) && typeof c[1] === 'string' && c[1].length <= 40 && !CHARACTERS.some(([id]) => id === c[0]));
+  CHARACTERS.unshift(...fresh);
+  return fresh.length;
+}
+export const SIZES = { min: 40, max: 180, normal: 55 };
 export const DEFAULTS = Object.freeze({ on: true, size: SIZES.normal, character: 'mochi', startWithComputer: false, quietUntil: 0 });
 
 /** Saved settings can be old, broken or edited by hand: keep only what makes sense. */

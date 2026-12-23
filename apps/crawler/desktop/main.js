@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 // the same folder layout from source and in the Windows folder, so every path below holds in both
 const here = dirname(fileURLToPath(import.meta.url)), ROOT = join(here, '../../..');
-const { cleanSettings, ownOrigin, ownUrl, dashboardPath } = await import('../js/safety.js');
+const { addCharacters, cleanSettings, ownOrigin, ownUrl, dashboardPath } = await import('../js/safety.js');
 const { menuItems } = await import('../js/menu.js');
 const { appFile, localise, policyFor, catches, boundsFor, bringForward, HOST } = await import('./logic.js');
 const { createWindowsProbe } = await import('./win.js');
@@ -15,7 +15,8 @@ const { createTokenStore } = await import('./token.js');
 const { readCounts } = await import('./feed.js');
 
 const config = JSON.parse(await readFile(join(here, 'config.json'), 'utf8'));
-const address = ownOrigin(config.address);
+const address = ownOrigin(config.address), own = Array.isArray(config.own) ? config.own : [];
+addCharacters(own);
 const PAGES = `app://${HOST}/apps/crawler/desktop/pages/`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
@@ -61,10 +62,16 @@ function poll() {
   setTimeout(poll, held ? 16 : pet.isVisible() ? 60 : 500);
 }
 
+/** Windows' own list of programs that start with the computer (Task Manager, Startup apps): for this person only. */
+function startWithComputer(changed = false) {
+  if (!app.isPackaged || (!changed && !settings.startWithComputer)) return;
+  app.setLoginItemSettings({ openAtLogin: settings.startWithComputer, path: process.execPath });
+}
+
 async function save(patch) {
   const before = settings;
   settings = cleanSettings({ ...settings, ...patch });
-  if (settings.startWithComputer !== before.startWithComputer) app.setLoginItemSettings({ openAtLogin: settings.startWithComputer });
+  if (settings.startWithComputer !== before.startWithComputer) startWithComputer(true);
   tell('settings', settings);
   await writeFile(settingsFile, JSON.stringify(settings)).catch((e) => console.error(`settings not saved: ${e.message}`));
 }
@@ -141,7 +148,8 @@ async function start() {
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: d.webContents !== undefined && !/^(app|data|blob|devtools):/.test(d.url) }));
 
   settingsFile = join(app.getPath('userData'), 'settings.json');
-  settings = cleanSettings(await readFile(settingsFile, 'utf8').then(JSON.parse).catch(() => null));
+  settings = cleanSettings(await readFile(settingsFile, 'utf8').then(JSON.parse).catch(() => ({ character: own[0]?.[0], startWithComputer: config.startWithComputer === true })));
+  startWithComputer(); // said again at every start, so it still works after the folder was moved
   tokens = createTokenStore(safeStorage, join(app.getPath('userData'), 'sign-in.bin'));
   probe = await createWindowsProbe();
   display = screen.getPrimaryDisplay();
@@ -150,7 +158,7 @@ async function start() {
   // messages are only taken from our own pages
   const ours = (e) => e.senderFrame?.url.startsWith(PAGES);
   const on = (name, fn) => ipcMain.on(name, (e, value) => { if (ours(e)) fn(value, e); });
-  ipcMain.handle('start', (e) => (ours(e) ? { env: envNow(), settings } : null));
+  ipcMain.handle('start', (e) => (ours(e) ? { env: envNow(), settings, own } : null));
   on('place', (p) => {
     if (!p || ![p.left, p.top, p.w, p.h].every(Number.isFinite) || p.w > 800 || p.h > 800) return;
     petBox = p.box; pet.setBounds(boundsFor(display.workArea, p.left, p.top, p.w, p.h));
@@ -184,7 +192,7 @@ async function start() {
   if (address) {
     const refresh = async () => { const got = await readCounts(net.fetch, address, await tokens.load()); if (got) Object.assign(data, got); setTimeout(refresh, 60000); };
     refresh();
-  } else setTimeout(() => { if (!data.count) data.count = 3; }, 30000); // made-up data, so it can be tried: an example number after half a minute
+  } // not connected: no number at all. An example is shown only when asked for in the clock menu
 
   if (process.env.CRAWLER_SMOKE && !app.isPackaged) (await import('./smoke.js')).run({ app, pet, act, openDashboard, openPanel, data, get dash() { return dash; }, get panel() { return panel; }, get box() { return petBox; } });
 }

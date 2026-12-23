@@ -5,7 +5,7 @@ import { BrowserWindow, screen } from 'electron';
 export async function run(t) {
   const dir = process.env.CRAWLER_SMOKE, out = { errors: [] }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const listen = (w, who) => w.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') out.errors.push(`${who}: ${e.message}`); });
-  const shot = async (w, name) => writeFile(`${dir}/${name}.png`, (await w.webContents.capturePage()).toPNG());
+  const shot = async (w, name) => { try { await writeFile(`${dir}/${name}.png`, (await w.webContents.capturePage()).toPNG()); } catch (e) { out.errors.push(`no picture ${name}: ${e.message}`); } };
   const js = (w, code) => w.webContents.executeJavaScript(code);
   try {
     listen(t.pet, 'pet');
@@ -15,7 +15,7 @@ export async function run(t) {
     out.outside = await js(t.pet, "fetch('https://example.com').then(() => 'reached', () => 'blocked')");
     t.data.count = 3; await wait(6000); await shot(t.pet, 'pet-sign');
     t.act('pretend', { count: 5, urgent: 2 }); await wait(6000); await shot(t.pet, 'pet-urgent');
-    t.act('character', 'bruno'); t.act('size', 180); await wait(1500); await shot(t.pet, 'pet-boss'); out.big = t.pet.getBounds();
+    t.act('character', process.env.CRAWLER_WHO || 'bruno'); t.act('size', Number(process.env.CRAWLER_SIZE) || 180); await wait(1500); await shot(t.pet, 'pet-boss'); out.big = t.pet.getBounds();
     // press on the character: the dashboard opens
     const b = t.box, at = { x: Math.round(b.x + b.w / 2), y: Math.round(b.y + b.h / 2) };
     t.pet.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...at });
@@ -39,7 +39,7 @@ export async function run(t) {
     await wait(1000);
     // what it costs: processor time of every process, at normal size, over a minute as it behaves by itself,
     // then half a minute kept still (quiet), then half a minute hidden (the cost of the app just being there)
-    t.act('character', 'mochi'); t.act('size', 110);
+    t.act('character', 'mochi'); t.act('size', 55);
     const cost = async (seconds) => { await wait(5000); t.app.getAppMetrics(); await wait(seconds * 1000); return t.app.getAppMetrics().map((m) => `${m.type} ${m.cpu.percentCPUUsage.toFixed(2)}%`); };
     t.data.count = t.data.urgent = 0; await wait(8000);
     out.cpuByItself = await cost(60);

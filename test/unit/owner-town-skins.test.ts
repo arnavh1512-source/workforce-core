@@ -22,9 +22,15 @@ describe("the owner's town without a private skin pack", () => {
     expect(withPack(base, { owner: { name: "z" } })).toEqual({ owner: { name: "z", color: "b" }, trainer: { name: "c" } });
   });
 
-  it("is only ever loaded by the owner's town, and only when it is there", () => {
+  it("is only ever loaded by the owner's town, or packed into the owner's own copy of the screen helper when asked for", () => {
     const tracked = execFileSync("git", ["grep", "-l", "private-skins", "--", "apps", "src", "domains"], { cwd: root, encoding: "utf8" }).trim().split("\n");
-    for (const file of tracked) expect(file.startsWith("apps/owner-town/")).toBe(true);
+    const HELPER = ["apps/crawler/desktop/logic.js", "apps/crawler/desktop/pack.mjs"];
+    for (const file of tracked) expect(file.startsWith("apps/owner-town/") || HELPER.includes(file), file).toBe(true);
+    const pack = readFileSync(root + "apps/crawler/desktop/pack.mjs", "utf8");
+    expect(pack.indexOf("if (ownNames.length) {")).toBeGreaterThan(0);
+    expect(pack.indexOf("private-skins")).toBeGreaterThan(pack.indexOf("if (ownNames.length) {"));
+    expect(readFileSync(root + "apps/crawler/desktop/logic.js", "utf8")).not.toMatch(/PACKED = [^;]*private-skins/);
+    expect(readFileSync(root + "apps/crawler/desktop/config.json", "utf8")).not.toContain("own-");
     expect(readFileSync(root + "apps/owner-town/js/main.js", "utf8")).not.toMatch(/from ['"][^'"]*private-skins/);
   });
 });

@@ -37,7 +37,7 @@ test('links open only our own secure address', () => {
 test('broken settings fall back to safe ones, and it never starts with the computer unasked', () => {
   const s = cleanSettings({ size: 9999, character: '../x', startWithComputer: 'yes', address: 'https://evil.test' });
   assert.deepEqual([s.size, s.character, s.startWithComputer, s.on, 'address' in s], [180, 'mochi', false, true, false]);
-  assert.equal(cleanSettings({ size: 10 }).size, 80); assert.equal(cleanSettings(null).size, 110);
+  assert.equal(cleanSettings({ size: 10 }).size, 40); assert.equal(cleanSettings(null).size, 55);
 });
 
 test('the chat only talks: every action is sent to the dashboard', () => {

@@ -16,7 +16,7 @@ const overlaps = (a, b) => !!a && !!b && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 export const limits = (s) => ({ left: s.size * 0.4, right: s.world.w - s.size * 0.4, top: s.size, floor: s.world.h });
 
-export function createState({ world, size = 110, random = Math.random } = {}) {
+export function createState({ world, size = 55, random = Math.random } = {}) {
   const s = { world: { ...world }, size, random, x: 0, y: 0, edge: 'bottom', mode: 'idle', t: 0, until: 0, target: null, facing: 1, vy: 0, quietFor: 0, near: 0, onIt: 0, count: 0, urgent: 0, last: null, hidden: false, why: '' };
   s.x = limits(s).right - size; s.y = world.h;
   return rest(s);

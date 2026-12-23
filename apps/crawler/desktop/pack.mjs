@@ -41,6 +41,13 @@ const koffi = join(here, 'node_modules/koffi');
 await put(koffi, `${desk}/node_modules/koffi`, (f) => !/^[\\/](doc|vendor|lib)$|\.(c|cc|cpp|h|hh|hpp|S|asm|ts|map|cmake)$|CMakeLists/.test(f.slice(koffi.length)));
 const native = join(staging, desk, `node_modules/@koromix/koffi-${platform}-x64`);
 await mkdir(native, { recursive: true }); run('tar', ['-xzf', tgz, '-C', native, '--strip-components=1']);
+// --own=Name,Name,...: a copy for the owner alone, with their own characters from the ignored folder. Never for customers.
+const ownNames = process.argv.find((a) => a.startsWith('--own='))?.slice(6).split(',').filter(Boolean) ?? [];
+if (ownNames.length) {
+  await put(join(apps, 'owner-town/private-skins/index.js'), 'apps/owner-town/private-skins/index.js');
+  const roles = ['owner', 'trainer', 'feedback', 'companion'];
+  await writeFile(join(staging, desk, 'config.json'), JSON.stringify({ ...await json(join(here, 'config.json')), startWithComputer: true, own: ownNames.slice(0, roles.length).map((n, i) => [`own-${roles[i]}`, n]) }));
+}
 const app = await json(join(here, 'package.json'));
 await writeFile(join(staging, 'package.json'), JSON.stringify({ name: 'crawler', productName: app.productName, version: app.version, type: 'module', main: `${desk}/main.js` }));
 await writeFile(join(staging, desk, 'package.json'), JSON.stringify({ type: 'module' }));
@@ -55,8 +62,10 @@ await rename(join(folder, platform === 'win32' ? 'electron.exe' : 'electron'), e
 // the program cannot be turned into a general script runner or be debugged into, and only loads our packed app
 await flipFuses(exe, { version: FuseVersion.V1, [FuseV1Options.RunAsNode]: false, [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false, [FuseV1Options.EnableNodeCliInspectArguments]: false, [FuseV1Options.OnlyLoadAppFromAsar]: true, [FuseV1Options.GrantFileProtocolExtraPrivileges]: false });
 await cp(join(here, 'HOW-TO-TRY.txt'), join(folder, 'HOW-TO-TRY.txt'));
-run('zip', ['-qr', `${folder}.zip`, name], out);
+const zipped = ownNames.length ? join(out, 'only-for-me', `${name}.zip`) : `${folder}.zip`; // kept apart, so it is never sent by mistake
+await mkdir(dirname(zipped), { recursive: true }); await rm(zipped, { force: true });
+run('zip', ['-qr', zipped, name], out);
 
 const size = async (p) => (await stat(p)).isDirectory() ? (await Promise.all((await readdir(p)).map((f) => size(join(p, f))))).reduce((a, b) => a + b, 0) : (await stat(p)).size;
 const mb = (n) => `${(n / 1048576).toFixed(0)} MB`;
-console.log(`${folder}: ${mb(await size(folder))} unpacked, ${mb(await size(`${folder}.zip`))} zipped; our part (app.asar) ${mb(await size(join(resources, 'app.asar')))}`);
+console.log(`${folder}: ${mb(await size(folder))} unpacked, ${mb(await size(zipped))} zipped; our part (app.asar) ${mb(await size(join(resources, 'app.asar')))}`);

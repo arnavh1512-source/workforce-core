@@ -4,14 +4,14 @@ import { createState, step, box, covers, frameRate, pickUp, drag, drop, limits, 
 const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 const world = { w: 1600, h: 900 };
-const make = (seed = 1, size = 110) => createState({ world, size, random: rng(seed) });
+const make = (seed = 1, size = 55) => createState({ world, size, random: rng(seed) });
 const env = (o = {}) => ({ pointer: null, avoid: [], perches: [], signedIn: true, count: 0, ...o });
 const run = (s, e, seconds, each) => { for (let t = 0; t < seconds; t += 0.05) { step(s, e, 0.05); each?.(s); } return s; };
 
 test('it never moves itself onto the pointer', () => {
   let checked = 0;
   for (let seed = 1; seed <= 60; seed++) {
-    const r = rng(seed * 31), s = make(seed, 80 + (seed % 5) * 25);
+    const r = rng(seed * 31), s = make(seed, 40 + (seed % 5) * 30);
     const e = env({ perches: [{ x: 500, y: 400 }] });
     for (let i = 0; i < 60000; i++) {
       if (i % 37 === 0) e.pointer = r() < 0.45 ? { x: r() * world.w, y: world.h - r() * 200 } : r() < 0.5 ? { x: s.x + (r() - 0.5) * 300, y: s.y - r() * 200 } : { x: r() * world.w, y: r() * world.h };

@@ -1,7 +1,7 @@
 // The right-click menu as plain data, so the web page and the desktop app show the same one.
 import { CHARACTERS } from './safety.js';
 
-export const SIZE_CHOICES = [[80, 'Smallest'], [95, 'Small'], [110, 'Normal'], [140, 'Big'], [180, 'Biggest']];
+export const SIZE_CHOICES = [[42, 'Smallest'], [55, 'Normal'], [80, 'Bigger'], [110, 'Big'], [160, 'Biggest']];
 
 export function menuItems(settings, { web = false, now = Date.now() } = {}) {
   const quiet = settings.quietUntil > now;

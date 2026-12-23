@@ -35,7 +35,7 @@ export function bringForward(win) {
 }
 
 export const HOST = 'crawler';
-const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/(town\.css|js\/[\w-]+\.js)$/, /^apps\/owner-town\/(index\.html|owner\.css|js\/[\w-]+\.js)$/];
+const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/(town\.css|js\/[\w-]+\.js)$/, /^apps\/owner-town\/(index\.html|owner\.css|js\/[\w-]+\.js|private-skins\/index\.js)$/];
 /** What is copied out of apps/ into the Windows folder: named one by one, so nothing else in those folders comes along. */
 export const PACKED = ['crawler/js', 'crawler/crawler.css', 'town/js', 'town/town.css', 'owner-town/index.html', 'owner-town/owner.css', 'owner-town/js'];
 /** The file an app:// address may read, or null. Only the files the pages need. */
