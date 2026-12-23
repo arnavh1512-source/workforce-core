@@ -276,7 +276,12 @@ export class ConsoleServer {
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.send(res, 421, layout("Wrong host", html`<p class="warn">This console is not served under that host name.</p>`));
-    const url = new URL(req.url ?? "/", "http://console.local");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://console.local");
+    } catch {
+      return this.send(res, 400, layout("Bad request", html`<p class="warn">That address could not be read.</p>`));
+    }
     const sid = cookies(req).get("wfc_session");
     const session = this.o.sessions.get(sid);
     for (const r of this.routes) {

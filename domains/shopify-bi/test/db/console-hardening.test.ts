@@ -74,6 +74,10 @@ describe("Host header and cookies (T3; review C3, C4)", () => {
     }
   });
 
+  it("an address that cannot be read is a bad request, not an error", async () => {
+    expect((await withHost("//[", `127.0.0.1:${port}`)).status).toBe(400);
+  });
+
   it("a malformed cookie (any program on 127.0.0.1 can set one) does not break any page", async () => {
     const res = await fetch(`${base}/login`, { headers: { cookie: "other=%E0%A4%A; x" } });
     expect(res.status).toBe(200);
