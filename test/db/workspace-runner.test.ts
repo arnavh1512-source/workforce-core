@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Crash, type CrashPoint } from "../../src/workspace/runner.ts";
-import { pgCode } from "./helpers.ts";
+import { migrateUp } from "../../src/db/migrate.ts";
+import { freshDb, MIGRATIONS, migrateDownThrough, pgCode } from "./helpers.ts";
+import { calls } from "./workspace-helpers.ts";
 import { runnerWorld, type RunnerWorld } from "./runner-helpers.ts";
 
 /** The department agents' runner (ADR-0057) with the Finance department, on its own database login. */
@@ -182,5 +184,25 @@ describe("who may do what", () => {
     await w.store.runnerSetupUndo(boss.token, "finance");
     const s = await w.store.runnerSetup(boss.token, "finance");
     expect([s.sector, s.files.filter((f) => f.chosen).map((f) => f.id).sort()]).toEqual(["cafe", [...ids].sort()]);
+  });
+});
+
+describe("rollback", () => {
+  it("removes the keys, the setups and the jobs with data in place, and applies again", async () => {
+    const d = await freshDb({ fromTemplate: false });
+    try {
+      await migrateUp(d.pool, MIGRATIONS);
+      const x = calls(d.pool);
+      const boss = await x.company("roll");
+      await x.member("ws_ask", boss.token, "finance", "q");
+      await migrateDownThrough(d.pool, "company_keys_and_runner");
+      expect((await d.pool.query(`SELECT count(*)::int AS n FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND proname ~ '^(_?wr_|workspace_job_|ws_ai_key|ws_runner_|ws_spend_cap|ws_owner_ai)'`)).rows[0].n).toBe(0);
+      expect((await d.pool.query(`SELECT to_regclass('wf.ws_ai_keys') AS a, to_regclass('wf.ws_jobs') AS b`)).rows[0]).toEqual({ a: null, b: null });
+      await x.member("ws_outcome", boss.token, null, null, null, null, null, null);
+      await migrateUp(d.pool, MIGRATIONS);
+      expect((await d.pool.query(`SELECT kind, state FROM wf.ws_jobs`)).rows).toEqual([{ kind: "finance", state: "waiting" }]);
+    } finally {
+      await d.drop();
+    }
   });
 });
