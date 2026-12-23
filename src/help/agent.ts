@@ -1,6 +1,5 @@
-import { foldText } from "../ingest/sensitive.ts";
 import { shareText } from "../feedback/mask.ts";
-import { TOPICS, type Topic } from "../workspace/guide-topics.ts";
+import { plain, scoreTopics, TOPICS, type Topic } from "../workspace/guide-topics.ts";
 
 /**
  * The Help Agent's rules (ADR-0053). No model. What a person writes is data: it
@@ -69,18 +68,7 @@ const SYMPTOMS: Array<[string, RegExp]> = [
 ];
 const TROUBLE = /error|broke|not work|doesn.t work|does not work|isn.t|fail|crash|stuck|cannot|can.t|unable|\blost\b|missing|slow|wrong|nothing happens/;
 
-const plain = (text: string) => foldText(text).toLowerCase().replace(/[’‘]/g, "'");
 const pick = (list: Array<[string, RegExp]>, text: string) => list.find(([, re]) => re.test(text))?.[0] ?? "other";
-const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** The Guide topics that fit, by whole words. */
-export function scoreTopics(text: string, admin: boolean): Array<{ topic: Topic; score: number }> {
-  const t = plain(text);
-  return TOPICS.filter((x) => admin || !x.admin)
-    .map((topic) => ({ topic, score: topic.words.filter((w) => new RegExp(`\\b${escape(w)}s?\\b`).test(t)).length }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score);
-}
 
 export type Decision = { area: string; symptom: string; topic: string | null; asks: Ask[] };
 

@@ -1,3 +1,5 @@
+import { foldText } from "../ingest/sensitive.ts";
+
 /**
  * Everything the Guide knows how to say (ADR-0048). Rules only, no model. Each
  * link is checked by a test against the real site; {department} stands for each
@@ -39,10 +41,18 @@ const STOP = new Set(["where", "is", "are", "how", "do", "does", "can", "i", "my
 /** The words of a question worth looking for. */
 export const searchWords = (q: string): string[] => [...new Set(q.toLowerCase().split(/[^\p{L}\p{M}\p{N}._-]+/u).map((w) => w.replace(/^[._-]+|[._-]+$/g, "")).filter((w) => w.length >= 2 && !STOP.has(w)))].slice(0, 8);
 
-/** The topics that fit a question, best first. */
-export function topicsFor(q: string, admin: boolean): Topic[] {
-  const text = ` ${q.toLowerCase()} `;
-  return TOPICS.filter((t) => admin || !t.admin)
-    .map((t) => ({ t, n: t.words.filter((w) => text.includes(w)).length }))
-    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 3).map((x) => x.t);
+/** Lower case, look-alike letters folded, one kind of apostrophe: what the rules match against. */
+export const plain = (text: string) => foldText(text).toLowerCase().replace(/[’‘]/g, "'");
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The one matcher, for the Guide and the Help Agent: a topic's words as whole words ("address" is not "add"), best first. */
+export function scoreTopics(text: string, admin: boolean): Array<{ topic: Topic; score: number }> {
+  const t = plain(text);
+  return TOPICS.filter((x) => admin || !x.admin)
+    .map((topic) => ({ topic, score: topic.words.filter((w) => new RegExp(`\\b${escape(w)}s?\\b`).test(t)).length }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
 }
+
+/** The topics the Guide shows for a question. */
+export const topicsFor = (q: string, admin: boolean): Topic[] => scoreTopics(q, admin).slice(0, 3).map((x) => x.topic);

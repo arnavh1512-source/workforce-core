@@ -6,6 +6,7 @@ import { filePage } from "../../src/workspace/file-pages.ts";
 import { requestPage } from "../../src/workspace/maker-pages.ts";
 import { changesPage, loginPage, peoplePage, signedIn } from "../../src/workspace/pages.ts";
 import { departmentName } from "../../src/maker/console.ts";
+import { topicsFor } from "../../src/workspace/guide-topics.ts";
 import type { AgentRequest, Change, Me } from "../../src/workspace/store.ts";
 
 /** Small faults found by using the two sites (basics check, 2026-12-23). */
@@ -93,5 +94,12 @@ describe("People", () => {
     const folded = page.slice(page.indexOf("<details><summary>Edit</summary>"), page.indexOf("</details>"));
     for (const action of ["departments", "rename", "admin", "disable", "link"]) expect(folded).toContain(`action="/people/p1/${action}"`);
     expect(page.slice(0, page.indexOf("<details><summary>Edit"))).not.toContain("<button>Disable");
+  });
+});
+
+describe("the Guide matches whole words", () => {
+  it("does not find add inside address; a plural still counts", () => {
+    expect(topicsFor("what is our address", false)).toEqual([]);
+    expect(topicsFor("where are my files", false).map((t) => t.id)).toContain("find");
   });
 });
