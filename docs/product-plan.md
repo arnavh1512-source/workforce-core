@@ -58,6 +58,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 31. **Infrastructure first** (2026-12-23): the owner's town is parked as it is. Next: finish the clean-up and Outcome, connect the four written departments' agents with each company's own AI key, then backups, then the other departments' agents.
 
+32. **The company website's look** (2026-12-23): direction B, "Lobby": a dark list of departments on the left, calm pages beside it, with the town's colours, icons and faces. On a phone the list becomes a menu. The owner is called AK there.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
