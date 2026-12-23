@@ -235,6 +235,7 @@ On 2026-12-23, 39 breaks were made one at a time (database rules, signature chec
 | A counter that goes backwards is refused and the person warned | `wf._ws_counter_ok` | "a counter that goes backwards"; `passkeys-browser.test.ts`: "a copied device" |
 | A credential id is registered once across all companies | unique `wf.ws_passkeys.credential_id` | "refuses a lie at registration" |
 | Adding (after the first) and removing a passkey and making codes need a fresh check; the last way in cannot be removed | `wf.ws_passkey_add`, `ws_passkey_remove`, `ws_codes_make` | "later needs a fresh confirmation", "the company's sign-in rule" |
+| Removing a device signs the person out everywhere else, at once | `wf.ws_passkey_remove`, `Sessions.destroyOthers` | `workspace-passkeys.test.ts`: "removing a stolen device"; `console-passkeys.test.ts` |
 | A backup code works once, and new codes end the old | `wf.ws_code_login`, `ws_codes_make` | "backup codes" |
 | A fresh check is for one action on one thing, once, for 5 minutes; a passkey holder cannot use the password | `wf._ws_fresh_use`, `ws_passkey_confirmed`, `ws_password_confirmed` | "the fresh check on big actions" |
 | Enforced, the listed company actions are refused without it (undo included) | the wrappers in migration 0046_passkeys | same |

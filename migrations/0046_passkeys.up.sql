@@ -483,6 +483,8 @@ BEGIN
   END IF;
   PERFORM wf._ws_fresh_strict(p_token_hash, 'device_remove', p_id::text);
   UPDATE wf.ws_passkeys SET removed_at = clock_timestamp() WHERE id = k.id;
+  -- The device may be in someone else's hands and still signed in: everywhere but here is signed out.
+  UPDATE wf.ws_sessions SET revoked_at = clock_timestamp() WHERE user_id = me.id AND token_hash <> p_token_hash AND revoked_at IS NULL;
   PERFORM wf._ws_notify(me.id, 'passkey_removed', 'The device "' || k.name || '" was removed from your account on ' || wf._ws_time(clock_timestamp()) || '.', true);
   PERFORM wf._ws_event(me.company, me.id, NULL, 'passkey_removed', me.id);
   PERFORM wf._ws_audit('workspace_passkey_removed', me.company, jsonb_build_object('user', me.id));

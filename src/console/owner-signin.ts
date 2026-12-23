@@ -34,6 +34,8 @@ export type SigninSite = {
   /** The session's form, its token checked (the refusal is already sent when null). */
   form: (c: SigninCtx) => Promise<Map<string, string[]> | null>;
   /** A new session for the operator: `keep` it (and write the sign-in down) or `drop` it. */
+  /** Ends the operator's other sessions: a removed device may still be signed in. */
+  endOthers: (keepId: string) => void;
   begin: () => { cookie: string; sessionId: string; keep: (c: SigninCtx, how: string) => Promise<void>; drop: () => void };
 };
 
@@ -313,6 +315,7 @@ export class OwnerSignin {
     });
     signed("POST", new RegExp(`^\\/devices\\/${UUID}\\/remove$`), (c, f) => act(c, f, async () => {
       await this.one(true, "ws_owner_passkey_remove", [this.operator, sha(c.session!.id), c.params[0]!]);
+      site.endOthers(c.session!.id);
       site.redirect(c.res, "/devices");
     }));
     signed("POST", /^\/devices\/codes$/, (c, f) => act(c, f, async () => {

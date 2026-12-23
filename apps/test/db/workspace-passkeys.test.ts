@@ -339,6 +339,22 @@ describe("signing in with a passkey", () => {
     expect((await new Browser().passkey(ck)).status).toBe(401);
   });
 
+  it("removing a stolen device signs it out at once, and leaves the person signed in here", async () => {
+    const x = await person("acme", "stolen");
+    const mine = await withKey(x);
+    const phone = new Device(base);
+    expect((await x.browser.confirmed("/devices/add-start", mine)).status).toBe(200);
+    expect((await x.browser.add(phone)).status).toBe(303);
+    const thief = new Browser();
+    expect((await thief.passkey(phone)).location).toBe("/");
+    expect(await signedIn(thief)).toBe(true);
+    const phoneRow = (await devicesOf(x))[1]!;
+    expect((await x.browser.confirmed(`/devices/${phoneRow.id}/remove`, mine)).status).toBe(303);
+    expect(await signedIn(thief), "the thief's open session").toBe(false);
+    expect(await signedIn(x.browser), "my own").toBe(true);
+    expect((await new Browser().passkey(phone)).status).toBe(401);
+  });
+
   it("a counter that goes backwards is refused and the person is warned", async () => {
     const x = await person("acme", "copied");
     const key = await withKey(x);

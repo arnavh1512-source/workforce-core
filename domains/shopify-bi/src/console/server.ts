@@ -190,6 +190,7 @@ export class ConsoleServer {
       send: (res, status, body, headers) => this.send(res, status, body, headers),
       redirect: (res, to, headers) => this.redirect(res, to, headers),
       form: (c) => this.form(c as Ctx),
+      endOthers: (keepId) => this.o.sessions.destroyOthers(this.o.operator.username, keepId),
       begin: () => {
         const s = this.o.sessions.create(this.o.operator.username);
         return {

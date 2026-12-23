@@ -95,6 +95,10 @@ export class Sessions {
   destroy(id: string): void {
     this.byId.delete(id);
   }
+  /** Everywhere this person is signed in, except here. */
+  destroyOthers(username: string, keepId: string): void {
+    for (const s of this.byId.values()) if (s.username === username && s.id !== keepId) this.byId.delete(s.id);
+  }
 }
 
 /** Constant-time comparison of two tokens. */

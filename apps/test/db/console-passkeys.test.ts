@@ -163,7 +163,12 @@ describe("the owner's passkeys", () => {
     const asked = await c.ask(`/devices/${first.id}/remove`);
     expect(asked.status).toBe(403);
     const what = { fresh_action: hidden(asked.text, "fresh_action"), fresh_target: hidden(asked.text, "fresh_target") };
+    const elsewhere = new Owner(two_.base);
+    expect(await elsewhere.login("owner", PW)).toBe(303);
+    expect((await elsewhere.get("/devices")).status).toBe(200);
     expect((await c.ask(`/devices/${first.id}/remove`, { ...what, fresh_password: PW })).status).toBe(303);
+    expect((await elsewhere.get("/devices")).status, "signed in elsewhere, maybe on the lost device").toBe(303);
+    expect((await c.get("/devices")).status).toBe(200);
     expect((await rows(`SELECT count(*)::int AS n FROM wf.ws_owner_passkeys WHERE removed_at IS NULL`))[0].n).toBe(1);
   });
 });
