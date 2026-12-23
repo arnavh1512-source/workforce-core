@@ -107,8 +107,8 @@ export function cherry(k, x, z, s, rnd, far = false) {
   k.add(cyl(0.2, 0.42, 2.8, 9), '#8a5a44', { p: [x, 1.4 * s, z], s });
   if (!far) for (const a of [-1, 1]) k.add(cyl(0.09, 0.17, 1.8, 7), '#8a5a44', { p: [x + a * 0.65 * s, 3 * s, z], r: [0, 0, -a * 0.75], s });
   const heads = [[0, 4.7, 0, 1.5], [-1.45, 3.9, 0.2, 1.15], [1.45, 4, -0.1, 1.2], [-0.6, 4.1, 1, 1], [0.8, 4.5, 0.85, 0.9], [-0.2, 4, -1.05, 1.05], [0.6, 5.5, -0.3, 0.85], [-0.9, 5.1, -0.4, 0.9]];
-  heads.slice(0, far ? 3 : 8).forEach(([dx, dy, dz, r], i) => k.add(ball(12, 10), i % 3 ? '#f08fb4' : '#e87aa6', { p: [x + dx * s, dy * s, z + dz * s], s: r * s * (far ? 1.2 : 1), top: '#ffdcea', sway: 0.06 + i * 0.008 }));
-  if (!far) for (let i = 0; i < 16; i++) { const a = i * 2.4, y = 3.6 + (i % 5) * 0.45, r = 1.5 + (i % 3) * 0.25; k.add(ball(5, 3), i % 2 ? '#ffffff' : '#ffc4da', { p: [x + Math.cos(a) * r * s, y * s, z + Math.sin(a) * r * 0.8 * s], s: 0.17 * s, sway: 0.08, cast: false }); }
+  heads.slice(0, far ? 3 : 8).forEach(([dx, dy, dz, r], i) => k.add(ball(far ? 8 : 10, far ? 5 : 8), i % 3 ? '#f08fb4' : '#e87aa6', { p: [x + dx * s, dy * s, z + dz * s], s: r * s * (far ? 1.2 : 1), top: '#ffdcea', sway: 0.06 + i * 0.008 }));
+  if (!far) for (let i = 0; i < 7; i++) { const a = i * 2.4, y = 3.6 + (i % 5) * 0.45, r = 1.5 + (i % 3) * 0.25; k.add(ball(5, 3), i % 2 ? '#ffffff' : '#ffc4da', { p: [x + Math.cos(a) * r * s, y * s, z + Math.sin(a) * r * 0.8 * s], s: 0.17 * s, sway: 0.08, cast: false }); }
 }
 
 /** Cherry petals falling everywhere, moved entirely on the graphics card. */

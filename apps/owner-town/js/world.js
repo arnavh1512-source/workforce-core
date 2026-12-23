@@ -112,12 +112,12 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
   for (const [x, z] of [[-44, 72], [44, 72], [-55, 52], [55, 52], [-76, 60], [76, 60], [-68, 82], [68, 82]]) cherry(k, x, z, 1 + rnd() * 0.25, rnd);
   { // the open lawns: trees, bushes and flowers, as thick as round the company town
     const clear = (x, z) => !PLOTS.some((p) => Math.abs(x - p.x) < 8 && Math.abs(z - p.z) < 8) && !(Math.abs(x) < 42 && z > -38 && z < 77) && !(Math.abs(z - RIVER.z) < 4) && !(Math.abs(Math.abs(x) - 62) < 14 && Math.abs(z - 66) < 15);
-    for (let i = 0, n = 0; i < 900 && n < 70; i++) { const x = (rnd() - 0.5) * 210, z = -44 + rnd() * 140; if (!clear(x, z)) continue; n++; map.shade(x, z, 0.6, 0.6, 0, 0.4, 1.8);
-      if (n % 4 === 0) { k.add(cyl(0.16, 0.24, 1, 7), '#9a6a44', { p: [x, 0.45, z] }); for (let j = 0; j < 3; j++) k.add(cone(1.35 - j * 0.33, 1.65, 12), '#3d9a5c', { p: [x, 1.45 + j * 0.95, z], top: '#7fd48a', sway: 0.03 * j }); }
-      else if (n % 4 === 1) cherry(g.pos.length < 0 ? g : k, x, z, 0.8 + rnd() * 0.3, rnd, true);
-      else { const lo = n % 3 ? '#4fae48' : '#7cc443', hi = n % 3 ? '#97df66' : '#c8f07f'; k.add(cyl(0.17, 0.26, 1.7, 7), '#a8774c', { p: [x, 0.8, z] }); for (const [a, b, c, q] of [[0, 2.5, 0, 1.25], [0.85, 2.05, 0.2, 0.82], [-0.75, 2.15, 0.35, 0.86], [0.15, 3.3, 0.1, 0.8]]) k.add(ball(11, 9), lo, { p: [x + a, b, z + c], s: q, top: hi, sway: 0.05 }); } }
-    for (let i = 0, n = 0; i < 2000 && n < 90; i++) { const x = (rnd() - 0.5) * 190, z = -40 + rnd() * 134; if (!clear(x, z)) continue; n++;
-      if (n % 2) for (let j = 0; j < 3; j++) k.add(ball(9, 6), '#4ba54a', { p: [x + (j - 1) * 0.55, 0.3, z + (j % 2) * 0.3], s: [0.55, 0.5, 0.5], top: '#9be36c' });
+    for (let i = 0, n = 0; i < 900 && n < 52; i++) { const x = (rnd() - 0.5) * 210, z = -44 + rnd() * 140; if (!clear(x, z)) continue; n++; map.shade(x, z, 0.6, 0.6, 0, 0.4, 1.8);
+      if (n % 4 === 0) { k.add(cyl(0.16, 0.24, 1, 7), '#9a6a44', { p: [x, 0.45, z] }); for (let j = 0; j < 3; j++) k.add(cone(1.35 - j * 0.33, 1.65, 9), '#3d9a5c', { p: [x, 1.45 + j * 0.95, z], top: '#7fd48a', sway: 0.03 * j }); }
+      else if (n % 4 === 1) cherry(k, x, z, 0.8 + rnd() * 0.3, rnd, true);
+      else { const lo = n % 3 ? '#4fae48' : '#7cc443', hi = n % 3 ? '#97df66' : '#c8f07f'; k.add(cyl(0.17, 0.26, 1.7, 7), '#a8774c', { p: [x, 0.8, z] }); for (const [a, b, c, q] of [[0, 2.5, 0, 1.25], [0.85, 2.05, 0.2, 0.82], [-0.75, 2.15, 0.35, 0.86], [0.15, 3.3, 0.1, 0.8]]) k.add(ball(9, 7), lo, { p: [x + a, b, z + c], s: q, top: hi, sway: 0.05 }); } }
+    for (let i = 0, n = 0; i < 2000 && n < 56; i++) { const x = (rnd() - 0.5) * 190, z = -40 + rnd() * 134; if (!clear(x, z)) continue; n++;
+      if (n % 2) for (let j = 0; j < 3; j++) k.add(ball(7, 5), '#4ba54a', { p: [x + (j - 1) * 0.55, 0.3, z + (j % 2) * 0.3], s: [0.55, 0.5, 0.5], top: '#9be36c' });
       else for (let j = 0; j < 6; j++) { const a = j * 2.4, r = 0.2 + j * 0.13; g.add(ball(5, 3), ['#ff6f7d', '#ffd23f', '#ffffff', '#ff9ed0', '#b98cff'][(n + (j % 2)) % 5], { p: [x + Math.cos(a) * r, 0.22, z + Math.sin(a) * r], s: [0.15, 0.12, 0.15] }); } }
   }
   const add = (kit, o) => { const m = kit.mesh({ ...o }); scene.add(m); return m; };
@@ -129,8 +129,8 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
     rect(land, -260, -140, 260, 0, -0.045, '#86cf56', { sway: -1 });
     const peak = (x, z, r, ht) => { m.add(lathe([[r, 0], [r * 0.7, ht * 0.32], [r * 0.42, ht * 0.66], [r * 0.17, ht * 0.91], [0.01, ht]], 18), '#4f9c6a', { p: [x, -0.5, z], top: '#93b4cc', cast: false }); if (ht > 17) m.add(lathe([[r * 0.27, 0], [r * 0.17, ht * 0.09], [r * 0.07, ht * 0.16], [0.01, ht * 0.19]], 18), '#f4f7ff', { p: [x, ht * 0.82 - 0.5, z], cast: false }); };
     for (let i = 0; i < 17; i++) peak(-200 + i * 25 + rm() * 10, -52 - rm() * 16, 17 + rm() * 9, 12 + rm() * 14);
-    for (let i = 0; i < 24; i++) m.add(dome(22, 9), i % 3 ? '#62b862' : '#56a866', { p: [-190 + i * 16.5 + rm() * 8, -0.5, -19 - rm() * 12], s: [10 + rm() * 7, 3 + rm() * 4, 8], top: '#9bdc7c', cast: false });
-    for (let i = 0; i < 90; i++) { const x = -170 + rm() * 340; cherry(land, x, -6 - rm() * 9, 0.6 + rm() * 0.3, rm, true); }
+    for (let i = 0; i < 24; i++) m.add(dome(14, 5), i % 3 ? '#62b862' : '#56a866', { p: [-190 + i * 16.5 + rm() * 8, -0.5, -19 - rm() * 12], s: [10 + rm() * 7, 3 + rm() * 4, 8], top: '#9bdc7c', cast: false });
+    for (let i = 0; i < 56; i++) { const x = -170 + rm() * 340; cherry(land, x, -6 - rm() * 9, 0.6 + rm() * 0.3, rm, true); }
     const g = new THREE.Group(); g.add(land.mesh({ cast: false }), m.mesh({ cast: false, receive: false })); g.position.z = BACK[1]; scene.add(g); return g; })();
   const falling = petals(mobile); falling.visible = !calm; scene.add(falling);
   const bursts = fireworks(); bursts.visible = !calm; scene.add(bursts);
