@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { humanAct, humanRead } from "../../../../src/console/db.ts";
+import { CLOSED_PAGE, companySight, humanAct, humanRead } from "../../../../src/console/db.ts";
 import { csrfField, html, table, untrusted, type Safe } from "../../../../src/console/html.ts";
 import type { DomainRoute, PageContext } from "../../../../src/console/pages.ts";
 import { maskContacts } from "../contact.ts";
@@ -73,6 +73,7 @@ async function erasePage(pool: Pool, c: PageContext, id: string, notice?: Safe):
     return { l, v: (await q.query(`SELECT wf.sales_lead_erase_preview($1, $2) AS r`, [l.project_id, id])).rows[0].r as { counts: Counts; fingerprint: string; in_use: boolean; other_leads: string[] } };
   });
   if (!data) return c.page("No such lead", html`<p class="warn">No such lead.</p>`, 404);
+  if ((await companySight(pool)).closed.has(data.l.project_id)) return c.page("Not shown", CLOSED_PAGE, 403);
   const { l, v } = data;
   c.page("Delete one lead's data", html`${notice ?? ""}
     <p>Use this when a business asks you to delete what is kept about it: <a href="/sales/leads/${id}">${untrusted(l.business_name)}</a> (client ${l.project_id}).</p>
@@ -138,6 +139,8 @@ export function retentionRoutes(pool: Pool): DomainRoute[] {
         const f = await c.form();
         if (!f) return;
         const id = c.params[0]!;
+        const owner = await humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.sales_leads WHERE id = $1`, [id])).rows[0]?.project_id as string | undefined);
+        if (owner && (await companySight(pool)).closed.has(owner)) return c.page("Not shown", CLOSED_PAGE, 403);
         let done: { project: string; counts: Counts };
         try {
           done = await humanAct(pool, async (q) => {

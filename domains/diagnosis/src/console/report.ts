@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { humanRead } from "../../../../src/console/db.ts";
+import { companySight, humanRead } from "../../../../src/console/db.ts";
 import { html, table, type Safe } from "../../../../src/console/html.ts";
 import type { DomainRoute, PageContext } from "../../../../src/console/pages.ts";
 import { GATE_IDS } from "../verification/checks.ts";
@@ -129,7 +129,13 @@ async function evidencePage(pool: Pool, clients: Clients, c: PageContext): Promi
       ${gone === cited && cited > 0 ? "" : table(["File", "Row", "Kind", "Record"], records.map((x) => [outside(x.file_name), x.row_no, x.type, fields(x.data)]))}` : ""}`);
 }
 
-export const reportRoutes = (pool: Pool, clients: Clients): DomainRoute[] => [
+/** The reading pages know no company the owner does not see (ADR-0055). */
+const readable = (pool: Pool, clients: Clients): Clients => async () => {
+  const { closed } = await companySight(pool);
+  return (await clients()).filter((c) => !closed.has(c));
+};
+
+export const reportRoutes = (pool: Pool, all: Clients, clients: Clients = readable(pool, all)): DomainRoute[] => [
   { method: "GET", path: new RegExp(`^\\/diagnosis\\/reports\\/${UUID}$`), handler: (c) => reportPage(pool, clients, c) },
   { method: "GET", path: new RegExp(`^\\/diagnosis\\/runs\\/${PROJECT}\\/${UUID}$`), handler: (c) => runPage(pool, clients, c) },
   { method: "GET", path: new RegExp(`^\\/diagnosis\\/evidence\\/${PROJECT}\\/${UUID}$`), handler: (c) => evidencePage(pool, clients, c) },

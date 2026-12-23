@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { humanRead } from "../../../../src/console/db.ts";
+import { companySight, humanRead, NOT_SHOWN } from "../../../../src/console/db.ts";
 import { html, table } from "../../../../src/console/html.ts";
 import type { DomainPages, PageContext } from "../../../../src/console/pages.ts";
 import { consentRoutes, consentWarning } from "./consent.ts";
@@ -22,6 +22,13 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
   if (want !== null && !all.includes(want)) return notFound(c, "client");
   const client = want ?? all[0];
   if (!client) return c.page("Diagnosis", html`<p class="empty">No clients yet.</p>`);
+  const sight = await companySight(pool);
+  const picker = html`<p>Client: ${all.map((p) => html`${p === client ? html`<strong>${p}</strong>` : html`<a href="/diagnosis?client=${p}">${p}</a>`}${sight.test.has(p) ? " (your test company)" : ""} `)}</p>`;
+  const actions = html`<p><a href="/diagnosis/upload/${client}">Upload a file</a> · <a href="/diagnosis/consent/${client}">Consent</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>`;
+  if (sight.closed.has(client)) {
+    const n = await humanRead(pool, async (q) => (await q.query(`SELECT (SELECT count(*)::int FROM wf.diag_reports WHERE project_id = $1) AS reports, (SELECT count(*)::int FROM wf.diag_sources WHERE project_id = $1) AS files`, [client])).rows[0]);
+    return c.page(`Diagnosis: ${client}`, html`${await consentWarning(pool, client)}${picker}${actions}<p>${n.files} file(s) imported, ${n.reports} report(s) made. ${NOT_SHOWN}</p>`);
+  }
   const { sources, reports } = await humanRead(pool, async (q) => ({
     sources: (await q.query(`SELECT tool, file_name, rows_read, errors, truncated, sha256, imported_by, imported_at FROM wf.diag_sources WHERE project_id = $1 ORDER BY id DESC LIMIT 200`, [client])).rows,
     reports: (await q.query(`SELECT id, run_id, kind, version, checks, created_at FROM wf.diag_reports WHERE project_id = $1 ORDER BY version DESC LIMIT 200`, [client])).rows,
@@ -30,8 +37,8 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
     const es = list(xs).map(obj);
     return es.length ? html`<details><summary>${es.length}</summary><ul>${es.map((e) => html`<li>row ${outside(e.row)}${e.column ? html`, ${outside(e.column)}` : ""}: ${outside(e.problem)}</li>`)}</ul></details>` : "0";
   };
-  c.page(`Diagnosis: ${client}`, html`${await consentWarning(pool, client)}<p>Client: ${all.map((p) => (p === client ? html`<strong>${p}</strong> ` : html`<a href="/diagnosis?client=${p}">${p}</a> `))}</p>
-    <p><a href="/diagnosis/upload/${client}">Upload a file</a> · <a href="/diagnosis/consent/${client}">Consent</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>
+  c.page(`Diagnosis: ${client}`, html`${await consentWarning(pool, client)}${picker}
+    ${actions}
     <h2>Reports</h2>${table(["Version", "Kind", "Made", "Checks", "Findings"], reports.map((r) => {
       const failed = list(r.checks).filter((x) => obj(x).ok !== true).length;
       return [html`<a href="/diagnosis/reports/${r.id}?client=${client}">v${r.version}</a>`, r.kind === "weekly" ? "weekly" : "one-off", when(r.created_at), failed ? html`<span class="warn">${failed} failed</span>` : list(r.checks).length ? "passed" : "not recorded", html`<a href="/diagnosis/runs/${client}/${r.run_id}">findings</a>`];

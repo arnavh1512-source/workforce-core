@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { humanAct, humanRead } from "../../../../src/console/db.ts";
+import { CLOSED_PAGE, companySight, NOT_SHOWN, humanAct, humanRead } from "../../../../src/console/db.ts";
 import { csrfField, html, table, untrusted, type Safe } from "../../../../src/console/html.ts";
 import type { DomainRoute, PageContext } from "../../../../src/console/pages.ts";
 import { CHECK_LABEL, type SiteAudit } from "../audit.ts";
@@ -21,8 +21,8 @@ async function projects(pool: Pool): Promise<string[]> {
   // A client whose leads were all deleted keeps its page, its periods and its log.
   return humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.sales_leads UNION SELECT project_id FROM wf.sales_deletions ORDER BY project_id`)).rows.map((r) => r.project_id));
 }
-const picker = (all: string[], current: string | null, path: (p: string) => string): Safe =>
-  all.length ? html`<p>Client: ${all.map((p) => (p === current ? html`<strong>${p}</strong> ` : html`<a href="${path(p)}">${p}</a> `))}</p>` : html`<p class="empty">No leads yet.</p>`;
+const picker = (all: string[], current: string | null, path: (p: string) => string, test: ReadonlySet<string> = new Set()): Safe =>
+  all.length ? html`<p>Client: ${all.map((p) => html`${p === current ? html`<strong>${p}</strong>` : html`<a href="${path(p)}">${p}</a>`}${test.has(p) ? " (your test company)" : ""} `)}</p>` : html`<p class="empty">No leads yet.</p>`;
 
 async function board(pool: Pool, c: PageContext): Promise<void> {
   const all = await projects(pool);
@@ -33,12 +33,18 @@ async function board(pool: Pool, c: PageContext): Promise<void> {
     `SELECT l.id, l.business_name, l.category, l.city, l.status, l.phone_last4,
             (SELECT (e.detail->'score'->>'score')::int FROM wf.sales_pipeline_events e WHERE e.lead_id = l.id AND e.kind = 'scored' ORDER BY e.id DESC LIMIT 1) AS score
        FROM wf.sales_leads l WHERE l.project_id = $1 ORDER BY score DESC NULLS LAST, l.created_at`, [project])).rows);
+  const sight = await companySight(pool);
+  const links = html`<p><a href="/sales/digest/${project}">Weekly digest</a> · <a href="/sales/settings/${project}">Send settings</a> · <a href="/sales/retention/${project}">Retention</a></p>`;
+  const pick = picker(all, project, (p) => `/sales?client=${p}`, sight.test);
+  if (sight.closed.has(project)) {
+    return c.page("Sales pipeline", html`${pick}${links}<p>${NOT_SHOWN} Only how many leads stand where:</p>${table(["Stage", "Leads"], COLUMNS.map((x) => [x.replace("_", " "), leads.filter((l) => l.status === x).length]))}`);
+  }
   const cols = COLUMNS.map((s) => {
     const xs = leads.filter((l) => l.status === s);
     return html`<td><strong>${s.replace("_", " ")}</strong> (${xs.length})<ul>${xs.slice(0, 50).map((l) => html`<li><a href="/sales/leads/${l.id}">${untrusted(l.business_name)}</a>${l.score === null ? "" : html` · ${l.score}`}</li>`)}</ul></td>`;
   });
-  c.page("Sales pipeline", html`${picker(all, project, (p) => `/sales?client=${p}`)}
-    <p><a href="/sales/digest/${project}">Weekly digest</a> · <a href="/sales/settings/${project}">Send settings</a> · <a href="/sales/retention/${project}">Retention</a></p>
+  c.page("Sales pipeline", html`${pick}
+    ${links}
     <table><tbody><tr>${cols}</tr></tbody></table>`);
 }
 
@@ -52,6 +58,7 @@ async function leadPage(pool: Pool, c: PageContext, id: string, notice?: Safe): 
     return { l, facts, events, drafts };
   });
   if (!data) return c.page("No such lead", html`<p class="warn">No such lead.</p>`, 404);
+  if ((await companySight(pool)).closed.has(data.l.project_id)) return c.page("Not shown", CLOSED_PAGE, 403);
   const { l, facts, events, drafts } = data;
   const audit = events.filter((e) => e.kind === "audited").at(-1)?.detail.audit as SiteAudit | undefined;
   const score = events.filter((e) => e.kind === "scored").at(-1)?.detail.score as LeadScore | undefined;
@@ -78,6 +85,9 @@ async function digestPage(pool: Pool, c: PageContext, project: string): Promise<
     `SELECT e.lead_id, l.business_name, e.kind, e.at, e.detail FROM wf.sales_pipeline_events e JOIN wf.sales_leads l ON l.id = e.lead_id WHERE e.project_id = $1 ORDER BY e.id`, [project])).rows);
   const events: DigestEvent[] = rows.map((r) => ({ leadId: r.lead_id, businessName: r.business_name, kind: r.kind, at: new Date(r.at).toISOString(), detail: r.detail }));
   const d = weeklyDigest(events, day);
+  if ((await companySight(pool)).closed.has(project)) {
+    return c.page(`Sales digest: ${project}, week of ${d.weekStart}`, html`<p>${NOT_SHOWN} Counts only:</p>${table(["What", "This week"], Object.entries(d.counts).map(([k, v]) => [k, v]))}<p><a href="/sales?client=${project}">Board</a></p>`);
+  }
   const prev = mondayOf(day);
   const back = new Date(`${prev}T00:00:00Z`);
   back.setUTCDate(back.getUTCDate() - 7);
@@ -95,6 +105,8 @@ export function boardRoutes(pool: Pool): DomainRoute[] {
   const act = async (c: PageContext, id: string, sql: (q: import("pg").PoolClient, project: string, f: Map<string, string[]>) => Promise<unknown>, audit: string) => {
     const f = await c.form();
     if (!f) return;
+    const owner = await humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.sales_leads WHERE id = $1`, [id])).rows[0]?.project_id as string | undefined);
+    if (owner && (await companySight(pool)).closed.has(owner)) return c.page("Not shown", CLOSED_PAGE, 403);
     try {
       await humanAct(pool, async (q) => {
         const p = (await q.query(`SELECT project_id FROM wf.sales_leads WHERE id = $1`, [id])).rows[0]?.project_id ?? "";

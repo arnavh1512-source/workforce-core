@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { html } from "./html.ts";
 
 /**
  * Database access for console pages of any domain (ADR-0033): a person's
@@ -22,3 +23,17 @@ export async function asConsoleRole<T>(pool: Pool, role: "wf_human", readOnly: b
 }
 export const humanRead = <T>(pool: Pool, fn: (c: PoolClient) => Promise<T>) => asConsoleRole(pool, "wf_human", true, fn);
 export const humanAct = <T>(pool: Pool, fn: (c: PoolClient) => Promise<T>) => asConsoleRole(pool, "wf_human", false, fn);
+
+/**
+ * ADR-0055: the app's owner has no access to a company's business. A console page
+ * shows of a `closed` company only that work ran, failed or waits; `test` are the
+ * companies the owner made as their own test companies, shown in full and marked.
+ */
+export const companySight = (pool: Pool) => humanRead(pool, async (c) => {
+  const r = (await c.query(`SELECT wf.owner_closed_companies() AS closed, wf.ws_owner_test_companies() AS test`)).rows[0] as { closed: string[]; test: string[] };
+  return { closed: new Set(r.closed), test: new Set(r.test) };
+});
+/** Shown in the place of a company's own words and figures. */
+export const NOT_SHOWN = html`<span class="empty">The company's own: not shown to you.</span>`;
+/** For the page or action that is nothing but the company's contents. */
+export const CLOSED_PAGE = html`<p>This belongs to a company. You see only that its work ran, failed or waits, on the <a href="/companies">Companies</a> pages. Nothing was changed.</p>`;

@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { humanAct, humanRead } from "../../../../src/console/db.ts";
+import { CLOSED_PAGE, companySight, humanAct, humanRead } from "../../../../src/console/db.ts";
 import { csrfField, html, table, untrusted, type Safe } from "../../../../src/console/html.ts";
 import type { DomainPages, PageContext } from "../../../../src/console/pages.ts";
 import { boardRoutes } from "./board.ts";
@@ -36,6 +36,12 @@ export function checksTable(checks: DraftRow["checks"], gates: Map<string, strin
   return table(["Check", "Result", "Gate", "Problems"], checks.map((c) => [c.check, c.ok ? html`<span class="ok">passed</span>` : html`<span class="warn">failed</span>`, gates.get(c.check.replace(".", "_")) ?? "no gate (counts as enforced)", c.problems.length ? untrusted(c.problems.join("; ")) : "-"]));
 }
 
+/** ADR-0055: a company's own draft is neither shown nor decided here. */
+async function closedDraft(pool: Pool, id: string): Promise<boolean> {
+  const project = await humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.sales_drafts WHERE id = $1`, [id])).rows[0]?.project_id as string | undefined);
+  return !!project && (await companySight(pool)).closed.has(project);
+}
+
 async function draftPage(pool: Pool, c: PageContext, id: string, notice?: Safe): Promise<void> {
   const data = await humanRead(pool, async (q) => {
     const d = (await q.query(`SELECT d.*, l.business_name, l.status AS lead_status FROM wf.sales_drafts d JOIN wf.sales_leads l ON l.id = d.lead_id WHERE d.id = $1`, [id])).rows[0] as DraftRow | undefined;
@@ -45,6 +51,7 @@ async function draftPage(pool: Pool, c: PageContext, id: string, notice?: Safe):
     return { d, s, gates };
   });
   if (!data) return c.page("No such draft", html`<p class="warn">No such draft.</p>`, 404);
+  if ((await companySight(pool)).closed.has(data.d.project_id)) return c.page("Not shown", CLOSED_PAGE, 403);
   const { d, s, gates } = data;
   const failed = d.checks.filter((x) => !x.ok);
   const actions: Safe[] = [];
@@ -93,6 +100,7 @@ export function salesPages(pool: Pool, extra: DomainPages["routes"] = []): Domai
           const f = await c.form();
           if (!f) return;
           const id = c.params[0]!;
+          if (await closedDraft(pool, id)) return c.page("Not shown", CLOSED_PAGE, 403);
           const decision = first(f, "decision");
           if (decision !== "approve" && decision !== "reject") return draftPage(pool, c, id, html`<p class="warn">Choose approve or reject.</p>`);
           try {
@@ -114,6 +122,7 @@ export function salesPages(pool: Pool, extra: DomainPages["routes"] = []): Domai
           const f = await c.form();
           if (!f) return;
           const id = c.params[0]!;
+          if (await closedDraft(pool, id)) return c.page("Not shown", CLOSED_PAGE, 403);
           try {
             await humanAct(pool, async (q) => {
               const p = (await q.query(`SELECT project_id FROM wf.sales_drafts WHERE id = $1`, [id])).rows[0]?.project_id;

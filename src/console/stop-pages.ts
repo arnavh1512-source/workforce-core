@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { humanAct, humanRead } from "./db.ts";
+import { companySight, humanAct, humanRead, NOT_SHOWN } from "./db.ts";
 import { csrfField, html, table, type Safe } from "./html.ts";
 import type { DomainPages, PageContext } from "./pages.ts";
 
@@ -44,11 +44,16 @@ export function stopPages(pool: Pool, opts: { clients: () => string[] }): Domain
   const page = async (c: PageContext, notice?: Safe, status = 200) => {
     const stops = await readStops(pool);
     const companies = await known();
-    const rows = stops.map((s) => [
-      what(s), who(s), s.by, since(s.at), s.reason,
+    const { closed } = await companySight(pool);
+    const rows = stops.map((s) => {
+      // A company admin's name and reason are the company's own (ADR-0055).
+      const own = s.level === "company" && !!s.project && closed.has(s.project);
+      return [
+      what(s), who(s), own ? NOT_SHOWN : s.by, since(s.at), own ? NOT_SHOWN : s.reason,
       html`<form method="post" action="/stop/start">${csrfField(c.csrf)}<input type="hidden" name="project" value="${s.project ?? ""}"><input type="hidden" name="level" value="${s.level}">
         <label>Note <input type="text" name="note" maxlength="500"></label><label>Type START to confirm <input type="text" name="confirm" required></label><button>Start again</button></form>`,
-    ]);
+    ];
+    });
     c.page("Stop agents", html`${notice ?? ""}
       <p>A stop takes effect at once: no new job is taken, no AI model is called, no tool runs and nothing is sent. A call already under way finishes, and then that job waits where it is. People can still sign in and work by hand.</p>
       <h2>Stopped now</h2>${table(["What", "Stopped by", "Name", "Since", "Reason", "Start again"], rows)}
