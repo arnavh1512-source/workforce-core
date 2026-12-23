@@ -30,7 +30,8 @@ export function companyHouse(n, color, simple = false) {
   let top = 8;
   const block = (w, ht, d, y = 0, c = body) => { k.add(rbox(w, ht, d, 0.16), c, { p: [0, y + ht / 2, 0], top: lt(c, 0.25) }); };
   const windows = (w, y, cols, z = front, ww = 1.25, hh = 1.45, o = {}) => { for (let i = 0; i < cols; i++) h.win(0, (i - (cols - 1) / 2) * (w / cols), y, z, ww, hh, o); };
-  const sides = (w, y) => { if (!simple) for (const f of [1, 3]) for (const x of [-1.6, 1.6]) h.win(f, x, y, w / 2, 1.1, 1.3); };
+  // houses beside the road show their side walls to you: windows on both floors, flower boxes, a little awning
+  const sides = (w, y) => { if (!simple) for (const f of [1, 3]) { for (const x of [-1.7, 1.7]) { h.win(f, x, y, w / 2, 1.1, 1.3); h.win(f, x, 1.8, w / 2, 1.2, 1.35, { box: true }); } h.on(f, 0, 0, w / 2, () => { h.awning(0, 3.2, 0, 5.4, 0.55, color); h.pot(0, 0.6, 0.8, n + f); }); } };
   k.add(rbox(9.4, 0.4, 7.8, 0.1), '#c9bfd6', { p: [0, 0.18, 0] });
   if (shape === 0) { block(8.4, 6, 7); h.gable(8.4, 7, 6, 2.8, roof); windows(8.4, 4.7, 3, front, 1.3, 1.4, { box: !simple }); sides(8.4, 4.5); k.add(rbox(0.9, 2, 0.9, 0.1), dk(roof, 0.2), { p: [2.6, 8.4, -1.4] }); top = 9.4; }
   else if (shape === 1) { block(8.4, 8, 7); h.parapet(8.4, 7, 8, color); windows(8.4, 4.7, 3); windows(8.4, 6.7, 3, front, 1.25, 1.2); sides(8.4, 5.6); if (!simple) { h.ac(-2.4, 8, -1.2); h.ac(-2.4, 8, 1); h.garden(1.8, 8, 0, 3, 3.6); } k.add(cyl(0.9, 0.9, 1.4, 14), '#d9dff2', { p: [2.4, 9.8, -2] }); k.add(cone(1, 0.6, 14), color, { p: [2.4, 10.8, -2] }); for (const s of [-0.5, 0.5]) k.add(box(0.14, 1.2, 0.14), INKC, { p: [2.4 + s, 8.6, -2] }); top = 11; }

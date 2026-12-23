@@ -102,15 +102,14 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
     for (let x = -44; x <= 44; x += 1.5) if (!R.bridges.some((b) => Math.abs(b - x) < 2.6)) obstacles.push({ x, z: R.z, r: 1.3 });
   }
   // stone paving under the owner's houses and along the back of them
-  for (const [x, z] of Object.values(OWN)) { rect(g, x - 8, z - 6.2, x + 8, z + 11, 0.02, '#e6def4'); map.light(x, z + 8, 10); }
-  rect(g, -44, 56.8, 44, 58.6, 0.025, '#e6def4');
+  for (const [x, z] of Object.values(OWN)) { rect(g, x - 8, z - 6.2, x + 8, z + 11, 0.02, '#ead9bb'); map.light(x, z + 8, 10); }
+  rect(g, -44, 56.8, 44, 58.6, 0.025, '#ead9bb');
   torii(k, 0, 43.6, 0.8); map.light(0, 44, 7, '#ff9a5a', 0.7);
   for (const [a, b] of [[-28, -12], [12, 28]]) lanternRow(k, a, 56.2, b, 56.2, 6);
-  for (const x of [-20, 20]) lanternRow(k, x - 3.4, 75, x + 3.4, 75, 3);
   lanternRow(k, -8, 42.5, -5, 42.5, 2); lanternRow(k, 5, 42.5, 8, 42.5, 2);
   shrineHill(k, -62, 66, rnd, 1); shrineHill(k, 62, 66, rnd, -1);
-  { let i = 0; for (const [x, z, ry] of [[-50, 80, 0.2], [-40, 82, 0], [40, 82, 0], [50, 79, -0.2], [-47, 58, 0.1], [47, 58, -0.1], [-20, 86, 0], [0, 87, 0], [20, 86, 0], [-62, 46, PI / 2], [62, 46, -PI / 2], [-64, 30, PI / 2], [64, 30, -PI / 2]]) cottage(k, x, z, ry, i++); }
-  for (const [x, z] of [[-44, 72], [44, 72], [-55, 52], [55, 52], [-76, 60], [76, 60], [-30, 90], [30, 90], [-68, 82], [68, 82]]) cherry(k, x, z, 1 + rnd() * 0.25, rnd);
+  { let i = 0; for (const [x, z, ry] of [[-50, 80, 0.2], [-40, 94, 0], [40, 94, 0], [50, 79, -0.2], [-47, 58, 0.1], [47, 58, -0.1], [-20, 98, 0], [0, 100, 0], [20, 98, 0], [-62, 46, PI / 2], [62, 46, -PI / 2], [-64, 30, PI / 2], [64, 30, -PI / 2]]) cottage(k, x, z, ry, i++); }
+  for (const [x, z] of [[-44, 72], [44, 72], [-55, 52], [55, 52], [-76, 60], [76, 60], [-68, 82], [68, 82]]) cherry(k, x, z, 1 + rnd() * 0.25, rnd);
   { // the open lawns: trees, bushes and flowers, as thick as round the company town
     const clear = (x, z) => !PLOTS.some((p) => Math.abs(x - p.x) < 8 && Math.abs(z - p.z) < 8) && !(Math.abs(x) < 42 && z > -38 && z < 77) && !(Math.abs(z - RIVER.z) < 4) && !(Math.abs(Math.abs(x) - 62) < 14 && Math.abs(z - 66) < 15);
     for (let i = 0, n = 0; i < 900 && n < 70; i++) { const x = (rnd() - 0.5) * 210, z = -44 + rnd() * 140; if (!clear(x, z)) continue; n++; map.shade(x, z, 0.6, 0.6, 0, 0.4, 1.8);
@@ -124,16 +123,15 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
   const add = (kit, o) => { const m = kit.mesh({ ...o }); scene.add(m); return m; };
   add(g, { cast: false }); add(k);
   // extra land for the second and third streets
-  const strips = [2, 3].map((t) => { const q = new Kit(); rect(q, -230, BACK[t], 230, BACK[t - 1], -0.03, '#86cf56', { sway: -1 }); const trees = new Kit(); for (let x = -92; x <= 92; x += 9) cherry(trees, x + rnd() * 3, BACK[t] + 2.5, 0.9, rnd); const gr = new THREE.Group(); gr.add(q.mesh({ cast: false }), trees.mesh({ cast: false })); gr.visible = false; scene.add(gr); return gr; });
-  // trees along the far edge, when the first street is the last
-  const edge = (() => { const t = new Kit(); for (let x = -92; x <= 92; x += 8) cherry(t, x + rnd() * 3, BACK[1] + 2, 0.85 + rnd() * 0.3, rnd); const m = t.mesh({ cast: false }); scene.add(m); return m; })();
-  // mountains all round, far enough for the haze to soften them
-  { const m = new Kit(), rm = rng(5);
-    const peak = (x, z, r, ht) => { m.add(lathe([[r, 0], [r * 0.72, ht * 0.3], [r * 0.42, ht * 0.66], [r * 0.16, ht * 0.92], [0.01, ht]], 14), '#4f9c6a', { p: [x, -0.5, z], top: '#8fb6c8', cast: false }); if (ht > 30) m.add(lathe([[r * 0.25, 0], [r * 0.16, ht * 0.08], [r * 0.07, ht * 0.15], [0.01, ht * 0.175]], 14), '#f4f7ff', { p: [x, ht * 0.83 - 0.5, z], cast: false }); };
-    for (let i = 0; i < 13; i++) peak(-210 + i * 35 + rm() * 14, -138 - rm() * 34, 30 + rm() * 18, 22 + rm() * 24);
-    for (let i = 0; i < 16; i++) m.add(dome(20, 8), '#5fb560', { p: [-190 + i * 26 + rm() * 10, -0.5, -108 - rm() * 12], s: [20 + rm() * 10, 6 + rm() * 6, 14], top: '#93d977', cast: false });
-    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) peak(s * (168 + rm() * 30), -110 + i * 52, 30 + rm() * 14, 18 + rm() * 14);
-    const mesh = m.mesh({ cast: false, receive: false }); scene.add(mesh); }
+  const strips = [2, 3].map((t) => { const q = new Kit(); rect(q, -230, BACK[t], 230, BACK[t - 1], -0.03, '#86cf56', { sway: -1 }); const gr = new THREE.Group(); gr.add(q.mesh({ cast: false })); gr.visible = false; scene.add(gr); return gr; });
+  // the land goes on behind the last street, to round hills and then mountains; they stand back as streets are added
+  const beyond = (() => { const m = new Kit(), land = new Kit(), rm = rng(5);
+    rect(land, -260, -140, 260, 0, -0.045, '#86cf56', { sway: -1 });
+    const peak = (x, z, r, ht) => { m.add(lathe([[r, 0], [r * 0.7, ht * 0.32], [r * 0.42, ht * 0.66], [r * 0.17, ht * 0.91], [0.01, ht]], 18), '#4f9c6a', { p: [x, -0.5, z], top: '#93b4cc', cast: false }); if (ht > 17) m.add(lathe([[r * 0.27, 0], [r * 0.17, ht * 0.09], [r * 0.07, ht * 0.16], [0.01, ht * 0.19]], 18), '#f4f7ff', { p: [x, ht * 0.82 - 0.5, z], cast: false }); };
+    for (let i = 0; i < 17; i++) peak(-200 + i * 25 + rm() * 10, -52 - rm() * 16, 17 + rm() * 9, 12 + rm() * 14);
+    for (let i = 0; i < 24; i++) m.add(dome(22, 9), i % 3 ? '#62b862' : '#56a866', { p: [-190 + i * 16.5 + rm() * 8, -0.5, -19 - rm() * 12], s: [10 + rm() * 7, 3 + rm() * 4, 8], top: '#9bdc7c', cast: false });
+    for (let i = 0; i < 90; i++) { const x = -170 + rm() * 340; cherry(land, x, -6 - rm() * 9, 0.6 + rm() * 0.3, rm, true); }
+    const g = new THREE.Group(); g.add(land.mesh({ cast: false }), m.mesh({ cast: false, receive: false })); g.position.z = BACK[1]; scene.add(g); return g; })();
   const falling = petals(mobile); falling.visible = !calm; scene.add(falling);
   const bursts = fireworks(); bursts.visible = !calm; scene.add(bursts);
   map.bake();
@@ -189,7 +187,7 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
     },
     unplot(c) { const h = houses.get(c.id); if (h) { scene.remove(h.mesh); h.mesh.geometry.dispose(); houses.delete(c.id); } },
     /** Shows as much land as the streets in use need; returns where the ground ends. */
-    land(tier) { strips[0].visible = tier > 1; strips[1].visible = tier > 2; edge.visible = tier < 2; return BACK[Math.max(1, tier)]; },
+    land(tier) { beyond.position.z = BACK[Math.max(1, tier)]; strips[0].visible = tier > 1; strips[1].visible = tier > 2; return BACK[Math.max(1, tier)]; },
     update(dt, time, people, state) {
       U.uTime.value = time; sky.update(dt, time); renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
       park.update(dt, time, world.night, renderer.domElement.height); cars.update(dt, world.night); fx.update(dt, time, camera); moveTram(dt, people); desks(state.letters, state.fill);
