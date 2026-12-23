@@ -12,6 +12,7 @@
     "defaultTier": "small",
     "maxOutputTokensPerCall": 1024
   },
+  "playbooks": ["front-desk-tone-unclear", "front-desk-complaints-handover"],
   "tools": [
     "search_knowledge_base",
     "check_availability",

@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDefinition } from "../../src/agents/loader.ts";
-import { isPastReview, loadPlaybooks, loadSwitches, parsePlaybook, PLAYBOOK_TOKEN_CAP, renderBlock, tokensOf, type Switches } from "../../src/agents/playbooks.ts";
+import { isPastReview, loadPlaybooks, loadSwitches, parsePlaybook, PLANNED_ROLES, PLAYBOOK_DEPARTMENTS, PLAYBOOK_TOKEN_CAP, renderBlock, tokensOf, type Switches } from "../../src/agents/playbooks.ts";
 import { runAgent } from "../../src/agents/runtime.ts";
 import { playbookReport } from "../../src/cli/playbooks.ts";
 import { playbookEval } from "../../src/cli/evals.ts";
@@ -238,15 +238,52 @@ describe("comparing with and without", () => {
     expect(seen).toEqual(["true", "true", "true", "false", "false", "false"]);
   });
 
-  it("on the worker with fakes: the arm with playbooks has the longer prompt and the higher cost", async () => {
+  it("on the worker with fakes: the arm with playbooks has the longer prompt", async () => {
     const r = await playbookEval();
     expect(r.versions.length).toBeGreaterThan(0);
     expect(r.promptChars.on).toBeGreaterThan(r.promptChars.off);
     expect(r.on.passRate.mean).toBe(1);
     expect(r.off.passRate.mean).toBe(1);
-    expect(r.on.costUsd.mean).toBeGreaterThan(r.off.costUsd.mean);
     expect(tokensOf(renderBlock([]))).toBeLessThan(PLAYBOOK_TOKEN_CAP);
   });
 });
 
 
+
+describe("the playbooks in this repository", () => {
+  const books = loadPlaybooks();
+  const root = join(import.meta.dirname, "../..");
+  const definitions = ["definitions/agents", "domains/diagnosis/agents", "domains/inbound/agents", "domains/sales/agents", "domains/shopify-bi/agents"].flatMap((d) =>
+    readdirSync(join(root, d)).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(root, d, f), "utf8")) as { id: string; role: string; playbooks?: string[]; model: { defaultTier: string } }),
+  );
+
+  it("all load, cover each department, and are written for agents or roles that exist or are planned", () => {
+    expect(books.size).toBeGreaterThanOrEqual(35);
+    expect(new Set([...books.values()].map((p) => p.department))).toEqual(new Set(PLAYBOOK_DEPARTMENTS));
+    const known = new Set<string>([...definitions.flatMap((d) => [d.id, d.role]), ...PLANNED_ROLES]);
+    for (const p of books.values()) expect(p.for.filter((f) => !known.has(f)), `${p.id} names an unknown agent`).toEqual([]);
+  });
+
+  it("any that mention tax or law are marked so, with an official source", () => {
+    for (const p of books.values()) {
+      if (/\b(GST|GSTIN|TDS|Act|statutory)\b/.test(p.body)) expect([p.id, p.kind]).not.toEqual([p.id, "general"]);
+      if (p.kind !== "general") expect(p.sources.some((s) => s.licence === "official"), p.id).toBe(true);
+    }
+  });
+
+  it("repositories they credit are in the notice file", () => {
+    const notice = readFileSync(join(root, "playbooks/NOTICE"), "utf8");
+    for (const p of books.values()) for (const s of p.sources.filter((x) => x.licence === "MIT" || x.licence === "Apache-2.0")) expect(notice, s.name).toContain(s.name);
+  });
+
+  it("every definition naming one is within the limits, and no verifier has any", () => {
+    for (const d of definitions) {
+      if (/verifier/.test(d.id) || d.role === "verifier") expect(d.playbooks, d.id).toBeUndefined();
+      if (!d.playbooks) continue;
+      const named = d.playbooks.map((id) => books.get(id)!);
+      for (const p of named) expect(p?.for.includes(d.id) || p?.for.includes(d.role), `${d.id} ${p?.id}`).toBe(true);
+      expect(tokensOf(renderBlock(named)), d.id).toBeLessThanOrEqual(PLAYBOOK_TOKEN_CAP);
+      if (d.model.defaultTier === "small") expect(named.length, d.id).toBeLessThanOrEqual(2);
+    }
+  });
+});

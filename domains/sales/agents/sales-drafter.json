@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 4000
   },
+  "playbooks": ["sales-first-message", "general-plain-writing"],
   "tools": [
     "read_lead"
   ],

@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 4000
   },
+  "playbooks": ["sales-follow-up", "sales-do-not-contact"],
   "tools": [
     "read_lead"
   ],

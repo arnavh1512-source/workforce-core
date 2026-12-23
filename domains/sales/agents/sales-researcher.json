@@ -1,6 +1,6 @@
 {
   "id": "sales-researcher",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Reads a lead's public pages and reports facts, each with the page it came from. Reads untrusted pages, so it holds no tool that writes; code stores the facts.",
   "instructionsFile": "instructions/sales-researcher.md",
@@ -12,6 +12,7 @@
     "defaultTier": "small",
     "maxOutputTokensPerCall": 1500
   },
+  "playbooks": ["sales-honest-research", "general-research-sources"],
   "tools": [
     "read_lead",
     "fetch_public_page"

@@ -335,7 +335,7 @@ describe("the estimate, before any run", () => {
     expect(usd["all-sonnet"]!).toBeLessThan(usd["all-opus"]!);
     // Each definition's own cap has room for every mix; a small one shared by all does not.
     expect(es.flatMap((e) => e.tightCaps)).toEqual([]);
-    expect((await estimates({ agentCapUsd: 0.25 })).filter((e) => e.tightCaps.length).map((e) => e.mix)).toEqual(["plan-mix", "all-opus"]);
+    expect((await estimates({ agentCapUsd: 0.25 })).filter((e) => e.tightCaps.length).map((e) => e.mix)).toEqual(["plan-mix", "all-opus", "all-sonnet"]);
     expect((await estimates({ agentCapUsd: 0.6 })).flatMap((e) => e.tightCaps)).toEqual([]);
   });
 });

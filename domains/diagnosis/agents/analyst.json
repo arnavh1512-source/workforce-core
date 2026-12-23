@@ -18,6 +18,11 @@
     "get_source_rows",
     "calculate"
   ],
+  "playbooks": [
+    "finance-cash-flow",
+    "finance-cost-leaks",
+    "reports-real-change"
+  ],
   "permissions": [
     "diagnosis:read"
   ],

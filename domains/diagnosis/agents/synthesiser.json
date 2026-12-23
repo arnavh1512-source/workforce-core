@@ -16,6 +16,9 @@
     "list_findings",
     "list_results"
   ],
+  "playbooks": [
+    "reports-owner-report"
+  ],
   "permissions": [
     "diagnosis:read"
   ],

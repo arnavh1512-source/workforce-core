@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 8000
   },
+  "playbooks": ["reports-shop-numbers", "reports-real-change"],
   "tools": [
     "compute_weekly_metrics",
     "compute_cod_rto_analysis",

@@ -12,6 +12,7 @@
     "defaultTier": "large",
     "maxOutputTokensPerCall": 8000
   },
+  "playbooks": ["general-good-plans", "general-good-questions"],
   "tools": [],
   "permissions": [],
   "stepType": "judgment",

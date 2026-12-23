@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 8000
   },
+  "playbooks": ["general-plain-writing", "general-research-sources", "general-good-questions"],
   "tools": [],
   "permissions": [],
   "stepType": "judgment",

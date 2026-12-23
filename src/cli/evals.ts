@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { comparePlaybooks, compareEffort, saturatedCases, verifierEval, type EvalReport, type VerifierEvalReport } from "../quality/evals.ts";
 import { SynthesizingProvider } from "../quality/fold.ts";
 import { loadDefinitions } from "../agents/loader.ts";
+import { tokensOf } from "../agents/playbooks.ts";
 import { runAgent } from "../agents/runtime.ts";
 import { MemoryEventSink, ToolGateway } from "../tools/gateway.ts";
 import { ToolRegistry } from "../tools/registry.ts";
@@ -127,11 +128,11 @@ export function renderEvalLog(r: Awaited<ReturnType<typeof coreEvals>>, when: st
     "",
     "## Playbooks on and off (worker role, fake provider)",
     "",
-    "A fake cannot tell whether know-how makes answers better: this shows that both arms run and what the longer prompt costs.",
+    "A fake cannot tell whether know-how makes answers better, and its cost does not count the system prompt: this shows that both arms run and how much longer the prompt is.",
     "",
-    "| Playbooks | Runs | Pass rate | Cost (USD) | System prompt (characters) |",
+    "| Playbooks | Runs | Pass rate | System prompt (characters) | About (tokens) |",
     "| --- | --- | --- | --- | --- |",
-    ...(["on", "off"] as const).map((k) => `| ${k} | ${r.playbooks[k].runs} | ${s(r.playbooks[k].passRate)} | ${s(r.playbooks[k].costUsd, 6)} | ${r.playbooks.promptChars[k]} |`),
+    ...(["on", "off"] as const).map((k) => `| ${k} | ${r.playbooks[k].runs} | ${s(r.playbooks[k].passRate)} | ${r.playbooks.promptChars[k]} | ${tokensOf("x".repeat(r.playbooks.promptChars[k]))} |`),
     "",
   ].join("\n");
 }

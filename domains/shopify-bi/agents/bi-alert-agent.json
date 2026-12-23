@@ -1,6 +1,6 @@
 {
   "id": "bi-alert-agent",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Drafts a short alert for one client when a threshold tripped, from compute-tool results only, as the shared artifact \"report\".",
   "instructionsFile": "instructions/alert-agent.md",
@@ -12,6 +12,7 @@
     "defaultTier": "small",
     "maxOutputTokensPerCall": 4096
   },
+  "playbooks": ["reports-real-change"],
   "tools": [
     "compute_anomalies",
     "compute_weekly_metrics",

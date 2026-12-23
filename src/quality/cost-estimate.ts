@@ -11,6 +11,8 @@ import { PLAYBOOK_TOKEN_CAP } from "../agents/playbooks.ts";
 
 /** Thinking is billed as output, and is sent back on later turns. A guess per turn. */
 export const THINKING_TOKENS_PER_TURN: Record<Effort, number> = { low: 300, medium: 1000, high: 2000, xhigh: 4000, max: 8000 };
+/** ADR-0046: what one playbook adds to the prompt, rounded up (they measure about 375 to 470 tokens). */
+export const TOKENS_PER_PLAYBOOK = 500;
 /** For replies asked for again and work the guess misses. */
 export const ESTIMATE_MARGIN = 1.25;
 /** The runtime's own margin and overhead on a counted prompt, and its limit for a regrown reply (agents/runtime.ts). */
@@ -78,7 +80,7 @@ export function estimateAgent(def: Pick<AgentDefinition, "id" | "model" | "effor
   const model = def.model.tiers[def.model.defaultTier]!;
   const thinking = THINKING_TOKENS_PER_TURN[def.effort ?? "medium"];
   const out = profile.output + thinking;
-  const steps = Array.from({ length: profile.turns }, (_, i): Step => ({ grown: i ? profile.growth + thinking : profile.firstPrompt + (def.playbooks?.length ? PLAYBOOK_TOKEN_CAP : 0), out }));
+  const steps = Array.from({ length: profile.turns }, (_, i): Step => ({ grown: i ? profile.growth + thinking : profile.firstPrompt + Math.min(PLAYBOOK_TOKEN_CAP, (def.playbooks?.length ?? 0) * TOKENS_PER_PLAYBOOK), out }));
   const run = runCost(model, steps, prices);
   const per = def.model.maxOutputTokensPerCall;
   const regrown = Math.min(per * 2, MAX_GROWN_OUTPUT_TOKENS);

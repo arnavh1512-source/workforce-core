@@ -62,6 +62,14 @@ Write the owner's report from findings that have a verdict. Two minutes to read.
 - If feedback is given, fix exactly those problems.
 `,
 };
+/** ADR-0046: know-how per role. The verifier gets none: nothing may tell it what to accept. */
+const PLAYBOOKS: Record<Role, string[]> = {
+  analyst: ["finance-cash-flow", "finance-cost-leaks", "reports-real-change"],
+  consolidator: [],
+  challenger: ["reports-real-change"],
+  verifier: [],
+  synthesiser: ["reports-owner-report"],
+};
 const TOOLS: Record<Role, string[]> = {
   analyst: ["list_results", "query_records", "get_source_rows", "calculate"],
   consolidator: ["list_findings", "get_source_rows", "calculate"],
@@ -90,11 +98,11 @@ const MODELS: Record<Role, { tier: "medium" | "large"; model: string; normalRunU
 export function definition(role: Role): Record<string, unknown> {
   const m = MODELS[role];
   return {
-    id: `diagnosis-${role}`, version: 3, role: "worker",
+    id: `diagnosis-${role}`, version: PLAYBOOKS[role].length ? 4 : 3, role: "worker",
     description: `Diagnosis ${role}: reads one client's records and results and submits; it holds no tool that writes, sends or pays.`,
     instructionsFile: `instructions/${role}.md`,
     model: { provider: "anthropic", tiers: { [m.tier]: m.model }, defaultTier: m.tier, maxOutputTokensPerCall: 8000 },
-    tools: TOOLS[role], permissions: ["diagnosis:read"], stepType: role === "synthesiser" ? "client_text" : "judgment",
+    tools: TOOLS[role], ...(PLAYBOOKS[role].length ? { playbooks: PLAYBOOKS[role] } : {}), permissions: ["diagnosis:read"], stepType: role === "synthesiser" ? "client_text" : "judgment",
     effort: "medium", normalRunUsd: m.normalRunUsd,
     inputSchema: jsonSchema(INPUTS[role]), outputSchema: jsonSchema(OUTPUTS[role]),
     limits: { maxTurns: 12, maxToolCalls: 20, maxInputTokens: 150000, maxOutputTokens: 32000, maxCostUsd: m.maxCostUsd }, timeoutMs: 600000,

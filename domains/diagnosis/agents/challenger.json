@@ -18,6 +18,9 @@
     "query_records",
     "get_source_rows"
   ],
+  "playbooks": [
+    "reports-real-change"
+  ],
   "permissions": [
     "diagnosis:read"
   ],
