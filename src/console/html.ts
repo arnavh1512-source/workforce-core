@@ -71,12 +71,12 @@ button{padding:.3rem .8rem;margin:.2rem}`;
 export type NavItem = readonly [href: string, label: string];
 
 /** The page shell. The nav is given by the console that renders it (core pages plus each domain's registered pages). */
-export function layout(title: string, body: Safe, opts: { csrf?: string; user?: string; refreshSeconds?: number; nav?: readonly NavItem[]; product?: string } = {}): string {
+export function layout(title: string, body: Safe, opts: { csrf?: string; user?: string; refreshSeconds?: number; nav?: readonly NavItem[]; product?: string; top?: Safe } = {}): string {
   const nav = opts.user
     ? html`<nav>${(opts.nav ?? []).map(([href, label]) => html`<a href="${href}">${label}</a>`)}<form method="post" action="/logout"><input type="hidden" name="_csrf" value="${opts.csrf ?? ""}"><button>Log out ${opts.user}</button></form></nav>`
     : html``;
   const refresh = opts.refreshSeconds ? html`<meta http-equiv="refresh" content="${opts.refreshSeconds}">` : "";
-  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">${refresh}<title>${title} · ${opts.product ?? "Workforce console"}</title><link rel="stylesheet" href="/static/console.css"></head><body>${nav}<main><h1>${title}</h1>${body}</main></body></html>`.value;
+  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">${refresh}<title>${title} · ${opts.product ?? "Workforce console"}</title><link rel="stylesheet" href="/static/console.css"></head><body>${nav}${opts.top ?? ""}<main><h1>${title}</h1>${body}</main></body></html>`.value;
 }
 
 /** Every form that changes state carries the CSRF token. */

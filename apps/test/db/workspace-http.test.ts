@@ -205,6 +205,7 @@ describe("every signed-in page and action, against other companies and other peo
   const routes = (): Record<string, { path: string; fields?: Array<[string, string]>; adminOnly?: boolean; foreign?: string }> => ({
     "GET ^\\/$": { path: "/" },
     "GET ^\\/d\\/([a-z][a-z0-9_]{1,30})$": { path: "/d/hr" },
+    "GET ^\\/guide$": { path: "/guide" },
     "GET ^\\/account$": { path: "/account" },
     "POST ^\\/logout$": { path: "/logout" },
     "POST ^\\/account\\/sign-out-everywhere$": { path: "/account/sign-out-everywhere" },

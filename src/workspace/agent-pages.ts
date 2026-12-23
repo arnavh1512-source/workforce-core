@@ -1,0 +1,87 @@
+import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { size, when } from "./file-pages.ts";
+import type { AgentPanel, Inbox, InboxItem, Me, Question, Suggestion } from "./store.ts";
+
+/** The Inbox, suggestions, questions and a department's agents (ADR-0048). Names are people's text: always escaped. No scripts. */
+const name = (s: string) => html`<bdi>${s}</bdi>`;
+const post = (me: Me, action: string, inner: Safe, cls = "inline") => html`<form class="${cls}" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
+
+/** Where a waiting file stands, in words. */
+function stands(i: InboxItem): Safe {
+  if (i.state === "removed") return html`Removed`;
+  if (i.suggestion) return html`<a href="/suggestions">A suggestion is waiting</a>`;
+  if (i.question) return html`<a href="/questions">The File Sorter has a question</a>`;
+  if (i.job === "queued" || i.job === "running") return html`The File Sorter has not finished yet`;
+  if (i.job === "failed") return html`The File Sorter could not sort it: file it yourself`;
+  return html`Waiting for you to file it`;
+}
+
+export const uploadForm = (me: Me, action: string): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
+  <label>Drop a file here, or choose one (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB at most; one at a time) <input type="file" name="file" required></label>
+  <button>Give it to the File Sorter</button></form>`;
+
+export function inboxPage(me: Me, inbox: Inbox): Safe {
+  const d = inbox.department;
+  const rows = inbox.items.map((i) => [html`<a href="/inbox/${i.id}">${name(i.name)}</a>`, size(i.size), i.chosen ? i.departmentName : "Dropped on Home", when(i.addedAt), stands(i)]);
+  return html`${uploadForm(me, d ? `/d/${d.slug}/inbox` : "/drop")}
+    <p>A file here is yours alone until it is filed. Other people and departments do not see it.</p>
+    <p>The File Sorter suggests where each file belongs. Nothing is moved until you accept, unless an admin has allowed filing without asking.</p>
+    <h2>Your files that are not filed yet</h2>${table(["Name", "Size", "Inbox", "Added", "What now"], rows)}
+    <p><a href="/suggestions">Suggestions</a> · <a href="/questions">Questions</a>${d ? html` · <a href="/d/${d.slug}">Back to ${d.name}</a>` : ""}</p>`;
+}
+
+export function itemPage(me: Me, i: InboxItem, preview: Safe | null): Safe {
+  const head = html`<h2>${name(i.name)}</h2><p>${i.kind}, ${size(i.size)}, added ${when(i.addedAt)}.</p><p>${stands(i)}.</p>`;
+  if (i.state === "placed") return html`${head}<p><a href="/files/${i.file}">The filed copy</a></p>`;
+  if (i.state === "removed") return html`${head}${post(me, `/inbox/${i.id}/restore`, html`<button>Put it back in the Inbox</button>`)}<p><a href="/drop">Your Inbox</a></p>`;
+  return html`${head}${i.unreadable ? html`<p class="warn">The File Sorter could not read this file. Scanned pages and pictures are not read yet.</p>` : ""}
+    <p><a href="/inbox/${i.id}/download">Download</a></p>${preview ?? ""}
+    <h2>File it yourself</h2>${post(me, `/inbox/${i.id}/place`, html`<label>Department <select name="department">${me.departments.map((d) => html`<option value="${d.slug}" ${d.slug === i.department ? html`selected` : ""}>${d.name}</option>`)}</select></label>
+      <label>Name <input type="text" name="name" value="${i.name}" maxlength="200"></label><button>File it</button>`, "place")}
+    <h2>Not needed</h2>${post(me, `/inbox/${i.id}/remove`, html`<button>Remove from the Inbox</button>`)}
+    <p><a href="/drop">Your Inbox</a></p>`;
+}
+
+const WHAT = (s: Suggestion) => (s.kind === "file_place" ? `File into ${s.to}` : `Send to ${s.to} by Courier (a copy stays in ${s.from})`);
+const STATE: Record<Suggestion["state"], string> = { waiting: "Waiting for you", accepted: "Accepted", declined: "Declined", done: "Done without asking", undone: "Undone" };
+
+export function suggestionCards(me: Me, list: Suggestion[], back: string): Safe {
+  if (!list.length) return html`<p class="empty">No suggestions.</p>`;
+  const act = (s: Suggestion, what: string, label: string) => post(me, `/suggestions/${s.id}/${what}`, html`${from(back)}<button>${label}</button>`);
+  return html`${list.map((s) => html`<div class="suggestion ${s.state}">
+    <p><strong>${WHAT(s)}</strong> as ${name(s.name)}${s.was === s.name ? "" : html` <small>(you added it as ${name(s.was)})</small>`}</p>
+    <p>${s.agent} is <strong>${s.sureness}</strong>. ${s.why}${s.missing.length ? html` Missing: ${s.missing.join(", ")}.` : ""}</p>
+    <p>${STATE[s.state]}${s.decidedBy ? html` by ${s.decidedBy}` : ""}${s.decidedAt ? html` on ${when(s.decidedAt)}` : ""}.
+      ${s.file && (s.state === "accepted" || s.state === "done") ? html` <a href="/files/${s.file}">The file</a>` : ""}
+      ${s.parcel ? html` <a href="/parcels/${s.parcel}">The parcel</a>` : ""}</p>
+    ${s.state === "waiting" ? html`${act(s, "accept", "Accept")} ${act(s, "decline", "Decline")} <a href="/inbox/${s.item}">Look at the file</a>` : ""}
+    ${s.state === "accepted" || s.state === "done" ? act(s, "undo", "Undo") : ""}</div>`)}`;
+}
+
+export const suggestionsPage = (me: Me, list: Suggestion[]): Safe => html`<p>An agent changes nothing by itself. Accepting does it in your name; it can be undone while the file is unchanged.</p>
+  ${suggestionCards(me, list, "/suggestions")}`;
+
+export function questionsPage(me: Me, q: { held: number; questions: Question[] }): Safe {
+  return html`${q.questions.length ? "" : html`<p class="empty">No questions today.</p>`}
+    ${q.questions.map((v) => html`<div class="question"><p><strong>${v.agent}</strong> asks about <a href="/inbox/${v.item}">${name(v.file)}</a> (${v.department})</p><p>${v.text}</p>
+      ${v.options.map((o) => post(me, `/questions/${v.id}/answer`, html`<input type="hidden" name="answer" value="${o.slug}"><button>${o.name}${o.mine ? "" : " (send by Courier)"}</button>`))}
+      <p>${post(me, `/questions/${v.id}/later`, html`<button>Not now</button>`)} ${post(me, `/questions/${v.id}/not-needed`, html`<button>Not needed</button>`)} <a href="/inbox/${v.item}">Somewhere else: file it yourself</a></p></div>`)}
+    ${q.held ? html`<p>${q.held} more will be asked on a later day, because a department has a daily limit on questions.</p>` : ""}
+    <p>Never type a password, key or full account or card number anywhere to answer an agent.</p>`;
+}
+
+/** The agents part of a department's page. */
+export function panel(me: Me, p: AgentPanel, list: Suggestion[]): Safe {
+  const slug = p.department.slug;
+  const waiting = list.filter((s) => s.state === "waiting");
+  const admin = !me.isAdmin
+    ? ""
+    : html`${post(me, `/d/${slug}/agents/filing`, html`<input type="hidden" name="on" value="${p.filing ? "no" : "yes"}"><button>${p.filing ? "Withdraw: ask every time" : "Allow filing without asking"}</button>`)}
+      ${post(me, `/d/${slug}/agents/question-limit`, html`<label>Questions a day <input type="number" name="limit" value="${p.questionLimit}" min="0" max="100" required></label><button>Save</button>`)}`;
+  return html`<section class="agents"><h2>Agents</h2>
+    <p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${p.working ? `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}` : "No agent is working right now"}.</p>
+    <h3>Suggestions waiting</h3>${suggestionCards(me, waiting, `/d/${slug}`)}
+    <h3>Standing permissions</h3>
+    <p>File Sorter may file into ${p.department.name} without asking when it is sure and nothing is missing: <strong>${p.filing ? "Yes" : "No"}</strong>. It never sends to another department or deletes without asking.</p>${admin}</section>`;
+}

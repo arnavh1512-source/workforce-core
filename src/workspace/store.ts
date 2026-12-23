@@ -17,7 +17,7 @@ export const tokenHash = (token: string) => createHash("sha256").update(token).d
 export type Department = { slug: string; name: string };
 export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[] };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
-export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string };
+export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number };
 export type ParcelStatus = "new" | "accepted" | "returned" | "withdrawn";
 type ParcelFacts = { id: string; kind: "file" | "request"; title: string; note: string; sender: string; sentAt: string; status: ParcelStatus; decidedBy: string | null; decidedAt: string | null; reason: string | null; answer: string | null };
 export type ParcelRow = ParcelFacts & { from: string; to: string };

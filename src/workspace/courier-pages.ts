@@ -10,7 +10,7 @@ const lines = (s: string) => html`<pre>${s}</pre>`;
 const STATUS: Record<string, string> = { new: "New", accepted: "Accepted", returned: "Returned", withdrawn: "Withdrawn" };
 
 const DID: Record<string, string> = {
-  added: "added", received: "received from the Courier", renamed: "renamed", moved: "moved here", duplicated: "made a copy", removed: "removed to the bin", undo: "undid a change to",
+  added: "added", received: "received from the Courier", sorted: "filed, as the File Sorter suggested,", renamed: "renamed", moved: "moved here", duplicated: "made a copy", removed: "removed to the bin", undo: "undid a change to",
   parcel_sent: "sent", parcel_accepted: "accepted", parcel_returned: "returned", parcel_withdrawn: "withdrew", parcel_undo_accept: "took back the acceptance of", parcel_undo_return: "took back the return of",
 };
 

@@ -65,7 +65,7 @@ export function filePage(me: Me, f: FileInfo, preview: Safe | null): Safe {
     ${back(f.department, where)}`;
 }
 
-const WHAT: Record<string, string> = { added: "Added", renamed: "Renamed", moved: "Moved", duplicated: "Made as a copy", received: "Received from the Courier", removed: "Removed to the bin", undo: "Undid a change" };
+const WHAT: Record<string, string> = { added: "Added", renamed: "Renamed", moved: "Moved", duplicated: "Made as a copy", received: "Received from the Courier", sorted: "Filed from the Inbox, suggested by the File Sorter", removed: "Removed to the bin", undo: "Undid a change" };
 
 function words(me: Me, s: FileState): Safe {
   const out: Safe[] = [];

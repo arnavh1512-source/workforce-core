@@ -1,12 +1,14 @@
+import { uploadForm } from "./agent-pages.ts";
+import { agentBar, agentCards, AGENT_STYLE } from "./key-agents.ts";
 import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
-import type { Change, Department, Me, Notice, Person, State } from "./store.ts";
+import type { AgentCounts, Change, Department, Me, Notice, Person, State } from "./store.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
 .cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
 
 .note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note p{margin:.2rem 0}
-fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}`;
+fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
 const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
@@ -17,8 +19,8 @@ const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page until dismissed. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe =>
   html`${list.map((n) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
-export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = []) =>
-  layout(title, html`${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me) });
+export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null) =>
+  layout(title, html`${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me), top: agentBar(counts) });
 
 const formField = (token: string) => html`<input type="hidden" name="form_token" value="${token}">`;
 
@@ -38,9 +40,13 @@ export function setPasswordPage(action: string, token: string, who: { companyNam
       <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label><button>Save password</button></form>`;
 }
 
-/** `waiting`: new parcels per department. */
-export function homePage(me: Me, waiting: Record<string, number> = {}): Safe {
-  return html`<p>Hello ${me.name}. You are signed in at ${me.companyName}.</p><h2>Your departments</h2>
+/** `waiting`: new parcels per department. The four key agents come first. `drop`: whether files can be added here. */
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false): Safe {
+  const todo = counts
+    ? html`<p class="todo"><a href="/suggestions">${counts.suggestions} suggestion${counts.suggestions === 1 ? "" : "s"} waiting</a> · <a href="/questions">${counts.questions} question${counts.questions === 1 ? "" : "s"} waiting</a></p>`
+    : "";
+  return html`${agentCards(counts)}<p>Hello ${me.name}. You are signed in at ${me.companyName}.</p>
+    ${drop && me.departments.length ? html`<h2>Drop files here</h2>${uploadForm(me, "/drop")}<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}${todo}<h2>Your departments</h2>
     ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
 }
 
@@ -90,6 +96,7 @@ const WHAT: Record<string, string> = {
   viewed_file: "Opened a file in a department they are not in",
   viewed_parcel: "Opened a Courier parcel of a department they are not in",
   owner_reset_link_made: "The app's owner made a password reset link", notice_dismissed: "Dismissed a password reset notice",
+  agent_permission_on: "Allowed filing without asking", agent_permission_off: "Withdrew filing without asking", question_limit: "Changed the daily limit of questions",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
 
@@ -103,6 +110,8 @@ function words(s: State | null, names: Map<string, string>): string {
   if (s.department !== undefined) out.push(`department: ${names.get(s.department) ?? s.department}`);
   if (s.file !== undefined) out.push(`file ${s.file}`);
   if (s.parcel !== undefined) out.push(`parcel ${s.parcel}`);
+  if (s.agent !== undefined) out.push(`agent: ${s.agent}`);
+  if (s.limit !== undefined) out.push(`${s.limit} questions a day`);
   return out.join("; ") || "-";
 }
 

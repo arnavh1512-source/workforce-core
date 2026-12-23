@@ -4,6 +4,8 @@ import { html, type Safe } from "../console/html.ts";
 import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
 import { FileTooLarge, MAX_FILE_BYTES, type WorkspaceFiles } from "./files.ts";
+import { panel } from "./agent-pages.ts";
+import { agentRoutes } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
 import { summary } from "./courier-pages.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
@@ -33,18 +35,20 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF161: [409, "Your company has no space left for files. Nothing was added."],
   WF162: [413, "A file may be 20 MB at most."],
   WF163: [400, "The name must keep the ending that fits the file's kind, for example .pdf."],
+  WF185: [409, "That file went back to the Inbox when the filing was undone. File it from there. Nothing was changed."],
   WF175: [409, "That copy went back with the Courier when its acceptance was undone. Accept the parcel again to have it. Nothing was changed."],
 };
 
 export const attachment = (name: string) =>
   `attachment; filename="${name.replace(/[^A-Za-z0-9 ._-]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
 /** Browsers write a quote or a line break in an uploaded file's name this way. */
-const uploadedName = (s: string) => s.replace(/%22/g, '"').replace(/%0D/g, "\r").replace(/%0A/g, "\n");
+export const uploadedName = (s: string) => s.replace(/%22/g, '"').replace(/%0D/g, "\r").replace(/%0A/g, "\n");
 export const uuidOr = (s: string | null) => (s && new RegExp(`^${UUID}$`).test(s) ? s : null);
 
 export function fileRoutes(site: FileSite): void {
   const { files } = site;
   courierRoutes(site);
+  agentRoutes(site);
   /** A refusal is shown inside the site, with the way back. */
   const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>, upload?: number) =>
     site.on(method, new RegExp(`^${path}$`), async (c) => {
@@ -64,7 +68,12 @@ export function fileRoutes(site: FileSite): void {
     const query = (c.url.searchParams.get("q") ?? "").slice(0, 200);
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
     // The summary tops the department's page itself, not a search or an older page of files.
-    const top = query || c.url.searchParams.has("before") ? undefined : summary(await site.store.dashboard(c.session, c.params[0]!));
+    let top;
+    if (!query && !c.url.searchParams.has("before")) {
+      const counts = summary(await site.store.dashboard(c.session, c.params[0]!));
+      const agents = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!));
+      top = html`${agents}${counts}`;
+    }
     // Only the page that lists the newest files counts as having seen them.
     if (top) await site.store.filesSeen(c.session, c.params[0]!);
     await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, top));

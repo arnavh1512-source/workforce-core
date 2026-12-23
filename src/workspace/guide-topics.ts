@@ -1,0 +1,48 @@
+/**
+ * Everything the Guide knows how to say (ADR-0048). Rules only, no model. Each
+ * link is checked by a test against the real site; {department} stands for each
+ * of the person's departments.
+ */
+export type Topic = { id: string; title: string; words: string[]; answer: string; links: Array<[href: string, label: string]>; admin?: boolean };
+
+export const TOPICS: Topic[] = [
+  { id: "add", title: "How do I add a file?", words: ["add", "upload", "drop", "put", "new file", "sort"],
+    answer: "Drop it on the Home page, or in a department's Inbox. The File Sorter suggests where it belongs. To put it straight into a department, use Add a file on that department's page.",
+    links: [["/drop", "Drop files here"], ["/d/{department}", "A department's page"]] },
+  { id: "find", title: "Where is a file?", words: ["find", "search", "where", "file", "lost", "missing"],
+    answer: "Type a word of its name in the box here. I look only in what you may see. Each department's page also has a search.",
+    links: [["/d/{department}", "A department's page"]] },
+  { id: "send", title: "How do I send something to another department?", words: ["send", "courier", "parcel", "request", "share", "another department"],
+    answer: "Use the Courier of your department: send a file or a written request. They get only what you send, and you can withdraw it until they accept.",
+    links: [["/d/{department}/courier/send", "Send with the Courier"], ["/d/{department}/courier", "Your Courier"]] },
+  { id: "bin", title: "How do I get a removed file back?", words: ["removed", "deleted", "bin", "restore", "back", "trash"],
+    answer: "Nothing is destroyed. Open the department's Bin and press Put back.", links: [["/d/{department}/bin", "Bin"]] },
+  { id: "undo", title: "How do I undo a change?", words: ["undo", "mistake", "wrong", "reverse"],
+    answer: "Open the file and History and undo. For something the File Sorter did, use Suggestions.", links: [["/suggestions", "Suggestions"]] },
+  { id: "suggestions", title: "What are suggestions and questions?", words: ["suggestion", "question", "sorter", "accept", "decline", "agent", "waiting"],
+    answer: "An agent changes nothing by itself. It suggests, and you accept or decline. When it is unsure it asks a question with likely answers.",
+    links: [["/suggestions", "Suggestions"], ["/questions", "Questions"]] },
+  { id: "access", title: "How do I get into another department?", words: ["access", "permission", "department", "cannot see", "not found", "join"],
+    answer: "You see only your own departments. Ask a company admin to add you to the one you need. They do it under People.", links: [["/account", "My account"]] },
+  { id: "password", title: "How do I change or reset my password?", words: ["password", "sign", "login", "log in", "forgot"],
+    answer: "Change it under My account. If you forgot it, ask a company admin for a reset link.", links: [["/account", "My account"]] },
+  { id: "people", title: "How do I invite or remove a person?", words: ["invite", "person", "people", "user", "staff", "remove person", "disable"], admin: true,
+    answer: "Open People to invite, change departments or disable someone. What you change is listed under Changes, with undo.",
+    links: [["/people", "People"], ["/changes", "Changes"]] },
+  { id: "filing", title: "How do I let the File Sorter file without asking?", words: ["without asking", "automatic", "standing", "allow"], admin: true,
+    answer: "Open the department's page. Under Standing permissions press Allow filing without asking. You can withdraw it at any time.",
+    links: [["/d/{department}", "A department's page"]] },
+];
+
+const STOP = new Set(["where", "is", "are", "how", "do", "does", "can", "i", "my", "the", "a", "an", "to", "of", "in", "on", "for", "find", "me", "it", "and", "please"]);
+
+/** The words of a question worth looking for. */
+export const searchWords = (q: string): string[] => [...new Set(q.toLowerCase().split(/[^\p{L}\p{M}\p{N}._-]+/u).map((w) => w.replace(/^[._-]+|[._-]+$/g, "")).filter((w) => w.length >= 2 && !STOP.has(w)))].slice(0, 8);
+
+/** The topics that fit a question, best first. */
+export function topicsFor(q: string, admin: boolean): Topic[] {
+  const text = ` ${q.toLowerCase()} `;
+  return TOPICS.filter((t) => admin || !t.admin)
+    .map((t) => ({ t, n: t.words.filter((w) => text.includes(w)).length }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 3).map((x) => x.t);
+}

@@ -4,6 +4,9 @@ import type { Pool } from "pg";
 import { BadRequest, first, readForm, readMultipart, TooLarge, type Upload } from "../console/body.ts";
 import { html, maskPhones, type Safe } from "../console/html.ts";
 import { fileRoutes } from "./file-routes.ts";
+import { guidePage } from "./guide-pages.ts";
+import { searchWords } from "./guide-topics.ts";
+import { face, KEY_AGENTS } from "./key-agents.ts";
 import { WorkspaceFiles } from "./files.ts";
 import { AttemptLimiter, Busy, Gate } from "./limits.ts";
 import * as view from "./pages.ts";
@@ -145,7 +148,7 @@ export class WorkspaceServer {
   }
   /** Every signed-in page carries the person's notices, read as it is made. */
   private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session)));
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session)));
   }
   private cookie(name: string, value: string, maxAge: number): string {
     return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
@@ -238,6 +241,12 @@ export class WorkspaceServer {
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/css; charset=utf-8", "Cache-Control": "max-age=300" });
       res.end(view.STYLE);
     });
+    for (const a of KEY_AGENTS) {
+      on("GET", new RegExp(`^\\/static\\/agent-${a.id}\\.svg$`), async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "max-age=300" });
+        res.end(face(a));
+      });
+    }
     on("GET", /^\/login$/, async (c) => {
       const done = c.url.searchParams.has("set") ? html`<p class="ok">Your password is saved. Sign in with it.</p>` : undefined;
       this.formPage(c.res, 200, "Sign in", (t) => view.loginPage(t, done));
@@ -327,7 +336,13 @@ export class WorkspaceServer {
     const on = (method: string, path: RegExp, handler: (c: SignedCtx) => Promise<void>) => this.signed.push({ method, path, handler });
     const gone = () => this.cookie("wfw_session", "", 0);
 
-    on("GET", /^\/$/, async (c) => this.show(c, "Home", view.homePage(c.me, await this.store.parcelCounts(c.session))));
+    on("GET", /^\/$/, async (c) =>
+      this.show(c, "Home", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile)));
+    on("GET", /^\/guide$/, async (c) => {
+      const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
+      const words = searchWords(q);
+      await this.show(c, "Guide", guidePage(c.me, q, words.length ? await this.store.guideSearch(c.session, words) : null));
+    });
     on("POST", /^\/notices\/(\d{1,15})\/dismiss$/, async (c) => {
       await this.store.dismissNotice(c.session, Number(c.params[0]));
       this.redirect(c.res, "/");
