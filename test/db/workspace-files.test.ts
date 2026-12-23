@@ -461,7 +461,7 @@ describe("rollback of 0037", () => {
   it("removes files with data in place, keeps the company, and applies again", async () => {
     const d = await freshDb({ fromTemplate: false });
     try {
-      await migrateUp(d.pool, MIGRATIONS, 36);
+      await migrateUp(d.pool, MIGRATIONS, 37);
       const x = calls(d.pool);
       const boss = await x.company("roll");
       await files(x).add(boss.token, "it", "a.txt");
@@ -470,7 +470,7 @@ describe("rollback of 0037", () => {
         UNION ALL SELECT relname FROM pg_class WHERE relnamespace = 'wf'::regnamespace AND relname ~ '^ws_(file|blob)'`);
       expect(left.rows).toEqual([]);
       await x.member("ws_me", boss.token);
-      await migrateUp(d.pool, MIGRATIONS, 36);
+      await migrateUp(d.pool, MIGRATIONS, 37);
       expect((await x.member("ws_file_list", boss.token, "it", null, null)).files).toEqual([]);
       await files(x).add(boss.token, "it", "b.txt");
     } finally {
