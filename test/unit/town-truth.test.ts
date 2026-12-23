@@ -19,6 +19,9 @@ describe("the town", () => {
     for (const a of real) expect(written, a.id).toContain(a.def);
     for (const d of ["finance", "sales", "reports", "frontdesk"]) expect(data.DOMAINS[d]!.blurb, d).toContain("written, not connected yet");
   });
+  it("calls the person who runs the app AK", () => {
+    for (const f of readdirSync(resolve(root, "apps/town/js"))) expect(readFileSync(resolve(root, "apps/town/js", f), "utf8"), f).not.toMatch(/the maker\b|maker of (the|this) app|app.s owner/i);
+  });
   it("shows everyone else as planned", () => {
     const rest = data.AGENTS.filter((a) => !a.def && !["gigi", "fern", "pip"].includes(a.id));
     expect(rest.filter((a) => !planned(a)).map((a) => a.id)).toEqual([]);

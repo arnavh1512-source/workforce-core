@@ -133,7 +133,7 @@ export function createRoles(c) {
     [/\b(files?|documents?|papers?)\b/, 'frontdesk', 'Click a building to see its Files list. They are example files until the login step is built.'],
     [/\b(time|night|day|clock)\b/, 'fountain', 'Use the slider at the top right to change the time of day, or ask me to “make it night”.'],
     [/\b(pause|stop|freeze)\b/, 'fountain', 'The button at the top right pauses the town. The space bar does too.'],
-    [/\b(feedback|complain|suggest)\b/, 'bea', 'Tell Bea. What you tell her is shared with the maker of this app. In this demo nothing is sent.'],
+    [/\b(feedback|complain|suggest)\b/, 'bea', 'Tell Bea. What you tell her is shared with AK, who runs this app. In this demo nothing is sent.'],
     [/\b(move|zoom|turn|look around|camera)\b/, 'fountain', 'Drag to move, scroll or pinch to zoom, double click to fly to a spot. Home shows the whole town again.'],
   ];
   const SPOTS = [[/\bcoffee|barista|cafe\b/, 'the coffee corner', COFFEE.x - 1, COFFEE.z + 3.5, 'This is the coffee corner. People sit here when nobody needs them.'], [/\bstall|market\b/, 'the Advisor’s stall', STALL.x, STALL.z + 2.4, 'Ambrose offers one idea at a time from here. You can always dismiss it.'], [/\bmachine\b/, 'the little machine', MACHINE.x, MACHINE.z + 2.4, 'Every machine shows four stages: preview, dry run, your OK, and undo.'], [/\blesson|school|class\b/, 'the lesson spot', LESSON.x + 2, LESSON.z + 1, 'Tam holds short lessons here.'], [/\bfountain\b/, 'the fountain', 0, 7, 'The fountain: the middle of town.'], [/\bstage\b/, 'the stage', 0, 39, 'The stage. Ask the town to call everyone here.'], [/\bpond|ducks?\b/, 'the pond', 9, 12, 'The pond. The ducks say hello.'], [/\bentrance|gate\b/, 'the entrance', ENTRANCE.x, ENTRANCE.z, 'This is the entrance. I usually wait here.']];
@@ -222,7 +222,7 @@ export function createRoles(c) {
   function* feedback(a) {
     const b = pick(agents.filter((x) => x !== a && c.idle(x) && x.mode === 'ground' && !x.hard && x.pos.y < 0.3 && Math.abs(x.pos.x) < 24 && x.pos.z > -18 && x.pos.z < 38)); if (!b) return;
     a.label = 'collecting feedback in the park'; const e = c.nav.nearestFree(b.pos.x + 1.6, b.pos.z + 0.4, { road: false }); yield* goTo(a, e.x, e.z, { near: 1 });
-    face(a, camera().x, camera().z); pose(a, 'idle'); log(a, `Asked ${b.def.name} for feedback (demo: nothing is sent).`); say(a, pick(['Ideas for the box?', 'What would you change?', 'Feedback goes to the maker.']), 2.6); yield* wait(3); pose(a, 'cheer'); yield* wait(0.8);
+    face(a, camera().x, camera().z); pose(a, 'idle'); log(a, `Asked ${b.def.name} for feedback (demo: nothing is sent).`); say(a, pick(['Ideas for the box?', 'What would you change?', 'Feedback goes to AK.']), 2.6); yield* wait(3); pose(a, 'cheer'); yield* wait(0.8);
   }
   function* lookout(a) {
     const s = pick([[9, 12], [-21, 20], [21, -8], [6, 37], [-20, -1]]), e = c.nav.nearestFree(s[0], s[1], { road: false }); a.label = 'looking at what others show in public'; yield* goTo(a, e.x, e.z);

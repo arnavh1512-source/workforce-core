@@ -237,11 +237,11 @@ describe("what a company calls the owner", () => {
       let all = "";
       for (const path of ["/", "/account", "/help", `/help/t/${id}`, "/feedback", "/changes", "/stop", "/maker", "/maker/new", "/people", "/guide"]) {
         const text = (await boss.send(path)).text;
-        expect(text, path).not.toMatch(/maker of the app|app(&#39;|'|’)s owner|\boperator\b|the owner\b/i);
+        expect(text, path).not.toMatch(/\bthe maker\b|app(&#39;|'|’)s owner|\boperator\b|the owner\b/i);
         all += text;
       }
       const preview = (await boss.act("/help/preview", { text: "made-up words", severity: "question" })).text;
-      expect(preview).not.toMatch(/maker of the app|app(&#39;|'|’)s owner|\boperator\b|the owner\b/i);
+      expect(preview).not.toMatch(/\bthe maker\b|app(&#39;|'|’)s owner|\boperator\b|the owner\b/i);
       for (const said of ["AK stopped them", "From AK: made-up outage", "AK, who runs this app, made a password reset link", "This goes to AK, who runs this app.", "shared with AK, who runs this app."]) expect(all, said).toContain(said);
     } finally {
       await db.pool.query("SELECT wf.stop_lift('acme', 'owner', '', 'owner')");

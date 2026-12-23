@@ -18,7 +18,7 @@ export function feedbackPage(me: Me, mine: MyFeedback[], company: CompanyFeedbac
       : html`${f.question && !f.answer
           ? html`<p class="ok">${f.question}</p>${post(`/feedback/${f.id}/answer`, html`<label>Your answer (${sharedNote()}) <textarea name="text" rows="4" maxlength="${MAX_FEEDBACK}" required></textarea></label><button>Show what will be shared</button>`)}`
           : ""}
-        ${f.inReview ? html`<p>It is part of a review. Withdrawing still removes it from what the maker sees.</p>` : ""}
+        ${f.inReview ? html`<p>It is part of a review. Withdrawing still removes it from what ${ownerName()} sees.</p>` : ""}
         ${post(`/feedback/${f.id}/withdraw`, html`<button>Withdraw</button>`)}`}</div>`;
   return html`${notice ?? ""}<p class="warn">What you send here is shared with ${ownerWhoRuns()}. They get the text, the rating, the topic, your company's name and the date. Not your name or department. Do not write names or private details: numbers and email addresses are hidden, names cannot be removed for certain.</p>
     <form method="post" action="/feedback/preview">${csrfField(me.csrf)}

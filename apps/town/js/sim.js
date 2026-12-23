@@ -509,7 +509,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   const DUTY_WORDS = {
     trainer: ['A short lesson keeps everyone sharp.', 'Back to the park until the next lesson.'], pupil: ['Tam is teaching something useful.', 'Back to the park, a bit wiser.'],
     advisor: ['There is one idea worth your time, if you want it.', 'Put it on a card. You can dismiss it.'], atStall: ['Ideas come to those who watch the whole town.', 'Offer one idea, when there is room for it.'],
-    atEntrance: ['New visitors come in this way.', 'Walk you to whatever you ask about.'], feedback: ['What you think should reach the maker of this app.', 'Carry the box to the next person.'],
+    atEntrance: ['New visitors come in this way.', 'Walk you to whatever you ask about.'], feedback: ['What you think should reach AK, who runs this app.', 'Carry the box to the next person.'],
     lookout: ['Campaign ideas start with what others are doing.', 'Note what was seen, and where.'], tinker: ['A machine is only useful if it can be undone.', 'Preview, dry run, your OK, then undo ready.'],
     evebrief: ['It is evening: time to say what got done.', 'Plan tomorrow.'],
   };
