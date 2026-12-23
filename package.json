@@ -19,6 +19,7 @@
     "console:bi-only": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console.ts",
     "workspace": "node --experimental-strip-types --no-warnings apps/workspace.ts",
     "workspace:sorter": "node --experimental-strip-types --no-warnings apps/workspace-sorter.ts",
+    "workspace:carrier": "node --experimental-strip-types --no-warnings apps/workspace-carrier.ts",
     "workspace:login": "node --experimental-strip-types --no-warnings src/cli/workspace-login.ts",
     "workspace:key": "node --experimental-strip-types --no-warnings src/cli/workspace-key.ts",
     "feedback:weekly": "node --experimental-strip-types --no-warnings src/cli/feedback-weekly.ts",

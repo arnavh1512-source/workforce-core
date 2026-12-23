@@ -1,3 +1,4 @@
+import { makers } from "./outcome-helpers.ts";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
@@ -151,7 +152,23 @@ const SIGNED: Record<string, Signed> = {
   ws_passkey_counts: { args: () => [], adminOnly: true },
   ws_signin_rules_get: { args: () => [], adminOnly: true },
   ws_signin_rules_set: { args: () => ["passkey_only"], adminOnly: true },
+  // 0047: the Outcome department; its own rules are in workspace-outcome.test.ts.
+  ws_outcome: { args: () => [null, null, null, null, null, null], cross: () => ["secret_lab", null, null, null, null, null] },
+  ws_result: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_result_evidence: { args: () => [bResult.id, 0], cross: () => [bResult.id, 0] },
+  ws_result_accept: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_result_not_right: { args: () => [bResult.id, "no"], cross: () => [bResult.id, "no"] },
+  ws_result_change: { args: () => [bResult.id, "x", null, null], cross: () => [bResult.id, "x", null, null] },
+  ws_result_undo: { args: () => [1], cross: () => [bResult.change] },
+  ws_result_taken: { args: () => [bResult.id, "saved"], cross: () => [bResult.id, "saved"] },
+  ws_result_ask: { args: () => [bResult.id, "why"], cross: () => [bResult.id, "why"] },
+  ws_ask: { args: () => ["sales", "q"], cross: () => ["secret_lab", "q"] },
+  ws_ask_cancel: { args: () => [bResult.ask], cross: () => [bResult.ask] },
+  ws_schedule_set: { args: () => ["sales", "q", "week", 1], adminOnly: true, cross: () => ["secret_lab", "q", "week", 1] },
+  ws_schedule_end: { args: () => [bResult.schedule], adminOnly: true, cross: () => [bResult.schedule] },
+  ws_schedules: { args: () => [] },
 };
+const bResult = { id: "", change: 0, ask: "", schedule: "" };
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };
@@ -167,7 +184,8 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_help_box", "ws_owner_help_thread", "ws_owner_help_reply", "ws_owner_help_take_back", "ws_owner_help_state", "ws_owner_help_known", "ws_owner_help_unknown",
   "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages",
   "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
-  "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take"];
+  "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
+  "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies"];
 let bFeedback: number;
 let bKey: string;
 let bChange: number;
@@ -193,6 +211,13 @@ beforeAll(async () => {
   bMade.request = paid.id;
   bMade.quote = paid.quote.id;
   bMade.agent = (await made.build(paid.id)).agent;
+  const out = makers(db.pool);
+  await out.draft("beta");
+  await out.dash.run();
+  bResult.id = (await rows(`SELECT id FROM wf.ws_results WHERE company = 'beta' AND department = 'sales' LIMIT 1`))[0].id;
+  bResult.change = Number(await api.member("ws_result_accept", bSales.token, bResult.id));
+  bResult.ask = (await api.member("ws_ask", bSales.token, "sales", "made-up request")) as string;
+  bResult.schedule = (await api.member("ws_schedule_set", b.token, "sales", "made-up regular request", "week", 1)) as string;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
@@ -299,8 +324,8 @@ describe("the session token is the only proof of who is asking", () => {
 describe("departments", () => {
   const slugs = async (w: Who) => (await api.member("ws_me", w.token)).departments.map((d: { slug: string }) => d.slug);
 
-  it("each company is seeded with its thirteen departments", async () => {
-    expect(await slugs(a)).toEqual(["hr", "finance", "sales", "customer_support", "legal", "it", "procurement", "marketing", "invoices", "reports", "front_desk", "inventory", "operations"]);
+  it("each company is seeded with its thirteen departments and Outcome", async () => {
+    expect(await slugs(a)).toEqual(["hr", "finance", "sales", "customer_support", "legal", "it", "procurement", "marketing", "invoices", "reports", "front_desk", "inventory", "operations", "outcome"]);
   });
 
   it("a person sees only their own; another department is not found; an admin sees all of their company only", async () => {
@@ -755,7 +780,7 @@ describe("the operator", () => {
   it("gets counts and its own invites, never the company's people, departments or history", async () => {
     const list = await api.owner("ws_owner_companies");
     const acme = list.find((c: { id: string }) => c.id === "acme");
-    expect(acme).toMatchObject({ name: "Company acme", departments: 13, admins: 1, disabled: false });
+    expect(acme).toMatchObject({ name: "Company acme", departments: 14, admins: 1, disabled: false });
     expect(acme.active).toBeGreaterThan(2);
     expect(acme.invitedAdmins).toEqual([{ email: "boss@acme.test", name: "Boss", status: "active" }]);
     const text = JSON.stringify(list);

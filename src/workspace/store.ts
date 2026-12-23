@@ -219,7 +219,10 @@ export const memberLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_m
 /** The same for the process that runs the agents: wf_agent and nothing else (ADR-0048). */
 export const agentLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_agent", "pnpm workspace:login wf_workspace_agent agent");
 
-async function roleLoginProblems(pool: Pool, role: "wf_member" | "wf_agent", how: string): Promise<string[]> {
+/** And for Dash, who carries finished work to Outcome (ADR-0055): wf_carrier and nothing else. */
+export const carrierLoginProblems = (pool: Pool) => roleLoginProblems(pool, "wf_carrier", "pnpm workspace:login wf_workspace_carrier carrier");
+
+async function roleLoginProblems(pool: Pool, role: "wf_member" | "wf_agent" | "wf_carrier", how: string): Promise<string[]> {
   const r = (
     await pool.query(`
       SELECT current_user AS u, r.rolsuper AS su, r.rolbypassrls AS bypass, r.rolcreaterole AS createrole, r.rolcreatedb AS createdb,

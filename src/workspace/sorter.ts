@@ -59,7 +59,10 @@ async function askModel(m: SorterModel, job: Job, text: string, verdict: Verdict
   return { place: word, model: reply.model, cost };
 }
 
-async function work(pool: Pool, job: Job, o: SorterOptions): Promise<void> {
+async function work(pool: Pool, given: Job, o: SorterOptions): Promise<void> {
+  // Nothing is filed into the Outcome department: results arrive there, files do not (ADR-0055).
+  const real = (list: string[]) => list.filter((d) => d !== "outcome");
+  const job: Job = { ...given, departments: real(given.departments), own: real(given.own) };
   const call = async <T>(sql: string, args: unknown[]) => (await pool.query(sql, args)).rows[0]!.v as T;
   const suggest = (target: string, name: string, why: string, sureness: "sure" | "unsure", missing: string[], model = "rules", cost = 0) =>
     call(`SELECT wf.wa_job_suggest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) AS v`, [job.job, job.fence, target, name, why, sureness, missing, SORTER_VERSION, model, cost]);
