@@ -45,7 +45,7 @@ const SIGNED: Record<string, Signed> = {
   ws_disable_user: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
   ws_enable_user: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
   ws_undo: { args: () => [1], adminOnly: true, cross: () => [bChange] },
-  // Files (0036); their own rules are in workspace-files.test.ts.
+  // Files (0037); their own rules are in workspace-files.test.ts.
   ws_file_list: { args: () => ["sales", null, null], cross: () => ["secret_lab", null, null] },
   ws_file_bin: { args: () => ["sales", null], cross: () => ["secret_lab", null] },
   ws_file_info: { args: () => [bFile.id], cross: () => [bFile.id] },
@@ -705,7 +705,7 @@ describe("rollback", () => {
   it("removes everything with data in place and applies again", async () => {
     const d = await freshDb({ fromTemplate: false });
     try {
-      await migrateUp(d.pool, MIGRATIONS, 35); // 0036 has its own rollback test
+      await migrateUp(d.pool, MIGRATIONS, 36); // 0037 has its own rollback test
       const x = calls(d.pool);
       const boss = await x.company("roll");
       await x.member("ws_rename_user", boss.token, boss.id, "R");

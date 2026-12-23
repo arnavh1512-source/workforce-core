@@ -1,5 +1,5 @@
--- 0036: company files, per department (ADR-0043).
---   * Same rules as 0035: wf_member has no table access; every function takes the
+-- 0037: company files, per department (ADR-0043).
+--   * Same rules as 0036: wf_member has no table access; every function takes the
 --     session token's hash first; another company's or department's file is "not found".
 --   * Content arrives already encrypted (AES-256-GCM) by the app. The database
 --     holds a company's data key only wrapped by a master key it never sees.
@@ -9,7 +9,7 @@
 --     separate from ws_changes, whose undo is for admins and about people.
 --   * The company's space counts stored content, and is checked by a trigger
 --     holding the company's lock, so two uploads cannot both take the last of it.
---   * New error codes (0035 lists WF150 to WF159, also used here):
+--   * New error codes (0036 lists WF150 to WF159, also used here):
 --       WF160  you are not in that department
 --       WF161  the company has no space left for files
 --       WF162  the file is over 20 MB

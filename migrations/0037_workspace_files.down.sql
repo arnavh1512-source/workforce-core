@@ -1,4 +1,4 @@
--- Rollback of 0036. Every file, its content and its history are dropped. The keys
+-- Rollback of 0037. Every file, its content and its history are dropped. The keys
 -- kept in the database go too; the master key file is not touched.
 DROP FUNCTION wf.ws_owner_file_totals();
 DROP FUNCTION wf.ws_file_undo(text, bigint);

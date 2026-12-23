@@ -5,7 +5,7 @@ import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, asRoleCommit, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { calls, files, newHash } from "./workspace-helpers.ts";
 
-/** Company files (0036, ADR-0043): who may do what, limits, undo and what is written down. */
+/** Company files (0037, ADR-0043): who may do what, limits, undo and what is written down. */
 let db: TestDb;
 let api: ReturnType<typeof calls>;
 let f: ReturnType<typeof files>;
@@ -457,7 +457,7 @@ describe("a caller's temporary schema", () => {
   });
 });
 
-describe("rollback of 0036", () => {
+describe("rollback of 0037", () => {
   it("removes files with data in place, keeps the company, and applies again", async () => {
     const d = await freshDb({ fromTemplate: false });
     try {

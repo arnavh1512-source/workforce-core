@@ -1,6 +1,6 @@
 # ADR-0043: Company files, per department
 
-**Status:** Implemented with made-up files only (2026-12-22). No real company file has been stored. Code: migration 0036, `src/workspace/file*.ts`, `key-admin.ts`, `demo-files.ts`, `src/cli/workspace-key.ts`. Step 1.1, on ADR-0042; File Sorter and Courier build on it.
+**Status:** Implemented with made-up files only (2026-12-22). No real company file has been stored. Code: migration 0037, `src/workspace/file*.ts`, `key-admin.ts`, `demo-files.ts`, `src/cli/workspace-key.ts`. Step 1.1, on ADR-0042; File Sorter and Courier build on it.
 
 ## Context
 Opening a department must show its files. People add, open, move and duplicate them, and every change is logged and can be undone. The owner decided that original files are kept, encrypted and separate per company, which for workspace files replaces the earlier rule that originals are never stored.
@@ -29,7 +29,7 @@ Opening a department must show its files. People add, open, move and duplicate t
 - Nothing is ever destroyed: there is no retention period, emptying of the bin or deletion of one person's data yet. This needs a decision before real use.
 - A CSV opened from a download in a spreadsheet program can run formulas in it.
 - An upload is held in memory; at most 8 at once. The space count includes the bin.
-- Rolling back migration 0036 deletes every stored file.
+- Rolling back migration 0037 deletes every stored file.
 
 ## Tests
 `test/unit/workspace-file-crypto.test.ts`, `workspace-file-kind.test.ts`; `test/db/workspace-files.test.ts`, `workspace-files-key.test.ts`, the function table in `test/db/workspace.test.ts`; `apps/test/db/workspace-files-http.test.ts`, `workspace-demo.test.ts`.
