@@ -101,6 +101,48 @@ describe("Companies pages in the operator console", () => {
     expect((await c.post("/companies/nope/invite-admin", { email: "a@b.co", name: "A" })).status).toBe(404);
   });
 
+  it("make a reset link for a locked-out admin, with a reason, and say the company will see it", async () => {
+    const c = await signIn();
+    const boss = (await db.pool.query(`SELECT id FROM wf.ws_users WHERE email = 'boss@acme.test'`)).rows[0].id as string;
+    const staff = (await db.pool.query(`SELECT id FROM wf.ws_users WHERE email = 'staff@acme.test'`)).rows[0].id as string;
+    expect((await c.get("/companies/acme")).text).toContain(`href="/companies/acme/reset-link"`);
+    for (const path of ["/companies", "/companies/acme"]) expect((await c.get(path)).text).not.toContain(staff);
+    const page = (await c.get("/companies/acme/reset-link")).text;
+    expect(page).toContain("The company will see this");
+    expect(page).toContain(`value="${boss}"`);
+    expect(page).toContain("boss@acme.test");
+    for (const hidden of ["staff@acme.test", "Staff", staff]) expect(page).not.toContain(hidden);
+    expect((await c.get("/companies/nope/reset-link")).status).toBe(404);
+    expect((await new ConsoleClient(base).get("/companies/acme/reset-link")).status).toBe(303);
+
+    const post = (fields: Record<string, string>, o?: { csrf?: string | null; origin?: string }) => c.post("/companies/acme/reset-link", { user: boss, reason: "forgot it", ...fields }, o);
+    const links = () => count("wf.ws_invites");
+    const before = await links();
+    expect((await new ConsoleClient(base).post("/companies/acme/reset-link", { user: boss, reason: "x" })).status).toBe(401);
+    expect((await post({}, { csrf: null })).status).toBe(403);
+    expect((await post({}, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await post({ reason: "  " })).status).toBe(400);
+    expect((await post({ user: staff })).status).toBe(404);
+    expect((await post({ user: "nonsense" })).status).toBe(404);
+    expect(await links()).toBe(before);
+
+    const done = await post({ reason: `Forgot it <script>x</script>` });
+    expect(done.status).toBe(200);
+    expect(done.text).not.toContain("<script>x");
+    const link = inviteIn(done.text);
+    expect((await c.get("/companies/acme/reset-link")).text).not.toContain("/invite/");
+    await api.member("ws_invite_accept", tokenHash(tokenOf(link)), fakePassword());
+    const session = await api.signIn("acme", "boss@acme.test");
+    const [, top] = await api.member("ws_list_changes", session, null);
+    expect(top).toMatchObject({ action: "password_reset" });
+    expect((await api.member("ws_my_notices", session)).map((n: { kind: string }) => n.kind).sort()).toEqual(["owner_reset", "password_reset"]);
+    const audit = (await db.pool.query(`SELECT action, detail FROM wf.audit_log WHERE action IN ('console:company_reset_link', 'workspace_owner_reset_link')`)).rows;
+    expect(audit).toHaveLength(2);
+    expect(JSON.stringify(audit)).not.toMatch(/Forgot|@/);
+    // The rule for inviting an admin is as before.
+    expect((await c.post("/companies/acme/invite-admin", { email: "me@operator.test", name: "Me" })).status).toBe(409);
+  });
+
   it("disable a company only when its id is typed: every session stops", async () => {
     const c = await signIn();
     const session = await api.signIn("acme", "boss@acme.test");

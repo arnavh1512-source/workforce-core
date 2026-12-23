@@ -6,8 +6,10 @@ import { newToken, tokenHash } from "./store.ts";
 
 /**
  * The operator console's pages for companies (ADR-0042, registered as ADR-0033
- * describes): create a company, invite its first admin, disable it. The
- * operator sees counts and the admins they invited, never a company's people.
+ * describes): create a company, invite its first admin, make a reset link for a
+ * locked-out admin, disable it. The operator sees counts and the admins they
+ * invited, never a company's people; only the reset-link page names the active
+ * admins.
  */
 const ID = "([a-z][a-z0-9-]{1,40})";
 const WHY: Record<string, [number, string]> = {
@@ -50,11 +52,35 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
       : html`<h2>Invite the first admin</h2><p>A new link replaces any earlier one. No email is sent: the link is shown once for you to pass on.</p>
         <form method="post" action="/companies/${x.id}/invite-admin">${csrfField(c.csrf)}<label>Email <input type="text" name="email" required maxlength="254"></label>
         <label>Name <input type="text" name="name" required maxlength="100"></label><button>Make invite link</button></form>`}
+    ${x.admins > 0 && !x.disabled ? html`<h2>An admin is locked out</h2><p><a href="/companies/${x.id}/reset-link">Make a password reset link for an admin</a></p>` : ""}
     <h2>${x.disabled ? "Enable" : "Disable"}</h2>
     ${x.disabled
       ? html`<form method="post" action="/companies/${x.id}/enable">${csrfField(c.csrf)}<p>People can sign in again with their passwords. Old sessions and links stay ended.</p><button>Enable company</button></form>`
       : html`<form method="post" action="/companies/${x.id}/disable">${csrfField(c.csrf)}<p>Ends every session and unused link of this company at once. Nothing is deleted.</p>
         <label>Type the company id to confirm <input type="text" name="confirm" required></label><button>Disable company</button></form>`}`, status);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const RESET_WHY: Record<string, [number, string]> = {
+  WF151: [404, "Choose an active admin of this company from the list."],
+  WF153: [400, "Give a reason: 1 to 500 characters, on one line."],
+  WF158: [409, "The company is disabled. Enable it first."],
+};
+
+async function resetPage(pool: Pool, c: PageContext, id: string, notice?: Safe, status = 200): Promise<void> {
+  const x = (await companies(pool)).find((y) => y.id === id);
+  if (!x) return c.page("No such company", html`<p class="warn">No such company.</p>`, 404);
+  const admins = x.disabled ? [] : await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_list_admins($1) AS v`, [id])).rows[0].v as Array<{ id: string; email: string; name: string }>);
+  c.page(`Reset link: ${x.name}`, html`${notice ?? ""}
+    <p>For an admin who cannot sign in. The link works one time, for 1 day, and lets whoever holds it choose that admin's password.</p>
+    <p class="warn">The company will see this: it is written to their Changes list with your reason, and every active admin gets a notice. You cannot take that back.</p>
+    ${admins.length
+      ? html`<form method="post" action="/companies/${x.id}/reset-link">${csrfField(c.csrf)}
+          <label>Admin <select name="user" required><option value="">Choose an admin</option>${admins.map((a) => html`<option value="${a.id}">${a.name} (${a.email})</option>`)}</select></label>
+          <label>Reason (the company reads this) <input type="text" name="reason" required maxlength="500"></label>
+          <button>Make reset link</button></form>`
+      : html`<p>${x.disabled ? "The company is disabled. Enable it first." : "This company has no active admin. Invite one from the company's page."}</p>`}
+    <p><a href="/companies/${x.id}">Back to the company</a></p>`, status);
 }
 
 export function companyPages(pool: Pool, opts: { workspaceUrl: string }): DomainPages {
@@ -117,6 +143,28 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
             await c.audit("company_invite_admin", id, {});
             await companyPage(pool, c, id, html`<div class="ok"><p>Invite link, shown only this once. Copy it and send it to them yourself; no email is sent. It works one time and expires in 7 days.</p><pre>${`${base}/invite/${token}`}</pre></div>`);
           }, (n, s) => companyPage(pool, c, id, n, s));
+        },
+      },
+      { method: "GET", path: new RegExp(`^\\/companies\\/${ID}\\/reset-link$`), handler: (c) => resetPage(pool, c, c.params[0]!) },
+      {
+        method: "POST",
+        path: new RegExp(`^\\/companies\\/${ID}\\/reset-link$`),
+        handler: async (c) => {
+          const id = c.params[0]!;
+          const f = await c.form();
+          if (!f) return;
+          const user = field(f, "user");
+          if (!UUID.test(user)) return resetPage(pool, c, id, html`<p class="warn">${RESET_WHY.WF151![1]}</p>`, 404);
+          const token = newToken();
+          try {
+            await act(pool, "ws_owner_reset_link", [c.operator, id, user, field(f, "reason"), tokenHash(token)]);
+          } catch (err) {
+            const why = RESET_WHY[(err as { code?: string }).code ?? ""];
+            if (!why) throw err;
+            return resetPage(pool, c, id, html`<p class="warn">${why[1]}</p>`, why[0]);
+          }
+          await c.audit("company_reset_link", id, {});
+          await resetPage(pool, c, id, html`<div class="ok"><p>Password reset link, shown only this once. Copy it and send it to the admin yourself; no email is sent. It works one time and expires in 1 day.</p><pre>${`${base}/invite/${token}`}</pre></div>`);
         },
       },
       simple("cancel-invite", "ws_owner_cancel_invite", (f) => [field(f, "email")]),
