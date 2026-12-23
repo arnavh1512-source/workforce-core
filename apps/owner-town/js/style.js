@@ -72,8 +72,8 @@ function paintClouds() {
     };
     one(x); if (x < 2 * s) one(x + W); if (x > W - 2 * s) one(x - W);
   };
-  for (let i = 0; i < 11; i++) cloud(rnd() * W, 222 + rnd() * 16, 22 + rnd() * 16, '#b4b4b4', '#808080');
-  for (const [x, b, s] of [[150, 216, 54], [640, 180, 34], [1010, 226, 70], [1530, 172, 38], [1850, 220, 56]]) cloud(x, b, s, '#ffffff', '#5a5a5a');
+  for (let i = 0; i < 11; i++) cloud(rnd() * W, 205 + rnd() * 20, 22 + rnd() * 18, '#b4b4b4', '#808080');
+  for (const [x, b, s] of [[150, 200, 62], [640, 140, 34], [1010, 214, 82], [1530, 128, 40], [1850, 204, 66]]) cloud(x, b, s, '#ffffff', '#5a5a5a');
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
 
@@ -92,37 +92,37 @@ const KEYS = [
 
 export function createSky(scene, { mobile = false } = {}) {
   const col = () => ({ value: new THREE.Color() });
-  const uniforms = { top: col(), hor: col(), lit: col(), shade: col(), hill1: col(), hill2: col(), sunC: col(), sunD: { value: new THREE.Vector3(0.3, 0.1, -1).normalize() }, night: U.uNight, time: U.uTime, clouds: { value: paintClouds() } };
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms,
-    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0)).xyww; }',
-    fragmentShader: `varying vec3 vD; uniform vec3 top, hor, lit, shade, hill1, hill2, sunC, sunD; uniform float night, time; uniform sampler2D clouds;
+  const uniforms = { top: col(), hor: col(), lit: col(), shade: col(), hill1: col(), hill2: col(), sunC: col(), sunP: { value: new THREE.Vector2(0.3, 0.14) }, night: U.uNight, time: U.uTime, clouds: { value: paintClouds() }, view: { value: new THREE.Vector3(1.6, 0.5, 0) } };
+  // a painted backdrop rather than a globe: the sky always sits above the far edge of the town, whatever the camera does
+  const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const dome = new THREE.Mesh(tri, new THREE.ShaderMaterial({ depthWrite: false, uniforms,
+    vertexShader: 'varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+    fragmentShader: `varying vec2 vN; uniform vec3 top, hor, lit, shade, hill1, hill2, sunC, view; uniform vec2 sunP; uniform float night, time; uniform sampler2D clouds;
       float h1(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       void main(){
-        vec3 d = normalize(vD); float el = asin(clamp(d.y, -1.0, 1.0)), az = atan(d.x, -d.z);
-        vec3 c = mix(hor, top, smoothstep(0.0, 0.2, el));
-        // stars: little crosses that twinkle
-        if (night > 0.3) { vec2 g = vec2(az * 90.0, el * 90.0), id = floor(g), f = fract(g) - 0.5; float n = h1(id);
-          if (n > 0.93) { float s = max(0.0, 1.0 - length(f) * 5.0) + max(0.0, 1.0 - abs(f.x) * 22.0) * max(0.0, 1.0 - abs(f.y) * 3.2) + max(0.0, 1.0 - abs(f.y) * 22.0) * max(0.0, 1.0 - abs(f.x) * 3.2);
-            c += vec3(1.0, 0.95, 0.8) * s * (0.55 + 0.45 * sin(time * 2.0 + n * 90.0)) * smoothstep(0.3, 1.0, night) * step(0.05, el); } }
-        // sun (or moon) with long streaks
-        vec3 sr = normalize(cross(sunD, vec3(0.0, 1.0, 0.0))), su = cross(sr, sunD); vec2 q = vec2(dot(d, sr), dot(d, su)); float R = length(q), front = step(0.0, dot(d, sunD));
-        float disc = smoothstep(0.0245, 0.023, R) * front;
+        // view = (aspect, horizon in clip space, turn). el: screen heights above the horizon; az: screen heights across
+        float el = (vN.y - view.y) * 0.5, az = vN.x * view.x * 0.5 + view.z;
+        vec3 c = mix(hor, top, smoothstep(0.0, 0.28, el));
+        if (night > 0.3) { vec2 g = vec2(az, el) * 26.0, id = floor(g), f = fract(g) - 0.5; float n = h1(id);
+          if (n > 0.86) { f += (vec2(h1(id + 3.1), h1(id + 7.7)) - 0.5) * 0.5; float s = max(0.0, 1.0 - length(f) * 9.0) + max(0.0, 1.0 - abs(f.x) * 30.0) * max(0.0, 1.0 - abs(f.y) * 5.0) + max(0.0, 1.0 - abs(f.y) * 30.0) * max(0.0, 1.0 - abs(f.x) * 5.0);
+            c += vec3(1.0, 0.95, 0.8) * s * (0.55 + 0.45 * sin(time * 2.0 + n * 90.0)) * smoothstep(0.3, 1.0, night) * step(0.03, el); } }
+        // sun or moon, with long streaks
+        vec2 q = vec2(az - view.z - sunP.x * view.x * 0.5, el - sunP.y); float R = length(q), disc = smoothstep(0.047, 0.044, R);
         if (night < 0.6) { float a = atan(q.y, q.x); float ray = pow(max(0.0, sin(a * 9.0 + time * 0.12)), 6.0) + 0.6 * pow(max(0.0, sin(a * 14.0 - time * 0.09)), 8.0);
-          c += sunC * front * (ray * 0.4 * smoothstep(0.34, 0.03, R) + 0.55 * smoothstep(0.11, 0.02, R)) * (1.0 - night);
+          c += sunC * (ray * 0.45 * smoothstep(0.55, 0.05, R) + 0.6 * smoothstep(0.17, 0.03, R)) * (1.0 - night);
           c = mix(c, vec3(1.0, 0.98, 0.86), disc); }
-        else { float cut = smoothstep(0.022, 0.0205, length(q - vec2(0.012, 0.006))); c += vec3(0.2, 0.24, 0.55) * front * smoothstep(0.09, 0.0, R); c = mix(c, vec3(1.0, 0.95, 0.72), disc * (1.0 - cut)); }
+        else { float cut = smoothstep(0.043, 0.04, length(q - vec2(0.022, 0.012))); c += vec3(0.2, 0.24, 0.55) * smoothstep(0.18, 0.0, R); c = mix(c, vec3(1.0, 0.95, 0.72), disc * (1.0 - cut)); }
         // clouds, painted: two tones and a hard edge
-        if (el > -0.02 && el < 0.26) { vec4 t = texture2D(clouds, vec2(az / 3.14159 + time * 0.0016, el / 0.26)); float cover = smoothstep(0.35, 0.65, t.a);
+        if (el > -0.01 && el < 0.3) { vec4 t = texture2D(clouds, vec2(az / 2.4 + time * 0.0024, el / 0.3)); float cover = smoothstep(0.35, 0.65, t.a);
           c = mix(c, mix(shade, lit, smoothstep(0.42, 1.0, t.r / max(t.a, 0.001))), cover * 0.97); }
         // two bands of far hills with a little town on the nearer one
-        float a1 = 0.022 + 0.016 * sin(az * 7.0) + 0.009 * sin(az * 17.0 + 1.0), a2 = 0.006 + 0.01 * sin(az * 11.0 + 2.0) + 0.006 * sin(az * 29.0);
+        float a1 = 0.05 + 0.022 * sin(az * 5.0) + 0.012 * sin(az * 13.0 + 1.0), a2 = 0.018 + 0.012 * sin(az * 8.0 + 2.0) + 0.007 * sin(az * 21.0);
         if (el < a1) c = hill1;
-        float k = floor(az * 55.0), tall = a2 + 0.012 * step(0.55, h1(vec2(k, 3.0))) * h1(vec2(k, 7.0)) * step(0.12, fract(az * 55.0));
-        if (el < tall) { c = hill2; if (night > 0.4 && el > a2 - 0.012 && h1(floor(vec2(az * 330.0, el * 330.0))) > 0.86) c = vec3(1.0, 0.72, 0.3); }
+        float k = floor(az * 38.0), tall = a2 + 0.03 * step(0.6, h1(vec2(k, 3.0))) * h1(vec2(k, 7.0)) * step(0.14, fract(az * 38.0));
+        if (el < tall) { c = hill2; if (night > 0.4 && el > a2 - 0.02 && h1(floor(vec2(az * 220.0, el * 220.0))) > 0.86) c = vec3(1.0, 0.72, 0.3); }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }` }));
-  scene.fog = new THREE.Fog('#bfeaff', 180, 700);
   dome.renderOrder = 10; dome.frustumCulled = false; scene.add(dome);
   const hemi = new THREE.HemisphereLight(); scene.add(hemi);
   const sun = new THREE.DirectionalLight(); sun.castShadow = true; const S = mobile ? 1024 : 2048; sun.shadow.mapSize.set(S, S); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.06; sun.shadow.intensity = 0.75; scene.add(sun, sun.target);
@@ -136,10 +136,11 @@ export function createSky(scene, { mobile = false } = {}) {
       U.uNight.value = sky.night; U.uSunC.value.copy(sun.color).multiplyScalar(0.5); U.uSkyC.value.copy(hemi.color).lerp(uniforms.top.value, 0.35).multiplyScalar(lerp(0.55, 0.42, sky.night));
       // where the sun or moon sits: low enough to be in the picture
       const day = h >= 6 && h < 19.4, k = day ? (h - 6) / 13.4 : ((h + 24 - 19.4) % 24) / 10.6;
-      scene.fog.color.copy(uniforms.hill2.value).lerp(uniforms.hor.value, 0.35);
-      uniforms.sunD.value.set(-0.42 + k * 0.84, day ? 0.045 + Math.sin(k * Math.PI) * 0.09 : 0.115, -1).normalize();
+      uniforms.sunP.value.set(-0.72 + k * 1.44, day ? 0.06 + Math.sin(k * Math.PI) * 0.13 : 0.17);
       return sky.night;
     },
+    /** Puts the painted horizon where the far edge of the ground is on screen. */
+    frame(aspect, horizon, yaw) { uniforms.view.value.set(aspect, horizon, -yaw * 1.2); },
     /** Keeps the shadow box round the part of town in view. */
     aim(x, z, span) {
       const c = sun.shadow.camera; if (c.right !== span) { c.left = c.bottom = -span; c.right = c.top = span; c.near = 10; c.far = 420; c.updateProjectionMatrix(); }

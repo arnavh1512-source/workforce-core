@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, U, box, rbox, ball, cyl, cone, torus, capsule, dome, puck, lathe, extrude, ribbon, flat, rng, clamp } from '../../town/js/build.js';
 import { toon } from './style.js';
-import { PITCH_X, PITCH_Z } from './layout.js';
+import { PITCH_X, PITCH_Z, HOUSE } from './layout.js';
 
 const PI = Math.PI, WHITE = '#fffaf2', INK = '#2a1c4e', GLASS = '#bfe9ff', WOOD = '#d98c4f';
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
@@ -45,7 +45,8 @@ export function companyHouse(n, color, simple = false) {
   k.add(box(7.9, 1.55, 0.3), color, { p: [0, signY, front + 0.3] }); k.add(box(7.55, 1.22, 0.1), WHITE, { p: [0, signY, front + 0.44], glow: 0.35 });
   for (const s of [-1, 1]) { k.add(ball(8, 6), '#ffd23d', { p: [s * 4.15, signY + 0.1, front + 0.55], s: 0.3, glow: 1.6 }); }
   const mesh = meshOf(k);
-  return { mesh, sign: new THREE.Vector3(0, signY, front + 0.55), top, front };
+  mesh.scale.setScalar(HOUSE);
+  return { mesh, sign: new THREE.Vector3(0, signY * HOUSE, (front + 0.55) * HOUSE), top: top * HOUSE, front };
 }
 
 // ---- the owner's four houses ---------------------------------------------------------------------------------------
@@ -111,35 +112,38 @@ export function cherry(k, x, z, s, rnd) {
 function bench(k, x, z, ry) { k.at(x, 0, z, ry, () => { k.add(box(2.6, 0.18, 0.8), WOOD, { p: [0, 0.62, 0] }); k.add(box(2.6, 0.5, 0.14), WOOD, { p: [0, 1.15, -0.4], r: [-0.12, 0, 0] }); for (const s of [-1, 1]) k.add(box(0.14, 0.62, 0.7), INK, { p: [s * 1.1, 0.31, 0] }); }); }
 function lamp(k, x, z) { k.add(cyl(0.08, 0.12, 3.6, 6), '#43356e', { p: [x, 1.8, z] }); k.add(ball(10, 8), '#fff0bd', { p: [x, 3.85, z], s: 0.36, glow: 1.8 }); k.add(cone(0.42, 0.3, 8), '#43356e', { p: [x, 4.28, z] }); }
 
+/** Where the ground ends at the back and the painted sky begins. */
+export const backEdge = (L, rows) => L.rowZ - (rows - 1) * PITCH_Z - 10;
 /** Ground, streets, trees and everything that does not move. rows = rows of company plots. */
 export function scenery(L, rows) {
   const k = new Kit(), rnd = rng(11), flatK = new Kit();
-  const back = L.rowZ - (rows - 1) * PITCH_Z - 9, half = Math.max(L.half + 4, L.cols * PITCH_X / 2 + 4);
+  const back = backEdge(L, rows), half = Math.max(L.half + 4, L.cols * PITCH_X / 2 + 4);
   const rect = (kit, x0, z0, x1, z1, y, c, o = {}) => kit.add(flat([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]), c, { p: [0, y, 0], cast: false, ...o });
-  rect(flatK, -1400, -1400, 1400, 600, 0, '#63d36a', { sway: -1 });
-  const front = L.front + 24;
+  rect(flatK, -1400, back, 1400, 600, 0, '#63d36a', { sway: -1 });
+  const front = L.points[0][2] + 6;
   // roads and pavements
   const road = (z, w) => { rect(flatK, -260, z - w / 2 - 1.1, 260, z + w / 2 + 1.1, 0.02, '#ece2f8'); rect(flatK, -260, z - w / 2, 260, z + w / 2, 0.035, '#6b6597'); for (let x = -half - 40; x < half + 40; x += 4.2) rect(flatK, x, z - 0.14, x + 2.1, z + 0.14, 0.05, '#ffe45c'); };
   road(0, 4.6);
   for (let x of [-L.half / 2, L.half / 2]) for (let i = -2; i <= 2; i++) rect(flatK, x - 1.6, i * 0.9 - 0.28, x + 1.6, i * 0.9 + 0.28, 0.06, WHITE);
   for (let r = 1; r < rows; r++) rect(flatK, -half, L.rowZ - r * PITCH_Z + 4.6, half, L.rowZ - r * PITCH_Z + 7.4, 0.03, '#ece2f8');
   // plaza and playground floor
-  rect(flatK, -L.half, L.front - 2.4, L.half, L.front, 0.03, '#ffe6b8');
+  for (const [x, z] of Object.values(L.civic)) rect(flatK, x - 6, z - 4, x + 6, z + 6.4, 0.03, '#ffe6b8');
   const f = L.play.fountain; k.add(puck(6.2, 0.06, 0.02, 40), '#ffe9c2', { p: [f[0], 0.0, f[1]], cast: false });
   k.add(torus(6.2, 0.16, 4, 48), '#ff9fc4', { p: [f[0], 0.07, f[1]], r: [PI / 2, 0, 0], cast: false });
-  rect(flatK, f[0] - 1.4, L.front - 1, f[0] + 1.4, f[1], 0.04, '#ffe6b8');
+  rect(flatK, f[0] - 1.5, 3.4, f[0] + 1.5, f[1], 0.04, '#ffe6b8');
+  rect(flatK, -L.half, L.front - 0.6, L.half, L.front + 1.8, 0.033, '#ffe6b8');
   for (const [x, z] of L.trees) cherry(k, x, z, 0.9 + rnd() * 0.25, rnd);
   // trees round the town
-  for (let z = -8; z > back - 6; z -= 9) for (const s of [-1, 1]) cherry(k, s * (half + 1 + rnd() * 3), z, 1 + rnd() * 0.3, rnd);
-  for (let x = -half - 6; x <= half + 6; x += 8.5) cherry(k, x + rnd() * 3, back - 5 - rnd() * 4, 1.1 + rnd() * 0.4, rnd);
+  for (let z = -8; z > back + 3; z -= 9) for (const s of [-1, 1]) cherry(k, s * (half + 1 + rnd() * 3), z, 1 + rnd() * 0.3, rnd);
+  for (let x = -half - 6; x <= half + 6; x += 8.5) cherry(k, x + rnd() * 3, back + 1.5 + rnd() * 1.5, 0.95 + rnd() * 0.35, rnd);
   for (const s of [-1, 1]) for (let z = -2; z < front; z += 11) if (z > 3) cherry(k, s * (half + 3 + rnd() * 4), z, 1 + rnd() * 0.3, rnd);
   for (let x = -half; x <= half; x += 13) { lamp(k, x, 3.6); lamp(k, x + 6, -3.6); }
   // flowers in clumps
   const FL = ['#ff5f8f', '#ffe14d', '#ffffff', '#b98cff', '#ff9a3d'];
-  for (let i = 0; i < 90; i++) { const x = (rnd() - 0.5) * half * 2.2, z = 4 + rnd() * (front - 6); if (z < L.front + 1 || Math.hypot(x - f[0], z - f[1]) < 7.5) continue; const c = FL[i % 5]; for (let j = 0; j < 4; j++) { const dx = (rnd() - 0.5) * 1.6, dz = (rnd() - 0.5) * 1.2; k.add(puck(0.2, 0.07, 0.02, 6), c, { p: [x + dx, 0.16, z + dz], cast: false }); k.add(puck(0.08, 0.06, 0.02, 5), '#ffd23d', { p: [x + dx, 0.22, z + dz], cast: false }); } }
+  for (let i = 0; i < 90; i++) { const x = (rnd() - 0.5) * half * 2.2, z = 4 + rnd() * (front - 6); if (z < 4 || Math.hypot(x - f[0], z - f[1]) < 7.5) continue; const c = FL[i % 5]; for (let j = 0; j < 4; j++) { const dx = (rnd() - 0.5) * 1.6, dz = (rnd() - 0.5) * 1.2; k.add(puck(0.2, 0.07, 0.02, 6), c, { p: [x + dx, 0.16, z + dz], cast: false }); k.add(puck(0.08, 0.06, 0.02, 5), '#ffd23d', { p: [x + dx, 0.22, z + dz], cast: false }); } }
   // benches round the fountain, bunting over the plaza
   for (const [dx, dz, ry] of [[-7.4, 1.5, PI / 2], [7.4, 1.5, -PI / 2], [0, 7.6, PI]]) bench(k, f[0] + dx, f[1] + dz, ry);
-  for (const s of [-1, 1]) { const x0 = s * (L.half - 1), z = L.front + 0.3; k.add(cyl(0.09, 0.09, 4.4, 6), '#43356e', { p: [x0, 2.2, z] }); lantern(k, x0, 3.4, z + 0.5); }
+  for (const s of [-1, 1]) { const x0 = s * (L.roam + 1), z = L.front + 2.4; k.add(cyl(0.09, 0.09, 4.4, 6), '#43356e', { p: [x0, 2.2, z] }); lantern(k, x0, 3.4, z + 0.5); }
   const g = new THREE.Group(); const ground = meshOf(flatK, { cast: false }); ground.material = toon; g.add(ground, meshOf(k)); return g;
 }
 
@@ -147,7 +151,7 @@ export function scenery(L, rows) {
 export function playground(L) {
   const k = new Kit(), g = new THREE.Group(), P = L.play, anim = [], spots = [];
   const own = (fn) => { const kk = new Kit(); fn(kk); const m = meshOf(kk); g.add(m); return m; };
-  const spot = (kind, x, z, ry, pose, y = 0, move) => spots.push({ kind, x, y, z, ry, pose, move, by: null, lane: { x, z: Math.max(L.front - 1.2, z - 0.01) } });
+  const spot = (kind, x, z, ry, pose, y = 0, move) => spots.push({ kind, x, y, z, ry, pose, move, by: null, lane: { x, z } });
   if (P.slide) { const [x, z] = P.slide;
     for (let i = 0; i < 7; i++) k.add(box(1.4, 0.16, 0.34), '#ffd23d', { p: [x - 3.4 + i * 0.3, 0.35 + i * 0.52, z], r: [0, PI / 2, 0] });
     for (const s of [-1, 1]) k.add(box(0.16, 4.6, 0.16), '#2f9bff', { p: [x - 2.5, 2, z + s * 0.75], r: [0, 0, -0.52] });
@@ -204,7 +208,7 @@ export function playground(L) {
 
 /** Cherry petals falling everywhere, moved entirely on the graphics card. */
 export function petals(mobile) {
-  const N = mobile ? 90 : 220, rnd = rng(5), base = new Float32Array(N * 4), g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(0.34, 0.24);
+  const N = mobile ? 70 : 150, rnd = rng(5), base = new Float32Array(N * 4), g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(0.44, 0.32);
   g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
   for (let i = 0; i < N; i++) base.set([(rnd() - 0.5) * 100, rnd() * 18, rnd() * 80 - 30, rnd() * 6.3], i * 4);
   g.setAttribute('b', new THREE.InstancedBufferAttribute(base, 4)); g.instanceCount = N;

@@ -1,20 +1,20 @@
 // Where everything stands. Pure numbers. +z is towards the viewer.
 // wide screens: companies in rows of 8 behind the road, the four houses of the owner in one row, the playground in front.
 export const PALETTE = ['#ff5f8f', '#2f9bff', '#ff9f1c', '#8a5cff', '#12b886', '#f2555a', '#00b4d8', '#c85be0', '#6fbf2a', '#5b6bff', '#e8871e', '#e0409a'];
-export const PITCH_X = 11.5, PITCH_Z = 15;
+export const PITCH_X = 13, PITCH_Z = 16, HOUSE = 1.22;
+// wide: company houses across the back; the owner's four houses flank the playground, which fills the front.
 const WIDE = {
-  cols: 8, rowZ: -11,
-  civic: { pay: [-29, 11], feed: [-10.5, 11], dojo: [10.5, 11], tower: [29, 11] },
-  front: 17.5, play: { slide: [-25, 27], swings: [-14, 29], seesaw: [-17, 22.5], fountain: [0, 25], carousel: [14, 28], trampoline: [8, 32], pitch: [25, 29], sand: [-7, 32], cart: [17, 21.5] },
-  trees: [[-42, 6], [-41, 19], [-35, 33], [-19, 35], [-1, 37], [18, 36], [36, 35], [42, 21], [42, 6], [-20, 12], [20, 12]],
-  half: 40,
+  cols: 8, rowZ: -14, civic: { pay: [-30, 23], feed: [-22, 5], dojo: [22, 5], tower: [30, 23] },
+  front: 11, roam: 13, half: 34, points: [[-19, 0, 42], [19, 0, 42]],
+  play: { slide: [-12.5, 30], swings: [-10, 12], seesaw: [-16, 20], fountain: [0, 22], carousel: [11, 13], trampoline: [15.5, 25], pitch: [8, 37], sand: [-5, 38], cart: [-19, 39] },
+  trees: [[-39, 7], [-37, 39], [-28, 42], [28, 42], [37, 39], [39, 7], [-14, 3], [13.5, 2], [0, 7]],
 };
+// tall (phones): three houses a row, the owner's four in two pairs, the playground below them.
 const TALL = {
-  cols: 3, rowZ: -11,
-  civic: { pay: [-8, 10], feed: [8, 10], dojo: [-8, 24], tower: [8, 24] },
-  front: 30.5, play: { slide: [-11, 37], swings: [2, 45], seesaw: [-9, 45], fountain: [0, 37], carousel: [10, 37], trampoline: [10, 45], pitch: null, sand: [-2, 51], cart: [-11, 51] },
-  trees: [[-17, 5], [17, 5], [-17, 17], [17, 17], [-17, 33], [17, 33], [0, 17], [12, 52]],
-  half: 16,
+  cols: 3, rowZ: -13, civic: { pay: [-9, 7], feed: [9, 7], dojo: [-9, 21], tower: [9, 21] },
+  front: 29, roam: 12, half: 16, points: [[-15, 0, 53], [15, 0, 53]],
+  play: { slide: [-10, 35], swings: [6, 34], seesaw: [-10, 43], fountain: [0, 40], carousel: [11, 41], trampoline: [9, 49], pitch: null, sand: [-1, 50], cart: [-11, 50] },
+  trees: [[-19, 3], [19, 3], [-19, 17], [19, 17], [-18, 31], [18, 31], [0, 14]],
 };
 export const layoutFor = (aspect) => aspect < 1 ? TALL : WIDE;
 
