@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { html } from "../../src/console/html.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { signedIn } from "../../src/workspace/pages.ts";
-import { asRoleCommit, freshDb, migrateDownThrough, MIGRATIONS, type TestDb } from "./helpers.ts";
+import { asRoleCommit, freshDb, migrateDownThrough, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
 import { agents, calls, files } from "./workspace-helpers.ts";
+import { rights, SPEC } from "./maker-helpers.ts";
 
 /** The clean-up after the basics check (0047_basics, ADR-0056). */
 let db: TestDb;
@@ -24,6 +25,12 @@ beforeAll(async () => {
 afterAll(async () => db?.drop());
 
 const sql = async (q: string, a: unknown[] = []) => (await db.pool.query(q, a)).rows;
+const aside = async (q: string) => {
+  const c = await db.pool.connect();
+  await c.query(`SET session_replication_role = replica`);
+  await c.query(q).finally(() => c.query(`SET session_replication_role = DEFAULT`));
+  c.release();
+};
 const notices = async (w: Who) => (await api.member("ws_my_notices", w.token)) as Notice[];
 const texts = async (w: Who) => (await notices(w)).map((n) => n.text);
 const note = (w: Who, kind: string, body: string, security = false) => sql(`SELECT wf._ws_notify($1, $2, $3, $4)`, [w.id, kind, body, security]);
@@ -74,11 +81,7 @@ describe("notices end by themselves", () => {
     await add("a.txt");
     expect(await texts(sam)).toContain("1 new file in Sales.");
     // Test-only: the history is append-only, so its dates are moved with the guard set aside.
-    const c = await db.pool.connect();
-    await c.query(`SET session_replication_role = replica`);
-    await c.query(`UPDATE wf.ws_file_changes SET at = at - interval '15 days' WHERE company = 'acme'`);
-    await c.query(`SET session_replication_role = DEFAULT`);
-    c.release();
+    await aside(`UPDATE wf.ws_file_changes SET at = at - interval '15 days' WHERE company = 'acme'`);
     expect(await texts(sam)).toEqual([]);
     await add("b.txt");
     expect(await texts(sam)).toEqual(["1 new file in Sales."]);
@@ -104,6 +107,35 @@ describe("a File Sorter that is not running", () => {
     expect(await running()).toBe(false);
     expect(await running()).toBe(false);
     expect(await alerts()).toEqual([{ company: "acme" }]);
+  });
+});
+
+describe("limits the database holds", () => {
+  const request = (w: Who, n: number) => api.member("ws_parcel_send_request", w.token, "sales", "finance", `made-up ${n}`, "") as Promise<string>;
+
+  it("takes 50 written requests a person a day, even two at once, and not one more", async () => {
+    const tom = await api.person(boss, "tom", ["sales"]);
+    for (let n = 1; n <= 49; n++) await request(tom, n);
+    const both = await Promise.allSettled([request(tom, 50), request(tom, 51)]);
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await pgCode(request(tom, 52))).toBe("WF260");
+    await request(sam, 1); // another person has their own count
+    await sql(`UPDATE wf.ws_parcels SET sent_at = sent_at - interval '25 hours' WHERE sender = $1`, [tom.id]).catch(async () => {
+      // Test-only: a parcel's dates are guarded, so they are moved with the guard set aside.
+      await aside(`UPDATE wf.ws_parcels SET sent_at = sent_at - interval '25 hours' WHERE sender = '${tom.id}'`);
+    });
+    await request(tom, 53);
+  });
+
+  it("keeps a proposal inside the proposer's own departments, to work in and to read", async () => {
+    const propose = (w: Who, departments: string[], readFiles: string[]) =>
+      api.member("ws_maker_propose", w.token, JSON.stringify(SPEC), JSON.stringify(rights({ readFiles })), departments, []) as Promise<string>;
+    for (const [departments, readFiles] of [[["finance"], []], [["sales", "hr"], []], [["sales"], ["hr"]]]) {
+      expect(await pgCode(propose(sam, departments!, readFiles!)), String([departments, readFiles])).toBe("WF261");
+    }
+    expect((await sql(`SELECT count(*)::int AS n FROM wf.ws_agent_requests WHERE company = 'acme'`))[0].n).toBe(0);
+    await propose(sam, ["sales"], ["sales"]);
+    await propose(boss, ["finance"], ["hr"]); // an admin is in every department
   });
 });
 

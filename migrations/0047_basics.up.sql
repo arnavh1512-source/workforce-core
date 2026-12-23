@@ -1,6 +1,9 @@
 -- 0047: the clean-up after the basics check (ADR-0056).
 --   * Notices end by themselves; Changes keeps everything.
 --   * The File Sorter checks in, so a site can say when none is running.
+--   * 50 Courier requests a person a day (WF260), and an agent proposal stays within the
+--     proposer's own departments (WF261): both decided here, inside 0039's and 0043's
+--     helpers. The member functions around them are not touched.
 -- New error codes: WF260 to WF264.
 -- Rollback: the matching down file.
 
@@ -58,6 +61,64 @@ BEGIN
                    AND n.created_at > clock_timestamp() - interval '14 days') THEN
     PERFORM wf._ws_notify(p_user, p_kind, p_body);
   END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION wf._ws_parcel_send(me wf.ws_users, p_from text, p_to text, p_file wf.ws_files, p_title text, p_note text) RETURNS uuid
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE p wf.ws_parcels; v_note text; u record;
+BEGIN
+  PERFORM wf._ws_require_department(me, p_from);
+  IF NOT EXISTS (SELECT 1 FROM wf.ws_departments d WHERE d.company = me.company AND d.slug = p_to) THEN
+    RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151';
+  END IF;
+  IF p_to = p_from THEN RAISE EXCEPTION 'send it to another department' USING ERRCODE = 'WF153'; END IF;
+  v_note := COALESCE(wf._ws_parcel_text(p_note, 2000), '');
+  -- 50 written requests a person a day. The caller holds the company lock, so two cannot both be the 50th.
+  IF p_file.id IS NULL AND (SELECT count(*) FROM wf.ws_parcels x WHERE x.company = me.company AND x.sender = me.id AND x.kind = 'request'
+       AND x.sent_at > clock_timestamp() - interval '24 hours') >= 50 THEN
+    RAISE EXCEPTION 'too many requests today' USING ERRCODE = 'WF260';
+  END IF;
+  INSERT INTO wf.ws_parcels (company, from_department, to_department, kind, title, note, source_file, blob_id, file_kind, size, sender)
+  VALUES (me.company, p_from, p_to, CASE WHEN p_file.id IS NULL THEN 'request' ELSE 'file' END,
+          CASE WHEN p_file.id IS NULL THEN wf._ws_parcel_title(p_title) ELSE p_file.name END, v_note,
+          p_file.id, p_file.blob_id, p_file.kind, p_file.size, me.id)
+  RETURNING * INTO p;
+  PERFORM wf._ws_note_admin_view(me, p_from);
+  PERFORM wf._ws_parcel_log(me, p, 'sent', NULL, NULL, NULL);
+  FOR u IN SELECT x.id FROM wf.ws_memberships m JOIN wf.ws_users x ON x.id = m.user_id
+            WHERE m.company = me.company AND m.department = p_to AND x.status <> 'disabled' AND x.id <> me.id LOOP
+    PERFORM wf._ws_parcel_notice(u.id, 'parcel_new', 'A parcel from ' || wf._ws_department_name(me.company, p_from)
+      || ' is waiting in the ' || wf._ws_department_name(me.company, p_to) || ' Courier.');
+  END LOOP;
+  RETURN p.id;
+END $$;
+
+CREATE OR REPLACE FUNCTION wf._wm_write(me wf.ws_users, p_request uuid, p_state text, p_spec jsonb, p_rights jsonb, p_departments text[], p_outside text[]) RETURNS uuid
+LANGUAGE plpgsql SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE r wf.ws_agent_requests; v_departments text[] := wf._ws_slugs(me.company, p_departments); v_id uuid;
+BEGIN
+  PERFORM wf._wm_spec(p_spec);
+  IF NOT wf._wm_rights_ok(me.company, p_rights) OR p_outside IS NULL OR NOT p_outside <@ ARRAY['email', 'bank', 'software'] THEN
+    RAISE EXCEPTION 'the list of rights is not well formed' USING ERRCODE = 'WF153';
+  END IF;
+  -- A proposal is for the proposer's own departments, to work in and to read (an admin is in all).
+  IF p_state = 'proposed' AND EXISTS (SELECT 1 FROM (SELECT unnest(v_departments) AS slug
+       UNION ALL SELECT jsonb_array_elements_text(p_rights->'readFiles')) x WHERE NOT wf._ws_in_department(me, x.slug)) THEN
+    RAISE EXCEPTION 'only for your own departments' USING ERRCODE = 'WF261';
+  END IF;
+  IF p_request IS NULL THEN
+    IF (SELECT count(*) FROM wf.ws_agent_requests x WHERE x.company = me.company AND x.state IN ('proposed', 'draft')) >= 20
+       OR (SELECT count(*) FROM wf.ws_agent_requests x WHERE x.company = me.company AND x.created_at > clock_timestamp() - interval '24 hours') >= 50 THEN
+      RAISE EXCEPTION 'too many open requests' USING ERRCODE = 'WF219';
+    END IF;
+    INSERT INTO wf.ws_agent_requests (company, made_by, state, spec, rights, departments, outside)
+    VALUES (me.company, me.id, p_state, p_spec, p_rights, v_departments, p_outside) RETURNING id INTO v_id;
+    RETURN v_id;
+  END IF;
+  r := wf._wm_request(me, p_request);
+  IF r.state NOT IN ('proposed', 'draft') THEN RAISE EXCEPTION 'a confirmed request cannot be changed' USING ERRCODE = 'WF220'; END IF;
+  UPDATE wf.ws_agent_requests SET state = p_state, spec = p_spec, rights = p_rights, departments = v_departments, outside = p_outside WHERE id = r.id;
+  RETURN r.id;
 END $$;
 
 -- ---- is a File Sorter running? ----

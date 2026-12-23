@@ -20,6 +20,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF218: [409, "Not possible for this agent now. Reload the page."],
   WF219: [429, "There are too many open requests. Finish or drop some first."],
   WF220: [409, "A confirmed request cannot be changed. Make a new one."],
+  WF261: [403, "You can only propose an agent for your own departments. Nothing was sent."],
 };
 const UUID = `(${UUID_PATTERN})`;
 
