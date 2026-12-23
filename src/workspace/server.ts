@@ -143,8 +143,9 @@ export class WorkspaceServer {
   private plain(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
     this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p>`), headers);
   }
-  private show(c: SignedCtx, title: string, body: Safe, status = 200): void {
-    this.send(c.res, status, view.signedIn(c.me, title, body));
+  /** Every signed-in page carries the person's notices, read as it is made. */
+  private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session)));
   }
   private cookie(name: string, value: string, maxAge: number): string {
     return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
@@ -325,14 +326,18 @@ export class WorkspaceServer {
     const on = (method: string, path: RegExp, handler: (c: SignedCtx) => Promise<void>) => this.signed.push({ method, path, handler });
     const gone = () => this.cookie("wfw_session", "", 0);
 
-    on("GET", /^\/$/, async (c) => this.show(c, "Home", view.homePage(c.me)));
+    on("GET", /^\/$/, (c) => this.show(c, "Home", view.homePage(c.me)));
+    on("POST", /^\/notices\/(\d{1,15})\/dismiss$/, async (c) => {
+      await this.store.dismissNotice(c.session, Number(c.params[0]));
+      this.redirect(c.res, "/");
+    });
     on("GET", /^\/d\/([a-z][a-z0-9_]{1,30})$/, async (c) => {
       const d = await this.store.department(c.session, c.params[0]!);
-      this.show(c, d.name, view.departmentPage(d));
+      await this.show(c, d.name, view.departmentPage(d));
     });
     on("GET", /^\/account$/, async (c) => {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
-      this.show(c, "My account", view.accountPage(c.me, done));
+      await this.show(c, "My account", view.accountPage(c.me, done));
     });
     on("POST", /^\/logout$/, async (c) => {
       await this.store.sessionEnd(c.session);
@@ -358,7 +363,7 @@ export class WorkspaceServer {
       this.redirect(c.res, "/account?changed=1");
     });
 
-    const people = async (c: SignedCtx, notice?: Safe) => this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice));
+    const people = async (c: SignedCtx, notice?: Safe) => await this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice));
     on("GET", /^\/people$/, (c) => people(c));
     on("POST", /^\/people\/invite$/, async (c) => {
       const invite = newToken();
@@ -391,7 +396,7 @@ export class WorkspaceServer {
     on("GET", /^\/changes$/, async (c) => {
       const before = c.url.searchParams.get("before");
       const list = await this.store.listChanges(c.session, before && /^\d{1,15}$/.test(before) ? Number(before) : null);
-      this.show(c, "Changes", view.changesPage(c.me, list));
+      await this.show(c, "Changes", view.changesPage(c.me, list));
     });
     on("POST", /^\/changes\/(\d{1,15})\/undo$/, async (c) => {
       await this.store.undo(c.session, Number(c.params[0]));

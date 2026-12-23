@@ -17,7 +17,8 @@ export const tokenHash = (token: string) => createHash("sha256").update(token).d
 export type Department = { slug: string; name: string };
 export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[] };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
-export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string };
+export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; reason?: string; kind?: string };
+export type Notice = { id: number; at: string; kind: string; text: string };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
 export class WorkspaceStore {
@@ -55,6 +56,8 @@ export class WorkspaceStore {
   renameUser = (session: string, user: string, name: string) => this.call<string>("ws_rename_user", tokenHash(session), user, name);
   disableUser = (session: string, user: string) => this.call<string>("ws_disable_user", tokenHash(session), user);
   enableUser = (session: string, user: string) => this.call<string>("ws_enable_user", tokenHash(session), user);
+  myNotices = (session: string) => this.call<Notice[]>("ws_my_notices", tokenHash(session));
+  dismissNotice = (session: string, notice: number) => this.call<void>("ws_dismiss_notice", tokenHash(session), notice);
   listChanges = (session: string, before: number | null) => this.call<Change[]>("ws_list_changes", tokenHash(session), before);
   undo = (session: string, change: number) => this.call<string>("ws_undo", tokenHash(session), change);
 }

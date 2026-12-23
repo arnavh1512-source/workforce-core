@@ -1,5 +1,5 @@
 import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
-import type { Change, Department, Me, Person, State } from "./store.ts";
+import type { Change, Department, Me, Notice, Person, State } from "./store.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
@@ -10,7 +10,11 @@ const PRODUCT = "Workforce";
 const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
-export const signedIn = (me: Me, title: string, body: Safe) => layout(title, body, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me) });
+/** The person's notices, above every page until dismissed. The text comes from the database and is escaped. */
+const notices = (me: Me, list: Notice[]): Safe =>
+  html`${list.map((n) => html`<div class="warn"><p>${n.text}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
+export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = []) =>
+  layout(title, html`${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me) });
 
 const formField = (token: string) => html`<input type="hidden" name="form_token" value="${token}">`;
 
@@ -79,6 +83,7 @@ const WHAT: Record<string, string> = {
   invite_accepted: "Accepted the invite", invite_link_made: "Made a new invite link", reset_link_made: "Made a password reset link", company_created: "Created the company",
   viewed_department: "Opened a department they are not in",
   viewed_file: "Opened a file in a department they are not in",
+  owner_reset_link_made: "The app's owner made a password reset link", notice_dismissed: "Dismissed a password reset notice",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
 
@@ -91,7 +96,7 @@ function words(s: State | null, names: Map<string, string>): string {
   if (s.departments !== undefined) out.push(`departments: ${s.departments.map((d) => names.get(d) ?? d).join(", ") || "none"}`);
   if (s.department !== undefined) out.push(`department: ${names.get(s.department) ?? s.department}`);
   if (s.file !== undefined) out.push(`file ${s.file}`);
-  return out.join("; ");
+  return out.join("; ") || "-";
 }
 
 export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
@@ -99,8 +104,10 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
   const rows = changes.map((c) => [
     c.id,
     new Date(c.at).toISOString().replace("T", " ").slice(0, 19) + " UTC",
-    c.by ?? "The operator",
-    `${WHAT[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
+    c.by ?? (c.action === "owner_reset_link_made" ? "The app's owner" : "The operator"),
+    c.action === "owner_reset_link_made"
+      ? `${WHAT[c.action]} for ${c.target}. Reason: ${c.after?.reason}`
+      : `${WHAT[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
     c.target ?? me.companyName,
     words(c.before, names),
     words(c.after, names),
@@ -109,7 +116,7 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
       : c.undoneBy ? `Undone by change ${c.undoneBy}` : "No undo",
   ]);
   const last = changes.at(-1);
-  return html`${notice ?? ""}<p>Sign-ins, passwords, links and an admin opening a department or a file there when they are not in it are records of what happened: they have no undo.</p>
+  return html`${notice ?? ""}<p>Sign-ins, passwords, links, dismissed notices and an admin opening a department or a file there when they are not in it are records of what happened: they have no undo.</p>
     ${table(["No.", "When", "Who", "What", "To whom", "Before", "After", "Undo"], rows)}
     ${changes.length === 100 && last ? html`<p><a href="/changes?before=${last.id}">Older changes</a></p>` : ""}`;
 }

@@ -219,6 +219,7 @@ describe("every signed-in page and action, against other companies and other peo
     link: { path: `/people/${sam.id}/link`, adminOnly: true, foreign: `/people/${bSid.id}/link` },
     "GET ^\\/changes$": { path: "/changes", adminOnly: true },
     "POST ^\\/changes\\/(\\d{1,15})\\/undo$": { path: "/changes/1/undo", adminOnly: true, foreign: "/changes/BETA/undo" },
+    "POST ^\\/notices\\/(\\d{1,15})\\/dismiss$": { path: "/notices/1/dismiss" },
   });
   const method = (k: string, path: string) => (k.startsWith("GET") || path === "/changes" || path === "/people" ? "GET" : "POST");
 
@@ -608,5 +609,66 @@ describe("hostile text and requests", () => {
     const text = all.join("");
     for (const secret of [PW, x.jar.get("wfw_session")!, a.inviteToken, new URL(sam.link).pathname.split("/")[2]!]) expect(text).not.toContain(secret);
     expect(text).toContain(tokenHash(x.jar.get("wfw_session")!));
+  });
+});
+
+describe("notices on the site", () => {
+  const NEW = "another long password";
+  const shown = (text: string) => [...text.matchAll(/action="\/notices\/(\d+)\/dismiss"/g)].map((m) => m[1]!);
+  const resetFor = async (admin: { browser: Browser }, userId: string) => linkIn((await admin.browser.act(`/people/${userId}/link`)).text);
+  async function signedIn(company: string, email: string, password: string) {
+    const x = new Browser();
+    expect((await x.signIn(company, email, password)).location).toBe("/");
+    return x;
+  }
+
+  it("after a reset the person sees it on every page, through sign-out, until they dismiss it; the admin reads that they did", async () => {
+    const c = await company("notes");
+    const w = await join(c, "nina", ["sales"]);
+    await new Browser().accept(await resetFor(c, w.id), NEW);
+    expect(shown((await c.browser.get("/")).text)).toEqual([]);
+    const x = await signedIn("notes", w.email, NEW);
+    for (const path of ["/", "/account", "/d/sales"]) {
+      const text = (await x.get(path)).text;
+      expect(text, path).toContain("A company admin (boss@notes.test, Boss) made a password reset link for your account on");
+      expect(text, path).toContain("The link was used on");
+    }
+    await x.act("/logout");
+    const y = await signedIn("notes", w.email, NEW);
+    const [id] = shown((await y.get("/")).text);
+    expect((await c.browser.act(`/notices/${id}/dismiss`)).status).toBe(404);
+    expect((await y.post(`/notices/${id}/dismiss`, {})).status).toBe(403);
+    expect(shown((await y.get("/")).text)).toEqual([id]);
+    expect((await y.act(`/notices/${id}/dismiss`)).location).toBe("/");
+    expect(shown((await y.get("/")).text)).toEqual([]);
+    const changes = (await c.browser.get("/changes")).text;
+    expect(changes).toContain("Dismissed a password reset notice");
+  });
+
+  it("the operator's link: the admins read who, when and why, escaped; dismissing does not survive the next reset", async () => {
+    const c = await company("locked");
+    const second = await join(c, "second", [], "<b>Second</b>", true);
+    const boss = (await db.pool.query(`SELECT id FROM wf.ws_users WHERE email = 'boss@locked.test'`)).rows[0].id;
+    const token = randomBytes(32).toString("base64url");
+    const why = `Forgot it <img src=x onerror=alert(1)> "quoted"`;
+    await api.owner("ws_owner_reset_link", "owner", "locked", boss, why, tokenHash(token));
+    for (const path of ["/", "/people", "/changes"]) {
+      const text = (await second.browser.get(path)).text;
+      expect(text, path).toContain("The app&#39;s owner made a password reset link for the admin boss@locked.test, Boss on");
+      expect(text, path).not.toMatch(/<img|<b>/);
+      expect(text, path).toContain("Forgot it &lt;img");
+    }
+    const changes = (await second.browser.get("/changes")).text;
+    expect(changes).toContain("The app&#39;s owner made a password reset link for Boss (boss@locked.test). Reason: Forgot it &lt;img");
+
+    // Whoever holds the link gets in and dismisses both notices; the admin comes back with a second link.
+    await new Browser().accept(`${base}/invite/${token}`, NEW);
+    const taker = await signedIn("locked", "boss@locked.test", NEW);
+    for (const id of shown((await taker.get("/")).text)) expect((await taker.act(`/notices/${id}/dismiss`)).status).toBe(303);
+    expect(shown((await taker.get("/")).text)).toEqual([]);
+    const again = randomBytes(32).toString("base64url");
+    await api.owner("ws_owner_reset_link", "owner", "locked", boss, "locked out again", tokenHash(again));
+    await new Browser().accept(`${base}/invite/${again}`, PW);
+    expect(shown((await (await signedIn("locked", "boss@locked.test", PW)).get("/")).text)).toHaveLength(4);
   });
 });
