@@ -4,7 +4,7 @@ import { sendPage } from "../../src/workspace/courier-pages.ts";
 import { feedbackPage } from "../../src/workspace/feedback-pages.ts";
 import { filePage } from "../../src/workspace/file-pages.ts";
 import { requestPage } from "../../src/workspace/maker-pages.ts";
-import { changesPage, loginPage, signedIn } from "../../src/workspace/pages.ts";
+import { changesPage, loginPage, peoplePage, signedIn } from "../../src/workspace/pages.ts";
 import { departmentName } from "../../src/maker/console.ts";
 import type { AgentRequest, Change, Me } from "../../src/workspace/store.ts";
 
@@ -83,5 +83,15 @@ describe("a waived fee", () => {
 describe("the owner's words for a request", () => {
   it("names departments", () => {
     expect(["hr", "it", "legal", "front_desk", "sales"].map(departmentName)).toEqual(["HR", "IT", "Legal/Compliance", "Front desk", "Sales"]);
+  });
+});
+
+describe("People", () => {
+  it("is one line per person; the departments and actions are behind Edit", () => {
+    const page = String(peoplePage({ ...me, isAdmin: true }, [{ id: "p1", name: "Ivan", email: "ivan@made.example", status: "active", isAdmin: false, departments: ["sales", "hr"] } as never]));
+    expect(page).toContain("<strong><bdi>Ivan</bdi></strong> ivan@made.example · active · Sales, HR</p>");
+    const folded = page.slice(page.indexOf("<details><summary>Edit</summary>"), page.indexOf("</details>"));
+    for (const action of ["departments", "rename", "admin", "disable", "link"]) expect(folded).toContain(`action="/people/p1/${action}"`);
+    expect(page.slice(0, page.indexOf("<details><summary>Edit"))).not.toContain("<button>Disable");
   });
 });

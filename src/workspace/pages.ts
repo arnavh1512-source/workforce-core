@@ -8,7 +8,7 @@ import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, P
 export const STYLE = `${CSS}
 .cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
 
-.note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note,div.warn:has(>form){display:flex;gap:.5rem;align-items:center;justify-content:space-between}.note p,div.warn p{margin:.2rem 0}
+.note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note,div.warn:has(>form){display:flex;gap:.5rem;align-items:center;justify-content:space-between}.note p,div.warn p{margin:.2rem 0}.person{background:#fff;border:1px solid #ddd;border-radius:6px;padding:.3rem .75rem;margin:.3rem 0;display:flex;flex-wrap:wrap;gap:0 1rem;align-items:center;justify-content:space-between}.person p{margin:.2rem 0;overflow-wrap:anywhere}.person details[open]{flex-basis:100%}summary{cursor:pointer;color:#1f6fc4}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}
 @media(max-width:40rem){.cards{gap:.4rem}.cards a{min-width:8.5rem;flex:1;padding:.5rem}h1{margin:.3rem 0}h2{margin:.6rem 0 .4rem}}`;
 
@@ -109,16 +109,17 @@ const boxes = (all: Department[], chosen: readonly string[]): Safe =>
 /** An admin's departments are all of the company's, so `me.departments` is the full list here. */
 export function peoplePage(me: Me, people: Person[], notice?: Safe, devices?: Record<string, number>): Safe {
   const post = (p: Person, what: string, inner: Safe) => html`<form class="inline" method="post" action="/people/${p.id}/${what}">${csrfField(me.csrf)}${inner}</form>`;
-  const rows = people.map((p) => [
-    html`${p.name}<br>${p.email}${post(p, "rename", html`<br><input type="text" name="name" value="${p.name}" maxlength="100" required><button>Rename</button>`)}`,
-    html`${p.status}${p.isAdmin ? ", admin" : ""}${devices ? html`<br><small>Devices: ${devices[p.id] ?? 0}</small>` : ""}`,
-    post(p, "departments", html`${boxes(me.departments, p.departments)}<button>Save departments</button>`),
-    html`${post(p, "admin", html`<input type="hidden" name="admin" value="${p.isAdmin ? "no" : "yes"}"><button>${p.isAdmin ? "Remove admin" : "Make admin"}</button>`)}
-      ${p.status === "disabled" ? post(p, "enable", html`<button>Enable</button>`) : html`${post(p, "disable", html`<button>Disable</button>`)} ${post(p, "link", html`<button>${p.status === "invited" ? "New invite link" : "Password reset link"}</button>`)}`}`,
-  ]);
+  const called = new Map(me.departments.map((d) => [d.slug, d.name]));
+  const row = (p: Person) => html`<div class="person"><p><strong><bdi>${p.name}</bdi></strong> ${p.email} · ${p.status}${p.isAdmin ? ", admin" : ""} · ${p.departments.map((d) => called.get(d) ?? d).join(", ") || "no department"}</p>
+    <details><summary>Edit</summary>
+      ${post(p, "departments", html`${boxes(me.departments, p.departments)}<button>Save departments</button>`)}
+      ${post(p, "rename", html`<p><input type="text" name="name" value="${p.name}" maxlength="100" required><button>Rename</button></p>`)}
+      ${post(p, "admin", html`<input type="hidden" name="admin" value="${p.isAdmin ? "no" : "yes"}"><button>${p.isAdmin ? "Remove admin" : "Make admin"}</button>`)}
+      ${p.status === "disabled" ? post(p, "enable", html`<button>Enable</button>`) : html`${post(p, "disable", html`<button>Disable</button>`)} ${post(p, "link", html`<button>${p.status === "invited" ? "New invite link" : "Password reset link"}</button>`)}`}
+      ${devices ? html`<p><small>Devices: ${devices[p.id] ?? 0}</small></p>` : ""}</details></div>`;
   return html`${notice ?? ""}<p>There is no email sending: a link is shown to you once, and you pass it to the person yourself.</p>
     <p><a href="/left">Files left behind in Inboxes</a>${me.passkeys ? html` · <a href="/sign-in-rules">Sign-in rules</a>` : ""}</p>
-    ${table(["Person", "State", "Departments", "Actions"], rows)}
+    ${people.map(row)}
     <h2>Invite someone</h2><form method="post" action="/people/invite">${csrfField(me.csrf)}
       <label>Email <input type="text" name="email" required maxlength="254"></label>
       <label>Name <input type="text" name="name" required maxlength="100"></label>
