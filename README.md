@@ -1,7 +1,7 @@
 # Workforce
 
 ## What it is
-Infrastructure for running teams of AI agents inside a company. Each company gets its own workspace with 13 departments. Agents read, sort, check, draft and advise. People decide.
+A multi-agent infrastructure: business intelligence built to help a company save money and time. Each company gets its own workspace with 13 departments. Agents read, sort, check, draft and advise. People decide.
 
 **Status:** still being built. It has only run on made-up data, with stand-ins for the AI models. No company uses it yet.
 
