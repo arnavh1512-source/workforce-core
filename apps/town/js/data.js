@@ -1,6 +1,7 @@
 // Who lives in the town, where they work, and the jobs they do.
 // Agents marked `real` match an agent definition in this repository (`def` is its id).
-// HR, Marketing and Invoices are planned: they are in the town, but no such agent exists yet.
+// HR, Marketing, Invoices, Support, Legal, IT and Procurement are planned: they are in the town, but
+// no such agent exists yet. Single characters can be planned too (`planned: true`).
 
 export const DOMAINS = {
   townhall:  { id: 'townhall',  name: 'Town Hall',  color: '#d9553f', lead: 'maya',  blurb: 'The boss, the manager and the two all-rounders.' },
@@ -21,6 +22,9 @@ export const DOMAIN_ORDER = ['townhall', 'finance', 'sales', 'support', 'legal',
 const skins = ['#ffd9b8', '#f2bd94', '#d99a6c', '#a86b42', '#7a4a2c', '#ffe3cb'];
 const A = (id, name, home, title, does, def, taste, look, good = '') =>
   ({ id, name, home, title, does, def, real: !!def, taste, good, role: 'worker', look });
+
+// Planned people who are not in a planned department.
+const P = (id, name, home, title, does, taste, look, good) => ({ ...A(id, name, home, title, does, null, taste, look, good), planned: true });
 
 // taste: how this one likes to get around. good: words that make it the right one for a request.
 export const AGENTS = [
@@ -78,13 +82,52 @@ export const AGENTS = [
   A('omar', 'Omar', 'hr', 'First-week guide', 'Will help new people settle in.', null, 'glider',
     { skin: skins[3], hair: 'short', hairColor: '#120d0b', shirt: '#87c9f0', tie: '#1c5682', extra: 'beard' }, 'onboard welcome holiday leave team'),
   A('milo', 'Milo', 'marketing', 'Campaign planner', 'Will plan campaigns around real numbers.', null, 'jetpack',
-    { skin: skins[1], hair: 'spiky', hairColor: '#f0c24b', shirt: '#3fc1c9', tie: '#0f6b72', extra: null }, 'campaign plan offer launch ad'),
+    { skin: skins[1], hair: 'spiky', hairColor: '#f0c24b', shirt: '#3fc1c9', tie: '#0f6b72', extra: null, gear: ['ideasboard'] }, 'campaign plan offer launch ad'),
   A('cleo', 'Cleo', 'marketing', 'Content maker', 'Will draft posts for a person to approve.', null, 'car',
     { skin: skins[4], hair: 'curly', hairColor: '#20130f', shirt: '#ffcf56', tie: '#c7502b', extra: 'bow' }, 'post social content caption photo'),
   A('ines', 'Ines', 'invoice', 'Invoice maker', 'Will prepare invoices from finished jobs.', null, 'run',
     { skin: skins[5], hair: 'long', hairColor: '#7a3b1d', shirt: '#cbb994', tie: '#5b4422', extra: null }, 'invoice bill create'),
-  A('penn', 'Penn', 'invoice', 'Payment chaser', 'Will draft kind reminders for late payments.', null, 'car',
-    { skin: skins[2], hair: 'short', hairColor: '#6e6e72', shirt: '#9ad0b5', tie: '#23604a', extra: 'cap' }, 'late overdue payment chase reminder'),
+  A('penn', 'Penn', 'invoice', 'Invoice chasing, junior', 'Will draft kind reminders for late payments.', null, 'car',
+    { skin: skins[2], hair: 'short', hairColor: '#6e4a2c', shirt: '#9ad0b5', tie: '#23604a', extra: 'cap', pack: '#a65fd4', junior: true, gear: ['backpack', 'lanyard', 'clock'] }, 'late overdue payment chase reminder'),
+  // ---- newer townsfolk. None of them is built yet, so each is `planned`. `gear` is the outfit (people.js). --------
+  P('fern', 'Fern', 'townhall', 'File Sorter', 'Will look inside each new file and take it to the right building. Asks you when unsure.', 'run',
+    { skin: skins[1], hair: 'bob', hairColor: '#8a3f22', shirt: '#7f9cf5', tie: '#2b3f9e', extra: 'roundglasses', gear: ['sortcap', 'satchel'] }, 'sort file folder document inbox'),
+  P('ambrose', 'Ambrose', 'townhall', 'Advisor', 'Will offer one idea at a time from his stall in the park. You decide.', 'run',
+    { skin: skins[2], hair: 'short', hairColor: '#e9e6df', shirt: '#f7ecd6', tie: '#2f8f6b', extra: 'moustache', gear: ['strawhat', 'apron'] }, 'advice idea suggest improve'),
+  P('gigi', 'Gigi', 'frontdesk', 'Guide', 'Walks you to the place you ask about and explains it. Waits near the entrance.', 'run',
+    { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#2fb8c8', tie: '#ff8a1f', extra: null, gear: ['guideflag', 'badge'] }, 'where how guide help show'),
+  P('pip', 'Pip', 'frontdesk', 'Courier', 'Will carry parcels of work between the Courier posts, with a record of each.', 'run',
+    { skin: skins[0], hair: 'short', hairColor: '#5a321c', shirt: '#ffb400', tie: '#8a4b00', extra: ['cap', 'freckles'], accent: '#e8333a', pants: '#2f4a7a' }, 'courier parcel deliver send between'),
+  P('bea', 'Bea', 'frontdesk', 'Feedback Collector', 'Will collect what you think of the town. Feedback is shared with the maker of the app.', 'run',
+    { skin: skins[3], hair: 'curly', hairColor: '#2a1710', shirt: '#b98cff', tie: '#4f3a8a', extra: 'bow', accent: '#ffd23f', gear: ['sugbox'] }, 'feedback opinion complain idea'),
+  P('suki', 'Suki', 'support', 'Support lead', 'Will share out customers’ questions and watch the open ones.', 'car',
+    { skin: skins[5], hair: 'bob', hairColor: '#1b1720', shirt: '#7ed04a', tie: '#2c6b1e', extra: 'headset', gear: ['heartpin'] }, 'support ticket question customer problem'),
+  P('tilly', 'Tilly', 'support', 'Support triage, junior', 'Will label each question: now, soon or later.', 'run',
+    { skin: skins[2], hair: 'pigtails', hairColor: '#40241a', shirt: '#c9ee8f', tie: '#4b7a1f', extra: null, pack: '#ff7f6b', junior: true, gear: ['backpack', 'lanyard', 'tags'] }, 'triage urgent label'),
+  P('lena', 'Lena', 'legal', 'Legal and Compliance lead', 'Will check contracts and rules, and say what a person must decide.', 'car',
+    { skin: skins[3], hair: 'bun', hairColor: '#9b9aa3', shirt: '#e9e4ee', tie: '#a23b62', extra: 'glasses', gear: ['robe', 'gavel'] }, 'contract law legal compliance rule policy'),
+  P('noor', 'Noor', 'legal', 'Contract keeper', 'Will keep contracts in order and note their end dates.', 'run',
+    { skin: skins[1], hair: 'long', hairColor: '#241410', shirt: '#f2a7c0', tie: '#8f2458', extra: 'scarf', accent: '#6b4fc0', gear: ['lawbook'] }, 'renewal clause signature'),
+  P('gus', 'Gus', 'it', 'IT lead', 'Will look after tools, access and backups.', 'jetpack',
+    { skin: skins[0], hair: 'spiky', hairColor: '#3a2620', shirt: '#6b77b8', tie: '#2f3550', extra: 'glasses', gear: ['hood', 'laptop'] }, 'computer password access laptop backup'),
+  P('cody', 'Cody', 'it', 'Connector', 'Will plug the team’s tools together, with your permission each time.', 'run',
+    { skin: skins[4], hair: 'short', hairColor: '#120d0b', shirt: '#ff9a3d', tie: '#8c4300', extra: 'beard', gear: ['toolbelt', 'plug'], pants: '#4a5a72' }, 'connect plug integration api sync'),
+  P('ada', 'Ada', 'it', 'Automation Builder', 'Will build small machines: preview, dry run, your approval, and undo.', 'glider',
+    { skin: skins[2], hair: 'curly', hairColor: '#b5482a', shirt: '#ffd84a', tie: '#7d5b00', extra: 'freckles', pants: '#3f6fc4', gear: ['overalls', 'blueprint'] }, 'automate automation workflow machine'),
+  P('priya', 'Priya', 'procurement', 'Procurement lead', 'Will compare suppliers and prepare orders for you to approve.', 'car',
+    { skin: skins[3], hair: 'long', hairColor: '#17100d', shirt: '#c98a4b', tie: '#5c3b17', extra: null, hat: '#f7f3ea', gear: ['hardhat', 'hivis'] }, 'supplier order buy purchase quote price'),
+  P('bo', 'Bo', 'procurement', 'Order checker', 'Will check that what arrived is what was ordered.', 'run',
+    { skin: skins[5], hair: 'buzz', hairColor: '#6e4a2c', shirt: '#8fb0d6', tie: '#26456f', extra: 'cap', accent: '#a8702c', gear: ['carton'] }, 'delivery stock arrived'),
+  P('tam', 'Tam', 'hr', 'Training agent', 'Will hold short lessons for the others in the park.', 'run',
+    { skin: skins[4], hair: 'buzz', hairColor: '#17100d', shirt: '#e8454a', tie: '#7a1f14', extra: null, pants: '#2a3050', gear: ['whistle', 'clipboard', 'sweatband', 'stripes'] }, 'train training lesson teach learn'),
+  P('sam', 'Sam', 'hr', 'Scheduling, junior', 'Will find times that suit everyone.', 'run',
+    { skin: skins[1], hair: 'side', hairColor: '#c8702f', shirt: '#ffc2d1', tie: '#a12f3f', extra: null, pack: '#4aa8ff', junior: true, gear: ['backpack', 'lanyard', 'calendar'] }, 'schedule calendar meeting appointment rota'),
+  P('nell', 'Nell', 'marketing', 'Competitor Analyst', 'Will watch what competitors show in public. In Marketing, because it feeds the campaign ideas.', 'glider',
+    { skin: skins[0], hair: 'wavy', hairColor: '#d98a2b', shirt: '#c7a36a', tie: '#6b4a1f', extra: null, gear: ['binoculars', 'trench'] }, 'competitor rival compare market watch'),
+  P('dot', 'Dot', 'invoice', 'Data entry, junior', 'Will type numbers from papers into the right places.', 'run',
+    { skin: skins[4], hair: 'bun', hairColor: '#1a1210', shirt: '#a5dcf5', tie: '#1f6f94', extra: 'glasses', pack: '#ffcf45', junior: true, gear: ['backpack', 'lanyard', 'keyboard'] }, 'enter type data copy'),
+  P('robin', 'Robin', 'sales', 'Research, junior', 'Will help Remy by gathering public facts and noting where each came from.', 'run',
+    { skin: skins[3], hair: 'quiff', hairColor: '#1f1410', shirt: '#ffc27a', tie: '#b25a00', extra: 'freckles', pack: '#2fae7d', junior: true, gear: ['backpack', 'lanyard', 'magnifier'] }, 'gather source background'),
 ];
 
 // Invented businesses. None of these exist in the real system.
@@ -301,6 +344,102 @@ export const TEMPLATES = [
       ['Can you nudge {client}?', 'First reminder?', 'The first. Gentle, please.'],
     ], ['Friendlier', 'Say thank you'])],
     report: [['Reminder is drafted.', 'Not too stern?', 'Very kind. It waits for the OK.', 'Lovely.']],
+  },
+  {
+    id: 'tickets', domain: 'support', title: 'Open questions at {client}', why: '{m} customer questions are waiting.',
+    result: 'Each question labelled, with answers drafted for a person.',
+    steps: [
+      S('tilly', 'Label the questions', 'labelling each question now, soon or later', 17, [
+        ['{you}, {m} questions came in.', 'Which first?', 'The upset ones. Label them all.'],
+      ], ['This one is urgent', 'Asked twice already']),
+      S('suki', 'Share them out', 'matching each question to someone who knows', 15, [
+        ['All labelled. {n} are urgent.', 'Who takes them?', 'You choose. Kind answers only.'],
+      ], ['A person should see this', 'Easy one first']),
+    ],
+    report: [['The questions are sorted.', 'Any unhappy ones?', '{n}. They are on top for a person.', 'Well done.']],
+  },
+  {
+    id: 'contract', domain: 'legal', title: 'Read a contract for {client}', why: 'A renewal date is coming up.',
+    result: 'The dates and the unclear lines, for a person to decide.',
+    steps: [
+      S('noor', 'Find the dates', 'noting every date and notice period', 17, [
+        ['{you}, {client} sent a contract.', 'When does it end?', 'That is what I need you to find.'],
+      ], ['Renews on its own', 'Notice: {m} days']),
+      S('lena', 'Check the clauses', 'reading the small print slowly', 20, [
+        ['I found the dates.', 'Anything odd?', 'One line. Please read it closely.'],
+      ], ['This line is unclear', 'A person decides this']),
+    ],
+    report: [['The contract notes are ready.', 'Can we sign?', 'That is for you, not me.', 'Quite right.']],
+  },
+  {
+    id: 'access', domain: 'it', title: 'Set up a new laptop', why: 'Someone new starts soon.',
+    result: 'A checklist of access to give, waiting for a person.',
+    steps: [
+      S('gus', 'Make the checklist', 'listing what the new person needs', 16, [
+        ['{you}, someone starts Monday.', 'What do they need?', 'Email, files and the till.'],
+      ], ['Only what they need', 'No shared passwords']),
+      S('cody', 'Test the connections', 'checking that each tool answers', 15, [
+        ['The list is done.', 'Shall I test the tools?', 'Yes. Change nothing yet.'],
+      ], ['Plug in, test, unplug', '{n} of {n} answer']),
+    ],
+    report: [['The setup list is ready.', 'Did you change anything?', 'Nothing. It waits for a person.', 'Good.']],
+  },
+  {
+    id: 'automation', domain: 'it', title: 'A little machine for {client}', why: 'The same list is copied by hand every week.',
+    result: 'A small automation with a preview, a dry run, your approval and an undo.', needsOk: 'Switch on the new little machine for {client}', okBy: 'ada',
+    preview: 'Preview: each Monday, copy last week’s orders into one list. Dry run: {m} rows, nothing changed. Undo: switch it off and the list is removed.',
+    steps: [
+      S('ada', 'Preview and dry run', 'drawing the preview, then doing a dry run', 22, [
+        ['{you}, can a machine do this list?', 'Likely. Preview first?', 'Preview, dry run, then we ask.'],
+      ], ['Preview looks right', 'Dry run: nothing changed']),
+    ],
+    report: [['The machine passed its dry run.', 'Is it on?', 'Only if you say so. Undo stays ready.', 'Good.']],
+  },
+  {
+    id: 'order', domain: 'procurement', title: 'Compare suppliers for {client}', why: 'Their packaging is running low.',
+    result: 'Three quotes side by side. A person chooses.', needsOk: 'Send a price request to {n} suppliers for {client}', okBy: 'priya',
+    preview: 'Hello, could you tell us your price and delivery time for {m} boxes? This is a request only, not an order.',
+    steps: [
+      S('priya', 'Compare the quotes', 'putting prices and delivery times side by side', 19, [
+        ['{you}, boxes are running low.', 'Same supplier as before?', 'Compare {n}. Note delivery times.'],
+      ], ['Cheaper, but slower', 'Ask about the minimum']),
+      S('bo', 'Check the last order', 'counting what arrived last time', 13, [
+        ['One thing to check, {you}.', 'The last delivery?', 'Yes. Did everything arrive?'],
+      ], ['{m} of {m} arrived', 'One box dented']),
+    ],
+    report: [['The quotes are side by side.', 'Did we order?', 'No. Nothing without your OK.', 'Perfect.']],
+  },
+  {
+    id: 'rivals', domain: 'marketing', title: 'What others offer near {client}', why: 'A new shop opened down the road.',
+    result: 'What competitors show in public, with where it was seen.',
+    steps: [S('nell', 'Look around', 'reading what competitors show in public', 18, [
+      ['{you}, a new shop opened.', 'Near {client}?', 'Yes. Public things only, please.'],
+    ], ['Their sign says {n}pm', 'Source noted'])],
+    report: [['I had a good look round.', 'Anything sneaky?', 'No. Only what they show everyone.', 'Good.']],
+  },
+  {
+    id: 'typing', domain: 'invoice', title: 'Type in the paper slips', why: '{m} paper slips piled up.',
+    result: 'The numbers typed in, with unreadable ones listed.',
+    steps: [S('dot', 'Type them in', 'typing each slip twice to be sure', 17, [
+      ['{you}, {m} paper slips.', 'All today?', 'As many as you can. Flag the smudged ones.'],
+    ], ['Is that a 1 or a 7?', 'Smudged. I will ask.'])],
+    report: [['The slips are typed.', 'All of them?', 'All but {n} smudged ones.', 'Good to know.']],
+  },
+  {
+    id: 'calendar', domain: 'hr', title: 'Find a time for the team', why: 'Everyone needs to meet next week.',
+    result: 'Two times that suit everyone, for a person to pick.',
+    steps: [S('sam', 'Find two times', 'looking for a gap everyone shares', 15, [
+      ['{you}, the team needs to meet.', 'This week?', 'Next week. Offer two times.'],
+    ], ['Tuesday at ten?', 'Not over lunch'])],
+    report: [['I found two times.', 'Which one?', 'You pick. I do not book it myself.', 'Lovely.']],
+  },
+  {
+    id: 'facts', domain: 'sales', title: 'Background on {client}', why: 'Remy wants a second pair of eyes.',
+    result: 'Public facts with their sources.',
+    steps: [S('robin', 'Gather the facts', 'collecting facts and their sources', 16, [
+      ['{you}, can you help with {client}?', 'My first one!', 'Public pages. Note every source.'],
+    ], ['Source: their own page', 'Ooh, a fact!'])],
+    report: [['Robin’s facts are in.', 'Checked?', 'Each one has its source.', 'Nicely done.']],
   },
 ];
 

@@ -470,7 +470,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const show = j || bookedIn(a) || jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id)) || null;
     if (show) { const k = show.steps.findIndex((s) => s.agent === id); if (byId[show.from]) link(byId[show.from], 'asked for this'); show.steps.forEach((s, i) => { if (s.agent) link(byId[s.agent], i < k ? 'works before' : 'works after'); }); }
     if (rel.length < 2) { const l = TEMPLATES.find((t) => t.steps.some((s) => s.agent === id)); if (l) { const k = l.steps.findIndex((s) => s.agent === id); if (l.steps[k - 1]) link(byId[l.steps[k - 1].agent], 'usually hands work over'); if (l.steps[k + 1]) link(byId[l.steps[k + 1].agent], 'usually works next'); } if (a.def.role === 'worker') link(byId.maya, 'manager'); }
-    return { id, name, title: a.def.title, does: a.def.does, home: a.def.home, planned: !!DOMAINS[a.def.home].planned, status: st, now, why, next, progress: a.step && a.desk ? a.step.progress : null, connected: rel.slice(0, 6), inbox: a.inbox.map((q) => q.job.title), log: a.log.slice(-6).reverse(),
+    return { id, name, title: a.def.title, does: a.def.does, home: a.def.home, planned: !!(a.def.planned || DOMAINS[a.def.home].planned), status: st, now, why, next, progress: a.step && a.desk ? a.step.progress : null, connected: rel.slice(0, 6), inbox: a.inbox.map((q) => q.job.title), log: a.log.slice(-6).reverse(),
       job: show && { id: show.id, title: show.title, status: show.status, demo: show.demo, steps: show.steps.map((s) => ({ label: s.label, state: s.state, agent: s.agent, name: s.agent ? byId[s.agent].def.name : 'You' })) } };
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
