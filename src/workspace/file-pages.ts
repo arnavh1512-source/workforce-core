@@ -58,7 +58,7 @@ export function filePage(me: Me, f: FileInfo, preview: Safe | null): Safe {
   return html`<h2>${name(f.name)}</h2>${facts}<p><a href="/files/${f.id}/download">Download</a></p>${shown}
     <h2>Rename</h2>${post(me, `/files/${f.id}/rename`, html`<input type="text" name="name" value="${f.name}" maxlength="200" required><button>Rename</button>`)}
     <h2>Move</h2>${others.length
-      ? post(me, `/files/${f.id}/move`, html`<select name="department">${others.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select><button>Move</button>`)
+      ? post(me, `/files/${f.id}/move`, html`<select name="department" required><option value="">Choose a department</option>${others.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select><button>Move</button>`)
       : html`<p class="empty">You are in no other department to move it to.</p>`}
     <p><a href="/d/${f.department}/courier/send?file=${f.id}">Send to another department</a></p>
     <h2>Copy or remove</h2>${post(me, `/files/${f.id}/duplicate`, html`<button>Duplicate</button>`)} ${post(me, `/files/${f.id}/remove`, html`<button>Remove to the bin</button>`)}

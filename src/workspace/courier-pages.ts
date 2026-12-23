@@ -43,7 +43,7 @@ export function courierPage(c: Courier, box: "inbox" | "sent"): Safe {
 /** `only`: the file the person came from; otherwise they choose among the department's newest files. */
 export function sendPage(me: Me, department: Department, targets: Department[], files: FileInfo[], only: FileInfo | null): Safe {
   const slug = department.slug;
-  const to = html`<label>To department <select name="to">${targets.map((t) => html`<option value="${t.slug}">${t.name}</option>`)}</select></label>
+  const to = html`<label>To department <select name="to" required><option value="">Choose a department</option>${targets.map((t) => html`<option value="${t.slug}">${t.name}</option>`)}</select></label>
     <label>Note (optional, 2,000 characters at most) <textarea name="note" maxlength="2000" rows="4"></textarea></label>`;
   const chosen = only
     ? html`<p>${name(only.name)}</p><input type="hidden" name="file" value="${only.id}">`

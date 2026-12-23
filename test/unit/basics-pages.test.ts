@@ -23,3 +23,13 @@ describe("one name for leaving", () => {
     expect(layout("x", html``, { user: "operator" })).toContain("<button>Log out operator</button>");
   });
 });
+
+describe("choosing a department", () => {
+  const empty = /<select name="(to|department)" required><option value="">Choose a department<\/option>/g;
+  it("the Courier does not pick a department by itself", () => {
+    expect(String(sendPage(me, me.departments[0]!, [me.departments[1]!], [{ id: "f", name: "a.txt" } as never], null)).match(empty)).toHaveLength(2);
+  });
+  it("moving a file does not either", () => {
+    expect(String(filePage(me, { id: "f", name: "a.txt", kind: "txt", size: 1, addedBy: "Asha", addedAt: "2026-01-01T00:00:00Z", department: "sales", state: "active" } as never, html``)).match(empty)).toHaveLength(1);
+  });
+});
