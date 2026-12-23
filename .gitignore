@@ -6,5 +6,4 @@ coverage/
 .claude/.stop-check/
 
 # The owner's own character skins: never part of the product
-# a private look for the owner's town: stays on the owner's computer, never in git
 apps/owner-town/private-skins/
