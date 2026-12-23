@@ -31,7 +31,7 @@ export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
 export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }) =>
   layout(title, html`${stop}${help.outage ? html`<p class="warn">From the maker of the app: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
     ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
-    : ""}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me, help), top: agentBar(counts) });
+    : ""}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me, help), signOut: "Sign out", top: agentBar(counts) });
 
 /** A company admin's switch for their own company. */
 export function stopPage(me: Me, s: StopStatus, notice?: Safe): Safe {

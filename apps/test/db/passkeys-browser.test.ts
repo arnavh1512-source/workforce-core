@@ -123,7 +123,7 @@ describe.skipIf(!playwright)("passkeys in a real browser", () => {
     await shot(page, "3-my-devices");
 
     // Sign out, then in again with nothing typed.
-    await press(page, "Log out Boss");
+    await press(page, "Sign out Boss");
     await shot(page, "4-login");
     await press(page, "Use your fingerprint, face or PIN");
     expect(page.url()).toBe(`${base}/`);
@@ -195,7 +195,7 @@ describe.skipIf(!playwright)("passkeys in a real browser", () => {
     await press(page, "Add this device");
     const [key] = (await c.cdp.send("WebAuthn.getCredentials", { authenticatorId: c.device })).credentials;
     for (let i = 0; i < 2; i++) {
-      await press(page, "Log out Cee");
+      await press(page, "Sign out Cee");
       await press(page, "Use your fingerprint, face or PIN");
     }
     // The same key on a second device, with the counter it had at the start.

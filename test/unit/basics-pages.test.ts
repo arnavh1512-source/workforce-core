@@ -16,3 +16,10 @@ describe("layout", () => {
     expect(CSS).toMatch(/@media\(max-width:40rem\)\{table\{display:block;overflow-x:auto\}/);
   });
 });
+
+describe("one name for leaving", () => {
+  it("the company site says Sign out; the console keeps Log out", () => {
+    expect(signedIn(me, "Home", html``)).toContain("<button>Sign out Asha</button>");
+    expect(layout("x", html``, { user: "operator" })).toContain("<button>Log out operator</button>");
+  });
+});
