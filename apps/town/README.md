@@ -2,7 +2,14 @@
 
 A small 3D town that shows the AI workforce: agents play in the park, phone each other, carry a file to their building and work. It is a page of plain files: no build step.
 
-Everything that happens is **made up** until a live feed is connected, and the page says so. HR, Marketing and Invoices are planned: no such agents exist in this repository yet. Approving is only ever done by a person pressing the button on the card.
+Everything that happens is **made up** until a live feed is connected, and the page says so. HR, Marketing, Invoices, Support, Legal/Compliance, IT, Procurement, Inventory and Operations are planned, and so is every newer character (Guide, File Sorter, Courier, Advisor, Trainer and the rest): no such agents exist in this repository yet. Approving is only ever done by a person pressing the button on the card. File names in the Files lists are examples; real files come with the login step.
+
+## What is in the town
+
+- 15 places: Town Hall, Finance, Sales, Support, Legal, IT, Procurement, Inventory, Operations, Reports, Front Desk, HR, Marketing, Invoices, Skyport. Each department has a Courier post (parcels on its shelf: brown new, green accepted, red returned). A house with someone at a desk lights its windows and shows "Busy".
+- Four stars (`STARS` in `js/data.js`): the Guide, File Sorter, Advisor and Trainer. Larger, one colour each, a place at the front of town (`HOMES` in `js/layout.js`), a ring, a name tag and a button. Their main actions play examples.
+- Cards: approvals, the File Sorter's questions and at most one idea from the Advisor. Never more than three.
+- The chat sends "where is ..." and "how do I ..." to the Guide, who walks there with a dotted trail.
 
 ## Run it
 
@@ -14,8 +21,8 @@ Three.js comes from jsDelivr, the fonts from Google Fonts. Sound is off until th
 
 ## Files
 
-- `js/data.js`: the 28 agents (`def` is the id in `definitions/agents` or `domains/*/agents`), the buildings, the job templates and what people say.
-- `js/sim.js`: the simulation: calls, jobs, travel, approvals. `js/play.js`: the games. `js/nav.js`: finding a way on foot. `js/traffic.js`: cars. `js/sound.js`: the three soft sounds, made with WebAudio.
+- `js/data.js`: the 51 characters (`def` is the id in `definitions/agents` or `domains/*/agents`), the buildings, the job templates and what people say.
+- `js/sim.js`: the simulation: calls, jobs, travel, approvals. `js/play.js`: the games and the coffee corner. `js/roles.js`: the newer characters' rounds (sorting, parcels, guiding, lessons, the evening brief, ideas, the little machine). `js/nav.js`: finding a way on foot. `js/traffic.js`: cars. `js/sound.js`: the three soft sounds, made with WebAudio.
 - `js/ui.js`, `js/chat.js`, `js/main.js`: the panels, the town's own answers, the camera and the frame loop.
 - `js/world.js` and the files it imports: the 3D town. `js/people.js`: the characters.
 
@@ -36,4 +43,16 @@ Call `window.town.sim.applyEvent(event)` for each thing that happens. The first 
     town.sim.applyEvent({ type: 'progress', agent: 'diagnosis-analyst', job: 'run-41', progress: 0.4 });
     town.sim.applyEvent({ type: 'done', agent: 'diagnosis-analyst', job: 'run-41' });
 
-What the person does comes back through `createSim(world, { onEvent })`: `{ type: 'approve' | 'decline', liveId, job }` for a live card, where `liveId` is your `job` id. The town does not send anything itself; whoever connects it must check the approval on the server. Work given in the panel or the chat is still only acted out: listen for `{ type: 'job', job }` with `job.custom` to pass it on.
+More kinds of news. Ids of buildings are `finance`, `sales`, `support`, `legal`, `it`, `procurement`, `inventory`, `operations`, `reports`, `frontdesk`, `hr`, `marketing`, `invoice` (`townhall` and `skyport` have no Courier post). Each returns `false` if something is missing or unknown.
+
+| type | fields | what the town does |
+|---|---|---|
+| `parcel_sent` | `id`, `from`, `to`, `title?` | a parcel appears on the sender's shelf and the Courier carries it |
+| `parcel_accepted` | `id` | it turns green on the receiver's shelf |
+| `parcel_returned` | `id` | it turns red on the sender's shelf |
+| `question` | `id`, `title`, `choices` (2 to 4 of `{id, name}`), `summary?`, `agent?` | a card with one button per choice and "Not now" |
+| `answered` | `id`, `choice?` | removes that card (answered somewhere else) |
+| `filed` | `name`, `building`, `agent?` | adds the name to that building's Files list |
+| `busy` | `building`, `busy` (false to stop), `count?` | lights that house up |
+
+What the person does comes back through `createSim(world, { onEvent })`: `{ type: 'approve' | 'decline', liveId, job }` for a live card, where `liveId` is your `job` id, and `{ type: 'answer', liveId, choice }` for a question, where `liveId` is its `id`. The town does not send anything itself; whoever connects it must check the approval on the server. Work given in the panel or the chat is still only acted out: listen for `{ type: 'job', job }` with `job.custom` to pass it on.

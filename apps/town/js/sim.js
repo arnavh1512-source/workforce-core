@@ -491,7 +491,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
       if (a.inbox.length) next = `Pick up your request: “${a.inbox[0].job.title}”.`;
       else if (b) { const s = b.steps.find((x) => x.agent === id && x.state === 'next'), cur = b.steps.find((x) => x.state === 'now'); next = `${cur ? `${byId[cur.agent]?.def.name || 'Someone'} is busy with “${b.title}”. ` : ''}When it is ready, ${name} will ${lower(s.label)}.`; if (cur) link(byId[cur.agent], 'working before you'.replace('you', name)); }
       else next = w ? 'Your answer decides.' : a.def.role === 'boss' ? 'Look at what matters and call someone.' : 'Wait for the boss or the manager to call.';
-      const d = a.duty && DUTY_WORDS[a.duty]; if (d) { why = d[0]; next = d[1]; }
+      const d = a.duty ? DUTY_WORDS[a.duty] : STAR_WORDS[a.id]; if (d && !a.inbox.length) { why = d[0]; next = d[1]; }
     }
     for (const [o, how] of LINKS[id] || []) link(byId[o], how);
     const show = j || bookedIn(a) || jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id)) || null;
@@ -501,6 +501,10 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
       job: show && { id: show.id, title: show.title, status: show.status, demo: show.demo, steps: show.steps.map((s) => ({ label: s.label, state: s.state, agent: s.agent, name: s.agent ? byId[s.agent].def.name : 'You' })) } };
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const STAR_WORDS = {
+    gigi: ['This is where people arrive, so the Guide waits here.', 'Walk you to whatever you ask about.'], fern: ['New files come to this table first.', 'Sort the next file that arrives, and ask you if unsure.'],
+    ambrose: ['The stall is where ideas are kept until there is room for one.', 'Offer one idea, when nothing else needs you more.'], tam: ['The classroom is ready for the next short lesson.', 'Call two or three over for the next lesson.'],
+  };
   const DUTY_WORDS = {
     trainer: ['A short lesson keeps everyone sharp.', 'Back to the park until the next lesson.'], pupil: ['Tam is teaching something useful.', 'Back to the park, a bit wiser.'],
     advisor: ['There is one idea worth your time, if you want it.', 'Put it on a card. You can dismiss it.'], atStall: ['Ideas come to those who watch the whole town.', 'Offer one idea, when there is room for it.'],
