@@ -196,7 +196,7 @@ describe("Diagnosis consent and deletion in the console", () => {
     // Without a client list, an erased client's log and a client with only reports left can still be opened.
     const p = diagnosisPages(db.pool).routes.find((r) => r.method === "GET" && r.path.test("/diagnosis"))!;
     let text = "";
-    await p.handler({ url: new URL("http://x/diagnosis?client=con-e"), params: [], operator: "owner", csrf: "x", page: (_t, body) => void (text = body.value), redirect: () => {}, form: async () => null, multipart: async () => null, audit: async () => {} });
+    await p.handler({ url: new URL("http://x/diagnosis?client=con-e"), params: [], operator: "owner", csrf: "x", page: (_t, body) => void (text = body.value), redirect: () => {}, json: () => {}, form: async () => null, multipart: async () => null, audit: async () => {} });
     expect(text).toContain("/diagnosis/deletion/con-e");
   });
 });

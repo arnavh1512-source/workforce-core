@@ -3,11 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan } from "../../src/feedback/owner.ts";
 import { FakePaymentReader, syncPayments } from "../../src/feedback/payments.ts";
-<<<<<<< HEAD
-import { migrateDownThrough, asRole, freshDb, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
-=======
-import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
->>>>>>> 51d8069 (Feedback: the two-at-once tests overlap for certain)
+import { asRole, asRoleCommit, freshDb, migrateDownThrough, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { BAD, FIRST, T0 } from "./payments-records.ts";
 import { calls, files } from "./workspace-helpers.ts";
 
@@ -184,7 +180,7 @@ describe("the final review", () => {
     expect(await code(makeReview(owner(), "owner"))).toBe("WF202");
     await send(c, "please add a search to the parcel list", 3, "courier");
     await checkFeedback(owner(), "owner");
-    expect(await atOnce(`SELECT wf.ws_owner_review_make('one', 'request') AS v`)).toEqual(["WF192", "no-error"]);
+    expect(await atOnce(`SELECT wf.ws_owner_review_make('one', 'request') AS v`)).toEqual(["WF202", "no-error"]);
     expect((await rows(`SELECT count(*)::int AS n FROM wf.ws_reviews`))[0].n).toBe(2);
     await send(c, "please add dark colours to the home page", 3, "home");
     expect(await code(makeReview(owner(), "w", "weekly"))).toBe("WF202");

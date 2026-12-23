@@ -277,7 +277,7 @@ describe("Diagnosis console", () => {
   it("without a client list, only clients that already have files are offered", async () => {
     const page = diagnosisPages(db.pool).routes.find((r) => r.method === "GET" && r.path.test("/diagnosis"))!;
     let text = "";
-    await page.handler({ url: new URL("http://x/diagnosis?client=diag-b"), params: [], operator: "owner", csrf: "x", page: (_t, body) => void (text = body.value), redirect: () => {}, form: async () => null, multipart: async () => null, audit: async () => {} });
+    await page.handler({ url: new URL("http://x/diagnosis?client=diag-b"), params: [], operator: "owner", csrf: "x", page: (_t, body) => void (text = body.value), redirect: () => {}, json: () => {}, form: async () => null, multipart: async () => null, audit: async () => {} });
     expect(text).toContain("client=diag-a");
     expect(text).toContain("secret-b.csv");
   });
