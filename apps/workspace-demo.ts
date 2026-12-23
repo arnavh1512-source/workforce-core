@@ -8,13 +8,15 @@ import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
 import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
-import { seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
+import { seedDemoAgents, seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
 import { seedDemoFeedback } from "../src/feedback/demo.ts";
 import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
 import { sortOnce } from "../src/workspace/sorter.ts";
 import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
+import { Runner } from "../src/workspace/runner.ts";
+import { departmentAdapters } from "./agent-adapters.ts";
 import { carryOnce, makeRegular } from "../src/workspace/carrier.ts";
 import { handOverSummary } from "../domains/inbound/src/outcome.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
@@ -35,7 +37,7 @@ import { domainPages } from "./pages.ts";
  */
 const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
 const MARK = "throwaway database made by pnpm workspace:demo";
-const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c`, agent: `${db}_a`, carrier: `${db}_d` });
+const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c`, agent: `${db}_a`, carrier: `${db}_d`, runner: `${db}_r` });
 
 class Refused extends Error {}
 
@@ -90,13 +92,14 @@ async function demo(name: string): Promise<void> {
   try {
     const admin = new pg.Pool(adminConfig(name));
     admin.on("error", () => {});
-    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url"), agent: randomBytes(24).toString("base64url"), carrier: randomBytes(24).toString("base64url") };
+    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url"), agent: randomBytes(24).toString("base64url"), carrier: randomBytes(24).toString("base64url"), runner: randomBytes(24).toString("base64url") };
     let port: number;
     try {
       await migrateUp(admin, resolve(import.meta.dirname, "../migrations"));
       await provisionLogin(admin, { name: logins(name).member, memberOf: "wf_member", password: passwords.member });
       await provisionLogin(admin, { name: logins(name).agent, memberOf: "wf_agent", password: passwords.agent });
       await provisionLogin(admin, { name: logins(name).carrier, memberOf: "wf_carrier", password: passwords.carrier });
+      await provisionLogin(admin, { name: logins(name).runner, memberOf: ["wf_runner", "wf_worker", "wf_orchestrator"], password: passwords.runner });
       await provisionLogin(admin, { name: logins(name).console, memberOf: CONSOLE_ROLES, password: passwords.console });
       port = Number((await admin.query(`SHOW port`)).rows[0].port);
     } finally {
@@ -114,6 +117,9 @@ async function demo(name: string): Promise<void> {
     const consolePool = poolFor(logins(name).console, passwords.console);
     const agentPool = poolFor(logins(name).agent, passwords.agent);
     const carrierPool = poolFor(logins(name).carrier, passwords.carrier);
+    const runnerPool = poolFor(logins(name).runner, passwords.runner);
+    // Made up and thrown away with the demo: Sales hashes the leads' phone numbers with it.
+    process.env.WF_SALES_CONTACT_KEY ||= randomBytes(32).toString("hex");
 
     // WF_DEMO_PASSKEYS=1: both sites on http://localhost, the only local address a browser allows passkeys on (ADR-0054).
     const bind = process.env.WF_DEMO_PASSKEYS === "1" ? { workspace: "localhost", console: "localhost" }
@@ -179,6 +185,13 @@ async function demo(name: string): Promise<void> {
       worker.release();
     }
     await carryOnce(carrierPool);
+    // The department agents, ready to try: a made-up AI key (never sent anywhere: real AI is off) and what each works from.
+    const demoKey = `made-up-demo-key-${randomBytes(12).toString("hex")}`;
+    await store.passwordConfirmed(session, await store.myPasswordHash(session), "ai_key", "", true);
+    const sealed = await demoFiles.sealAiKey(session, demoKey);
+    await store.aiKeySet(session, sealed.version, sealed.nonce, sealed.content, demoKey.slice(-4));
+    await seedDemoAgents(store, demoFiles, session);
+    const runner = new Runner({ pool: runnerPool, masterKeyFile, adapters: departmentAdapters(), log: (line) => console.error(line) });
     const made = await seedDemoFeedback(store, session, consolePool, company);
     await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});
     const reset = newToken();
@@ -193,6 +206,9 @@ Courier:                    ${parcels} made-up parcels: waiting, accepted, retur
 File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
                             suggestions and questions wait for the admin. It runs every 3 seconds.
 Outcome:                    1 made-up result from the Front desk, carried by Dash, who looks every 3 seconds
+Department agents:          Finance, Sales, Reports and Front desk are set up with made-up files. As admin,
+                            open a department, "Ask for work": the result arrives in Outcome in a few seconds,
+                            marked "Test result made without real AI".
 Feedback and payments:      ${made.feedback} made-up feedback items and ${made.payments} made-up payments
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
@@ -217,6 +233,7 @@ Ready.`);
       busy = true;
       sorting = sortOnce(agentPool, { log: (line) => console.error(line) })
         .then(async () => {
+          await runner.runOnce();
           await makeRegular(carrierPool);
           await carryOnce(carrierPool, { log: (line) => console.error(line) });
         })

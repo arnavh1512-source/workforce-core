@@ -109,7 +109,7 @@ export function panel(me: Me, p: AgentPanel, list: Suggestion[]): Safe {
     : html`${post(me, `/d/${slug}/agents/filing`, html`<input type="hidden" name="on" value="${p.filing ? "no" : "yes"}"><button>${p.filing ? "Withdraw: ask every time" : "Allow filing without asking"}</button>`)}
       ${post(me, `/d/${slug}/agents/question-limit`, html`<label>Questions a day <input type="number" name="limit" value="${p.questionLimit}" min="0" max="100" required></label><button>Save</button>`)}`;
   return html`<section class="agents"><h2>Agents</h2>
-    <p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${p.working ? `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}` : "No agent is working right now"}.</p>
+    <p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${p.working ? `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}` : "The File Sorter is not looking at any file right now"}.</p>
     <h3>Suggestions waiting</h3>${suggestionCards(me, waiting, `/d/${slug}`)}
     <h3>Standing permissions</h3>
     <p>File Sorter may file into ${p.department.name} without asking when it is sure and nothing is missing: <strong>${p.filing ? "Yes" : "No"}</strong>. It never sends to another department or deletes without asking.</p>${admin}</section>`;

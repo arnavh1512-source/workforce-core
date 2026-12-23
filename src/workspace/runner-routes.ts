@@ -34,7 +34,12 @@ export function runnerRoutes(site: RunnerSite): void {
   };
   on("GET", "/ai-key", keyPage);
   on("POST", "/ai-key/open", (c) => keyForm(c));
+  const admin = (c: RunnerCtx) => {
+    // The database refuses anyone else too; this is so that nothing they sent is read or repeated back.
+    if (!c.me.isAdmin) throw Object.assign(new Error("admins only"), { code: "WF152" });
+  };
   on("POST", "/ai-key/set", async (c) => {
+    admin(c);
     if (!site.files) throw new BadRequest("no master key");
     const key = (first(c.form, "ai_key") ?? "").trim();
     // Never echoed: a refused or interrupted key is typed again.
@@ -70,6 +75,7 @@ export function runnerRoutes(site: RunnerSite): void {
   on("GET", `/d/${DEPARTMENT}/agent`, (c) => setup(c));
   on("POST", `/d/${DEPARTMENT}/agent`, async (c) => {
     const slug = c.params[0] as AgentDepartment;
+    admin(c);
     const info = (first(c.form, "info") ?? "").replaceAll("\u0000", "").replaceAll("\r\n", "\n").trim();
     if (info) {
       try {

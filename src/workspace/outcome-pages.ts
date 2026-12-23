@@ -2,6 +2,7 @@ import { csrfField, html, table, type Safe } from "../console/html.ts";
 import { draftText, masked, toDocument, toText } from "./export/document.ts";
 import { pdfCan } from "./export/pdf.ts";
 import type { AskLine, Evidence, Me, OutcomeFilter, OutcomePage, Result, Schedule } from "./store.ts";
+import { AGENT_DEPARTMENTS, type AgentDepartment } from "./runner-pages.ts";
 
 /**
  * The Outcome pages (ADR-0055). Everything from a result is people's or an
@@ -11,7 +12,29 @@ const t = (v: unknown) => html`<bdi>${masked(v)}</bdi>`;
 const day = (at: string) => new Date(at).toISOString().slice(0, 10);
 const KIND = { report: "Report", list: "List", text: "Text" } as const;
 const STATUS = { new: "New", accepted: "Accepted", not_right: "Not right" } as const;
-const STATE: Record<AskLine["state"], string> = { asked: "Asked", working: "Working", being_carried: "Being carried", arrived: "Arrived", sent_back: "Sent back: incomplete", cancelled: "Cancelled" };
+const STATE: Record<AskLine["state"], string> = { asked: "Asked", working: "Working", being_carried: "Being carried", arrived: "Arrived", sent_back: "Sent back: incomplete", cancelled: "Cancelled", failed: "Failed", nothing_new: "Done: nothing new to make" };
+/** Why a request waits or failed, and what to do (ADR-0057). */
+export const WHY: Record<string, string> = {
+  no_key: "Your admin must add an AI key.",
+  no_files: "Your admin must choose the files this agent works from.",
+  no_info: "Your admin must fill in what this agent works from.",
+  stopped: "Agents are stopped. It runs after they are started again.",
+  queued: "Waiting for its turn. The owner of the app runs the agents.",
+  bad_file: "A chosen file could not be read. Choose another file, then ask again.",
+  bad_info: "What the agent works from is not written as expected. Your admin can correct it, then ask again.",
+  no_data: "There was nothing usable in the chosen files. Choose other files, then ask again.",
+  no_contact_key: "The owner of the app has not finished setting up Sales. Tell them, then ask again.",
+  no_customer_key: "The export holds customer ids, which are not set up to be stored. Remove that column, or ask the owner of the app.",
+  dates: "The dates or payment words in the export can be read two ways. Upload a standard orders export, then ask again.",
+  spend_cap: "The monthly AI spending cap is reached. Ask the owner of the app to raise it, then ask again.",
+  budget: "The job would have cost more than one job may. Use smaller files, then ask again.",
+  provider: "The AI service refused or could not be reached. Ask your admin to test the AI key, then ask again.",
+  key: "The AI key could not be opened. Your admin should enter it again, then ask again.",
+  crashed: "The job stopped three times. Tell the owner of the app, then ask again.",
+  failed: "Something went wrong. Ask again; if it fails again, use Get help.",
+};
+/** Said on every result that no real AI made (ADR-0057). */
+export const STAND_IN = "Test result made without real AI";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const scheduleWhen = (s: Schedule) => (s.every === "week" ? `Every ${WEEKDAYS[s.day - 1]}` : `Day ${s.day} of every month`);
 
@@ -21,7 +44,7 @@ function askLines(me: Me, asks: AskLine[]): Safe {
   if (!asks.length) return html`<p class="empty">Nothing has been asked.</p>`;
   return table(["Asked", "Department", "What", "By", "Where it is", ""], asks.map((a) => [
     day(a.at), a.departmentName, html`${t(a.question)}${a.regular ? html` <small>(regular)</small>` : ""}`, a.by,
-    a.result ? html`<a href="/outcome/results/${a.result}">${STATE[a.state]}</a>` : STATE[a.state],
+    html`${a.result ? html`<a href="/outcome/results/${a.result}">${STATE[a.state]}</a>` : STATE[a.state]}${a.why && Object.hasOwn(WHY, a.why) ? html`<br><small>${WHY[a.why]}</small>` : ""}`,
     a.state === "asked" && (me.isAdmin || a.by === me.name) ? post(me, `/outcome/asks/${a.id}/cancel`, html`<button>Cancel</button>`) : "",
   ]));
 }
@@ -41,7 +64,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
       <button>Search</button> <a href="/outcome">Show all</a></form>
     ${table(["Arrived", "Department", "Kind", "Result", "State"], page.results.map((r) => [
       day(r.arrivedAt), r.departmentName, KIND[r.kind],
-      html`<a href="/outcome/results/${r.id}">${t(r.title)}</a><br><small>${t(r.answer)}</small>${r.adminsOnly ? html`<br><small>Company admins only</small>` : ""}`,
+      html`${r.standIn ? html`<strong class="warn">${STAND_IN}</strong><br>` : ""}<a href="/outcome/results/${r.id}">${t(r.title)}</a><br><small>${t(r.answer)}</small>${r.adminsOnly ? html`<br><small>Company admins only</small>` : ""}`,
       `${STATUS[r.status]}${r.changed ? ", changed" : ""}`,
     ]))}
     ${page.more && last ? html`<p><a href="/outcome?${new URLSearchParams([...keep, ["before", last.id]]).toString()}">Older results</a></p>` : ""}
@@ -58,7 +81,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): 
   const standing = r.history.find((h) => (h.action === "accepted" || h.action === "changed" || h.action === "not_right") && h.undoneBy === null);
   const formats: Array<[string, string]> = [...(pdfCan(toDocument(r)) ? ([["pdf", "PDF"]] as Array<[string, string]>) : []), ["docx", "Word"], ...(r.table ? ([["xlsx", "Excel"]] as Array<[string, string]>) : [])];
   const original = (label: string, was: string, changed: boolean) => (changed ? html`<details><summary>${label}, as the agent wrote it</summary><pre>${masked(was)}</pre></details>` : "");
-  return html`${notice ?? ""}<p>${r.departmentName} · ${KIND[r.kind]} · made by ${r.agent} (${r.level}-level job) on ${day(r.madeAt)} · arrived ${day(r.arrivedAt)} · <strong>${STATUS[r.status]}</strong>${r.decidedBy ? ` by ${r.decidedBy}` : ""}. Advice: you decide.${r.adminsOnly ? " Company admins only." : ""}</p>
+  return html`${notice ?? ""}${r.standIn ? html`<h2 class="warn" style="font-size:1.8rem">${STAND_IN}</h2>` : ""}<p>${r.departmentName} · ${KIND[r.kind]} · made by ${r.agent} (${r.level}-level job) on ${day(r.madeAt)} · arrived ${day(r.arrivedAt)} · <strong>${STATUS[r.status]}</strong>${r.decidedBy ? ` by ${r.decidedBy}` : ""}. Advice: you decide.${r.adminsOnly ? " Company admins only." : ""}</p>
     <h2>Answer</h2><p>${t(answer)}</p>${original("Answer", r.answer, r.edited?.answer !== undefined)}
     <h2>What this can save</h2><p>${t(r.saving)}</p>
     <h2>Next step</h2><p>${t(next)}</p>${original("Next step", r.nextStep, r.edited?.nextStep !== undefined)}
@@ -66,7 +89,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): 
     ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections).map((s) => html`<h2>${masked(s.heading)}</h2><pre>${masked(s.text)}</pre>`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
     <h2>Evidence</h2><ul>${r.sources.map((s, i) => html`<li><a href="${at}/evidence/${i}">${t(s.label)}</a></li>`)}</ul>
-    <h2>Your decision</h2><p>
+    <h2>Your decision</h2><p><small>Accept records that you checked it. It never sends anything: no email, message or payment channel is connected.</small></p><p>
       ${r.status === "new" ? post(me, `${at}/accept`, html`<button>Accept</button>`) : ""}
       ${standing ? post(me, `/outcome/changes/${standing.id}/undo`, html`<button>Undo: ${HISTORY[standing.action]}</button>`) : ""}</p>
     ${r.status !== "not_right" ? html`<details><summary>Change it</summary><form method="post" action="${at}/change">${csrfField(me.csrf)}
@@ -82,7 +105,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): 
 }
 
 export function copyPage(r: Result): Safe {
-  return html`<p>Click in the box, select all, and copy.</p>
+  return html`${r.standIn ? html`<h2 class="warn">${STAND_IN}</h2>` : ""}<p>Click in the box, select all, and copy.</p>
     ${r.kind === "text" ? html`<label>The text alone <textarea readonly rows="12" cols="90">${draftText(r)}</textarea></label>` : ""}
     <label>The whole result <textarea readonly rows="24" cols="90">${toText(r)}</textarea></label>
     <p><a href="/outcome/results/${r.id}">Back to the result</a></p>`;
@@ -99,7 +122,10 @@ export function evidencePage(id: string, e: Evidence): Safe {
 }
 
 export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe): Safe {
-  return html`${notice ?? ""}<p>Say what you want done. It shows below as asked, working, being carried and arrived, and arrives in Outcome. It waits as "Asked" until an agent for ${department.name} takes it.</p>
+  const connected = Object.hasOwn(AGENT_DEPARTMENTS, department.slug) ? AGENT_DEPARTMENTS[department.slug as AgentDepartment] : null;
+  return html`${notice ?? ""}<p>Say what you want done. It shows below as asked, working, being carried and arrived, and arrives in Outcome.</p>
+    ${connected ? html`<p>${connected.does} <a href="/d/${department.slug}/agent">What it works from</a></p>`
+      : html`<p class="warn">No agent is connected for ${department.name} yet. A request stays "Asked".</p>`}
     <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000"></textarea></label><button>Ask for work</button></form>
     <h2>Asked for</h2>${askLines(me, asks)}
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
@@ -110,4 +136,4 @@ export function askPage(me: Me, department: { slug: string; name: string }, asks
 }
 
 /** On each department's page. */
-export const departmentLinks = (slug: string): Safe => html`<p><a href="/d/${slug}/ask">Ask for work</a> · <a href="/outcome?department=${slug}">Finished work</a></p>`;
+export const departmentLinks = (slug: string): Safe => html`<p><a href="/d/${slug}/ask">Ask for work</a> · <a href="/outcome?department=${slug}">Finished work</a>${Object.hasOwn(AGENT_DEPARTMENTS, slug) ? html` · <a href="/d/${slug}/agent">The agent</a>` : ""}</p>`;

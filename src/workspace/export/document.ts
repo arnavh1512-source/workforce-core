@@ -23,6 +23,8 @@ export type ResultData = {
   sections: Array<{ heading: string; text: string }>;
   table: { columns: unknown[]; rows: unknown[][] } | null;
   edited: { answer?: string; nextStep?: string; text?: string } | null;
+  /** Made without real AI (ADR-0057): the document says so first, in its title and its advice line. */
+  standIn?: boolean;
 };
 export type Document = {
   title: string;
@@ -51,7 +53,7 @@ export function toDocument(r: ResultData): Document {
     { heading: "Evidence", text: r.sources.map((s) => `- ${s.label}`).join("\n") },
   ].map((s) => ({ heading: masked(s.heading), text: masked(s.text) }));
   return {
-    title: masked(r.title),
+    title: masked(r.standIn ? `TEST RESULT MADE WITHOUT REAL AI: ${r.title}` : r.title),
     advice: adviceLine(r),
     sections,
     table: r.table ? { columns: r.table.columns.map(masked), rows: r.table.rows.map((row) => row.map(masked)) } : null,

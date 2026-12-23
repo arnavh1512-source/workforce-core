@@ -59,3 +59,19 @@ export async function seedDemoInbox(files: WorkspaceFiles, session: string): Pro
   for (const [name, content] of samples) await files.addToInbox(session, "sales", name, Buffer.from(content));
   return samples.length;
 }
+
+/** What the four department agents work from in the demo: all made up. */
+export async function seedDemoAgents(store: WorkspaceStore, files: WorkspaceFiles, session: string): Promise<void> {
+  const add = (department: string, name: string, content: string) => files.add(session, department, name, Buffer.from(content));
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const bank = ["Date,Narration,Withdrawal,Deposit,Balance", ...Array.from({ length: 90 }, (_, i) => `${day(90 - i)},${i % 30 === 5 ? "Rent" : "Card sales"},${i % 30 === 5 ? "40000.00" : ""},${i % 30 === 5 ? "" : "3000.00"},`)];
+  await store.runnerSetupSet(session, "finance", [await add("finance", "demo bank statement.csv", bank.join("\n"))], "", "cafe");
+  const orders = ["Name,Created at,Total,Subtotal,Discount Amount,Payment Method,Financial Status,Lineitem name,Lineitem quantity,Lineitem price",
+    ...Array.from({ length: 21 }, (_, i) => `#${1001 + i},${day(21 - i)} 12:00:00 +0530,${500 + i}.00,${500 + i}.00,0.00,Razorpay,paid,Made-up tea,1,${500 + i}.00`)];
+  await store.runnerSetupSet(session, "reports", [await add("reports", "demo orders export.csv", orders.join("\n"))], "", "");
+  const leads = "Name,City,Category\nMade-up Smile Clinic,Ahmedabad,clinic\nMade-up Chai Corner,Ahmedabad,cafe\n";
+  await store.runnerSetupSet(session, "sales", [await add("sales", "demo lead list.csv", leads)],
+    "Name: Asha\nBusiness: Asha Web Studio\nCity: Ahmedabad\nService: a one-page website for your business | 15000", "");
+  await store.runnerSetupSet(session, "front_desk", [],
+    "Business: Made-up Chai Corner\nKind: cafe\nAddress: 1 Made-up Road, Ahmedabad\nOpen: mon tue wed thu fri sat 09:00-18:00\nService: Masala chai | 40\nA person answers: 10 to 6\nEmergency: call 112", "");
+}
