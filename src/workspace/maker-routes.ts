@@ -57,7 +57,11 @@ export function makerRoutes(site: MakerSite): void {
     site.redirect(c.res, `/maker/r/${await store.saveAgentRequest(c.session, null, form(c))}`);
   });
   on("POST", "/maker/propose", async (c) => {
-    site.redirect(c.res, `/maker/r/${await store.proposeAgent(c.session, form(c))}`);
+    const asked = form(c);
+    const mine = new Set(c.me.departments.map((d) => d.slug));
+    if ([...asked.departments, ...asked.rights.readFiles].some((d) => !mine.has(d))) return site.show(c, "Not done", html`<p class="warn">You can only propose an agent for your own departments.</p><p><a href="/maker">Back to our agents</a></p>`, 403);
+    if (!(asked.spec.name ?? "").trim()) return site.show(c, "Not done", html`<p class="warn">Give the agent a name. Nothing was sent.</p><p><a href="/maker/new">Back to the form</a></p>`, 400);
+    site.redirect(c.res, `/maker/r/${await store.proposeAgent(c.session, asked)}`);
   });
   on("GET", `/maker/r/${UUID}`, (c) => request(c, c.params[0]!));
   on("POST", `/maker/r/${UUID}/save`, async (c) => {

@@ -78,3 +78,11 @@ describe("a waived fee", () => {
     expect(String(requestPage(me, me.departments, request({ quote })))).toContain("\u20b90.00 (the setup fee was waived)");
   });
 });
+
+describe("proposing an agent", () => {
+  it("does not ask the person who cannot answer", () => {
+    const r = request({ state: "proposed", stage: "proposed to your admin" });
+    expect(String(requestPage(me, me.departments, r))).not.toContain("The Agent Maker asks");
+    expect(String(requestPage({ ...me, isAdmin: true }, me.departments, r))).toContain("The Agent Maker asks");
+  });
+});

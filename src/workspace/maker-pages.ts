@@ -20,7 +20,7 @@ export function requestForm(me: Me, departments: Departments, action: string, bu
   const all = departments.map((d): [string, string] => [d.slug, d.name]);
   const may = Object.keys(ACTIONS).filter((k) => r?.rights[k as keyof typeof ACTIONS]);
   return post(me, action, html`<p class="warn">${SHARED}</p>
-    <label>Name of the agent <input type="text" name="name" maxlength="60" value="${s.name ?? ""}"></label>
+    <label>Name of the agent <input type="text" name="name" required maxlength="60" value="${s.name ?? ""}"></label>
     ${area("purpose", "What is it for?", s.purpose)}${select("type", "What kind of work is it?", TYPES, s.type)}
     ${area("trigger", "What starts it?", s.trigger)}${area("steps", "The steps it should follow", s.steps)}${area("never", "What it must never do", s.never)}
     ${boxes("department", "Which departments is it for?", all, r?.departments ?? [])}
@@ -77,7 +77,7 @@ function agentBlock(me: Me, departments: Departments, r: AgentRequest): Safe | s
 
 export function requestPage(me: Me, departments: Departments, r: AgentRequest, notice?: Safe): Safe {
   const editing = r.state === "draft" || r.state === "proposed";
-  const ask = questions(r);
+  const ask = me.isAdmin ? questions(r) : []; // only an admin can answer them
   const summary = html`<h2>This is what I understood</h2><ul>${understood(r, nameIn(departments)).map((l) => html`<li><bdi>${l}</bdi></li>`)}</ul>`;
   return html`${notice ?? ""}<p><a href="/maker">Back to our agents</a> · <strong>${r.stage}</strong></p>
     ${editing && ask.length ? html`<div class="note"><p><strong>The Agent Maker asks:</strong></p><ol>${ask.map((q) => html`<li>${q}</li>`)}</ol></div>` : ""}
