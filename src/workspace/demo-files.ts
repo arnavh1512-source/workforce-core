@@ -42,3 +42,20 @@ export async function seedDemoParcels(store: WorkspaceStore, files: WorkspaceFil
   await store.withdrawParcel(session, await store.sendRequest(session, "front_desk", "it", "Printer is offline", "Fixed itself (made up)."));
   return 6;
 }
+
+/**
+ * Made-up files for the File Sorter, dropped into the Sales Inbox: one it is sure
+ * of, one for another department, one it is unsure of, one with something missing
+ * and one it cannot read.
+ */
+export async function seedDemoInbox(files: WorkspaceFiles, session: string): Promise<number> {
+  const samples: Array<[string, string]> = [
+    ["new prices.csv", "Price List (made up)\nitem,unit price,MRP\nStarter pack,999,1199\nTeam pack,4999,5499\n"],
+    ["scan0042.txt", "TAX INVOICE (made up)\nInvoice No: DEMO-42\nDate: 2026-11-03\nBill To: Demo Traders\nGSTIN 24ABCDE1234F1Z5\nCGST 9% 90 SGST 9% 90\nGrand Total 1180\n"],
+    ["chairs.txt", "Quotation (made up)\nChairs 10 x 900\nTables 2 x 2500\n"],
+    ["bill from printer.txt", "TAX INVOICE (made up)\nInvoice No: P-7\nCGST 45 SGST 45\nTotal payable 590\n"],
+    ["shop photo scan.pdf", "%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n% a made-up scanned page with no text\n"],
+  ];
+  for (const [name, content] of samples) await files.addToInbox(session, "sales", name, Buffer.from(content));
+  return samples.length;
+}

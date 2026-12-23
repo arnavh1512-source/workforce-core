@@ -8,10 +8,11 @@ import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
 import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
-import { seedDemoFiles, seedDemoParcels } from "../src/workspace/demo-files.ts";
+import { seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
 import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
+import { sortOnce } from "../src/workspace/sorter.ts";
 import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
 import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
@@ -31,7 +32,7 @@ import { domainPages } from "./pages.ts";
  */
 const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
 const MARK = "throwaway database made by pnpm workspace:demo";
-const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c` });
+const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c`, agent: `${db}_a` });
 
 class Refused extends Error {}
 
@@ -86,11 +87,12 @@ async function demo(name: string): Promise<void> {
   try {
     const admin = new pg.Pool(adminConfig(name));
     admin.on("error", () => {});
-    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url") };
+    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url"), agent: randomBytes(24).toString("base64url") };
     let port: number;
     try {
       await migrateUp(admin, resolve(import.meta.dirname, "../migrations"));
       await provisionLogin(admin, { name: logins(name).member, memberOf: "wf_member", password: passwords.member });
+      await provisionLogin(admin, { name: logins(name).agent, memberOf: "wf_agent", password: passwords.agent });
       await provisionLogin(admin, { name: logins(name).console, memberOf: CONSOLE_ROLES, password: passwords.console });
       port = Number((await admin.query(`SHOW port`)).rows[0].port);
     } finally {
@@ -106,6 +108,7 @@ async function demo(name: string): Promise<void> {
     };
     const memberPool = poolFor(logins(name).member, passwords.member);
     const consolePool = poolFor(logins(name).console, passwords.console);
+    const agentPool = poolFor(logins(name).agent, passwords.agent);
 
     const bind = platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
     // A key of its own, thrown away when the demo stops: never the real one.
@@ -153,6 +156,8 @@ async function demo(name: string): Promise<void> {
     const demoFiles = new WorkspaceFiles(memberPool, masterKeyFile);
     const seeded = await seedDemoFiles(demoFiles, session);
     const parcels = await seedDemoParcels(store, demoFiles, session);
+    const inbox = await seedDemoInbox(demoFiles, session);
+    await sortOnce(agentPool);
     const reset = newToken();
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
@@ -162,6 +167,8 @@ Workspace (company users):  ${workspaceUrl}
 Company id:                 ${company}
 Sample files:               ${seeded} made-up files, spread over the departments
 Courier:                    ${parcels} made-up parcels: waiting, accepted, returned and withdrawn
+File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
+                            suggestions and questions wait for the admin. It runs every 3 seconds.
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
   Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)
@@ -175,6 +182,20 @@ This is a throwaway database: ${name}
 Stop both sites with Ctrl-C, then remove it with:
   ${howToRemove}
 Ready.`);
+
+    // The File Sorter, as `pnpm workspace:sorter` runs it, on its own login.
+    let sorting: Promise<unknown> = Promise.resolve();
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy) return;
+      busy = true;
+      sorting = sortOnce(agentPool, { log: (line) => console.error(line) }).catch(() => {}).finally(() => (busy = false));
+    }, 3000);
+    // Cleanups run last first: the Sorter stops before its pool closes.
+    cleanups.push(async () => {
+      clearInterval(timer);
+      await sorting;
+    });
 
     let stopping = false;
     const stop = async () => {

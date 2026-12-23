@@ -43,7 +43,7 @@ const roles = async () => (await ask(`SELECT rolname FROM pg_roles WHERE rolname
 afterAll(async () => {
   for (const c of children) if (c.exitCode === null) c.kill("SIGKILL");
   for (const n of [NAME, PLAIN]) await adminQuery(`DROP DATABASE IF EXISTS ${n} WITH (FORCE)`);
-  for (const r of [`${NAME}_m`, `${NAME}_c`]) await adminQuery(`DROP ROLE IF EXISTS ${r}`);
+  for (const r of [`${NAME}_m`, `${NAME}_c`, `${NAME}_a`]) await adminQuery(`DROP ROLE IF EXISTS ${r}`);
 });
 
 async function browse(url: string, jar: Map<string, string>, fields?: Record<string, string>) {
@@ -96,6 +96,15 @@ describe("the workspace demo", () => {
     expect((await sara("/d/sales/courier")).text).toContain("Sales team holiday dates");
     const sent = await Promise.all(["sales", "hr", "marketing", "finance", "procurement", "front_desk"].map(async (d) => (await admin(`/d/${d}/courier?box=sent`)).text));
     for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`<td>${status}</td>`);
+
+    // The File Sorter's made-up files: sure, another department, unsure, missing and unreadable.
+    const suggestions = (await admin("/suggestions")).text;
+    expect(suggestions).toContain("File into Sales");
+    expect(suggestions).toContain("Send to Invoices by Courier");
+    const questions = (await admin("/questions")).text;
+    for (const part of ["It may be a Quotation", "did not find a GST number", "scanned pages are not read yet"]) expect(questions, part).toContain(part);
+    expect((await admin("/drop")).text).toContain("bill from printer.txt");
+    expect((await sara("/drop")).text).not.toContain("bill from printer.txt");
 
     const operator = new ConsoleClient(/Operator console: +(http:\S+)/.exec(text)![1]!);
     expect(await operator.login("operator", /username operator +password (\S+)/.exec(text)![1]!)).toBe(303);
