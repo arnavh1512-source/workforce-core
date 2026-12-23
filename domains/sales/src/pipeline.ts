@@ -5,6 +5,7 @@ import { buildDefinition, type AgentDefinition } from "../../../src/agents/loade
 import { selectModel } from "../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../src/agents/runtime.ts";
 import { spendMeter, type SpendStore } from "../../../src/quality/spend.ts";
+import { isStoppedError, readStopped } from "../../../src/core/stop.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../src/providers/types.ts";
 import { ToolGateway, type ToolSession } from "../../../src/tools/gateway.ts";
@@ -95,6 +96,8 @@ export type LeadOutcome =
   | { leadId: string; outcome: "busy" | "blocked" }
   /** The monthly cap refused a call; the lead is left as it was for a person to run again. */
   | { leadId: string; outcome: "spend_cap"; detail: string }
+  /** "Stop everything" (ADR-0051): the lead is left as it was, to be run again. */
+  | { leadId: string; outcome: "stopped" }
   | { leadId: string; outcome: "scored_low"; score: number }
   | { leadId: string; outcome: "drafted" | "needs_owner"; score: number; drafts: Array<{ id: string; version: number; checks: CheckResult[] }>; review: string[] }
   | { leadId: string; outcome: "failed"; step: Role; detail: string };
@@ -133,15 +136,20 @@ export class SalesPipeline {
     if (this.tripped) throw this.tripped;
     return new ToolGateway(this.d.registry, this.d.audit).openSession(
       { agentId: def.id, projectId: this.d.project, objectiveId: `sales:${this.d.project}`, taskId: `sales:${role}:${leadId}`, grantedPermissions: new Set(def.permissions), quarantined: false },
-      def.tools, def.outputSchema, { services: this.d.services, honeytokens: this.d.honeytokens },
+      def.tools, def.outputSchema, { services: { ...this.d.services, stopped: () => this.stopped() }, honeytokens: this.d.honeytokens },
     );
+  }
+
+  /** ADR-0051: asked before every tool call and model call; an error counts as stopped. */
+  private stopped(): Promise<boolean> {
+    return readStopped(this.d.spend.stopped && (() => this.d.spend.stopped!(this.d.project)));
   }
 
   /** A model role: run the agent; its output is untrusted whenever it read untrusted content. */
   private async agent(role: Role, leadId: string, input: unknown): Promise<{ ok: true; output: unknown } | { ok: false; detail: string }> {
     const def = this.d.definitions[role];
     const session = this.session(role, leadId);
-    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session, model: selectModel(def), prices: this.prices, honeytokens: this.d.honeytokens, meter: spendMeter(this.d.spend, { projectId: this.d.project, agent: def.id, correlation: `sales:${role}:${leadId}:${randomUUID()}` }) });
+    const r = await runAgent({ definition: def, input, provider: this.d.providerFor(role), session, model: selectModel(def), prices: this.prices, honeytokens: this.d.honeytokens, stopped: () => this.stopped(), meter: spendMeter(this.d.spend, { projectId: this.d.project, agent: def.id, correlation: `sales:${role}:${leadId}:${randomUUID()}` }) });
     if (r.status === "spend_cap") this.capped = r.detail;
     await this.stopIfTripped(session, "detail" in r ? String(r.detail) : "");
     return r.status === "submitted" ? { ok: true, output: r.output } : { ok: false, detail: `${r.status}${"detail" in r ? `: ${r.detail}` : ""}` };
@@ -192,12 +200,24 @@ export class SalesPipeline {
 
   /** One owner per lead: another worker holding it means "busy", never a second pass. */
   private async owned(leadId: string): Promise<LeadOutcome> {
-    const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, this.leadTtl("researcher", "drafter", "reviewer"));
+    if (await this.stopped()) return { leadId, outcome: "stopped" };
+    let fence: string | null;
+    try {
+      fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, this.leadTtl("researcher", "drafter", "reviewer"));
+    } catch (err) {
+      if (isStoppedError(err)) return { leadId, outcome: "stopped" };
+      throw err;
+    }
     if (fence === null) return { leadId, outcome: "busy" };
     try {
       if (this.capped) return { leadId, outcome: "spend_cap", detail: this.capped };
       const out = await this.process(leadId);
+      // Whatever a stop interrupted is reported as stopped, not as a failure.
+      if (out.outcome === "failed" && (await this.stopped())) return { leadId, outcome: "stopped" };
       return out.outcome === "failed" && this.capped ? { leadId, outcome: "spend_cap", detail: this.capped } : out;
+    } catch (err) {
+      if (isStoppedError(err) || (await this.stopped())) return { leadId, outcome: "stopped" };
+      throw err;
     } finally {
       await this.d.ownership.ownRelease(LEAD_SCOPE, this.d.project, leadId, this.d.owner, fence);
     }
@@ -265,6 +285,10 @@ export class SalesPipeline {
     for (const leadId of leadIds) {
       if (this.capped) {
         out.push({ leadId, planned: null, why: this.capped });
+        continue;
+      }
+      if (await this.stopped()) {
+        out.push({ leadId, planned: null, why: "agents are stopped" });
         continue;
       }
       const fence = await this.d.ownership.ownClaim(LEAD_SCOPE, this.d.project, leadId, this.d.owner, this.leadTtl("followup-planner"));

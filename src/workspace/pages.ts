@@ -1,7 +1,7 @@
 import { uploadForm } from "./agent-pages.ts";
 import { agentBar, agentCards, AGENT_STYLE } from "./key-agents.ts";
 import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
-import type { AgentCounts, Change, Department, Me, Notice, Person, State } from "./store.ts";
+import type { AgentCounts, Change, Department, Me, Notice, Person, State, StopStatus } from "./store.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
@@ -11,7 +11,7 @@ export const STYLE = `${CSS}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
-const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"]] as NavItem[]) : [])];
+const nav = (me: Me): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */
@@ -19,8 +19,27 @@ const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page until dismissed. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe =>
   html`${list.map((n) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
-export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null) =>
-  layout(title, html`${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me), top: agentBar(counts) });
+const minute = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+/** ADR-0051: on every page while agents are stopped. `null`: the switch could not be read, which counts as stopped. */
+export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
+  if (s && !s.stopped) return "";
+  if (!s) return html`<div class="warn stopped"><p><strong>Whether agents are stopped cannot be checked.</strong> Until it can, they do nothing.</p></div>`;
+  return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? "The app's owner" : "A company admin"} stopped them${s.at ? html` on ${minute(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
+    ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
+}
+export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "") =>
+  layout(title, html`${stop}${notices(me, list)}${body}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me), top: agentBar(counts) });
+
+/** A company admin's switch for their own company. */
+export function stopPage(me: Me, s: StopStatus, notice?: Safe): Safe {
+  return html`${notice ?? ""}<p>Stopping takes effect at once for your company: no new job is taken, no AI model is called, no tool runs and nothing is sent. What is under way waits where it is. People can still sign in and work by hand. It is written in Changes, and every admin is told.</p>
+    ${s.byCompany
+      ? html`<h2>Start again</h2>${s.byOwner ? html`<p class="warn">The app's owner has also stopped agents. Ending your stop does not start them.</p>` : ""}
+        <form method="post" action="/stop/start">${csrfField(me.csrf)}<label>Note <input type="text" name="note" maxlength="500"></label>
+        <label><input type="checkbox" name="confirm" value="yes" required> Yes, let the agents carry on</label><button>Start agents again</button></form>`
+      : html`${s.byOwner ? html`<p class="warn">The app's owner stopped the agents. Only the owner can start them again. You can add your own stop, which stays until a company admin ends it.</p>` : ""}
+        <h2>Stop our agents</h2><form method="post" action="/stop">${csrfField(me.csrf)}<label>Why <input type="text" name="reason" required maxlength="500"></label><button>Stop agents</button></form>`}`;
+}
 
 const formField = (token: string) => html`<input type="hidden" name="form_token" value="${token}">`;
 
@@ -97,6 +116,7 @@ const WHAT: Record<string, string> = {
   viewed_parcel: "Opened a Courier parcel of a department they are not in",
   owner_reset_link_made: "The app's owner made a password reset link", notice_dismissed: "Dismissed a password reset notice",
   agent_permission_on: "Allowed filing without asking", agent_permission_off: "Withdrew filing without asking", question_limit: "Changed the daily limit of questions",
+  agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
 
@@ -112,6 +132,7 @@ function words(s: State | null, names: Map<string, string>): string {
   if (s.parcel !== undefined) out.push(`parcel ${s.parcel}`);
   if (s.agent !== undefined) out.push(`agent: ${s.agent}`);
   if (s.limit !== undefined) out.push(`${s.limit} questions a day`);
+  if (s.reason) out.push(`reason: ${s.reason}`);
   return out.join("; ") || "-";
 }
 

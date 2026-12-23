@@ -14,6 +14,7 @@ import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.t
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
 import { RefusalLog } from "../../../../src/console/refusals.ts";
+import { stopBanner, stopPages } from "../../../../src/console/stop-pages.ts";
 import type { ContactSecret } from "../../../../src/core/keyed-hash.ts";
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
 import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
@@ -54,7 +55,7 @@ export type ConsoleOptions = {
   pages?: DomainPages[];
 };
 
-type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[] };
+type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[]; stopped?: Safe | null };
 type Handler = (c: Ctx) => Promise<void>;
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -121,6 +122,8 @@ export class ConsoleServer {
 
   constructor(o: ConsoleOptions) {
     this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
+    // ADR-0051: the stop switch is part of every console, whichever domains it hosts.
+    this.o.pages = [stopPages(this.o.pool, { clients: () => this.o.clients.all().map((c) => c.id) }), ...this.o.pages];
     this.refusals = new RefusalLog((action, address, detail) => db.audit(this.o.pool, "-", action, address, detail), { now: () => this.o.now().getTime() });
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
@@ -185,7 +188,7 @@ export class ConsoleServer {
     res.end(body);
   }
   private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number } = {}): void {
-    this.send(c.res, status, layout(title, body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, ...extra }));
+    this.send(c.res, status, layout(title, c.stopped ? html`${c.stopped}${body}` : body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, ...extra }));
   }
   private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
     res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...headers });
@@ -232,6 +235,8 @@ export class ConsoleServer {
           await db.audit(this.o.pool, session.username, "csrf_rejected", url.pathname, { why: "cross-origin request" });
           return this.send(res, 403, layout("Forbidden", html`<p class="warn">Cross-origin request refused.</p>`));
         }
+        // ADR-0051: every page says so while agents are stopped.
+        c.stopped = await stopBanner(this.o.pool);
       }
       return r.handler(c);
     }

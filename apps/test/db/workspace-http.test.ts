@@ -219,6 +219,9 @@ describe("every signed-in page and action, against other companies and other peo
     enable: { path: `/people/${sam.id}/enable`, adminOnly: true, foreign: `/people/${bSid.id}/enable` },
     link: { path: `/people/${sam.id}/link`, adminOnly: true, foreign: `/people/${bSid.id}/link` },
     "GET ^\\/changes$": { path: "/changes", adminOnly: true },
+    "GET ^\\/stop$": { path: "/stop", adminOnly: true },
+    "POST ^\\/stop$": { path: "/stop", fields: [["reason", "why"]], adminOnly: true },
+    "POST ^\\/stop\\/start$": { path: "/stop/start", fields: [["confirm", "yes"]], adminOnly: true },
     "POST ^\\/changes\\/(\\d{1,15})\\/undo$": { path: "/changes/1/undo", adminOnly: true, foreign: "/changes/BETA/undo" },
     "POST ^\\/notices\\/(\\d{1,15})\\/dismiss$": { path: "/notices/1/dismiss" },
   });

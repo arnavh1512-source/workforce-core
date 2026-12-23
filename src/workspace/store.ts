@@ -27,6 +27,7 @@ export type Parcel = ParcelFacts & { from: Department; to: Department; file: { n
 export type Courier = { department: Department; parcels: ParcelRow[]; more: boolean };
 export type Activity = { at: string; action: string; title: string | null; file: string | null; parcel: string | null; by: string };
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
+export type StopStatus = { stopped: boolean; byOwner: boolean; byCompany: boolean; at: string | null; reason: string | null };
 export type Notice = { id: number; at: string; kind: string; text: string; department: string | null };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
@@ -71,6 +72,11 @@ export class WorkspaceStore {
   dismissNotice = (session: string, notice: number) => this.call<void>("ws_dismiss_notice", tokenHash(session), notice);
   listChanges = (session: string, before: number | null) => this.call<Change[]>("ws_list_changes", tokenHash(session), before);
   undo = (session: string, change: number) => this.call<string>("ws_undo", tokenHash(session), change);
+
+  // ---- stop everything (ADR-0051) ----
+  stopStatus = (session: string) => this.call<StopStatus>("ws_stop_status", tokenHash(session));
+  stopAgents = (session: string, reason: string) => this.call<void>("ws_stop", tokenHash(session), reason);
+  startAgents = (session: string, note: string) => this.call<void>("ws_start", tokenHash(session), note);
 
   // ---- department dashboards and the Courier (ADR-0047) ----
   dashboard = (session: string, department: string) => this.call<Dashboard>("ws_dashboard", tokenHash(session), department);

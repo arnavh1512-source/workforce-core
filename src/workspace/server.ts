@@ -55,6 +55,11 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF157: [409, "Cannot undo", "Nothing was changed: the person has changed since, or this change was already undone or has no undo."],
   WF158: [409, "Nothing done", "That is not possible as things stand now, or nothing would change. Reload the page."],
   WF159: [409, "Not done", "The history cannot be changed."],
+  WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
+  WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
+  WF192: [409, "Already stopped", "Your company's agents are already stopped."],
+  WF193: [403, "Not allowed", "The app's owner stopped the agents. Only the owner can start them again."],
+  WF194: [400, "Say why", "Say why, in 1 to 500 characters. Nothing was changed."],
 };
 
 const isLoopback = (host: string) => {
@@ -148,7 +153,12 @@ export class WorkspaceServer {
   }
   /** Every signed-in page carries the person's notices, read as it is made. */
   private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session)));
+    // ADR-0051: every page says so while agents are stopped, and when that cannot be read.
+    const stop = await this.store.stopStatus(c.session).catch((err) => {
+      if ((err as { code?: string }).code === "WF150") throw err;
+      return null;
+    });
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop)));
   }
   private cookie(name: string, value: string, maxAge: number): string {
     return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
@@ -407,6 +417,21 @@ export class WorkspaceServer {
       const purpose = await this.store.newLink(c.session, c.params[0]!, invite);
       const email = (await this.store.listUsers(c.session)).find((p) => p.id === c.params[0])?.email ?? "them";
       await people(c, view.linkNotice(`${this.base}/invite/${invite}`, purpose, email));
+    });
+
+    const stopping = async (c: SignedCtx, notice?: Safe, status = 200) => {
+      if (!c.me.isAdmin) return this.plain(c.res, 403, "Not allowed", "Only a company admin may do this.");
+      await this.show(c, "Stop agents", view.stopPage(c.me, await this.store.stopStatus(c.session), notice), status);
+    };
+    on("GET", /^\/stop$/, (c) => stopping(c));
+    on("POST", /^\/stop$/, async (c) => {
+      await this.store.stopAgents(c.session, first(c.form, "reason") ?? "");
+      this.redirect(c.res, "/stop");
+    });
+    on("POST", /^\/stop\/start$/, async (c) => {
+      if (first(c.form, "confirm") !== "yes") return stopping(c, html`<p class="warn">Tick the box to confirm. Nothing was started.</p>`, 400);
+      await this.store.startAgents(c.session, first(c.form, "note") ?? "");
+      this.redirect(c.res, "/stop");
     });
 
     on("GET", /^\/changes$/, async (c) => {

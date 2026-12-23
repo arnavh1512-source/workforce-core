@@ -3,6 +3,7 @@ import type { AgentDefinition } from "../../../src/agents/loader.ts";
 import { selectModel } from "../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../src/agents/runtime.ts";
 import { spendMeter, type SpendStore } from "../../../src/quality/spend.ts";
+import { isStoppedError, readStopped, StoppedError } from "../../../src/core/stop.ts";
 import { trippedWhere, type HoneytokenGuard } from "../../../src/core/honeytokens.ts";
 import type { PriceTable } from "../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../src/providers/types.ts";
@@ -65,6 +66,8 @@ export type ResponderDeps = {
 
 export type Outcome =
   | { kind: "busy" }
+  /** "Stop everything" (ADR-0051): nothing was sent; the conversation waits for a person. */
+  | { kind: "stopped"; handoffId: string }
   | { kind: "opted_out" | "opted_in"; reply: string }
   | { kind: "ignored_opted_out" }
   | { kind: "urgent_handoff"; reply: string; handoffId: string }
@@ -86,6 +89,18 @@ export class Responder {
     this.now = d.now ?? (() => new Date());
   }
 
+  /** ADR-0051: asked before the model, every tool and every send; an error counts as stopped. */
+  private stopped(clientId: string): Promise<boolean> {
+    return readStopped(this.d.spend.stopped && (() => this.d.spend.stopped!(clientId)));
+  }
+
+  /** Nothing is sent while stopped. The message is kept and a person is asked to answer it. */
+  private halted(clientId: string, conversationId: string): Outcome {
+    const view = this.d.host.forIdentity({ projectId: clientId });
+    const h = view.handoff(conversationId, "other", "agents are stopped: nothing was sent; answer this customer yourself");
+    return { kind: "stopped", handoffId: h.id };
+  }
+
   async handle(m: { clientId: string; channel: "web_chat" | "whatsapp"; customer: string; text: string }): Promise<Outcome> {
     const view = this.d.host.forIdentity({ projectId: m.clientId });
     const conv = view.openConversation(m.channel, m.customer);
@@ -94,21 +109,38 @@ export class Responder {
     if (isOptOut(m.text)) {
       if (conv.optedOut) return { kind: "ignored_opted_out" };
       view.setOptOut(conv.id, true);
+      // The choice is recorded either way; while stopped, not even the confirmation is sent.
+      if (await this.stopped(m.clientId)) return this.halted(m.clientId, conv.id);
       await this.send(m.clientId, m.channel, conv.id, OPT_OUT_REPLY, true); // the one confirmation, then silence
       return { kind: "opted_out", reply: OPT_OUT_REPLY };
     }
     if (isOptIn(m.text) && conv.optedOut) {
       view.setOptOut(conv.id, false);
+      if (await this.stopped(m.clientId)) return this.halted(m.clientId, conv.id);
       await this.send(m.clientId, m.channel, conv.id, OPT_IN_REPLY);
       return { kind: "opted_in", reply: OPT_IN_REPLY };
     }
     // 2. Silence for a customer who opted out.
     if (conv.optedOut) return { kind: "ignored_opted_out" };
+    if (await this.stopped(m.clientId)) {
+      // Urgent symptoms go to a person as urgent, stopped or not.
+      if (isUrgent(m.text)) return { kind: "stopped", handoffId: view.handoff(conv.id, "urgent_symptoms", "urgent symptoms, and agents are stopped: nothing was sent; contact this customer now").id };
+      return this.halted(m.clientId, conv.id);
+    }
     // 3. One owner per lead.
-    const fence = await this.d.ownership.ownClaim("lead", m.clientId, conv.id, this.d.owner, Math.ceil(this.d.definition.timeoutMs / 1000) + 30);
+    let fence: string | null;
+    try {
+      fence = await this.d.ownership.ownClaim("lead", m.clientId, conv.id, this.d.owner, Math.ceil(this.d.definition.timeoutMs / 1000) + 30);
+    } catch (err) {
+      if (isStoppedError(err)) return this.halted(m.clientId, conv.id);
+      throw err;
+    }
     if (fence === null) return { kind: "busy" };
     try {
       return await this.handleOwned(m, conv.id);
+    } catch (err) {
+      if (isStoppedError(err)) return this.halted(m.clientId, conv.id);
+      throw err;
     } finally {
       await this.d.ownership.ownRelease("lead", m.clientId, conv.id, this.d.owner, fence);
     }
@@ -132,7 +164,7 @@ export class Responder {
     const def: AgentDefinition = { ...this.d.definition, instructions: prompt.text };
     const session = new ToolGateway(this.d.registry, this.d.audit).openSession(
       { agentId: def.id, projectId: m.clientId, objectiveId: `inbound:${m.clientId}`, taskId: `inbound:${conversationId}`, grantedPermissions: new Set(def.permissions), quarantined: def.quarantined },
-      def.tools, def.outputSchema, { honeytokens: this.d.honeytokens },
+      def.tools, def.outputSchema, { services: { stopped: () => this.stopped(m.clientId) } as TaskServices, honeytokens: this.d.honeytokens },
     );
     const conv = view.conversation(conversationId)!;
     const input = {
@@ -141,12 +173,13 @@ export class Responder {
       channel: m.channel,
       today: this.now().toISOString().slice(0, 10),
     };
-    const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, model: selectModel(def), prices: this.d.prices, honeytokens: this.d.honeytokens, meter: spendMeter(this.d.spend, { projectId: m.clientId, agent: def.id, correlation: `inbound:${conversationId}:${randomUUID()}` }) });
+    const run = await runAgent({ definition: def, input, provider: this.d.providerFor(def), session, stopped: () => this.stopped(m.clientId), model: selectModel(def), prices: this.d.prices, honeytokens: this.d.honeytokens, meter: spendMeter(this.d.spend, { projectId: m.clientId, agent: def.id, correlation: `inbound:${conversationId}:${randomUUID()}` }) });
     // A trip goes to a person whatever else happened, and is written down even if the customer has opted out.
     const trip = session.honeytoken;
     if (trip && trippedWhere("detail" in run ? String(run.detail) : "") === "prompt") await recordPromptTrip(this.d.audit, session, trip);
     if (trip) return this.toPerson(m, conversationId, "other", `the responder stopped: it reached a honeytoken (${trip.hint})`, [], prompt.version);
     if (optedOut()) return { kind: "ignored_opted_out" }; // STOP arrived meanwhile: nothing is booked or sent
+    if (run.status === "stopped") return this.halted(m.clientId, conversationId);
     // ADR-0045: the person is told why, so they can raise the cap.
     if (run.status === "spend_cap") return this.toPerson(m, conversationId, "other", `the responder stopped: ${run.detail}`, [], prompt.version);
     if (run.status !== "submitted") return this.toPerson(m, conversationId, "other", `the responder stopped (${run.status})`, [], prompt.version);
@@ -207,6 +240,7 @@ export class Responder {
     if (!got) throw new Error("the client's send lane stayed busy");
     try {
       if (view.conversation(conversationId)!.optedOut !== toOptedOut) return false;
+      if (await this.stopped(clientId)) throw new StoppedError();
       await this.d.channels[channel].deliver(conversationId, text, { lastCustomerAt: view.conversation(conversationId)!.lastCustomerAt, now: this.now() });
       view.addMessage(conversationId, { from: "business", text });
       return true;

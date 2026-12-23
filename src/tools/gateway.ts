@@ -4,6 +4,7 @@ import { SIGNOFFS_FOR_RISK } from "./types.ts";
 import type { CompiledSchema } from "../agents/schema.ts";
 import { validateAgainst } from "../agents/schema.ts";
 import { fingerprint } from "../core/canonical.ts";
+import { isStoppedError, readStopped } from "../core/stop.ts";
 import { SUBMIT_RESULT, type ToolRegistry } from "./registry.ts";
 import type { ActionContent, ExecutionIdentity, GatewayEvent, GatewayEventSink, OperationLedger, OutputTrust, TaskServices, ToolAdapter, ToolContext, ToolOutcome } from "./types.ts";
 
@@ -33,6 +34,8 @@ export class ToolGateway {
     return session;
   }
 }
+
+const STOPPED = "Agents are stopped, so this was not run.";
 
 /** Add-on A: how long a call waits for a busy lane, and the lease margin past the tool's timeout. */
 export const LANE_WAIT_MS = 5_000;
@@ -130,6 +133,8 @@ export class ToolSession {
     if (!tool || !this.bound.has(toolName)) {
       return this.refuse(toolName, "unknown_tool", `There is no tool named "${toolName}" available to you.`);
     }
+    // ADR-0051: no tool runs while stopped.
+    if (await readStopped(this.services?.stopped)) return this.refuse(toolName, "stopped", STOPPED);
     const missing = tool.requiredPermissions.filter((p) => !this.identity.grantedPermissions.has(p));
     if (missing.length) {
       return this.refuse(toolName, "permission_denied", `You do not have permission to use "${toolName}" (missing: ${missing.join(", ")}).`);
@@ -255,7 +260,14 @@ export class ToolSession {
       if (needsLane(tool)) {
         // Add-on A: after the ledger (a replay or an in-doubt result needs no lane), before the effect.
         const lane = this.services!.lane!;
-        const got = await lane.acquire(LANE_LEASE_MS, LANE_WAIT_MS);
+        let got: { fence: string } | null;
+        try {
+          got = await lane.acquire(LANE_LEASE_MS, LANE_WAIT_MS);
+        } catch (err) {
+          // It did not run, so the ledger must not say it may have.
+          if (useLedger && opKey) await this.ledger!.finish(opKey, "FAILED", null, "not run").catch(() => {});
+          throw err;
+        }
         if (!got) {
           if (useLedger && opKey) await this.ledger!.finish(opKey, "FAILED", null, "lane busy: not run").catch(() => {});
           await this.emit("tool_refused", tool.name, { code: "lane_busy" });
@@ -265,6 +277,11 @@ export class ToolSession {
         // Keep the lease while the action runs; a crashed holder stops renewing and the lane frees within one lease.
         laneTimer = setInterval(() => void lane.renew(got.fence, LANE_LEASE_MS).catch(() => {}), Math.floor(LANE_LEASE_MS / 3));
         await this.emit("lane_acquired", tool.name, { fence: got.fence });
+      }
+      // A stop may have come while waiting for the lane (ADR-0051).
+      if (await readStopped(this.services?.stopped)) {
+        if (useLedger && opKey) await this.ledger!.finish(opKey, "FAILED", null, "stopped: not run").catch(() => {});
+        return this.refuse(toolName, "stopped", STOPPED);
       }
       await this.emit("tool_started", tool.name);
       let data: unknown;
@@ -293,6 +310,8 @@ export class ToolSession {
       await this.emit("tool_succeeded", tool.name);
       return { status: "ok", data, trust };
     } catch (err) {
+      // Refused by the database, or the tool stopped between two steps (ADR-0051): nothing is in doubt.
+      if (isStoppedError(err)) return this.refuse(toolName, "stopped", STOPPED);
       const timedOut = err instanceof ToolTimeout;
       const cancelled = !timedOut && options.signal?.aborted === true;
       if (cancelled && !tool.interruptible) {

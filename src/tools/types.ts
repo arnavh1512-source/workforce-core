@@ -57,6 +57,8 @@ export type ReviewRisk = "internal" | "client_facing" | "bulk_or_money";
 export const SIGNOFFS_FOR_RISK: Record<ReviewRisk, number> = { internal: 0, client_facing: 1, bulk_or_money: 2 };
 
 export type TaskServices = {
+  /** "Stop everything" (ADR-0051): true while this client's agents may not act. An error counts as true. */
+  stopped?: () => Promise<boolean>;
   artifacts?: {
     create(name: string, content: unknown): Promise<{ version: number }>;
     /** expectedVersion: the version the caller read. Rejects with a conflict if it moved. */

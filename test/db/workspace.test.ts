@@ -96,6 +96,10 @@ const SIGNED: Record<string, Signed> = {
   ws_question_limit_set: { args: () => ["sales", 5], adminOnly: true, cross: () => ["secret_lab", 5] },
   ws_agent_counts: { args: () => [] },
   ws_guide_search: { args: () => [["beta"]] },
+  // 0042: stop everything. They name no company or department: the session says whose.
+  ws_stop_status: { args: () => [] },
+  ws_stop: { args: () => ["why"], adminOnly: true },
+  ws_start: { args: () => [""], adminOnly: true },
 };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
