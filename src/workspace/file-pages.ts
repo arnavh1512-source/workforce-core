@@ -7,21 +7,21 @@ export const PREVIEW_BYTES = 200 * 1024;
 export const TEXT_KINDS: ReadonlySet<string> = new Set(["txt", "csv", "md"]);
 export const IMAGE_KINDS: ReadonlySet<string> = new Set(["png", "jpg"]);
 
-const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-const when = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+export const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+export const when = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 const name = (s: string) => html`<bdi>${s}</bdi>`;
 const post = (me: Me, action: string, inner: Safe) => html`<form class="inline" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
 const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
 const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back to ${label}</a></p>`;
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
 
-export function departmentFilesPage(me: Me, page: FilePage, query: string, notice?: Safe): Safe {
+export function departmentFilesPage(me: Me, page: FilePage, query: string, top?: Safe): Safe {
   const slug = page.department.slug;
   const rows = page.files.map((f) => [
     html`<a href="/files/${f.id}">${name(f.name)}</a>`, f.kind, size(f.size), f.addedBy, when(f.addedAt), html`<a href="/files/${f.id}/download">Download</a>`,
   ]);
   const last = page.files.at(-1);
-  return html`${notice ?? ""}<p>Original files are kept encrypted.</p>
+  return html`${top ?? ""}<p>Original files are kept encrypted.</p>
     <form method="get" action="/d/${slug}"><label>Name contains <input type="text" name="q" value="${query}" maxlength="200"></label><button>Search this department</button></form>
     ${table(["Name", "Kind", "Size", "Added by", "When", ""], rows)}
     ${page.more && last ? html`<p><a href="/d/${slug}?${new URLSearchParams({ ...(query ? { q: query } : {}), before: last.id }).toString()}">Older files</a></p>` : ""}
@@ -60,12 +60,12 @@ export function filePage(me: Me, f: FileInfo, preview: Safe | null): Safe {
     <h2>Move</h2>${others.length
       ? post(me, `/files/${f.id}/move`, html`<select name="department">${others.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select><button>Move</button>`)
       : html`<p class="empty">You are in no other department to move it to.</p>`}
-    <p>Sending a file to a department you are not in comes with the Courier.</p>
+    <p><a href="/d/${f.department}/courier/send?file=${f.id}">Send to another department</a></p>
     <h2>Copy or remove</h2>${post(me, `/files/${f.id}/duplicate`, html`<button>Duplicate</button>`)} ${post(me, `/files/${f.id}/remove`, html`<button>Remove to the bin</button>`)}
     ${back(f.department, where)}`;
 }
 
-const WHAT: Record<string, string> = { added: "Added", renamed: "Renamed", moved: "Moved", duplicated: "Made as a copy", removed: "Removed to the bin", undo: "Undid a change" };
+const WHAT: Record<string, string> = { added: "Added", renamed: "Renamed", moved: "Moved", duplicated: "Made as a copy", received: "Received from the Courier", removed: "Removed to the bin", undo: "Undid a change" };
 
 function words(me: Me, s: FileState): Safe {
   const out: Safe[] = [];

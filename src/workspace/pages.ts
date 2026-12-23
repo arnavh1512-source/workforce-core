@@ -34,9 +34,10 @@ export function setPasswordPage(action: string, token: string, who: { companyNam
       <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label><button>Save password</button></form>`;
 }
 
-export function homePage(me: Me): Safe {
+/** `waiting`: new parcels per department. */
+export function homePage(me: Me, waiting: Record<string, number> = {}): Safe {
   return html`<p>Hello ${me.name}. You are signed in at ${me.companyName}.</p><h2>Your departments</h2>
-    ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
+    ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
 }
 
 export const departmentPage = (d: Department): Safe => html`<p>This is the ${d.name} department. Files arrive here in the next step.</p><p><a href="/">Back to your departments</a></p>`;
@@ -83,6 +84,7 @@ const WHAT: Record<string, string> = {
   invite_accepted: "Accepted the invite", invite_link_made: "Made a new invite link", reset_link_made: "Made a password reset link", company_created: "Created the company",
   viewed_department: "Opened a department they are not in",
   viewed_file: "Opened a file in a department they are not in",
+  viewed_parcel: "Opened a Courier parcel of a department they are not in",
   owner_reset_link_made: "The app's owner made a password reset link", notice_dismissed: "Dismissed a password reset notice",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
@@ -96,6 +98,7 @@ function words(s: State | null, names: Map<string, string>): string {
   if (s.departments !== undefined) out.push(`departments: ${s.departments.map((d) => names.get(d) ?? d).join(", ") || "none"}`);
   if (s.department !== undefined) out.push(`department: ${names.get(s.department) ?? s.department}`);
   if (s.file !== undefined) out.push(`file ${s.file}`);
+  if (s.parcel !== undefined) out.push(`parcel ${s.parcel}`);
   return out.join("; ") || "-";
 }
 

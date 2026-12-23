@@ -409,7 +409,8 @@ BEGIN
 END $$;
 
 -- The top of a department's page: counts and its newest ten steps. A file's steps count only
--- from its latest arrival here; a withdrawn parcel is not the receiving department's news.
+-- from its latest arrival here, and a file now in the bin is not named; a withdrawn parcel is
+-- not the receiving department's news.
 CREATE FUNCTION wf.ws_dashboard(p_token_hash text, p_department text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
 DECLARE me wf.ws_users := wf._ws_me(p_token_hash); d wf.ws_departments;
@@ -423,7 +424,7 @@ BEGIN
     'activity', (SELECT COALESCE(jsonb_agg(jsonb_build_object('at', a.at, 'action', a.action, 'title', a.title, 'file', a.file, 'parcel', a.parcel,
                    'by', (SELECT u.display_name FROM wf.ws_users u WHERE u.id = a.who AND u.company = me.company)) ORDER BY a.at DESC), '[]')
       FROM (SELECT * FROM (
-          (SELECT c.at, c.action, f.name AS title, f.id AS file, NULL::uuid AS parcel, c.who
+          (SELECT c.at, c.action, CASE WHEN f.state = 'active' THEN f.name END AS title, f.id AS file, NULL::uuid AS parcel, c.who
              FROM wf.ws_files f JOIN wf.ws_file_changes c ON c.company = f.company AND c.file_id = f.id
             WHERE f.company = me.company AND f.department = d.slug
               AND c.id >= (SELECT max(m.id) FROM wf.ws_file_changes m WHERE m.file_id = f.id AND m.after->>'department' = d.slug)

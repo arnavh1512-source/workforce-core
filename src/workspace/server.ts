@@ -310,6 +310,7 @@ export class WorkspaceServer {
   private filePages(files: WorkspaceFiles): void {
     fileRoutes({
       files,
+      store: this.store,
       on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
@@ -326,7 +327,7 @@ export class WorkspaceServer {
     const on = (method: string, path: RegExp, handler: (c: SignedCtx) => Promise<void>) => this.signed.push({ method, path, handler });
     const gone = () => this.cookie("wfw_session", "", 0);
 
-    on("GET", /^\/$/, (c) => this.show(c, "Home", view.homePage(c.me)));
+    on("GET", /^\/$/, async (c) => this.show(c, "Home", view.homePage(c.me, await this.store.parcelCounts(c.session))));
     on("POST", /^\/notices\/(\d{1,15})\/dismiss$/, async (c) => {
       await this.store.dismissNotice(c.session, Number(c.params[0]));
       this.redirect(c.res, "/");

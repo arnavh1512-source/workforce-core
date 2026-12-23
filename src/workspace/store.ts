@@ -25,7 +25,7 @@ export type ParcelStep = { id: number; at: string; action: string; by: string; n
 /** `receiver` and `isSender`: which side the person is on. `copy` (the accepted file) is for the receiving side only. */
 export type Parcel = ParcelFacts & { from: Department; to: Department; file: { name: string; kind: string; size: number } | null; receiver: boolean; isSender: boolean; copy: string | null; history: ParcelStep[] };
 export type Courier = { department: Department; parcels: ParcelRow[]; more: boolean };
-export type Activity = { at: string; action: string; title: string; file: string | null; parcel: string | null; by: string };
+export type Activity = { at: string; action: string; title: string | null; file: string | null; parcel: string | null; by: string };
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
 export type Notice = { id: number; at: string; kind: string; text: string };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };

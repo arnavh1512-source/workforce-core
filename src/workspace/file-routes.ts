@@ -4,12 +4,15 @@ import { html, type Safe } from "../console/html.ts";
 import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
 import { FileTooLarge, MAX_FILE_BYTES, type WorkspaceFiles } from "./files.ts";
-import type { Me } from "./store.ts";
+import { courierRoutes } from "./courier-routes.ts";
+import { summary } from "./courier-pages.ts";
+import type { Me, WorkspaceStore } from "./store.ts";
 
 /** The file pages of the workspace site (ADR-0043). Sign-in, origin and the form token are checked before these run. */
 export type FileCtx = { res: ServerResponse; url: URL; params: string[]; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"] };
 export type FileSite = {
   files: WorkspaceFiles;
+  store: WorkspaceStore;
   /** `upload` is the most bytes a multipart body may have. */
   on(method: "GET" | "POST", path: RegExp, handler: (c: FileCtx) => Promise<void>, upload?: number): void;
   show(c: FileCtx, title: string, body: Safe, status?: number): Promise<void>;
@@ -18,8 +21,8 @@ export type FileSite = {
   notFound(res: ServerResponse): void;
 };
 
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const SLUG = "[a-z][a-z0-9_]{1,30}";
+export const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export const SLUG = "[a-z][a-z0-9_]{1,30}";
 export const UPLOAD_LIMIT = MAX_FILE_BYTES + 64 * 1024;
 
 const REFUSED: Record<string, [status: number, text: string]> = {
@@ -30,16 +33,18 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF161: [409, "Your company has no space left for files. Nothing was added."],
   WF162: [413, "A file may be 20 MB at most."],
   WF163: [400, "The name must keep the ending that fits the file's kind, for example .pdf."],
+  WF175: [409, "That copy went back with the Courier when its acceptance was undone. Accept the parcel again to have it. Nothing was changed."],
 };
 
-const attachment = (name: string) =>
+export const attachment = (name: string) =>
   `attachment; filename="${name.replace(/[^A-Za-z0-9 ._-]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
 /** Browsers write a quote or a line break in an uploaded file's name this way. */
 const uploadedName = (s: string) => s.replace(/%22/g, '"').replace(/%0D/g, "\r").replace(/%0A/g, "\n");
-const uuidOr = (s: string | null) => (s && new RegExp(`^${UUID}$`).test(s) ? s : null);
+export const uuidOr = (s: string | null) => (s && new RegExp(`^${UUID}$`).test(s) ? s : null);
 
 export function fileRoutes(site: FileSite): void {
   const { files } = site;
+  courierRoutes(site);
   /** A refusal is shown inside the site, with the way back. */
   const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>, upload?: number) =>
     site.on(method, new RegExp(`^${path}$`), async (c) => {
@@ -49,14 +54,18 @@ export function fileRoutes(site: FileSite): void {
         const code = (err as { code?: string }).code ?? "";
         const refused = err instanceof KindRefused ? ([400, err.message] as const) : err instanceof FileTooLarge ? REFUSED.WF162 : REFUSED[code];
         if (!refused) throw err;
-        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/">Back to your departments</a></p>`, refused[0]);
+        // A move to a department one is not in: the Courier sends it there instead.
+        const send = code === "WF160" && c.url.pathname.endsWith("/move") ? await files.info(c.session, c.params[0]!) : null;
+        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p>${send ? html`<p><a href="/d/${send.department}/courier/send?file=${send.id}">Send it to another department with the Courier</a></p>` : ""}<p><a href="/">Back to your departments</a></p>`, refused[0]);
       }
     }, upload);
 
   on("GET", `/d/(${SLUG})`, async (c) => {
     const query = (c.url.searchParams.get("q") ?? "").slice(0, 200);
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
-    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query));
+    // The summary tops the department's page itself, not a search or an older page of files.
+    const top = query || c.url.searchParams.has("before") ? undefined : summary(await site.store.dashboard(c.session, c.params[0]!));
+    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, top));
   });
   on("POST", `/d/(${SLUG})/files`, async (c) => {
     if (!c.file || !c.file.fileName) throw new BadRequest("choose a file");

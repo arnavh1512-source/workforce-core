@@ -442,6 +442,10 @@ describe("the dashboard", () => {
     expect(d.activity.map((a: any) => [a.action, a.title]).reverse()).toEqual([["moved", "shared.txt"], ["added", "mine.txt"], ["parcel_sent", "from hr"], ["parcel_sent", "to hr"]]);
     expect(JSON.stringify(d)).not.toMatch(/HRSECRET|stays|TAKENBACK|renamed/);
     expect(out).toBeTruthy();
+    await api.member("ws_file_remove", b.token, moved);
+    const after = await api.member("ws_dashboard", s.token, "sales");
+    expect([after.files, after.activity[0].action, after.activity[0].title]).toEqual([1, "removed", null]);
+    expect(JSON.stringify(after)).not.toContain("shared.txt");
     expect(await api.member("ws_parcel_counts", s.token)).toEqual({ sales: 1 });
     expect(await api.member("ws_parcel_counts", b.token)).toEqual({ sales: 1, hr: 1 });
   });
