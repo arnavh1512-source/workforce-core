@@ -62,7 +62,7 @@ function hair(k, o, T) {
 /** A character with the company town's body, face, shading and materials. spec.cut draws its own hair, spec.extra its own clothes.
  *  spec: {hair, cut?, style?, skin, shirt, tie, pants?, shoes?, role?, gear?, scale?} */
 export function createChar(spec) {
-  const own = spec.cut || spec.extra ? { hair: spec.cut ? hair : null, extra: spec.extra, cut: spec.cut, streak: spec.streak, ribbon: spec.ribbon, fringe: spec.fringe, colour: spec.hair } : null;
+  const own = spec.cut || spec.extra || spec.hairDraw ? { hair: spec.hairDraw || (spec.cut ? hair : null), extra: spec.extra, cut: spec.cut, streak: spec.streak, ribbon: spec.ribbon, fringe: spec.fringe, colour: spec.hair } : null;
   return createPerson({ role: spec.role || 'worker', hair: spec.style || 'short', hairColor: spec.hair, skin: spec.skin, shirt: spec.shirt, tie: spec.tie, pants: spec.pants, shoes: spec.shoes, gear: spec.gear || [], extra: spec.acc || [], accent: spec.accent, scale: spec.scale || 1, style: own });
 }
 
