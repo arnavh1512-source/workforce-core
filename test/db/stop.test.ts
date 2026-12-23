@@ -257,7 +257,12 @@ describe("who may stop and start", () => {
     await api.member("ws_stop", boss.token, "our own check");
     await api.member("ws_start", boss.token, "done");
     const mine = await notices(second.token);
+    // Both stops have ended, so their notices have too (0047_basics); all four were sent and are kept.
     expect(mine.map((n) => n.text)).toEqual([
+      "The app's owner started all agents, for every company again. Note: fine now",
+      "A company admin started your company's agents again. Note: done",
+    ]);
+    expect((await db.pool.query(`SELECT body FROM wf.ws_notices WHERE user_id = $1 AND kind LIKE 'agents\\_%' ORDER BY id`, [second.id])).rows.map((r) => r.body)).toEqual([
       "The app's owner stopped all agents, for every company. Reason: a bad update",
       "The app's owner started all agents, for every company again. Note: fine now",
       "A company admin stopped your company's agents. Reason: our own check",
