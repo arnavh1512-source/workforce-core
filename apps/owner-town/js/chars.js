@@ -7,6 +7,8 @@ const PI = Math.PI;
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 const dark = (c, k = 0.72) => mix(c, '#1c1040', 1 - k);
 const lite = (c, k = 0.35) => mix(c, '#ffffff', k);
+/** A thick smooth lock, fat near the root and round at the tip, one unit long and wide. */
+export const LOCK = () => lathe([[0.001, -0.52], [0.62, -0.47], [0.95, -0.3], [1, -0.1], [0.86, 0.14], [0.6, 0.33], [0.34, 0.45], [0.001, 0.52]], 12);
 
 function hair(k, o, T) {
   const { B, HEAD, shell, onHead } = T, s0 = o.style, c = s0.colour, deep = dark(c, 0.8), top = lite(c, 0.18), h = B.head, style = s0.cut;
@@ -15,11 +17,11 @@ function hair(k, o, T) {
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), up = new THREE.Vector3(0, 1, 0);
   const lock = (a, b, r, flat = 0.5, col = c, bone = h) => {
     v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const len = v.length(); q.setFromUnitVectors(up, v.normalize()); e.setFromQuaternion(q);
-    k.add(cone(1, 1, 10), col, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [e.x, e.y, e.z], s: [r, len, r * flat], bone, gloss: 0.2 });
+    k.add(LOCK(), col, { p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], r: [e.x, e.y, e.z], s: [r, len, r * flat], bone, gloss: 0.2 });
   };
   // fringe: chunky pointed locks over the forehead
   const fringe = s0.fringe || [[-0.46, 1.9, 0.19], [-0.24, 2.02, 0.2], [0.02, 1.96, 0.21], [0.27, 2.04, 0.2], [0.48, 1.92, 0.18]];
-  for (const [x, tip, r] of fringe) lock([x * 0.72, 2.45, onHead(x * 0.72, 2.3, 0.0)], [x, tip, onHead(x, tip, 0.075)], r, 0.42);
+  for (const [x, tip, r] of fringe) lock([x * 0.72, 2.45, onHead(x * 0.72, 2.3, 0.0)], [x, Math.max(2.1, tip), onHead(x, Math.max(2.1, tip), 0.075)], r, 0.5);
   // side locks framing the face
   for (const s of [-1, 1]) lock([s * 0.62, 2.22, 0.2], [s * 0.64, ['short', 'boss', 'spike', 'wind', 'tail'].includes(style) ? 1.74 : 1.28, 0.3], 0.16, 0.6);
   if (style === 'bob') {
@@ -50,7 +52,7 @@ function hair(k, o, T) {
     k.add(torus(0.12, 0.06, 6, 12), '#ffd9a0', { p: [0, 2.14, -0.72], r: [0.3, 0, 0], bone: h });
     lock([0, 2.14, -0.76], [0.1, 1.2, -1.02], 0.2, 0.7, c, B.hair); lock([0, 2.14, -0.76], [-0.3, 1.45, -1.0], 0.13, 0.7, deep, B.hair);
   } else if (style === 'veil') { // smooth, one side falling over an eye
-    lock([-0.1, 2.5, 0.42], [0.48, 1.52, 0.7], 0.3, 0.3); lock([-0.2, 2.46, 0.45], [0.66, 1.72, 0.55], 0.22, 0.3, lite(c, 0.2));
+    lock([-0.2, 2.52, 0.4], [0.64, 2.02, 0.56], 0.26, 0.4); lock([-0.3, 2.5, 0.42], [0.72, 1.8, 0.34], 0.2, 0.4, lite(c, 0.2));
     k.add(ball(14, 10), deep, { p: [0, 1.82, -0.3], s: [0.72, 0.62, 0.48], bone: h });
     for (const s of [-1, 1]) lock([s * 0.55, 2.1, -0.25], [s * 0.66, 1.15, -0.2], 0.24, 0.6, c, B.hair);
   } else if (style === 'short') {

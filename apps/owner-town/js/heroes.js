@@ -6,6 +6,7 @@ import { createSlime } from './slime.js';
 import { ball, rbox, box, cyl, cone, torus, lathe, capsule } from '../../town/js/build.js';
 import { toy } from '../../town/js/build.js';
 
+const PI = Math.PI;
 const bell = (u) => Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
 const HAND = 0.39;
 
@@ -25,14 +26,15 @@ const coat = (k, o, T) => { // long slate coat lined in sun yellow, and a slim g
   k.add(lathe([[0.62, 0.12], [0.52, 0.38], [0.43, 0.6], [0.425, 0.72]], 18), C, { s: [1, 1, 0.9], bone: B.hips, top: '#62779c' });
   k.add(lathe([[0.63, 0.1], [0.625, 0.16]], 18), SUN, { s: [1, 1, 0.9], bone: B.hips });
   for (const s of [-1, 1]) { k.add(rbox(0.2, 0.5, 0.14, 0.06), C, { p: [s * 0.3, 0.98, 0.22], r: [-0.2, s * 0.45, 0], bone: B.torso }); k.add(rbox(0.06, 0.5, 0.08, 0.02), SUN, { p: [s * 0.19, 1.0, 0.33], r: [-0.3, s * 0.3, s * -0.2], bone: B.torso }); k.add(ball(10, 8), C, { p: [s * 0.37, 1.09, 0], s: [0.2, 0.18, 0.22], bone: B.torso }); }
-  k.add(cyl(0.05, 0.05, 0.42, 7), '#6b3a2a', { p: [-HAND, 0.46, 0.22], r: [1.2, 0, 0], bone: B.aRF }); k.add(torus(0.12, 0.035, 5, 10), SUN, { p: [-HAND, 0.53, 0.42], r: [-0.35, 0, 0], bone: B.aRF });
-  k.add(rbox(0.11, 0.045, 1.7, 0.02), '#d9f6ff', { p: [-HAND, 0.84, 1.24], r: [-0.37, 0, 0], bone: B.aRF, glow: 1.2 });
+  // the practice sword is worn across the back, clear of body and arms
+  k.add(rbox(0.11, 1.15, 0.05, 0.02), '#d9f6ff', { p: [0.02, 0.74, -0.52], r: [0, 0, -0.85], bone: B.torso, glow: 1.2 }); k.add(torus(0.11, 0.032, 5, 10), SUN, { p: [0.47, 1.14, -0.52], r: [PI / 2, 0, 0.72], bone: B.torso }); k.add(cyl(0.05, 0.05, 0.32, 7), '#6b3a2a', { p: [0.6, 1.25, -0.52], r: [0, 0, -0.85], bone: B.torso });
 };
 const cloak = (k, o, T) => { // midnight cloak with a high collar, constellations inside, gloves
   const { B } = T, N = '#1d1a4a', IN = '#3b2a80';
-  k.add(lathe([[0.8, 0.14], [0.68, 0.4], [0.54, 0.75], [0.44, 1.05], [0.3, 1.2]], 22), N, { s: [1, 1, 0.55], p: [0, 0, -0.2], bone: B.torso, top: '#34307a' });
-  k.add(lathe([[0.76, 0.16], [0.64, 0.42], [0.5, 0.76], [0.4, 1.04]], 22), IN, { s: [1, 1, 0.5], p: [0, 0, -0.16], bone: B.torso });
-  for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, y = 0.28 + (i >> 1) * 0.11; k.add(ball(5, 3), i % 3 ? '#ffffff' : '#ffe27a', { p: [s * (0.7 - y * 0.3 + (i % 3) * 0.05), y, 0.13 - (i % 3) * 0.02], s: 0.028, bone: B.torso, glow: 1.6 }); }
+  // the cloak hangs behind the back in soft folds and never comes round through the body or the arms
+  for (let i = -3; i <= 3; i++) { const a = i * 0.34, sx = Math.sin(a), cz = -Math.cos(a); k.add(capsule(0.1, 0.88, 3, 8), Math.abs(i) % 2 ? IN : N, { p: [sx * 0.53, 0.68, cz * 0.53], r: [-cz * -0.2, -a, sx * 0.2], s: [1.25, 1, 0.45], bone: B.torso }); }
+  k.add(torus(0.3, 0.09, 6, 16), N, { p: [0, 1.17, -0.02], r: [PI / 2, 0, 0], s: [1.15, 1, 1], bone: B.torso });
+  for (let i = 0; i < 12; i++) { const a = (i % 6 - 2.5) * 0.34; k.add(ball(5, 3), i % 3 ? '#ffffff' : '#ffe27a', { p: [Math.sin(a) * (0.66 - (i % 3) * 0.04), 0.38 + (i >> 1) * 0.11, -Math.cos(a) * (0.66 - (i % 3) * 0.04)], s: 0.03, bone: B.torso, glow: 1.6 }); }
   for (const s of [-1, 1]) { k.add(rbox(0.3, 0.62, 0.07, 0.03), N, { p: [s * 0.45, 1.3, -0.22], r: [-0.2, s * 0.75, s * -0.5], bone: B.torso }); k.add(rbox(0.2, 0.44, 0.04, 0.02), IN, { p: [s * 0.42, 1.3, -0.17], r: [-0.2, s * 0.75, s * -0.5], bone: B.torso }); k.add(ball(9, 7), '#2a2440', { p: [s * HAND, 0.46, 0.02], s: [0.135, 0.145, 0.145], bone: s > 0 ? B.aLF : B.aRF }); }
   k.add(ball(8, 6), '#ffe27a', { p: [0, 1.19, 0.25], s: 0.07, bone: B.torso, glow: 1 });
 };
