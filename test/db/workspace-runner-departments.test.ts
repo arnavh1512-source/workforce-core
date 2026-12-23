@@ -137,3 +137,52 @@ describe("Sales", () => {
     expect(await w.line(boss, ask)).toMatchObject({ state: "failed", why: "no_contact_key" });
   });
 });
+
+describe("Front desk", () => {
+  const info = "Business: Made-up Chai\nKind: cafe\nAddress: 1 Made-up Road, Ahmedabad\nOpen: mon tue wed thu fri sat 09:00-18:00\nService: Masala chai | 40\nA person answers: 10 to 6\nEmergency: call 112";
+  const setup = async (id: string) => {
+    const boss = await company(id);
+    await w.choose(boss, "front_desk", [], info);
+    return boss;
+  };
+
+  it("drafts a reply from the company's own information, once", async () => {
+    const boss = await setup("desk-a");
+    const ask = await w.ask(boss, "front_desk", "How much is the masala chai?");
+    expect(await w.runner().runOnce()).toBe(1);
+    await w.carry();
+    expect(await w.line(boss, ask)).toMatchObject({ state: "arrived" });
+    const [r] = await w.results(boss);
+    const full = await w.store.result(boss.token, r!.id);
+    expect([full.kind, full.standIn]).toEqual(["text", true]);
+    expect(full.sections.at(-1)).toMatchObject({ heading: "Draft", text: expect.stringContaining("₹40") });
+    expect(await w.runner().runOnce()).toBe(0);
+  });
+
+  it("hands a medical or unanswerable message to a person, still only as a draft", async () => {
+    const boss = await setup("desk-b");
+    await w.ask(boss, "front_desk", "I want a person, I have a complaint about yesterday");
+    await w.runner().runOnce();
+    await w.carry();
+    const full = await w.store.result(boss.token, (await w.results(boss))[0]!.id);
+    expect(full.sections.map((s) => s.heading)).toEqual(["Why a person should answer", "Draft"]);
+  });
+
+  it("a crash before the draft is stored gives one draft", async () => {
+    const boss = await setup("desk-c");
+    await w.ask(boss, "front_desk", "Where are you?");
+    await expect(w.runner({ leaseSeconds: 1, crash: (p) => { if (p === "finish") throw new Crash(); } }).runOnce()).rejects.toBeInstanceOf(Crash);
+    await sleep(1100);
+    expect(await w.runner().runOnce()).toBe(1);
+    await w.carry();
+    expect((await w.results(boss)).length).toBe(1);
+  });
+
+  it("a mistake in the information is refused in the runner too", async () => {
+    const boss = await company("desk-d");
+    await w.choose(boss, "front_desk", [], "Business: x");
+    const ask = await w.ask(boss, "front_desk", "hi");
+    await w.runner().runOnce();
+    expect(await w.line(boss, ask)).toMatchObject({ state: "failed", why: "bad_info" });
+  });
+});

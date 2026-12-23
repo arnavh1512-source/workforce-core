@@ -232,8 +232,8 @@ export class WorkspaceStore {
 }
 
 export type OutcomeFilter = { department?: string | null; kind?: string | null; q?: string | null; from?: string | null; to?: string | null; before?: string | null };
-export type ResultRow = { id: string; department: string; departmentName: string; kind: "report" | "list" | "text"; title: string; answer: string; agent: string; level: string; madeAt: string; arrivedAt: string; status: "new" | "accepted" | "not_right"; adminsOnly: boolean; changed: boolean };
-export type AskLine = { id: string; department: string; departmentName: string; question: string; by: string; at: string; regular: boolean; state: "asked" | "working" | "being_carried" | "arrived" | "sent_back" | "cancelled"; result: string | null };
+export type ResultRow = { id: string; department: string; departmentName: string; kind: "report" | "list" | "text"; title: string; answer: string; agent: string; level: string; madeAt: string; arrivedAt: string; status: "new" | "accepted" | "not_right"; adminsOnly: boolean; changed: boolean; /** made without real AI (ADR-0057) */ standIn: boolean };
+export type AskLine = { id: string; department: string; departmentName: string; question: string; by: string; at: string; regular: boolean; state: "asked" | "working" | "being_carried" | "arrived" | "sent_back" | "cancelled" | "failed" | "nothing_new"; /** why it waits or failed (ADR-0057) */ why: string | null; result: string | null };
 export type OutcomePage = { results: ResultRow[]; more: boolean; departments: Array<{ slug: string; name: string; count: number; new: number }>; asks: AskLine[]; testCompany: boolean };
 export type ResultChange = { id: number; at: string; action: "accepted" | "changed" | "not_right" | "asked" | "saved" | "sent" | "undo"; note: string | null; by: string | null; undoes: number | null; undoneBy: number | null };
 export type Result = ResultRow & ResultData & { history: ResultChange[]; receipt: number };
