@@ -9,9 +9,9 @@ export const COMPANIES = [
 export const feeFor = (agents) => 4999 + 2999 * agents;
 
 export const THEMES = {
-  ask: { title: 'File Sorter should ask less often', why: 'People get asked about files that are easy to place.', teach: 'I will teach the Sorter the ten most common invoice layouts, and let it group its questions.', who: 'File Sorter', ask: 'Which files are asked about most? I will ask the companies for three names of each.' },
-  tone: { title: 'Make payment reminders sound kinder', why: 'The first reminder feels too strict for regular customers.', teach: 'I will teach a friendly first reminder, and keep the firm one for the third.', who: 'Invoice chaser', ask: 'Which reminder felt rude? I will ask for the exact words.' },
-  hindi: { title: 'Let the Guide answer in Hindi and Gujarati', why: 'Staff at the counter are quicker in their own language.', teach: 'I need example questions from two companies first. Then I can teach the Guide.', who: 'Guide', ask: 'I will ask both companies for ten questions their staff really ask.' },
+  ask: { title: 'File Sorter should ask less often', what: 'Ask once about each kind of file, and put the questions together.', why: 'People get asked about files that are easy to place.', teach: 'I will teach the Sorter the ten most common invoice layouts, and let it group its questions.', who: 'File Sorter', ask: 'Which files are asked about most? I will ask the companies for three names of each.' },
+  tone: { title: 'Make payment reminders sound kinder', what: 'A warmer first reminder. The firm wording stays for the third.', why: 'The first reminder feels too strict for regular customers.', teach: 'I will teach a friendly first reminder, and keep the firm one for the third.', who: 'Invoice chaser', ask: 'Which reminder felt rude? I will ask for the exact words.' },
+  hindi: { title: 'Let the Guide answer in Hindi and Gujarati', what: 'The Guide answers in the language the question was asked in.', why: 'Staff at the counter are quicker in their own language.', teach: 'I need example questions from two companies first. Then I can teach the Guide.', who: 'Guide', ask: 'I will ask both companies for ten questions their staff really ask.' },
 };
 export const MESSAGES = [
   ['sunny', 'It asked me three times where the same kind of invoice goes.', 'ask'],

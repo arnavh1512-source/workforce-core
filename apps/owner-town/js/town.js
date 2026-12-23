@@ -114,9 +114,23 @@ function lamp(k, x, z) { k.add(cyl(0.08, 0.12, 3.6, 6), '#43356e', { p: [x, 1.8,
 
 /** Where the ground ends at the back and the painted sky begins. */
 export const backEdge = (L, rows) => L.rowZ - (rows - 1) * PITCH_Z - 10;
+/** Warm pools of light on the ground at night, baked once into a small picture the toon material reads. */
+function bakeLamps(lights) {
+  const N = 256, W = 200, cx = 0, cz = -30, d = new Uint8Array(N * N * 4);
+  for (const [x, z, r] of lights) {
+    const k = N / W, i0 = Math.max(0, Math.floor((x - r - cx) * k + N / 2)), i1 = Math.min(N - 1, Math.ceil((x + r - cx) * k + N / 2)), j0 = Math.max(0, Math.floor((z - r - cz) * k + N / 2)), j1 = Math.min(N - 1, Math.ceil((z + r - cz) * k + N / 2));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const q = 1 - Math.min(1, Math.hypot((i + 0.5 - N / 2) / k + cx - x, (j + 0.5 - N / 2) / k + cz - z) / r), f = q * q * (3 - 2 * q) * 150, o = (j * N + i) * 4;
+      d[o] = Math.min(255, d[o] + f); d[o + 1] = Math.min(255, d[o + 1] + f * 0.62); d[o + 2] = Math.min(255, d[o + 2] + f * 0.3);
+    }
+  }
+  const t = new THREE.DataTexture(d, N, N); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+  if (U.uLamp.value) U.uLamp.value.dispose();
+  U.uLamp.value = t; U.uMap.value.set(cx, cz, W, W);
+}
 /** Ground, streets, trees and everything that does not move. rows = rows of company plots. */
 export function scenery(L, rows) {
-  const k = new Kit(), rnd = rng(11), flatK = new Kit();
+  const k = new Kit(), rnd = rng(11), flatK = new Kit(), lights = [];
   const back = backEdge(L, rows), half = Math.max(L.half + 4, L.cols * PITCH_X / 2 + 4);
   const rect = (kit, x0, z0, x1, z1, y, c, o = {}) => kit.add(flat([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]), c, { p: [0, y, 0], cast: false, ...o });
   rect(flatK, -1400, back, 1400, 600, 0, '#63d36a', { sway: -1 });
@@ -137,13 +151,18 @@ export function scenery(L, rows) {
   for (let z = -8; z > back + 3; z -= 9) for (const s of [-1, 1]) cherry(k, s * (half + 1 + rnd() * 3), z, 1 + rnd() * 0.3, rnd);
   for (let x = -half - 6; x <= half + 6; x += 8.5) cherry(k, x + rnd() * 3, back + 1.5 + rnd() * 1.5, 0.95 + rnd() * 0.35, rnd);
   for (const s of [-1, 1]) for (let z = -2; z < front; z += 11) if (z > 3) cherry(k, s * (half + 3 + rnd() * 4), z, 1 + rnd() * 0.3, rnd);
-  for (let x = -half; x <= half; x += 13) { lamp(k, x, 3.6); lamp(k, x + 6, -3.6); }
+  for (let x = -half; x <= half; x += 13) { lamp(k, x, 3.6); lamp(k, x + 6, -3.6); lights.push([x, 3.6, 7], [x + 6, -3.6, 7]); }
+  for (const [x, z] of Object.values(L.civic)) lights.push([x, z + 4.5, 9]);
+  lights.push([f[0], f[1], 11]);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < L.cols; c++) lights.push([(c - (L.cols - 1) / 2) * PITCH_X + (L.cols % 2 ? 0 : 0), L.rowZ - r * PITCH_Z + 4.5, 7]);
+  for (const s of [-1, 1]) lights.push([s * (L.roam + 1), L.front + 2.4, 8]);
   // flowers in clumps
   const FL = ['#ff5f8f', '#ffe14d', '#ffffff', '#b98cff', '#ff9a3d'];
   for (let i = 0; i < 90; i++) { const x = (rnd() - 0.5) * half * 2.2, z = 4 + rnd() * (front - 6); if (z < 4 || Math.hypot(x - f[0], z - f[1]) < 7.5) continue; const c = FL[i % 5]; for (let j = 0; j < 4; j++) { const dx = (rnd() - 0.5) * 1.6, dz = (rnd() - 0.5) * 1.2; k.add(puck(0.2, 0.07, 0.02, 6), c, { p: [x + dx, 0.16, z + dz], cast: false }); k.add(puck(0.08, 0.06, 0.02, 5), '#ffd23d', { p: [x + dx, 0.22, z + dz], cast: false }); } }
   // benches round the fountain, bunting over the plaza
   for (const [dx, dz, ry] of [[-7.4, 1.5, PI / 2], [7.4, 1.5, -PI / 2], [0, 7.6, PI]]) bench(k, f[0] + dx, f[1] + dz, ry);
   for (const s of [-1, 1]) { const x0 = s * (L.roam + 1), z = L.front + 2.4; k.add(cyl(0.09, 0.09, 4.4, 6), '#43356e', { p: [x0, 2.2, z] }); lantern(k, x0, 3.4, z + 0.5); }
+  bakeLamps(lights);
   const g = new THREE.Group(); const ground = meshOf(flatK, { cast: false }); ground.material = toon; g.add(ground, meshOf(k)); return g;
 }
 

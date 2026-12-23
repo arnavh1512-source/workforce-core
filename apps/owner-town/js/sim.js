@@ -242,11 +242,11 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   }
 
   // ---- reviews and money --------------------------------------------------------------------------------------------------
-  function ready({ id, title, why, teach, who, ask }, fromDemo) {
+  function ready({ id, title, what, why, teach, who, ask }, fromDemo) {
     if (!id || !clean(title, 90)) return null;
     let im = improvements.get(id);
     if (!im) { im = { id, state: 'wait', ready: false }; improvements.set(id, im); }
-    Object.assign(im, { title: clean(title, 90), why: clean(why, 240), teach: clean(teach, 240), who: clean(who, 40) || 'the agents', ask: clean(ask, 240) || 'I will ask the companies for one example each.' });
+    Object.assign(im, { title: clean(title, 90), what: clean(what, 240) || clean(title, 90), why: clean(why, 240), teach: clean(teach, 240), who: clean(who, 40) || 'the agents', ask: clean(ask, 240) || 'I will ask the companies for one example each.' });
     if (!fromDemo) { im.ready = true; hooks.bell(); hooks.changed(); }
     return im;
   }

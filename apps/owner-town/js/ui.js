@@ -68,7 +68,7 @@ export function createUI({ sim, app }) {
       card.append(el('h3', '', i.title));
       const dl = el('dl');
       const row = (t, d) => { dl.append(el('dt', '', t)); const dd = el('dd'); d instanceof Node ? dd.append(d) : (dd.textContent = d); dl.append(dd); };
-      row('What', i.title); row('Why', i.why); row('Asked by', chips(who));
+      row('What', i.what); row('Why', i.why); row('Asked by', chips(who));
       row('Fumi checked', `${n} ${n === 1 ? 'message' : 'messages'}; asked for by ${who.length} of ${sim.companies.length} companies.`);
       row('Tam will teach', i.who + '. ' + i.teach);
       card.append(dl);
@@ -147,12 +147,16 @@ export function createUI({ sim, app }) {
     get open() { return open; },
     /** project(x,y,z) gives screen pixels, or null when behind the camera. */
     update(dt, project, anchors) {
+      over.classList.toggle('talking', dlg.open);
       if (dirty) { dirty = false; refreshTags(); if (open && open.kind !== 'agent') show(open.kind, open.id, true); }
       for (const [k, t] of tags) { const a = anchors(k); const p = a && project(a.x, a.y, a.z); t.el.hidden = !p; if (p) place(t.el, t, p[0], p[1] + (t.h || 26) / 2); }
       for (let i = bubbles.length - 1; i >= 0; i--) {
         const b = bubbles[i]; b.life -= dt; if (b.delay > 0) { b.delay -= dt; if (b.delay <= 0) b.el.hidden = false; }
         if (b.life <= 0 || (b.who.company && !b.who.person)) { drop(i); continue; }
-        const a = b.who, p = project(a.x, a.y + 4.5 * (a.spec.scale || 1), a.z); if (p) place(b.el, b, Math.max(108, Math.min(innerWidth - 108, p[0])), Math.max(90, p[1] - 8));
+        const a = b.who, p = project(a.x, a.y + 4.5 * (a.spec.scale || 1), a.z); if (!p) continue;
+        const x = Math.max(108, Math.min(innerWidth - 108, p[0])); let y = Math.max(90, p[1] - 8);
+        for (let j = bubbles.length - 1; j > i; j--) { const o = bubbles[j]; if (o.delay <= 0 && Math.abs(o.x - x) < 180 && Math.abs(o.y - y) < 42) y = o.y - 44; } // never on top of each other
+        place(b.el, b, x, y);
       }
       if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastBox.hidden = true; }
     },

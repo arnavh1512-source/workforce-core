@@ -89,7 +89,7 @@ function boot() {
   function portrait(key, spec) {
     const k = key + spec.hair + spec.shirt; let url = faces.get(k); if (url) return url;
     const W = 410, H = 500, p = createChar(spec); p.pose = 'talk'; p.talking = false; studio.add(p.root); for (let i = 0; i < 4; i++) p.update(0.1, 0.3);
-    p.headWorld(V); eye.position.set(1.4, V.y + 0.1, 9.6); eye.lookAt(0, V.y - 0.52, 0);
+    p.headWorld(V); eye.position.set(1.4, V.y + 0.2, 11.4); eye.lookAt(0, V.y - 0.3, 0);
     const target = new THREE.WebGLRenderTarget(W, H), night = U.uNight.value; U.uNight.value = 0; const f = ink.flash.z; ink.flash.z = 0;
     ink.render(studio, eye, target); U.uNight.value = night; ink.flash.z = f;
     const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(target, 0, 0, W, H, px); target.dispose(); p.dispose();
