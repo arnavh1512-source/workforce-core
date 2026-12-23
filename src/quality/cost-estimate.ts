@@ -1,6 +1,7 @@
 import type { PriceTable } from "../providers/pricing.ts";
 import type { Effort } from "../providers/types.ts";
 import type { AgentDefinition } from "../agents/loader.ts";
+import { PLAYBOOK_TOKEN_CAP } from "../agents/playbooks.ts";
 
 /**
  * What one agent run is likely to cost, and the room its caps must leave
@@ -73,11 +74,11 @@ export type AgentEstimate = {
   retryNeedOutputTokens: number;
 };
 
-export function estimateAgent(def: Pick<AgentDefinition, "id" | "model" | "effort">, profile: Profile, prices: PriceTable): AgentEstimate {
+export function estimateAgent(def: Pick<AgentDefinition, "id" | "model" | "effort" | "playbooks">, profile: Profile, prices: PriceTable): AgentEstimate {
   const model = def.model.tiers[def.model.defaultTier]!;
   const thinking = THINKING_TOKENS_PER_TURN[def.effort ?? "medium"];
   const out = profile.output + thinking;
-  const steps = Array.from({ length: profile.turns }, (_, i): Step => ({ grown: i ? profile.growth + thinking : profile.firstPrompt, out }));
+  const steps = Array.from({ length: profile.turns }, (_, i): Step => ({ grown: i ? profile.growth + thinking : profile.firstPrompt + (def.playbooks?.length ? PLAYBOOK_TOKEN_CAP : 0), out }));
   const run = runCost(model, steps, prices);
   const per = def.model.maxOutputTokensPerCall;
   const regrown = Math.min(per * 2, MAX_GROWN_OUTPUT_TOKENS);

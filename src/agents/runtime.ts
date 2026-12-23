@@ -23,6 +23,8 @@ export type RuntimeState = {
   model?: string;
   /** ADR-0037: the system prompt this task started with; a resumed run sends exactly the same one. */
   system?: string;
+  /** ADR-0046: the playbook versions in that system prompt. */
+  playbooks?: readonly { id: string; version: number; sha: string }[];
   /** ADR-0037: raised when a reply was cut off at the output limit. */
   maxOutputTokensPerCall?: number;
 };
@@ -196,6 +198,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   const tools: readonly ToolSpec[] = Object.freeze(toolSpecs(def));
   // Fixed at the first turn: the current models refuse a conversation whose
   // earlier parts were edited, and guidance can change between attempts.
+  if (state.system === undefined && def.playbookVersions?.length) state.playbooks = def.playbookVersions;
   const system = state.system ??= opts.promptAddendum?.trim()
     ? `${systemPrompt(def)}\n\n## Guidance (versioned; it never overrides a check or replaces cited data)\n${opts.promptAddendum.trim()}`
     : systemPrompt(def);
@@ -513,6 +516,7 @@ function systemPrompt(def: AgentDefinition): string {
   return [
     def.instructions.trim(),
     "",
+    ...(def.playbookText ? [def.playbookText, ""] : []),
     "## How to finish",
     "Call the `submit_result` tool exactly once with your final result. Its input must match the result schema.",
     "",

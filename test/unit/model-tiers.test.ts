@@ -37,7 +37,7 @@ function definitionFiles(dir: string): string[] {
     return e.name.endsWith(".json") && /(^|\/)agents$/.test(relative(root, dir)) ? [path] : [];
   });
 }
-type Raw = Pick<AgentDefinition, "id" | "version" | "model" | "effort" | "limits" | "normalRunUsd" | "stepType">;
+type Raw = Pick<AgentDefinition, "id" | "version" | "model" | "effort" | "limits" | "normalRunUsd" | "stepType" | "playbooks">;
 const definitions = definitionFiles(root).map((f) => JSON.parse(readFileSync(f, "utf8")) as Raw);
 const pending = (d: Raw) => d.id === OWNER_PENDING.id && d.model.defaultTier === OWNER_PENDING.defaultTier;
 const prices = new PriceTable(ANTHROPIC_PRICES);

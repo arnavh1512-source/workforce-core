@@ -229,6 +229,10 @@ export class WorkerEngine {
       let notes = this.o.clientNotes ? await this.o.clientNotes(ctx.projectId) : null;
       const sameAgentCheckpoint = ctx.checkpoint && (ctx.checkpoint.state as RuntimeState | null)?.messages ? ctx.checkpoint : null;
       let addendum: string | null = null;
+      // ADR-0046: the playbook versions in the prompt are recorded with the task, like the guidance versions.
+      const resumed = !!(sameAgentCheckpoint?.state as RuntimeState | undefined)?.system;
+      const books = Object.fromEntries((def.playbookVersions ?? []).map((p) => [`playbook:${p.id}@${p.sha}`, p.version]));
+      if (!this.o.improvements && !resumed && def.playbookVersions?.length) await queue.recordRunVersions(claim, workerId, books);
       if (this.o.improvements) {
         // Batch 6: active, versioned guidance for this client and agent; the versions are recorded with the task.
         const active = await queue.activeImprovements(ctx.projectId);
@@ -237,7 +241,7 @@ export class WorkerEngine {
         addendum = wording.map((a) => a.content).join("\n") || null;
         if (memory.length) notes = [notes, ...memory.map((m) => m.content)].filter(Boolean).join("\n");
         // A resumed run keeps the prompt it started with (ADR-0037), so the versions recorded then stay true.
-        if (!(sameAgentCheckpoint?.state as RuntimeState | undefined)?.system) await queue.recordRunVersions(claim, workerId, Object.fromEntries([...wording, ...memory].map((a) => [`${a.class}:${a.key}`, a.version])));
+        if (!resumed) await queue.recordRunVersions(claim, workerId, { ...books, ...Object.fromEntries([...wording, ...memory].map((a) => [`${a.class}:${a.key}`, a.version])) });
       }
       let capAlerted = false;
       const capState: { last: { mode: "observe" | "enforce"; capLeft: number; objectiveLeft: number; detail: Record<string, unknown> } | null } = { last: null };

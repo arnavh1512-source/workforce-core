@@ -27,6 +27,7 @@
     "allocator:sim": "node --experimental-strip-types --no-warnings src/cli/allocator-sim.ts",
     "honeytokens:rotate": "node --experimental-strip-types --no-warnings src/cli/honeytokens.ts",
     "strict:report": "node --experimental-strip-types --no-warnings apps/strict-report.ts",
+    "playbooks": "node --experimental-strip-types --no-warnings src/cli/playbooks.ts",
     "evals:run": "node --experimental-strip-types --no-warnings src/cli/evals.ts",
     "bi:evals": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/evals.ts",
     "inbound:evals": "node --experimental-strip-types --no-warnings domains/inbound/src/cli/evals.ts",

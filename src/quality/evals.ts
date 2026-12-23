@@ -158,6 +158,21 @@ export async function compareEffort<C extends { id: string }>(opts: {
   return out;
 }
 
+/**
+ * ADR-0046: the same cases with playbooks on and off. The caller gives a
+ * provider per arm; in this repository only fakes and replay, so it shows the
+ * wiring and the cost of the longer prompt, not whether answers get better.
+ */
+export async function comparePlaybooks<C extends { id: string }>(opts: {
+  name: string;
+  cases: readonly C[];
+  runs?: number;
+  run: (playbooksOn: boolean, c: C, run: number) => Promise<CaseOutcome>;
+}): Promise<{ on: EvalReport; off: EvalReport }> {
+  const arm = (on: boolean) => runEval({ name: `${opts.name} playbooks=${on ? "on" : "off"}`, cases: opts.cases, ...(opts.runs ? { runs: opts.runs } : {}), runCase: (c, r) => opts.run(on, c, r) });
+  return { on: await arm(true), off: await arm(false) };
+}
+
 /** Cases every configuration passed in every run: they no longer tell configurations apart. A person may retire them. */
 export function saturatedCases(reports: readonly EvalReport[]): string[] {
   if (!reports.length) return [];
