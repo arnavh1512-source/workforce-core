@@ -90,6 +90,7 @@ The console refuses to start as a superuser, a BYPASSRLS role or the owner of th
 Settings:
 - `WF_CONSOLE_OPERATOR_FILE`: the operator file (default `~/.workforce/console-operator.json`).
 - `WF_CONSOLE_CLIENTS_DIR`: the client registry folder (default `~/.workforce/clients`).
+- `WF_BI_CUSTOMER_KEY`: the key for customer references in uploaded exports (`openssl rand -hex 32`). Keep it out of the database backups and do not change it. Without it an export with customer ids is refused.
 - `WF_CONSOLE_PORT`: the port (default 4800).
 - `WF_CONSOLE_HOST`: the address. Anything that is not loopback also needs `WF_CONSOLE_ALLOW_NON_LOOPBACK=1`, and belongs behind TLS (`WF_CONSOLE_SECURE_COOKIES=1`).
 - `WF_CONSOLE_ALLOWED_HOSTS`: extra host names the console may be reached under, comma-separated. Requests under any other Host get 421.

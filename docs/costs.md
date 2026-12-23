@@ -62,10 +62,10 @@ Treat it as **$15 to $60**, mostly moving with the number of leads and tasks. A 
 | Per call | One reply longer than 1,024 to 8,000 tokens. A cut-off reply is asked for once more with up to double the room, only if the run's totals allow it | Enforced |
 | Per agent run | `maxCostUsd` and `maxOutputTokens` in the agent's file. A call is refused if its worst case could pass them | Enforced |
 | Per objective | A budget given with each orchestrated job (BI: "spend cap per report", $1 by default) | Enforced where there is an objective. The sales, inbound and diagnosis pipelines run without one |
-| Per task | 4 times the agent's `normalRunUsd` | **Not connected** (below) |
-| Per client per month | A monthly limit for one company | **Not connected**, and no amount is set |
+| Per task | 4 times the agent's `normalRunUsd` | Connected in the engine. Only observes until a person enforces the gate |
+| Per client per month | A monthly limit for one company, over every model call | Connected. 100 USD unless a person sets another (a proposal). Only observes until a person enforces the gate |
 
-The last two are built into the engine, behind the `spend_caps` gate. That gate only observes (records an alert) until a person enforces it. **No running program passes these caps to the engine today**, so they do nothing yet, even if the gate is enforced. Connect them, and set a monthly amount for each company, before real use. Also set a spending limit in each Anthropic account: it is the one barrier outside this software.
+The last two are behind the `spend_caps` gate. **It starts in observe: it records what it would have stopped and stops nothing.** A person enforces it. Each company's amount is set on the console's Costs page (ADR-0045). Also set a spending limit in each Anthropic account: it is the one barrier outside this software.
 
 ### Caps per agent run
 | Agent | Normal run | Hard cap | Output tokens: per call / per run |
