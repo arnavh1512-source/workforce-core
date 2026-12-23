@@ -95,17 +95,25 @@ describe("Host header and cookies (T3; review C3, C4)", () => {
 
 describe("login (review C11)", () => {
   it("a wrong username still runs the password check, and the audit records only whether the username matched", async () => {
+    const own = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, host, testRunner: runner, operator: server.o.operator });
+    const at = `http://127.0.0.1:${await own.listen(0)}`;
     const time = async (user: string, pw: string) => {
-      const c = new ConsoleClient(base);
+      const c = new ConsoleClient(at);
       const t0 = performance.now();
       expect(await c.login(user, pw)).toBe(401);
       return performance.now() - t0;
     };
+    // Its own console, so this address has no refusals yet (ADR-0045: the first is written, the rest summarised).
+    const before = (await db.pool.query(`SELECT COALESCE(max(id), 0) AS id FROM wf.audit_log`)).rows[0].id;
     const wrongPw = await time("owner", "wrong password");
     const wrongUser = await time("not-the-owner +919876543210", "wrong password");
     expect(wrongUser).toBeGreaterThan(wrongPw * 0.3); // scrypt ran for both
-    const rows = (await db.pool.query(`SELECT detail FROM wf.audit_log WHERE action = 'console:login_failed' ORDER BY id`)).rows.map((r) => r.detail);
-    expect(rows.slice(-2)).toEqual([{ operator: "-", usernameMatched: true }, { operator: "-", usernameMatched: false }]);
+    await own.close();
+    const rows = (await db.pool.query(`SELECT action, detail FROM wf.audit_log WHERE action LIKE 'console:login_failed%' AND id > $1 ORDER BY id`, [before])).rows;
+    expect(rows).toEqual([
+      { action: "console:login_failed", detail: { operator: "-", usernameMatched: true } },
+      { action: "console:login_failed_summary", detail: { operator: "-", count: 1, usernameMatched: 0, from: expect.any(String), to: expect.any(String) } },
+    ]);
     expect(JSON.stringify(rows)).not.toContain("not-the-owner");
   });
 });

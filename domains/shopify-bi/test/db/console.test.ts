@@ -141,6 +141,29 @@ describe("login, sessions, CSRF", () => {
     }
   });
 
+  it("a flood of refused logins leaves one row and a count, not a row each (ADR-0045)", async () => {
+    const after = (await db.pool.query(`SELECT COALESCE(max(id), 0) AS id FROM wf.audit_log`)).rows[0].id;
+    const s = new ConsoleServer({ pool: db.pool, clients, clientsDir, operator, host, testRunner: runner, limiter: new LoginLimiter({ perKey: 5, windowMs: 60_000 }) });
+    const b = `http://127.0.0.1:${await s.listen(0)}`;
+    try {
+      await Promise.all(Array.from({ length: 20 }, (_, i) => new ConsoleClient(b).login("owner", `nope-${i}-xxxxxxxx`)));
+      for (let i = 0; i < 3; i++) expect((await new ConsoleClient(b).post("/login", { username: "owner", password: PW }, { csrf: null })).status).toBe(403);
+    } finally {
+      await s.close(); // closing writes the summaries
+    }
+    const rows = (await db.pool.query(`SELECT action, subject, detail FROM wf.audit_log WHERE action LIKE 'console:login%' AND id > $1 ORDER BY action`, [after])).rows;
+    expect(rows.map((r) => [r.action, r.detail.count ?? "first"])).toEqual([
+      ["console:login_csrf_rejected", "first"],
+      ["console:login_csrf_rejected_summary", 2],
+      ["console:login_failed", "first"],
+      ["console:login_failed_summary", 4],
+      ["console:login_rate_limited", "first"],
+      ["console:login_rate_limited_summary", 14],
+    ]);
+    expect(rows.find((r) => r.action === "console:login_failed_summary").detail.usernameMatched).toBe(4);
+    expect(new Set(rows.map((r) => r.subject))).toEqual(new Set(["127.0.0.1"]));
+  });
+
   it("good logins never use up the limit, even many together", async () => {
     const s = new ConsoleServer({ pool: db.pool, clients, clientsDir, operator, host, testRunner: runner, limiter: new LoginLimiter({ perKey: 2, global: 3, windowMs: 60_000 }) });
     const b = `http://127.0.0.1:${await s.listen(0)}`;

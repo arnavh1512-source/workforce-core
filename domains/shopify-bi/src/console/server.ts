@@ -13,6 +13,7 @@ import { isoWeek, localDay, weekdayOf } from "../scheduler.ts";
 import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.ts";
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
+import { RefusalLog } from "../../../../src/console/refusals.ts";
 import type { ContactSecret } from "../../../../src/core/keyed-hash.ts";
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
 import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
@@ -114,10 +115,13 @@ export class ConsoleServer {
   readonly o: Required<Omit<ConsoleOptions, "now">> & { now: () => Date };
   readonly server: Server;
   private hosts = new Set<string>();
+  /** Refusals that need no sign-in: counted and summarised, not one audit row each (ADR-0045). */
+  private readonly refusals: RefusalLog;
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
     this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
+    this.refusals = new RefusalLog((action, address, detail) => db.audit(this.o.pool, "-", action, address, detail), { now: () => this.o.now().getTime() });
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
@@ -172,7 +176,7 @@ export class ConsoleServer {
   }
 
   close(): Promise<void> {
-    return new Promise((resolve) => this.server.close(() => resolve()));
+    return new Promise<void>((resolve) => this.server.close(() => resolve())).then(() => this.refusals.flush());
   }
 
   // ---- plumbing ------------------------------------------------------------------
@@ -292,17 +296,17 @@ export class ConsoleServer {
       const f = await readForm(c.req, 8 * 1024);
       const key = c.req.socket.remoteAddress ?? "unknown";
       if (!sameToken(first(f, "login_token"), cookies(c.req).get("wfc_login") ?? "\u0000") || !this.sameOrigin(c.req)) {
-        await db.audit(this.o.pool, "-", "login_csrf_rejected", key);
+        await this.refusals.record("login_csrf_rejected", key);
         return this.send(c.res, 403, layout("Forbidden", html`<p class="warn">The login form expired. <a href="/login">Try again</a>.</p>`));
       }
       const user = first(f, "username") ?? "";
       const login = await this.checkLogin(key, user, first(f, "password") ?? "");
       if (login === "blocked") {
-        await db.audit(this.o.pool, "-", "login_rate_limited", key);
+        await this.refusals.record("login_rate_limited", key);
         return this.send(c.res, 429, layout("Too many attempts", html`<p class="warn">Too many failed logins. Wait 15 minutes.</p>`), { "Retry-After": "900" });
       }
       if (!login.ok) {
-        await db.audit(this.o.pool, "-", "login_failed", key, { usernameMatched: login.usernameMatched });
+        await this.refusals.record("login_failed", key, login.usernameMatched);
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
       }
       const s = this.o.sessions.create(user);
