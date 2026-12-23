@@ -1,0 +1,323 @@
+import { randomUUID } from "node:crypto";
+import type { Pool } from "pg";
+import { guardLoader, type HoneytokenGuard } from "../core/honeytokens.ts";
+import { isStoppedError } from "../core/stop.ts";
+import type { ValidatedPlan } from "../orchestrator/plan.ts";
+import { AnthropicProvider } from "../providers/anthropic.ts";
+import { ProviderError, type ModelProvider } from "../providers/types.ts";
+import type { SpendStore } from "../quality/spend.ts";
+import { Queue, type Claim } from "../queue/queue.ts";
+import { FakeAgentProvider, type FakeBehavior } from "../testing/fake-agents.ts";
+import { AuditSink } from "../tools/audit-sink.ts";
+import type { GatewayEventSink, TaskServices } from "../tools/types.ts";
+import { buildTaskServices } from "../workers/engine.ts";
+import { openAiKey, openBlob, readKeyRing, unwrapDataKey } from "./file-crypto.ts";
+
+/**
+ * The department agents' runner (ADR-0057). One program for every company:
+ * it claims one job at a time per company, the company served longest ago first,
+ * opens only that job's chosen files and that company's AI key, runs the domain's
+ * own pipeline through its adapter and leaves the finished work for Dash.
+ *
+ * Exactly once: a job is held by a lease and a fence; finished work is linked to
+ * the job in the transaction that stores it, so a restart does not make it again.
+ * Nothing here logs a key, a file name or a word of content: ids and codes only.
+ */
+export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test";
+export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; info: string; sector: string; previousObjective: string | null; made: number };
+export type JobFile = { name: string; kind: string; data: Buffer };
+
+/** Why a job failed, as a code the pages put into words. */
+export type Reason = "bad_file" | "bad_info" | "no_data" | "no_contact_key" | "no_customer_key" | "dates" | "spend_cap" | "budget" | "provider" | "key" | "failed";
+export type AdapterResult =
+  | { status: "done" }
+  /** Finished work that no domain table carries to Outcome: it goes as the answer to what was asked. */
+  | { status: "answer"; work: Record<string, unknown> }
+  | { status: "failed"; reason: Reason }
+  | { status: "stopped" };
+
+/** A claimed task in the engine's queue, for the domain's own store functions. */
+export type Task = { claim: Claim; services: TaskServices; worker: string };
+
+export type JobContext = {
+  job: Job;
+  company: string;
+  pool: Pool;
+  queue: Queue;
+  /** The monthly cap and the stop button; a lost job also reads as stopped. */
+  spend: SpendStore;
+  audit: GatewayEventSink;
+  honeytokens: HoneytokenGuard;
+  owner: string;
+  ownership: {
+    ownClaim(scope: string, project: string, key: string, owner: string, ttlSeconds: number): Promise<string | null>;
+    ownRenew(scope: string, project: string, key: string, owner: string, fence: string, ttlSeconds: number): Promise<boolean>;
+    ownRelease(scope: string, project: string, key: string, owner: string, fence: string): Promise<boolean>;
+  };
+  /** The model for one agent run: the company's own key, or the scripted stand-in. */
+  provider(standIn: () => FakeBehavior): ModelProvider;
+  files(): Promise<JobFile[]>;
+  task(): Promise<Task>;
+};
+export type Adapter = (c: JobContext) => Promise<AdapterResult>;
+
+export type RunnerOptions = {
+  pool: Pool;
+  masterKeyFile: string;
+  adapters: Partial<Record<Exclude<JobKind, "key_test">, Adapter>>;
+  /** The owner's switch. Off: every job runs with the scripted stand-in and no key is opened for it. */
+  realAi?: boolean;
+  /** How a real provider is made from a company's key. Tests hand in a fake. */
+  providerWithKey?: (apiKey: string) => ModelProvider;
+  /** Jobs of different companies at once. */
+  concurrency?: number;
+  leaseSeconds?: number;
+  worker?: string;
+  log?: (line: string) => void;
+  /** Tests stop the program here, as a crash would: nothing more is written. */
+  crash?: (at: CrashPoint) => void;
+};
+export type CrashPoint = "claimed" | "made" | "finish";
+export class Crash extends Error {}
+
+export const withKey = (apiKey: string): ModelProvider => new AnthropicProvider({ apiKey });
+
+/** Whether the key is accepted: asks the provider to count the tokens of one word, which runs no model and costs nothing. */
+export async function testKey(provider: ModelProvider): Promise<"working" | "not_working" | "untested"> {
+  if (!provider.countTokens) return "untested";
+  try {
+    await provider.countTokens({ model: "claude-haiku-5-5", messages: [{ role: "user", content: [{ type: "text", text: "hello" }] }], maxOutputTokens: 1 });
+    return "working";
+  } catch (err) {
+    // Only a refusal of the key itself says anything about it; a busy or unreachable service does not.
+    return err instanceof ProviderError && err.kind === "auth" ? "not_working" : "untested";
+  }
+}
+
+/** A provider's error may quote what it was sent. Nothing that holds the key goes further. */
+function withoutKey(provider: ModelProvider, apiKey: string): ModelProvider {
+  const clean = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (err) {
+      const e = err as ProviderError;
+      if (!String(e?.message).includes(apiKey) && !String(e?.stack).includes(apiKey)) throw err;
+      throw new ProviderError(e instanceof ProviderError ? e.kind : "unknown", "the provider refused the request");
+    }
+  };
+  return {
+    id: provider.id,
+    live: provider.live,
+    generate: (r, o) => clean(() => provider.generate(r, o)),
+    ...(provider.countTokens ? { countTokens: (r, o) => clean(() => provider.countTokens!(r, o)) } : {}),
+  } as ModelProvider;
+}
+
+const plan = (key: string): ValidatedPlan => ({
+  mode: "single_agent", delegationReason: "none", estimatedTokenMultiple: null, notes: { uncheckedCriteria: [], sharedResources: {} },
+  tasks: [{ key, description: "department agent job", instructions: "", agent: "workspace-runner", dependsOn: [], criteria: [{ id: "c1", text: "not empty", check: { type: "non_empty" } }], verificationMethod: "acceptance_checks", priority: 0, sharedResources: [], artifacts: [] }],
+});
+
+type Sealed = { company: string; key_version: number; nonce: Buffer; wrapped: Buffer; master_version: number };
+
+export class Runner {
+  private readonly o: RunnerOptions;
+  private readonly queue: Queue;
+  private readonly guard: () => Promise<HoneytokenGuard>;
+  private readonly worker: string;
+  private readonly lease: number;
+
+  constructor(o: RunnerOptions) {
+    this.o = o;
+    this.queue = new Queue(o.pool);
+    this.guard = guardLoader(this.queue);
+    this.worker = o.worker ?? `runner-${randomUUID().slice(0, 8)}`;
+    this.lease = o.leaseSeconds ?? 120;
+  }
+
+  private async call<T>(fn: string, ...args: unknown[]): Promise<T> {
+    const r = await this.o.pool.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
+    return r.rows[0]!.v as T;
+  }
+
+  /** Runs everything that can run now. Returns how many jobs ended (done or failed). */
+  async runOnce(): Promise<number> {
+    const real = this.o.realAi === true;
+    if (real && !(await this.call<boolean>("ws_spend_cap_enforced"))) throw new Error("real AI is switched on but the monthly spending cap does not enforce");
+    const running = new Set<Promise<void>>();
+    const released = new Set<string>();
+    let ended = 0;
+    let failure: unknown;
+    for (;;) {
+      while (!failure && running.size < (this.o.concurrency ?? 2)) {
+        const job = await this.call<Job | null>("wr_claim", this.worker, this.lease, real);
+        if (!job) break;
+        // A job put back in this round is left for the next one.
+        if (released.has(job.job)) {
+          await this.call("wr_release", job.job, job.fence);
+          break;
+        }
+        const p: Promise<void> = this.run(job).then((how) => void (how === "released" ? released.add(job.job) : ended++), (err) => void (failure = err)).finally(() => running.delete(p));
+        running.add(p);
+      }
+      if (!running.size) break;
+      await Promise.race(running);
+    }
+    if (failure) throw failure;
+    return ended;
+  }
+
+  /** The company's AI key, opened in memory for this job only. */
+  private async apiKey(job: Job): Promise<string> {
+    const row = (await this.o.pool.query<Sealed & { sealed: Buffer }>(`SELECT * FROM wf.wr_ai_key($1, $2)`, [job.job, job.fence])).rows[0]!;
+    // The job's company, not the row's: a row of another company does not open.
+    const dataKey = unwrapDataKey(readKeyRing(this.o.masterKeyFile), job.company, row.wrapped, row.master_version);
+    const plain = openAiKey(dataKey, job.company, row.key_version, row.nonce, row.sealed);
+    const key = plain.toString();
+    plain.fill(0);
+    dataKey.fill(0);
+    return key;
+  }
+
+  private async files(job: Job): Promise<JobFile[]> {
+    const rows = (await this.o.pool.query<Sealed & { name: string; kind: string; blob_id: string; content: Buffer }>(`SELECT * FROM wf.wr_files($1, $2)`, [job.job, job.fence])).rows;
+    const ring = readKeyRing(this.o.masterKeyFile);
+    return rows.map((r) => ({ name: r.name, kind: r.kind, data: openBlob(unwrapDataKey(ring, job.company, r.wrapped, r.master_version), job.company, r.blob_id, r.key_version, r.nonce, r.content) }));
+  }
+
+  private async run(job: Job): Promise<"ended" | "released"> {
+    let lost = false;
+    let crashed = false;
+    const owned = new Map<string, { scope: string; key: string; owner: string; fence: string }>();
+    const tasks: Task[] = [];
+    let objective: string | null = null;
+    const beat = setInterval(() => {
+      void (async () => {
+        try {
+          await this.call("wr_renew", job.job, job.fence, this.lease);
+          for (const t of tasks) await this.queue.heartbeat(t.claim, t.worker, this.lease);
+          for (const h of owned.values()) await this.queue.ownRenew(h.scope, job.company, h.key, h.owner, h.fence, this.lease);
+        } catch {
+          lost = true;
+        }
+      })();
+    }, Math.max(20, (this.lease * 1000) / 4));
+    const say = (what: string) => this.o.log?.(`job ${job.job} ${what}`);
+    const ttl = (s: number) => Math.min(s, Math.ceil(this.lease));
+    try {
+      this.o.crash?.("claimed");
+      if (job.previousObjective) await this.queue.cancelObjective(job.previousObjective, "the job was taken up again").catch(() => {});
+      let apiKey: string | null = null;
+      if (job.kind === "key_test" || !job.standIn) {
+        try {
+          apiKey = await this.apiKey(job);
+        } catch (err) {
+          if ((err as { code?: string }).code) throw err;
+          say("could not open the key");
+          if (job.kind === "key_test") await this.call("wr_key_tested", job.job, job.fence, "not_working");
+          else await this.call("wr_fail", job.job, job.fence, "key");
+          return "ended";
+        }
+      }
+      const real = apiKey === null || job.standIn ? null : withoutKey((this.o.providerWithKey ?? withKey)(apiKey), apiKey);
+      if (job.kind === "key_test") {
+        // Without the owner's switch nothing leaves this machine, so nothing can be said about the key.
+        await this.call("wr_key_tested", job.job, job.fence, real && this.o.realAi ? await testKey(real) : "untested");
+        return "ended";
+      }
+      // Finished work of this job is already stored (a restart): it is not made a second time. Sales goes on with the leads left.
+      let result: AdapterResult = { status: "done" };
+      if (!job.made || job.kind === "sales") {
+        const adapter = this.o.adapters[job.kind];
+        if (!adapter) throw new Error(`no adapter for ${job.kind}`);
+        const queue = this.queue;
+        result = await adapter({
+          job, company: job.company, pool: this.o.pool, queue,
+          spend: {
+            spendReserve: (c, as) => queue.spendReserve(c, as),
+            spendSettle: (s, as) => queue.spendSettle(s, as),
+            spendRelease: (id, as) => queue.spendRelease(id, as),
+            stopped: async (p) => lost || (await queue.stopped(p)),
+          },
+          audit: new AuditSink(queue, () => say("could not write the audit log")),
+          honeytokens: await this.guard(),
+          owner: `${this.worker}:${job.job}:${job.fence}`,
+          ownership: {
+            ownClaim: async (scope, project, key, owner, seconds) => {
+              const fence = await queue.ownClaim(scope, project, key, owner, ttl(seconds));
+              if (fence !== null) owned.set(`${scope} ${key}`, { scope, key, owner, fence });
+              return fence;
+            },
+            ownRenew: (scope, project, key, owner, fence, seconds) => queue.ownRenew(scope, project, key, owner, fence, ttl(seconds)),
+            ownRelease: (scope, project, key, owner, fence) => {
+              owned.delete(`${scope} ${key}`);
+              return queue.ownRelease(scope, project, key, owner, fence);
+            },
+          },
+          provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
+          files: () => this.files(job),
+          task: async () => {
+            objective ??= await queue.createObjective({ projectId: job.company, statement: `Workspace ${job.kind} job`, hardConstraints: ["Nothing is sent."], maxCostUsd: 2, maxTasks: 10, maxConcurrentAgents: 6, maxAgentSpawns: 100, maxApprovalRequests: 1 });
+            await this.call("wr_objective", job.job, job.fence, objective);
+            await queue.persistPlan(objective, plan(`job-${tasks.length + 1}`));
+            const claim = await queue.claim(this.worker, this.lease, { project: job.company, agents: ["workspace-runner"] });
+            if (!claim) throw new Error("the job's task could not be claimed");
+            await queue.start(claim, this.worker);
+            const t = { claim, worker: this.worker, services: buildTaskServices(queue, claim, this.worker, await queue.context(claim, this.worker), () => lost) };
+            tasks.push(t);
+            return t;
+          },
+        });
+      }
+      this.o.crash?.("made");
+      if (lost) return "ended";
+      if (result.status === "stopped" || (result.status === "failed" && (await this.queue.stopped(job.company)))) {
+        await this.call("wr_release", job.job, job.fence);
+        say("waits: agents are stopped");
+        return "released";
+      }
+      this.o.crash?.("finish");
+      if (result.status === "failed") {
+        await this.call("wr_fail", job.job, job.fence, result.reason);
+        if (objective) await dropObjective(this.queue, objective);
+        say(`failed (${result.reason})`);
+      } else {
+        await this.call("wr_finish", job.job, job.fence, result.status === "answer" ? JSON.stringify(result.work) : null);
+        for (const t of tasks) await this.close(t);
+        say("done");
+      }
+      return "ended";
+    } catch (err) {
+      if (err instanceof Crash) {
+        crashed = true;
+        throw err;
+      }
+      // Whatever a stop interrupted waits; it did not fail.
+      if (isStoppedError(err) || (await this.queue.stopped(job.company).catch(() => true))) {
+        await this.call("wr_release", job.job, job.fence).catch(() => {});
+        return "released";
+      }
+      const code = (err as { code?: string }).code;
+      // Taken over by another runner: nothing more to say about it.
+      if (code === "WF272") return "ended";
+      say(`did not finish (${code ?? (err as Error).name})`);
+      await this.call("wr_fail", job.job, job.fence, "failed").catch(() => {});
+      if (objective) await dropObjective(this.queue, objective);
+      return "ended";
+    } finally {
+      clearInterval(beat);
+      if (!crashed) for (const h of owned.values()) await this.queue.ownRelease(h.scope, job.company, h.key, h.owner, h.fence).catch(() => {});
+    }
+  }
+
+  /** The engine task that carried the store calls is closed; the finished work is already elsewhere. */
+  private async close(t: Task): Promise<void> {
+    try {
+      await this.queue.submitOutput(t.claim, t.worker, { status: "completed" }, "trusted");
+      await this.queue.review(t.claim.taskId, "pass", "acceptance_checks", []);
+    } catch (err) {
+      this.o.log?.(`task ${t.claim.taskId} was not closed (${(err as { code?: string }).code ?? (err as Error).name})`);
+    }
+  }
+}
+const dropObjective = (q: Queue, objective: string) => q.cancelObjective(objective, "the job did not finish").then(() => {}, () => {});
