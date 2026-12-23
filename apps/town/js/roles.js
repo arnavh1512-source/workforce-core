@@ -6,7 +6,7 @@ import { PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, toWorld } from './lay
 import { DOMAINS, FILES, CLIENTS, IDEAS, LESSONS } from './data.js';
 
 const PI = Math.PI, MAX_DOTS = 90;
-const DEPTS = ['finance', 'sales', 'support', 'legal', 'it', 'procurement', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice'];
+const DEPTS = ['finance', 'sales', 'support', 'legal', 'it', 'procurement', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice', 'inventory', 'operations'];
 const STAGES = ['Preview', 'Dry run', 'Your OK', 'Undo ready'];
 
 export function createRoles(c) {
@@ -221,7 +221,7 @@ export function createRoles(c) {
   function* feedback(a) {
     const b = pick(agents.filter((x) => x !== a && c.idle(x) && x.mode === 'ground' && !x.hard && x.pos.y < 0.3 && Math.abs(x.pos.x) < 24 && x.pos.z > -18 && x.pos.z < 38)); if (!b) return;
     a.label = 'collecting feedback in the park'; const e = c.nav.nearestFree(b.pos.x + 1.6, b.pos.z + 0.4, { road: false }); yield* goTo(a, e.x, e.z, { near: 1 });
-    face(a, camera().x, camera().z); pose(a, 'idle'); say(a, pick(['Ideas for the box?', 'What would you change?', 'Feedback goes to the maker.']), 2.6); yield* wait(3); pose(a, 'cheer'); yield* wait(0.8);
+    face(a, camera().x, camera().z); pose(a, 'idle'); log(a, `Asked ${b.def.name} for feedback (demo: nothing is sent).`); say(a, pick(['Ideas for the box?', 'What would you change?', 'Feedback goes to the maker.']), 2.6); yield* wait(3); pose(a, 'cheer'); yield* wait(0.8);
   }
   function* lookout(a) {
     const s = pick([[9, 12], [-21, 20], [21, -8], [6, 37], [-20, -1]]), e = c.nav.nearestFree(s[0], s[1], { road: false }); a.label = 'looking at what others show in public'; yield* goTo(a, e.x, e.z);

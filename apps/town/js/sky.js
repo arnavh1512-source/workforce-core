@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U, Kit, toy, toyMaterial, ball, rbox, cyl, cone, lathe, torus, puck, rng, clamp, lerp, smooth } from './build.js';
 
-export const ISLAND = { x: 0, z: 3, hx: 74, hz: 68 };
+export const ISLAND = { x: 0, z: 11, hx: 74, hz: 77 };
 /** Island edge: 1 on the shore, less inside. Same formula as in the sea shader. */
 export function islandEdge(a) { // point on the shore at angle a
   const c = Math.cos(a), s = Math.sin(a), k = 1 / Math.pow(c ** 4 + s ** 4, 0.25) * (1 + 0.018 * Math.sin(a * 5 + 1) + 0.012 * Math.sin(a * 9));

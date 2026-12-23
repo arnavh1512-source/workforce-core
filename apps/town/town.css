@@ -42,11 +42,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 
 /* building buttons */
 .dock { position: fixed; z-index: 4; left: 0; right: 0; bottom: max(var(--gap), env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
-.chips { display: flex; gap: 4px; padding: 6px; margin: 0; list-style: none; overflow-x: auto; scrollbar-width: none; pointer-events: auto; max-width: 100%; }
+.chips { display: flex; gap: 3px; padding: 6px 4px; margin: 0; list-style: none; overflow-x: auto; scrollbar-width: none; pointer-events: auto; max-width: 100%; }
 .chips::-webkit-scrollbar { display: none; }
 .chips li { flex: none; }
 /* thirteen places: the drawing stands over the name, so they fit in one row */
-.chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 64px; min-height: 54px; padding: 4px 7px 3px; border-radius: 18px; background: var(--paper); box-shadow: 0 2px 0 rgba(60, 40, 20, .08), 0 4px 14px rgba(40, 40, 70, .16); font-weight: 700; font-size: 13px; line-height: 1.15; white-space: nowrap; transition: transform .15s; }
+.chip { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 58px; min-height: 54px; padding: 4px 5px 3px; border-radius: 18px; background: var(--paper); box-shadow: 0 2px 0 rgba(60, 40, 20, .08), 0 4px 14px rgba(40, 40, 70, .16); font-weight: 700; font-size: 13px; line-height: 1.15; white-space: nowrap; transition: transform .15s; }
 .chip:hover { transform: translateY(-2px); } .chip[aria-pressed=true] { background: var(--ink); color: #fff; }
 .chip .mark { width: 28px; height: 28px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff; } .chip .mark svg { width: 19px; height: 19px; }
 .face.house { display: grid; place-items: center; color: #fff; } .face.house svg { width: 32px; height: 32px; }
@@ -121,7 +121,7 @@ summary::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border:
 
 @media (max-width: 1480px) and (min-width: 721px) { .dock { left: 176px; justify-content: flex-start; } .chips { padding-right: 14px; } }
 /* tablet and narrow windows: two rows, everything in sight */
-@media (max-width: 1179px) and (min-width: 721px) { .chips { flex-wrap: wrap; justify-content: center; row-gap: 6px; } .dock { justify-content: center; } }
+@media (max-width: 1365px) and (min-width: 721px) { .chips { flex-wrap: wrap; justify-content: center; row-gap: 6px; } .dock { justify-content: center; } }
 @media (max-width: 900px) and (min-width: 721px) { .side { width: 336px; } .head, .oks { width: 330px; } .chat { width: 330px; } input[type=range] { width: 110px; } }
 @media (min-width: 721px) { body.chatting .dock { left: 392px; justify-content: flex-start; } }
 @media (max-width: 900px) and (min-width: 721px) { body.chatting .dock { left: 350px; } }

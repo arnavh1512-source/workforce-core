@@ -342,6 +342,44 @@ const HOUSE = {
     r.add(rbox(2.2, 1.8, 2, 0.12), '#e3ad66', { p: [0, -4.3, 0], glow: 0.25 }); r.add(box(2.26, 0.3, 2.06), '#fff0c8', { p: [0, -4.3, 0], glow: 0.3 }); r.add(box(0.34, 1.86, 2.06), '#fff0c8', { p: [0, -4.3, 0], glow: 0.3 });
     return { kit: r, at: [7.6, 9.4, 0.6], move: (o, t, b) => { o.rotation.z = Math.sin(t * 1.1) * 0.08 * (1 + b * 0.5); o.rotation.x = Math.sin(t * 0.83) * 0.05; } };
   },
+  inventory(k, h, p) { // a stockroom: open racking full of boxes between two round silos, a barcode on top
+    const c = p.color, wall = '#d9f2ec', boxes = ['#d9a25c', '#e3ad66', '#c98f52', '#f2c27a'];
+    for (const s of [-1, 1]) { k.add(cyl(2.3, 2.3, 7.4, 18), wall, { p: [s * 6.5, 3.7, -0.6], top: '#f2fffb' }); for (const y of [1.4, 4, 6.6]) k.add(torus(2.33, 0.14, 5, 26), c, { p: [s * 6.5, y, -0.6], r: [PI / 2, 0, 0] }); k.add(dome(20, 7, PI / 2), c, { p: [s * 6.5, 7.4, -0.6], s: [2.45, 1.5, 2.45], top: lt(c, 0.3) }); k.add(ball(8, 6), '#ffcf45', { p: [s * 6.5, 9, -0.6], s: 0.24, glow: 0.6 }); h.win(0, s * 6.5, 2.6, 1.8, 0.9, 1.3, {}); }
+    k.add(rbox(9.4, 5, 6, 0.2, 2), wall, { p: [0, 2.5, -1.5] }); k.add(rbox(17.4, 0.5, 8.4, 0.14), dk(c, 0.3), { p: [0, 0.22, -0.4] });
+    k.add(rbox(9.8, 0.45, 7.8, 0.14), c, { p: [0, 5.2, -0.6], top: lt(c, 0.2) });
+    for (const x of [-4.6, -1.55, 1.55, 4.6]) k.add(rbox(0.22, 5, 0.22, 0.05), '#ff9a3d', { p: [x, 2.5, 3.1] });
+    for (const y of [1.7, 3.4]) k.add(rbox(9.4, 0.18, 1.7, 0.05), '#ff9a3d', { p: [0, y, 2.35] });
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) { const x = -4.1 + i * 1.02, y = [0.5, 1.8, 3.5][row]; if (row === 0 && Math.abs(x) < 1.3) continue; if ((i * 7 + row * 3) % 9 === 4) continue; const sz = 0.62 + ((i + row) % 3) * 0.14; k.add(rbox(0.86, sz, 0.9, 0.05), boxes[(i + row * 2) % 4], { p: [x, y + sz / 2, 2.35] }); k.add(box(0.3, 0.18, 0.03), '#ffffff', { p: [x, y + sz / 2, 2.82] }); }
+    h.door(0, 1.6, 1.8, 1.55, '#38b6c8', { double: false });
+    for (const x of [-3, 3]) h.lit(x, 4.45, 3.0, 2.6, 0.55);
+    for (const f of [1, 3]) h.win(f, -0.3, 2.6, 8.85, 1.4, 1.5, { box: true });
+    h.terrace(p, c, '#cfe8dd');
+    for (const x of [-3.4, -1.4, 1.4, 3.4]) k.add(cyl(0.1, 0.1, 0.9, 6), '#59607e', { p: [x, 5.8, 0.6] });
+    k.add(rbox(8, 3.2, 0.35, 0.14, 2), '#2f3550', { p: [0, 7.8, 0.6] }); k.add(rbox(7.5, 2.75, 0.1, 0.05), WHITE, { p: [0, 7.8, 0.8], glow: 0.3 });
+    { let x = -3.3; const w = [0.14, 0.3, 0.1, 0.22, 0.1, 0.36, 0.14, 0.1, 0.28, 0.12, 0.3, 0.1, 0.2, 0.14, 0.34, 0.1, 0.22, 0.12]; for (let i = 0; x < 3.25; i++) { const d = w[i % w.length]; k.add(box(d, 1.9, 0.06), '#2a2c3d', { p: [x + d / 2, 7.95, 0.88] }); x += d + 0.17; } for (let i = 0; i < 9; i++) k.add(box(0.2, 0.3, 0.05), '#2a2c3d', { p: [-2.4 + i * 0.6, 6.65, 0.87] }); }
+    const r = new Kit(); // the scanner's red line
+    r.add(rbox(0.14, 2.6, 0.08, 0.03), '#ff3b3b', { glow: 1.6 }); r.add(rbox(0.5, 0.3, 0.3, 0.08), '#2f3550', { p: [0, 1.5, 0] }); r.add(ball(8, 6), '#ff3b3b', { p: [0, 1.5, 0.18], s: 0.11, glow: 2 });
+    return { kit: r, at: [0, 7.9, 1.02], move: (o, t, b) => { o.position.x = Math.sin(t * (1.1 + b * 0.4)) * 3.4; } };
+  },
+  operations(k, h, p) { // the control room: a low block with a lookout, a giant checklist and turning cogs
+    const c = p.color, wall = '#e4e9f0';
+    k.add(rbox(17.4, 4.2, 8.4, 0.9, 2), wall, { p: [0, 2.1, -0.3], top: '#f4f7fb' }); k.add(rbox(17.8, 0.5, 8.8, 0.18), dk(c, 0.3), { p: [0, 0.22, -0.3] }); k.add(rbox(17.9, 0.55, 8.9, 0.24, 2), c, { p: [0, 4.4, -0.3], top: lt(c, 0.2) });
+    for (let i = 0; i < 17; i++) k.add(box(0.55, 0.3, 0.05), i % 2 ? '#2a2c3d' : '#ffcf45', { p: [-8 + i, 4.4, 4.19], r: [0, 0, -0.5] });
+    for (const x of [-6.8, -4.6, 4.6, 6.8]) h.win(0, x, 2.3, 3.92, 1.6, 1.7, {});
+    h.door(0, 3.92, 2.2, 2.7, '#ff8a3c', {});
+    for (const f of [1, 3]) for (const x of [-2, 1.4]) h.win(f, x, 2.3, 8.72, 1.5, 1.5, {});
+    // the lookout
+    k.add(cyl(2.5, 2.9, 2.6, 8), c, { p: [4.8, 5.9, -0.8] }); k.add(cyl(2.75, 2.45, 1.2, 8), GLASS, { p: [4.8, 7.8, -0.8], glow: -1.1, gloss: 1, top: GLASS2 }); k.add(cyl(3, 3, 0.4, 8), WHITE, { p: [4.8, 8.6, -0.8] }); k.add(dome(16, 5, PI / 2), '#ff8a3c', { p: [4.8, 8.75, -0.8], s: [1.4, 0.8, 1.4] });
+    // the checklist, ticked line by line
+    k.at(-4.2, 4.6, -0.6, 0.12, () => { for (const s of [-1, 1]) k.add(cyl(0.14, 0.14, 1.2, 6), '#59607e', { p: [s * 1.6, 0.5, 0] }); k.add(rbox(4.6, 5, 0.3, 0.14, 2), '#a9662f', { p: [0, 3.3, 0], r: [-0.12, 0, 0] }); k.add(rbox(4.1, 4.4, 0.1, 0.05), WHITE, { p: [0, 3.25, 0.2], r: [-0.12, 0, 0], glow: 0.3 }); k.add(rbox(1.4, 0.5, 0.4, 0.14), '#59607e', { p: [0, 5.75, -0.28] });
+      for (let i = 0; i < 4; i++) { const y = 4.65 - i * 0.95, z = 0.29 - (y - 3.3) * 0.12; k.add(rbox(0.6, 0.6, 0.06, 0.04), i < 3 ? '#2fae7d' : '#d5dbe8', { p: [-1.35, y, z], glow: i < 3 ? 0.4 : 0 }); if (i < 3) { k.add(box(0.14, 0.3, 0.05), WHITE, { p: [-1.47, y - 0.05, z + 0.05], r: [0, 0, 0.7] }); k.add(box(0.14, 0.46, 0.05), WHITE, { p: [-1.25, y + 0.02, z + 0.05], r: [0, 0, -0.6] }); } k.add(box(2.1 - (i % 2) * 0.4, 0.22, 0.05), '#8fa0bb', { p: [0.45 - (i % 2) * 0.2, y, z] }); } });
+    h.garden(0.6, 4.7, 1.8, 3, 1.6); h.ac(1, 4.7, -2.8);
+    h.terrace(p, c, '#d9dee6');
+    const cog = (r, col, teeth) => { const q = new Kit(); q.add(torus(r, r * 0.22, 8, 24), col, { gloss: 0.6, glow: 0.25 }); for (let i = 0; i < teeth; i++) { const a = i / teeth * PI * 2; q.add(rbox(r * 0.3, r * 0.34, r * 0.4, 0.06), col, { p: [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, 0], r: [0, 0, a + PI / 2], glow: 0.25 }); } for (let i = 0; i < 3; i++) q.add(rbox(r * 1.9, r * 0.16, r * 0.16, 0.04), col, { r: [0, 0, i * PI / 3] }); q.add(ball(10, 8), '#2f3550', { s: r * 0.24 }); return q; };
+    const r = cog(1.35, '#ffb13d', 9);
+    k.add(cyl(0.14, 0.14, 2.6, 7), '#59607e', { p: [0.8, 5.9, 1.4] });
+    return { kit: r, at: [0.8, 7.5, 1.4], move: (o, t, b) => { o.rotation.z = t * (0.6 + b * 0.5); } };
+  },
 };
 // where the name boards hang: [x, y, z, width, face 0 front 1 right 3 left, tilt]
 const SIGNS = {
@@ -349,7 +387,7 @@ const SIGNS = {
   invoice: [[0, 6.95, 4.1, 6.4, 0], [-0.3, 6.95, 8.7, 6, 3]], hr: [[0, 3.95, 4.55, 3.4, 0], [-0.4, 4.35, 8.6, 4, 3]],
   frontdesk: [[0, 5.65, 4.35, 7, 0], [-0.3, 6.2, 8.8, 6, 3]], marketing: [[-3.4, 5.9, 4.25, 7, 0], [0.3, 4.75, 8.9, 6, 1]],
   reports: [[0, 5.35, 4.25, 6.6, 0], [0.3, 5.75, 8.8, 6, 1]], skyport: [[-4.9, 4.2, 4.25, 6, 0], [0.3, 3.4, 8.95, 6, 1]],
-  support: [[0, 6.35, 4.55, 6, 0]], legal: [[0, 4.3, 4.55, 6.2, 0]], it: [[0, 3.6, 4.4, 5.2, 0]], procurement: [[-1.5, 5.3, 4.25, 8, 0]],
+  support: [[0, 6.35, 4.55, 6, 0]], legal: [[0, 4.3, 4.55, 6.2, 0]], it: [[0, 3.6, 4.4, 5.2, 0]], procurement: [[-1.5, 5.3, 4.25, 8, 0]], inventory: [[0, 5.3, 3.5, 6.6, 0]], operations: [[0, 3.75, 4.3, 6.6, 0]],
 };
 
 function signAtlas() {

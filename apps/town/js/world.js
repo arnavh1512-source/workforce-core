@@ -13,7 +13,7 @@ const V = THREE.Vector3;
 
 /** Lamp light (rgb) and ground shade (a) for the whole town, baked into one small texture. */
 function makeLightMap() {
-  const N = 512, W = 140, cx = 0, cz = 2, d = new Float32Array(N * N * 4), px = N / W;
+  const N = 512, W = 156, cx = 0, cz = 11, d = new Float32Array(N * N * 4), px = N / W;
   const splat = (x, z, r, fn) => {
     const i0 = Math.max(0, Math.floor((x - r - cx) * px + N / 2)), i1 = Math.min(N - 1, Math.ceil((x + r - cx) * px + N / 2)), j0 = Math.max(0, Math.floor((z - r - cz) * px + N / 2)), j1 = Math.min(N - 1, Math.ceil((z + r - cz) * px + N / 2));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn((j * N + i) * 4, (i + 0.5 - N / 2) / px + cx - x, (j + 0.5 - N / 2) / px + cz - z);

@@ -231,7 +231,7 @@ export function shadowRange(mesh, start, count) {
 /** Shared by every toy material; the world moves them with the time of day. */
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true;
 export const U = {
-  uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: blank }, uMap: { value: new THREE.Vector4(0, 2, 140, 140) },
+  uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: blank }, uMap: { value: new THREE.Vector4(0, 11, 156, 156) },
   uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.5, 0.7, 1) },
   uWarm: { value: new THREE.Color('#ffc163') },
 };

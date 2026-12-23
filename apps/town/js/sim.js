@@ -384,7 +384,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   function nextThing(a) {
     if (a.ringing) { const c = a.ringing; return run(a, answer(a, c), { kind: 'answer', label: 'answering the phone', max: 90 }); }
     if (a.party) { const p = a.party; a.party = null; return run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); }
-    const x = play.choose(a); a.prefer = null; a.recent.push(x.key2 || x.key); if (a.recent.length > 3) a.recent.shift(); run(a, x.run(a), { kind: 'play', label: x.label, max: x.max });
+    const x = play.choose(a); a.prefer = null; a.recent.push(x.key2 || x.key); if (a.recent.length > 3) a.recent.shift(); run(a, x.run(a), { kind: 'play', label: x.label, max: x.max * 1.3 + 15 }); // walks are longer in a bigger town
   }
   function ringFromYou(a) { const q = a.inbox.shift(); const c = openCall(null, a, q.lines, { kind: 'you', job: q.job, then: (w) => doStep(w, q.job, q.i) }); c.i0 = q.i; }
 

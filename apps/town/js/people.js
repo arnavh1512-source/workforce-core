@@ -377,8 +377,8 @@ const ball = (a, b) => _ball(q(a, 5), q(b, 3)), torus = (R, r, a, b, c) => _toru
 function makeGeometry(o) {
   const k = new Kit({ skin: true }); Q = 1; bodyParts(k, o); const near = k.idx.length;
   props(k, o); const P = k.marks, propIdx = k.idx.slice(near);
-  const farStart = k.idx.length, add = k.add; Q = 0.55;
-  k.add = (g, c, x = {}) => { if (!g.boundingSphere) g.computeBoundingSphere(); const s = x.s === undefined ? 1 : typeof x.s === 'number' ? x.s : max(...x.s); return g.boundingSphere.radius * s < 0.062 && x.bone !== B.brow ? k : add.call(k, g, c, x); };
+  const farStart = k.idx.length, add = k.add; Q = 0.46;
+  k.add = (g, c, x = {}) => { if (!g.boundingSphere) g.computeBoundingSphere(); const s = x.s === undefined ? 1 : typeof x.s === 'number' ? x.s : max(...x.s); return g.boundingSphere.radius * s < 0.088 && x.bone !== B.brow && x.bone !== B.eyes ? k : add.call(k, g, c, x); };
   bodyParts(k, o); k.add = add; Q = 1; const far = k.idx.length; for (const i of propIdx) k.idx.push(i);
   P.farStart = farStart; P.farProps = far - near; // add to a near mark to get the same mark in the far copy
   P.near = near; P.gliderFar = P.jetpack + P.farProps; standIn(k, o); P.end = k.idx.length;
@@ -545,7 +545,12 @@ function gearParts(k, o) {
     k.add(rbox(0.16, 0.1, 1.3, 0.05), dark(c, 0.85), { p: [0, 2.72, -0.06], bone: H });
   }
   if (has('hivis')) for (const s of [-1, 1]) { k.add(rbox(0.2, 0.56, 0.05, 0.02), '#d8f23f', { p: [s * 0.22, 0.9, 0.34], r: [-0.22, s * 0.45, 0], bone: T, glow: 0.35 }); k.add(rbox(0.21, 0.06, 0.055, 0.015), '#ffffff', { p: [s * 0.23, 0.8, 0.37], r: [-0.22, s * 0.45, 0], bone: T, glow: 0.5 }); k.add(rbox(0.24, 0.6, 0.05, 0.02), '#d8f23f', { p: [s * 0.14, 0.9, -0.35], r: [0.2, 0, 0], bone: T, glow: 0.3 }); }
-  if (has('clipboard') || has('taskboard')) {
+  if (has('scanner')) { const [x, y, z] = hand; k.add(rbox(0.2, 0.34, 0.14, 0.05), '#2a2c3d', { p: [x + 0.07, y - 0.02, z + 0.1], r: [-0.3, 0, 0], bone: LH }); k.add(rbox(0.34, 0.24, 0.34, 0.08), '#ffcf2e', { p: [x + 0.08, y + 0.2, z + 0.18], bone: LH, gloss: 0.5 }); k.add(rbox(0.26, 0.09, 0.03, 0.01), '#ff3b3b', { p: [x + 0.08, y + 0.2, z + 0.36], bone: LH, glow: 1.6 }); }
+  if (has('crate')) { k.add(rbox(0.78, 0.5, 0.48, 0.04), '#d9a25c', { p: [0, 0.74, 0.58], bone: T }); for (const s of [-1, 1]) k.add(rbox(0.82, 0.09, 0.52, 0.02), '#a5713a', { p: [0, 0.74 + s * 0.19, 0.58], bone: T }); k.add(box(0.1, 0.42, 0.5), '#a5713a', { p: [0, 0.74, 0.58], r: [0, 0, 0.95], bone: T }); for (const [bx, c] of [[-0.2, '#ff7a5c'], [0.04, '#57c08a'], [0.24, '#4aa8ff']]) k.add(rbox(0.2, 0.24, 0.22, 0.05), c, { p: [bx, 1.07, 0.55], r: [0, 0, bx * 0.5], bone: T }); }
+  if (has('checkboard')) { const [x, y, z] = hand; k.add(rbox(0.66, 0.84, 0.06, 0.03), '#2f9e78', { p: [x + 0.2, y + 0.2, z + 0.16], r: [0, 0.25, -0.1], bone: LH }); k.add(rbox(0.56, 0.72, 0.03, 0.01), '#ffffff', { p: [x + 0.2, y + 0.19, z + 0.2], r: [0, 0.25, -0.1], bone: LH, glow: 0.2 }); for (let i = 0; i < 3; i++) { const yy = y + 0.4 - i * 0.2, xx = x + 0.07 - i * 0.02; k.add(box(0.1, 0.1, 0.012), i < 2 ? '#2fae7d' : '#c9cfe0', { p: [xx, yy, z + 0.255], r: [0, 0.25, -0.1], bone: LH }); k.add(box(0.24, 0.045, 0.012), '#8fa0bb', { p: [xx + 0.22, yy - 0.022, z + 0.2], r: [0, 0.25, -0.1], bone: LH }); } }
+  if (has('beret')) { const c = o.hat || '#e8454a'; k.add(dome(18, 6, PI * 0.5), c, { p: [0.1, 2.33, -0.02], r: [-0.06, 0, -0.24], s: [0.82, 0.36, 0.76], bone: H }); k.add(torus(0.6, 0.06, 5, 22), dark(c, 0.8), { p: [0.04, 2.3, -0.02], r: [PI / 2 - 0.06, -0.2, 0], bone: H }); k.add(cyl(0.035, 0.035, 0.14, 6), dark(c, 0.8), { p: [0.18, 2.74, -0.05], r: [0, 0, -0.3], bone: H }); }
+  if (has('radio')) { const [x, y, z] = hand; k.add(rbox(0.24, 0.46, 0.16, 0.05), '#2a2c3d', { p: [x + 0.09, y + 0.08, z + 0.1], bone: LH }); k.add(cyl(0.028, 0.028, 0.4, 6), '#2a2c3d', { p: [x + 0.16, y + 0.5, z + 0.1], bone: LH }); k.add(ball(6, 4), '#ff5148', { p: [x + 0.16, y + 0.72, z + 0.1], s: 0.06, bone: LH, glow: 1 }); k.add(box(0.14, 0.1, 0.02), '#8fe3ff', { p: [x + 0.09, y + 0.18, z + 0.19], bone: LH, glow: 0.9 }); }
+  if (has('clipboard')) {
     const [x, y, z] = hand; k.add(rbox(0.4, 0.54, 0.05, 0.02), '#a9662f', { p: [x + 0.1, y + 0.08, z + 0.12], r: [0, 0.25, -0.12], bone: LH }); k.add(rbox(0.32, 0.42, 0.02, 0.006), '#ffffff', { p: [x + 0.1, y + 0.06, z + 0.15], r: [0, 0.25, -0.12], bone: LH, glow: 0.15 });
     k.add(rbox(0.16, 0.07, 0.04, 0.012), '#59607e', { p: [x + 0.13, y + 0.33, z + 0.15], r: [0, 0.25, -0.12], bone: LH });
     for (let i = 0; i < 3; i++) k.add(box(0.2, 0.025, 0.01), i ? '#8fa0bb' : '#2fae7d', { p: [x + 0.09 - i * 0.012, y + 0.16 - i * 0.1, z + 0.168], r: [0, 0.25, -0.12], bone: LH });

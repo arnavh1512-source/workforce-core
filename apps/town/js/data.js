@@ -1,6 +1,6 @@
 // Who lives in the town, where they work, and the jobs they do.
 // Agents marked `real` match an agent definition in this repository (`def` is its id).
-// HR, Marketing, Invoices, Support, Legal, IT and Procurement are planned: they are in the town, but
+// HR, Marketing, Invoices, Support, Legal, IT, Procurement, Inventory and Operations are planned: they are in the town, but
 // no such agent exists yet. Single characters can be planned too (`planned: true`).
 
 export const DOMAINS = {
@@ -16,8 +16,10 @@ export const DOMAINS = {
   legal:     { id: 'legal',     name: 'Legal',      color: '#a23b62', lead: 'lena',  planned: true, blurb: 'Legal and Compliance: will check contracts and rules, for a person to decide.' },
   it:        { id: 'it',        name: 'IT',         color: '#4f5b93', lead: 'gus',   planned: true, blurb: 'Will connect tools, look after access and build small machines.' },
   procurement: { id: 'procurement', name: 'Procurement', color: '#a8702c', lead: 'priya', planned: true, blurb: 'Will compare suppliers and prepare orders for a person to approve.' },
+  inventory: { id: 'inventory', name: 'Inventory', color: '#0f8478', lead: 'kofi', planned: true, blurb: 'Will count stock and warn when something runs low.' },
+  operations: { id: 'operations', name: 'Operations', color: '#4d5b6e', lead: 'opal', planned: true, blurb: 'Will keep the daily checklists and handovers in order.' },
 };
-export const DOMAIN_ORDER = ['townhall', 'finance', 'sales', 'support', 'legal', 'it', 'procurement', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice'];
+export const DOMAIN_ORDER = ['townhall', 'finance', 'sales', 'support', 'legal', 'it', 'procurement', 'inventory', 'operations', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice'];
 
 const skins = ['#ffd9b8', '#f2bd94', '#d99a6c', '#a86b42', '#7a4a2c', '#ffe3cb'];
 const A = (id, name, home, title, does, def, taste, look, good = '') =>
@@ -128,6 +130,14 @@ export const AGENTS = [
     { skin: skins[4], hair: 'bun', hairColor: '#1a1210', shirt: '#a5dcf5', tie: '#1f6f94', extra: 'glasses', pack: '#ffcf45', junior: true, gear: ['backpack', 'lanyard', 'keyboard'] }, 'enter type data copy'),
   P('robin', 'Robin', 'sales', 'Research, junior', 'Will help Remy by gathering public facts and noting where each came from.', 'run',
     { skin: skins[3], hair: 'quiff', hairColor: '#1f1410', shirt: '#ffc27a', tie: '#b25a00', extra: 'freckles', pack: '#2fae7d', junior: true, gear: ['backpack', 'lanyard', 'magnifier'] }, 'gather source background'),
+  P('kofi', 'Kofi', 'inventory', 'Stock keeper', 'Will scan what comes in and goes out, and say what is running low.', 'car',
+    { skin: skins[4], hair: 'afro', hairColor: '#140d0a', shirt: '#35b8a6', tie: '#0f5f56', extra: 'beard', gear: ['scanner'] }, 'stock inventory count scan shelf'),
+  P('mina', 'Mina', 'inventory', 'Stock counter, junior', 'Will count the shelves and note any difference.', 'run',
+    { skin: skins[5], hair: 'ponytail', hairColor: '#d9a13f', shirt: '#ffd166', tie: '#b25a00', extra: 'bow', accent: '#35b8a6', junior: true, gear: ['lanyard', 'crate'] }, 'count box crate delivery'),
+  P('opal', 'Opal', 'operations', 'Operations coordinator', 'Will keep the day’s checklist and see that handovers are not dropped.', 'glider',
+    { skin: skins[2], hair: 'long', hairColor: '#5a2a3a', shirt: '#8d9bb5', tie: '#2f3550', extra: 'headset', gear: ['checkboard'] }, 'operations checklist handover daily process'),
+  P('hugo', 'Hugo', 'operations', 'Site helper', 'Will note what needs fixing around the place and who should know.', 'run',
+    { skin: skins[0], hair: 'side', hairColor: '#9a5a2a', shirt: '#ff8a3c', tie: '#8c3b00', extra: 'moustache', hat: '#2f9e78', gear: ['beret', 'radio'] }, 'repair fix facility site maintenance'),
 ];
 
 // Invented businesses. None of these exist in the real system.
@@ -443,6 +453,32 @@ export const TEMPLATES = [
     ], ['Source: their own page', 'Ooh, a fact!'])],
     report: [['Robin’s facts are in.', 'Checked?', 'Each one has its source.', 'Nicely done.']],
   },
+  {
+    id: 'stockcount', domain: 'inventory', title: 'Count the stock at {client}', why: 'The shelf and the list may not agree.',
+    result: 'What is running low, and where the count differs.',
+    steps: [
+      S('mina', 'Count the shelves', 'counting each shelf twice', 16, [
+        ['{you}, shall we count?', 'Every shelf?', 'Every one. Write down what you see.'],
+      ], ['Shelf {n}: all there', 'One box short?']),
+      S('kofi', 'Check the list', 'scanning and comparing with the list', 17, [
+        ['The count is done.', 'Does it match?', 'You scan, we will see.'],
+      ], ['Beep. {m} in stock', 'Cups are running low']),
+    ],
+    report: [['The stock count is in.', 'Anything low?', '{n} things. They are listed for you.', 'Good to know.']],
+  },
+  {
+    id: 'handover', domain: 'operations', title: 'Today’s handover at {client}', why: 'The next shift needs to know what is open.',
+    result: 'A short handover note with anything still open.',
+    steps: [
+      S('hugo', 'Walk round', 'noting what needs attention', 15, [
+        ['{you}, time for the rounds.', 'What am I looking for?', 'Anything broken or left open.'],
+      ], ['A loose shelf', 'Lights all fine']),
+      S('opal', 'Write the handover', 'ticking off the list and writing the note', 17, [
+        ['I have my notes.', 'Anything urgent?', 'One. Please put it first.'],
+      ], ['Tick, tick, tick', 'This one stays open']),
+    ],
+    report: [['The handover is written.', 'Anything open?', '{n} things, each with a name.', 'Very tidy.']],
+  },
 ];
 
 // Phone chats between friends who are both playing.
@@ -493,6 +529,8 @@ export const FILES = {
   hr: ['Job applications.pdf', 'First week plan.docx', 'Holiday calendar.xlsx'],
   marketing: ['Spring ideas.docx', 'Post calendar.xlsx', 'Photo list.csv'],
   invoice: ['Invoice 2041.pdf', 'Payments received.csv', 'Late list.xlsx'],
+  inventory: ['Stock list.xlsx', 'Count sheet.csv', 'Low stock notes.txt'],
+  operations: ['Daily checklist.docx', 'Handover notes.txt', 'Repair log.xlsx'],
   skyport: ['Flight log.txt', 'Jetpack checks.pdf'],
 };
 // The Advisor's ideas: a title and two short sentences.
@@ -518,6 +556,7 @@ export const LINKS = {
   nell: [['milo', 'turns findings into ideas'], ['cleo', 'drafts the posts']], tam: [['tilly', 'a regular pupil'], ['dot', 'a regular pupil']], suki: [['tilly', 'labels the questions'], ['ivy', 'Front Desk']],
   tilly: [['suki', 'her lead'], ['tam', 'teaches her']], lena: [['noor', 'keeps the contracts'], ['boss', 'decides with a person']], noor: [['lena', 'her lead'], ['priya', 'supplier contracts']],
   gus: [['cody', 'connects tools'], ['ada', 'builds machines']], priya: [['bo', 'checks deliveries'], ['lena', 'reads the contracts']], bo: [['priya', 'his lead'], ['pip', 'brings parcels']],
+  kofi: [['mina', 'counts with him'], ['priya', 'orders what runs low']], mina: [['kofi', 'her lead'], ['tam', 'teaches her']], opal: [['hugo', 'does the rounds'], ['maya', 'shares the plan']], hugo: [['opal', 'his lead'], ['gus', 'for anything with a plug']],
   sam: [['hana', 'interview times'], ['tam', 'lesson times']], dot: [['ines', 'invoice numbers'], ['tam', 'teaches her']], robin: [['remy', 'whose research this helps'], ['tam', 'teaches the basics']],
 };
 

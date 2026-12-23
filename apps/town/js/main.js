@@ -51,12 +51,12 @@ async function boot() {
         }
         return true;
       };
-      for (let d = 100; d <= 320; d += 4) for (const pitch of [0.74, 0.82, 0.92, 1.02]) for (const x of [0, -3, 3, -6, 6, -9, -12]) for (let z = -12; z <= 24; z += 3) if (ok(x, z, d, pitch)) return { x, z, d, pitch };
+      for (let d = 100; d <= 320; d += 4) for (const pitch of [0.74, 0.82, 0.92, 1.02]) for (const x of [0, -3, 3, -6, 6, -9, -12]) for (let z = -12; z <= 36; z += 3) if (ok(x, z, d, pitch)) return { x, z, d, pitch };
       return null;
     }
-    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -55, 55); r.goal.z = clamp(z, -46, 60); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
+    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -55, 55); r.goal.z = clamp(z, -46, 70); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
     r.update = (dt) => {
-      const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { const p = r.follow.pos; g.x = clamp(p.x, -60, 60); g.z = clamp(p.z, -52, 60); r.high = (r.high || 0) + (p.y * 0.92 - (r.high || 0)) * Math.min(1, dt * 4); } else r.high = (r.high || 0) * Math.max(0, 1 - dt * 3);
+      const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { const p = r.follow.pos; g.x = clamp(p.x, -60, 60); g.z = clamp(p.z, -52, 72); r.high = (r.high || 0) + (p.y * 0.92 - (r.high || 0)) * Math.min(1, dt * 4); } else r.high = (r.high || 0) * Math.max(0, 1 - dt * 3);
       // Turn so that whoever sits at a desk is seen from the front, unless the person is steering.
       if (r.follow && !r.byHand) { const b = r.follow.desk && world.buildings[r.follow.desk]; if (b) r.turnTo = b.ry * 0.62; }
       if (r.turnTo !== null && !r.byHand) { let q = r.turnTo - g.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); g.yaw += q * (1 - Math.exp(-dt * 2.2)); if (Math.abs(q) < 0.01) r.turnTo = null; }
@@ -72,7 +72,7 @@ async function boot() {
   // ---- pointer, wheel, keys -----------------------------------------------------------------------------------
   const pts = new Map(); let moved = 0, downAt = 0, pinch = null, lastTap = 0, tapX = 0, tapY = 0;
   const ndc = (e) => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2], touched = (e) => e.pointerType === 'touch';
-  function pan(dx, dy) { const g = cam.goal, s = 2 * Math.tan(world.camera.fov * Math.PI / 360) * cam.now.d / innerHeight, c = Math.cos(cam.now.yaw), n = Math.sin(cam.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(cam.now.pitch)); cam.follow = null; cam.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -55, 55); g.z = clamp(g.z + dx * s * n - fy * c, -46, 60); cam.idle = 0; }
+  function pan(dx, dy) { const g = cam.goal, s = 2 * Math.tan(world.camera.fov * Math.PI / 360) * cam.now.d / innerHeight, c = Math.cos(cam.now.yaw), n = Math.sin(cam.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(cam.now.pitch)); cam.follow = null; cam.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -55, 55); g.z = clamp(g.z + dx * s * n - fy * c, -46, 70); cam.idle = 0; }
   const spread = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.button === 1 || e.shiftKey }); if (pts.size === 1) { moved = 0; downAt = performance.now(); } else { moved = 99; pinch = pts.size === 2 ? spread() : null; } cam.idle = 0; });
   canvas.addEventListener('pointermove', (e) => {

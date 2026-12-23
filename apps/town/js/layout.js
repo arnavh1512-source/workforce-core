@@ -70,9 +70,12 @@ export const PLACES = [
   { id: 'legal', name: 'Legal', x: 43, z: -41, ry: N, w: 17, h: 7.4, color: '#a23b62' },
   { id: 'it', name: 'IT', x: 47, z: 23, ry: E, w: 18, h: 7.2, color: '#4f5b93' },
   { id: 'procurement', name: 'Procurement', x: -47, z: 23, ry: W, w: 18, h: 6.4, color: '#a8702c' },
+  // south of the ring road, facing you; reached on foot round their ends
+  { id: 'inventory', name: 'Inventory', x: -20, z: 61, ry: N, w: 18, h: 5.6, color: '#0f8478', south: true },
+  { id: 'operations', name: 'Operations', x: 20, z: 61, ry: N, w: 18, h: 5.2, color: '#4d5b6e', south: true },
 ];
 /** Departments have a Courier post beside them. side: which end (local x) the parcel hut stands at. */
-export const POSTS = { support: -1, finance: -1, sales: 1, legal: 1, invoice: -1, hr: -1, procurement: -1, frontdesk: -1, marketing: 1, reports: 1, it: 1 };
+export const POSTS = { inventory: -1, operations: 1, support: -1, finance: -1, sales: 1, legal: 1, invoice: -1, hr: -1, procurement: -1, frontdesk: -1, marketing: 1, reports: 1, it: 1 };
 export function postAt(p) { const x = POSTS[p.id] * (p.w / 2 + 1.05); return { x, z: 6.6 }; }
 /** Corners of the park made for one thing each. */
 export const COFFEE = { x: 11.5, z: -15.5, cart: { x: 16.2, z: -16.6 }, tables: [{ x: 7.6, z: -15.4 }, { x: 11.8, z: -13.8 }, { x: 8.9, z: -11.2 }] };
