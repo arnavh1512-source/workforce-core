@@ -25,7 +25,9 @@ const host = {
   quit() {},
 };
 
-const crawler = createCrawler({ canvas, hit, host, settings: first.settings });
+let crawler;
+try { crawler = createCrawler({ canvas, hit, host, settings: first.settings }); }
+catch (err) { window.desk.send('broken'); throw err; }
 window.desk.on('env', (next) => { env = next; });
 window.desk.on('settings', (s) => crawler.apply(s));
 window.desk.on('act', (a) => crawler.act(a));

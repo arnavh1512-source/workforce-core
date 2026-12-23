@@ -1,6 +1,6 @@
 // The desktop app: one small see-through window that is the character, a tray icon, and a few little windows.
 // The pages never touch the network or the disk. Only this file talks to our address, and only for a count.
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, protocol, safeStorage, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, Tray, ipcMain, nativeImage, net, protocol, safeStorage, screen, session, shell } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +20,8 @@ const PAGES = `app://${HOST}/apps/crawler/desktop/pages/`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
-// every page is sandboxed; only the Linux self-test run as root may switch that off
-if (app.isPackaged || !process.argv.includes('--no-sandbox')) app.enableSandbox();
+// every page is sandboxed. The one exception is a test run on Linux as root, where Chromium cannot sandbox at all
+if (!(process.platform === 'linux' && process.argv.includes('--no-sandbox'))) app.enableSandbox();
 if (process.env.CRAWLER_SMOKE) app.setPath('userData', join(process.env.CRAWLER_SMOKE, 'userData'));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
@@ -158,6 +158,7 @@ async function start() {
   on('menu', popMenu);
   on('panel', openPanel);
   on('open', openDashboard);
+  on('broken', () => { dialog.showErrorBox('Helper', 'This computer could not draw the 3D character (WebGL is off). Updating the graphics driver usually fixes it.'); app.quit(); });
   on('save', (patch) => { if (patch && typeof patch === 'object') save(patch); });
 
   pet = new BrowserWindow({
