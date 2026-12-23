@@ -186,3 +186,12 @@ describe("Front desk", () => {
     expect(await w.line(boss, ask)).toMatchObject({ state: "failed", why: "bad_info" });
   });
 });
+
+describe("money", () => {
+  it("no AI ran in any of these departments, so nothing was spent: the calls are recorded, at no cost", async () => {
+    const used = await w.rows<{ project: string; calls: number; usd: number }>(`SELECT COALESCE(u.project_id, o.project_id) AS project, count(*)::int AS calls, sum(u.cost_usd)::float AS usd
+      FROM wf.usage_records u LEFT JOIN wf.objectives o ON o.id = u.objective_id GROUP BY 1`, []);
+    expect(used.length).toBeGreaterThan(2);
+    for (const u of used) expect(u, u.project).toMatchObject({ usd: 0 });
+  });
+});

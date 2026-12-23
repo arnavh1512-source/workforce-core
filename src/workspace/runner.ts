@@ -243,7 +243,8 @@ export class Runner {
       if (!job.made || job.kind === "sales") {
         const adapter = this.o.adapters[job.kind];
         if (!adapter) throw new Error(`no adapter for ${job.kind}`);
-        const queue = this.queue;
+        // The stand-in is no AI and nobody is billed for it: its calls are recorded, at no cost, whichever way a pipeline records them.
+        const queue: Queue = real ? this.queue : Object.assign(Object.create(this.queue) as Queue, { spendSettle: (s: Parameters<Queue["spendSettle"]>[0], as?: Parameters<Queue["spendSettle"]>[1]) => this.queue.spendSettle({ ...s, costUsd: 0 }, as) });
         result = await adapter({
           job, company: job.company, pool: this.o.pool, queue,
           spend: {

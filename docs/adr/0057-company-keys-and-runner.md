@@ -31,7 +31,7 @@ Finance, Sales, Reports and Front desk agents were written and tested but nothin
 - No real model has run. The Reports draft agent was written for test runs: with a real model it may fail its checks. The stand-in's results say nothing about quality.
 - The site process holds the master key (it encrypts files), so someone who controls both that process and the database could open an AI key. The site's database login alone cannot.
 - A check-up counts everything that earlier check-ups of the company read, not only the files chosen now. Diagnosis data is deleted from the console (ADR-0041).
-- Stand-in runs are priced like real ones in the usage records, so the Costs page shows amounts that were never billed, and they count against the monthly cap.
+- A stand-in run is recorded with its made-up token counts at no cost, so it uses up nothing of the monthly cap.
 - A removed lead's row in your list file is not stored again, but the file itself still holds it.
 - Sales services are written without the website checks they would fix, so a draft that speaks of booking, prices or WhatsApp is flagged "check failed" for a person.
 - Files the agents read must be in one of the four departments; the Courier brings them there.
