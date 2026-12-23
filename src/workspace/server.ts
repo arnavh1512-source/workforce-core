@@ -16,7 +16,7 @@ import { confirmFresh, passkeyRoutes, type PasskeySite } from "./passkey-routes.
 import { confirmPage } from "./passkey-pages.ts";
 import { face, KEY_AGENTS } from "./key-agents.ts";
 import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
-import { AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
+import { ACCOUNT_EVERYWHERE, AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
 
@@ -466,8 +466,9 @@ export class WorkspaceServer {
     const password = (first(f, "password") ?? "").slice(0, MAX_PASSWORD + 1);
     const address = `address ${c.req.socket.remoteAddress ?? "unknown"}`;
     const account = `account ${JSON.stringify([company, email])}`;
+    const here = `${account} from ${address}`;
     const clean = (s: string) => s.replaceAll("\u0000", "");
-    if (!this.limiter.take([[address, ADDRESS_LIMIT], [account, ACCOUNT_LIMIT]])) {
+    if (!this.limiter.take([[address, ADDRESS_LIMIT], [here, ACCOUNT_LIMIT], [account, ACCOUNT_EVERYWHERE]])) {
       await this.store.loginFailed(clean(company), "rate_limited");
       return this.plain(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
     }
@@ -496,7 +497,8 @@ export class WorkspaceServer {
       await this.store.loginFailed(clean(company), "wrong");
       return this.formPage(c.res, 401, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Wrong company, email or password.</p>`));
     }
-    this.limiter.forget(account);
+    this.limiter.forget(here);
+    this.limiter.giveBack(account); // others' wrong tries stay counted
     this.limiter.giveBack(address);
     if (needsPasskey) return this.formPage(c.res, 403, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Your company signs you in with your fingerprint, face or PIN, not with a password. Use the button, or a backup code.</p>`, this.passkeys.on));
     const offer = this.passkeys.on && !shared && first(f, "new") === "1";

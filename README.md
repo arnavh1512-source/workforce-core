@@ -3,7 +3,7 @@
 ## What it is
 A multi-agent infrastructure: business intelligence built to help a company save money and time. Each company gets its own workspace with 13 departments. Agents read, sort, check, draft and advise. People decide.
 
-**Status:** still being built. It has only run on made-up data, with stand-ins for the AI models. No company uses it yet.
+**Status:** still being built, and no company uses it yet. The company workspace works on made-up data: sign-in, files, File Sorter, Guide, Courier, Help and the stop button. **No department's own agents can be started from the product yet.** Four are written and tested with stand-ins, but they still have to be connected.
 
 ## How it works
 1. **A company signs in.** Staff see only their own departments. A company never sees another company's data.
@@ -42,10 +42,10 @@ Every department has encrypted files with undo, the File Sorter, the Guide, a Co
 
 | Department | What its agents do | Agents |
 |---|---|---|
-| **Finance** | Read a business's records, find where money leaks, challenge and verify each finding, write a short report | Built |
-| **Sales** | Research leads, check their websites, score them, draft first messages, plan follow-ups. Never send | Built |
-| **Reports** | Weekly and monthly shop reports, alerts when a number jumps, monthly ideas | Built |
-| **Front Desk** | Answer customers from the business's own information, take bookings, pass urgent matters to a person | Built |
+| **Finance** | Read a business's records, find where money leaks, challenge and verify each finding, write a short report | Written, not connected |
+| **Sales** | Research leads, check their websites, score them, draft first messages, plan follow-ups. Never send | Written, not connected |
+| **Reports** | Weekly and monthly shop reports, alerts when a number jumps, monthly ideas | Written, not connected |
+| **Front Desk** | Answer customers from the business's own information, take bookings, pass urgent matters to a person | Written, not connected |
 | **Invoices** | Prepare invoices, chase late payments politely | Planned |
 | **Customer Support** | Sort requests by urgency, draft an apology and a fix | Planned |
 | **HR** | Write job posts, screen fairly, prepare the first week | Planned |
@@ -56,4 +56,4 @@ Every department has encrypted files with undo, the File Sorter, the Guide, a Co
 | **Inventory** | Find differences in stock counts, say when to reorder | Planned |
 | **Operations** | Write clear procedures, run daily checklists | Planned |
 
-"Built" means tested with stand-ins. "Planned" means the department and its know-how exist, but not yet its agents.
+"Written, not connected": tested with stand-ins for the AI, but it cannot be started from the product yet. "Planned": the department and its know-how exist, but not its agents.

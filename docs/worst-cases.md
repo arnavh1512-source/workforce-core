@@ -19,3 +19,5 @@ A living list. Every review adds to it. "Ready" means it was tried and there is 
 | 13 | An update breaks the system | Good: tests, rollbacks | A copy of the system to try updates on first, and one-step return to the last version | With hosting |
 | 14 | A company does not pay, or disputes a charge | Being built | Reminders, a grace period, then read-only access; never delete data over a bill | With payments |
 | 15 | Many companies at once make it slow | Not measured | A load test with 100 made-up companies | After all is built |
+
+- **Before the site goes online:** sign-in limits count per address. Behind a proxy or firewall everyone seems to come from one address, so the site must be told which proxy to trust, or 20 wrong tries would stop sign-ins for everyone.

@@ -34,6 +34,13 @@ export class AttemptLimiter {
   }
 }
 
+/**
+ * Wrong sign-ins for one person from everywhere together, in 15 minutes. Each place has its own, lower limit: if the
+ * low one counted everywhere, anyone who knows an email could lock that person out. A 12-character password or a
+ * backup code is still far out of reach at 100 tries.
+ */
+export const ACCOUNT_EVERYWHERE = 100;
+
 /** Files that may be chosen at once for an Inbox. */
 export const MAX_BATCH_FILES = 50;
 

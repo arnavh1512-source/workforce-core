@@ -54,7 +54,7 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 28. **Automations** (2026-12-23): when something happens, check it, do one thing. Our own system, because clients set these up themselves and n8n's licence does not let clients build on it. Simple ones are included in the monthly fee; AI steps run on the company's own key; special ones cost a setup fee. The owner sees that they run, how often and what failed, never what is in them.
 29. **Keep it simple** (2026-12-23): the basics are checked and cleaned up before anything new is added.
 
-30. **The Automation Agent** (2026-12-23): an n8n expert for heavy automations. A company describes what it needs and gets a quote; nothing is built before payment. The agent works for the owner, not for the client: it drafts, the owner reviews and publishes. n8n's licence allows building for clients for money, but not letting clients build or change workflows, also not through an AI agent. One separate n8n per company.
+30. **The Automation Agent** (2026-12-23): an n8n expert for heavy automations. A company describes what it needs and gets a quote; nothing is built before payment. The agent works for the owner, not for the client: it drafts, the owner reviews and publishes. n8n's licence allows building for clients for money, but not letting clients build or change workflows, also not through an AI agent. One separate n8n per company. The owner builds and sells the automations (confirmed 2026-12-23).
 
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.

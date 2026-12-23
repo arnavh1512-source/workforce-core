@@ -5,7 +5,7 @@ import { checkAssertion, checkCreation, creationOptions, readAnswer, requestOpti
 import { codeHash, makeCodes } from "../passkeys/codes.ts";
 import type { Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT } from "../passkeys/script.ts";
-import { AttemptLimiter } from "./limits.ts";
+import { ACCOUNT_EVERYWHERE, AttemptLimiter } from "./limits.ts";
 import * as view from "./passkey-pages.ts";
 import { newToken, tokenHash, type Me, type Passwords, type WorkspaceStore } from "./store.ts";
 
@@ -117,7 +117,8 @@ export function passkeyRoutes(site: PasskeySite): void {
     const email = clean((first(f, "email") ?? "").trim().toLowerCase().slice(0, 300));
     const addr = `address ${address(c.req)}`;
     const account = `account ${JSON.stringify([company, email])}`;
-    if (!site.limiter.take([[addr, ADDRESS_LIMIT], [account, KEY_LIMIT]])) {
+    const here = `${account} from ${addr}`;
+    if (!site.limiter.take([[addr, ADDRESS_LIMIT], [here, KEY_LIMIT], [account, ACCOUNT_EVERYWHERE]])) {
       await store.loginFailed(company, "rate_limited");
       return tooMany(c.res);
     }
@@ -127,7 +128,8 @@ export function passkeyRoutes(site: PasskeySite): void {
       await store.loginFailed(company, "wrong");
       return site.formPage(c.res, 401, "Sign in with a backup code", (t) => view.codeLoginPage(t, html`<p class="warn">Wrong company, email or code.</p>`));
     }
-    site.limiter.forget(account);
+    site.limiter.forget(here);
+    site.limiter.giveBack(account);
     site.limiter.giveBack(addr);
     site.redirect(c.res, at() ? "/devices?code=1" : "/", { "Set-Cookie": signedInCookie(session, shared) });
   });

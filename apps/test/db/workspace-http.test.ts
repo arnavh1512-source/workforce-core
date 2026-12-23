@@ -410,6 +410,29 @@ describe("signing in", () => {
     expect((await new Browser(t.base).signIn("beta", "sid@beta.test")).status).toBe(303);
   });
 
+  it("a stranger elsewhere cannot lock a person out, but tries from everywhere together still end", async () => {
+    const t = await start({ passwords: { hash: hashPassword, verify: async (p) => p === "the right password" } });
+    /** One sign-in from another address of this computer: 127.0.0.<n>. */
+    const from = async (n: number, email: string, password: string) => {
+      const x = new Browser(t.base);
+      const token = /name="form_token" value="([^"]+)"/.exec((await x.get("/login")).text)![1]!;
+      const body = new URLSearchParams({ form_token: token, company: "acme", email, password }).toString();
+      return new Promise<number>((done, bad) => {
+        const req = request(`${t.base}/login`, { method: "POST", localAddress: `127.0.0.${n}`, headers: { cookie: [...x.jar].map(([k, v]) => `${k}=${v}`).join("; "), "content-type": "application/x-www-form-urlencoded", "content-length": Buffer.byteLength(body) } }, (res) => { res.resume(); done(res.statusCode!); });
+        req.on("error", bad);
+        req.end(body);
+      });
+    };
+    for (let i = 0; i < 5; i++) expect(await from(9, "sam@acme.test", "wrong")).toBe(401);
+    expect(await from(9, "sam@acme.test", "the right password"), "the stranger's place").toBe(429);
+    expect(await from(1, "sam@acme.test", "the right password"), "the person, from their own").toBe(303);
+    // Their own success does not wipe the stranger's tries. 100 from everywhere, then nobody.
+    expect(await from(9, "sam@acme.test", "wrong")).toBe(429);
+    for (let n = 20; n < 39; n++) for (let i = 0; i < 5; i++) expect(await from(n, "sam@acme.test", "wrong")).toBe(401);
+    expect(await from(50, "sam@acme.test", "the right password")).toBe(429);
+    expect(await from(51, "sid@acme.test", "wrong"), "another person is not touched").toBe(401);
+  });
+
   it("parallel guesses across many accounts from one address stop at twenty", async () => {
     const t = await counted();
     const statuses = await t.many(40, (i) => ["acme", `guess${i}@acme.test`, "wrong password here"]);
