@@ -25,6 +25,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 13. **The owner's dashboard** (2026-12-23) is a 3D town in anime style that only the owner sees. Each building is a company, with its name on it, and pops up when a company is added. A company's small agents carry only its feedback. The Feedback Agent checks it, the Trainer goes through it with them, and the Feedback Agent brings the owner one final review of what to improve. A Payments building shows what companies have paid (Razorpay, read only, linked later through a secure form). There are playgrounds. It never shows company files.
 
+14. **The screen crawler** (2026-12-23, no longer on hold): a small 3D anime character that walks around the person's own screen. Clicking it opens the dashboard. It shows only how many things are waiting, and never reads the screen, keyboard or files. iPhones do not allow a character over other apps, so there it is a home-screen widget.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
@@ -40,7 +42,7 @@ The owner decided on 2026-12-22 to build everything first and test at the end. E
 | 3 | Training agent, learning log, Automation Builder, Advisor |
 | 4 | Feedback, owner dashboard, pricing |
 
-Phases 2 to 4 are built without a stop between them. Anything that needs an outside account, money, a real person's data or a decision not covered here is asked first. The character that roams on a PC or phone screen is on hold.
+Phases 2 to 4 are built without a stop between them. Anything that needs an outside account, money, a real person's data or a decision not covered here is asked first.
 
 ## Ready to sell
 No company pays until every line is true and has been checked. The owner makes the final decision.
