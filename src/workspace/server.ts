@@ -5,6 +5,7 @@ import { BadRequest, first, readForm, readMultipart, TooLarge, type Upload } fro
 import { html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
 import { fileRoutes } from "./file-routes.ts";
+import { makerRoutes } from "./maker-routes.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { face, KEY_AGENTS } from "./key-agents.ts";
@@ -111,6 +112,12 @@ export class WorkspaceServer {
     if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
     this.memberRoutes();
     feedbackRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    makerRoutes({
       store: this.store,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),

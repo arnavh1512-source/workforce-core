@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
+import type { Quote } from "../maker/owner.ts";
+import type { Request } from "../maker/spec.ts";
 
 /**
  * The workspace site's only way into the database (ADR-0042): one call per
@@ -113,7 +115,24 @@ export class WorkspaceStore {
   companyFeedback = (session: string) => this.call<CompanyFeedback[]>("ws_feedback_company", tokenHash(session));
   withdrawFeedback = (session: string, id: number) => this.call<void>("ws_feedback_withdraw", tokenHash(session), id);
   answerFeedback = (session: string, id: number, text: string) => this.call<void>("ws_feedback_answer", tokenHash(session), id, text);
+
+  // ---- the Agent Maker (ADR-0052). The text is masked before it gets here. ----
+  proposeAgent = (session: string, r: Request) => this.call<string>("ws_maker_propose", tokenHash(session), JSON.stringify(r.spec), JSON.stringify(r.rights), r.departments, r.outside);
+  saveAgentRequest = (session: string, id: string | null, r: Request) => this.call<string>("ws_maker_save", tokenHash(session), id, JSON.stringify(r.spec), JSON.stringify(r.rights), r.departments, r.outside);
+  confirmAgentRequest = (session: string, id: string, aiUsd: number) => this.call<void>("ws_maker_confirm", tokenHash(session), id, aiUsd);
+  cancelAgentRequest = (session: string, id: string) => this.call<void>("ws_maker_cancel", tokenHash(session), id);
+  agentRequests = (session: string) => this.call<AgentRequestRow[]>("ws_maker_requests", tokenHash(session));
+  agentRequest = (session: string, id: string) => this.call<AgentRequest>("ws_maker_request", tokenHash(session), id);
+  madeAgents = (session: string) => this.call<MadeAgent[]>("ws_maker_agents", tokenHash(session));
+  decideQuote = (session: string, quote: string, accept: boolean) => this.call<void>("ws_maker_quote_decide", tokenHash(session), quote, accept);
+  switchOnAgent = (session: string, agent: string, department: string) => this.call<void>("ws_maker_switch_on", tokenHash(session), agent, department);
+  agentAct = (session: string, agent: string, act: "pause" | "resume" | "undo" | "remove") => this.call<void>("ws_maker_act", tokenHash(session), agent, act);
 }
+
+export type AgentRequestRow = { id: string; name: string; stage: string; date: string };
+type Access = { permissions: string[]; proposes: string[] };
+export type MadeAgent = { id: string; name: string; state: "being_made" | "live" | "paused" | "removed"; department: string | null; version: number | null; previous: number | null; switchedOn: string | null; suggestUntil: string | null; suggestOnly: boolean; latest: { version: number; access: Access } | null; live: Access | null };
+export type AgentRequest = Request & { id: string; state: "proposed" | "draft" | "confirmed" | "cancelled"; stage: string; name: string; quote: Quote | null; agent: MadeAgent | null };
 
 export type InboxItem = { id: string; department: string; departmentName: string; chosen: boolean; name: string; kind: string; size: number; addedAt: string; state: "waiting" | "placed" | "removed"; file: string | null; job: string | null; unreadable: string | null; suggestion: string | null; question: string | null };
 export type Inbox = { department: Department | null; items: InboxItem[] };

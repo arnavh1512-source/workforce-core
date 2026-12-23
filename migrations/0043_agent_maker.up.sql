@@ -252,7 +252,7 @@ BEGIN
      OR jsonb_typeof(d->'instructions') IS DISTINCT FROM 'string' OR length(d->>'instructions') NOT BETWEEN 1 AND 12000
      OR COALESCE(d->>'type' IN ('sort', 'draft', 'check', 'summarise', 'answer'), false) IS NOT TRUE
      OR COALESCE(d->>'tier' IN ('small', 'medium'), false) IS NOT TRUE
-     OR NOT wf._wm_subset(d->'playbooks', ARRAY['data-entry', 'plain-writing', 'research-sources'])
+     OR NOT wf._wm_subset(d->'playbooks', ARRAY['general-data-entry', 'general-plain-writing', 'general-research-sources'])
      OR jsonb_typeof(l) IS DISTINCT FROM 'object' OR (SELECT count(*) FROM jsonb_object_keys(l)) <> 6
      OR NOT (wf._wm_number(l->'maxTurns', 1, 8) AND wf._wm_number(l->'maxToolCalls', 0, 20) AND wf._wm_number(l->'maxInputTokens', 1, 200000)
              AND wf._wm_number(l->'maxOutputTokens', 1, 32000) AND wf._wm_number(l->'maxOutputTokensPerCall', 1, 8000) AND wf._wm_number(l->'maxCostUsd', 0.0001, 1)) THEN

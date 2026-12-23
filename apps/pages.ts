@@ -3,6 +3,7 @@ import type { DomainPages } from "../src/console/pages.ts";
 import { diagnosisPages, type DiagnosisPagesOptions } from "../domains/diagnosis/src/console/pages.ts";
 import { salesPages } from "../domains/sales/src/console/pages.ts";
 import { ownerPages } from "../src/feedback/console.ts";
+import { makerPages } from "../src/maker/console.ts";
 import { companyPages } from "../src/workspace/operator.ts";
 import { platform } from "node:os";
 
@@ -15,5 +16,5 @@ export const DEFAULT_WORKSPACE_URL = `http://${platform() === "linux" ? "127.78.
  * clients: the ids of the console's clients. Without it, Diagnosis lists only clients that already have files.
  */
 export function domainPages(pool: Pool, opts: DiagnosisPagesOptions & { workspaceUrl?: string } = {}): DomainPages[] {
-  return [salesPages(pool), diagnosisPages(pool, opts), companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), ownerPages(pool)];
+  return [salesPages(pool), diagnosisPages(pool, opts), companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), ownerPages(pool), makerPages(pool)];
 }
