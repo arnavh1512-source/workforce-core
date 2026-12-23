@@ -453,7 +453,7 @@ function bodyParts(k, o) {
   k.add(ball(8, 5), '#ff8b8b', { p: [0, 1.535, mz + 0.008], s: [0.06, 0.04, 0.026], r: [0.3, 0, 0], bone: B.mouth });
   // hair and extras
   const cap = has('cap') || has('beanie');
-  hairDo(k, cap && !['long', 'bob', 'ponytail', 'pigtails', 'wavy'].includes(o.hair) ? 'buzz' : o.hair, o.hairColor);
+  if (o.style?.hair) o.style.hair(k, o, { B, HEAD, onHead, shell }); else hairDo(k, cap && !['long', 'bob', 'ponytail', 'pigtails', 'wavy'].includes(o.hair) ? 'buzz' : o.hair, o.hairColor);
   if (has('bun') && o.hair !== 'bun') { k.add(ball(9, 7), o.hairColor, { p: [0, 2.6, -0.24], s: 0.24, bone: B.hair }); }
   const acc = o.accent;
   if (has('cap')) {
@@ -499,6 +499,7 @@ function bodyParts(k, o) {
     k.add(torus(0.26, 0.1, 7, 16), acc, { p: [0, 1.17, 0.02], r: [PI / 2, 0, 0], s: [1.05, 0.95, 1], bone: B.torso });
     k.add(rbox(0.16, 0.42, 0.07, 0.03), dark(acc, 0.88), { p: [0.13, 0.95, 0.35], r: [-0.15, 0, 0.1], bone: B.tie });
   }
+  o.style?.extra?.(k, o, { B, HEAD }); // opt.style: a caller's own hair and clothes
   gearParts(k, o);
 }
 // ---- outfits and the one prop that tells each new character apart --------
@@ -710,7 +711,7 @@ export function createPerson(opt = {}) {
     extras: [].concat(opt.extra || []), pants: opt.pants || (role === 'boss' ? '#2c3350' : pick(['#3f4a73', '#5a4a52', '#40627a', '#6b5a48', '#4d4a66'])),
     shoes: opt.shoes || (role === 'boss' ? '#171a28' : pick(['#ff6b5e', '#ffffff', '#4aa8ff', '#5c3b2e', '#ffd34d', '#4cc9a6'])),
     vest: opt.vest || '#2a8f8a', accent: opt.accent || pick(['#ff5f6d', '#4aa8ff', '#ffc83d', '#4cc9a6', '#ff8a3c']),
-    gear: opt.gear || [], hat: opt.hat, pack: opt.pack,
+    gear: opt.gear || [], hat: opt.hat, pack: opt.pack, style: opt.style,
     browC: hair === 'bald' ? '#5a4034' : hairColor, scoop: pick(['#ff9ec4', '#a5e6c8', '#c98b5a', '#ffe27a']),
     glider: (() => { const i = n % 6; return [GLIDER_COLS[i], GLIDER_COLS[(i + 1) % 6], GLIDER_COLS[(i + 3) % 6]]; })(),
   };

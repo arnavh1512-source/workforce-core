@@ -9,7 +9,7 @@ const FLOWERS = ['#ff6f7d', '#ffd23f', '#ffffff', '#ff9ed0', '#ff9a3d'];
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 const dk = (c, t = 0.25) => mix(c, '#2a2440', t), lt = (c, t = 0.25) => mix(c, '#ffffff', t);
 
-function helpers(k, rnd, lights) {
+export function helpers(k, rnd, lights) { // also used by the owner's town
   const h = {
     /** a pane that lights up while the house is busy, in the current local space */
     lit(x, y, z, w, ht) { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, ht, 1)).premultiply(k.stack[k.stack.length - 1]); lights.push(m); },
