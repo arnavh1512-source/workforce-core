@@ -28,7 +28,7 @@ async function board(pool: Pool, c: PageContext): Promise<void> {
   const all = await projects(pool);
   const want = c.url.searchParams.get("client");
   const project = want && all.includes(want) ? want : (all[0] ?? null);
-  if (!project) return c.page("Sales", html`<p class="empty">No leads yet. Leads come from a directory search or your own CSV.</p>`);
+  if (!project) return c.page("Sales leads", html`<p class="empty">No leads yet. Leads come from a directory search or your own CSV.</p>`);
   const leads = await humanRead(pool, async (q) => (await q.query(
     `SELECT l.id, l.business_name, l.category, l.city, l.status, l.phone_last4,
             (SELECT (e.detail->'score'->>'score')::int FROM wf.sales_pipeline_events e WHERE e.lead_id = l.id AND e.kind = 'scored' ORDER BY e.id DESC LIMIT 1) AS score
@@ -37,7 +37,7 @@ async function board(pool: Pool, c: PageContext): Promise<void> {
     const xs = leads.filter((l) => l.status === s);
     return html`<td><strong>${s.replace("_", " ")}</strong> (${xs.length})<ul>${xs.slice(0, 50).map((l) => html`<li><a href="/sales/leads/${l.id}">${untrusted(l.business_name)}</a>${l.score === null ? "" : html` · ${l.score}`}</li>`)}</ul></td>`;
   });
-  c.page("Sales pipeline", html`${picker(all, project, (p) => `/sales?client=${p}`)}
+  c.page("Sales leads", html`${picker(all, project, (p) => `/sales?client=${p}`)}
     <p><a href="/sales/digest/${project}">Weekly digest</a> · <a href="/sales/settings/${project}">Send settings</a> · <a href="/sales/retention/${project}">Retention</a></p>
     <table><tbody><tr>${cols}</tr></tbody></table>`);
 }

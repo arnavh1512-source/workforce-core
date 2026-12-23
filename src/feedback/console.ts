@@ -118,7 +118,7 @@ export function ownerPages(pool: Pool): DomainPages {
   return {
     domain: "owner",
     nav: [["/owner", "Feedback"]],
-    needsMe: async () => [{ label: "new feedback items", count: (await dashboard(pool)).feedback.filter((x) => !x.check).length, href: "/owner" }],
+    needsMe: async () => [{ label: "New feedback", count: (await dashboard(pool)).feedback.filter((x) => !x.check).length, href: "/owner" }],
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },

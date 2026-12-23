@@ -228,12 +228,12 @@ describe("the owner's \"Needs me\" page", () => {
     const o = await operator();
     await db.pool.query(`UPDATE wf.ws_help_threads SET state = 'closed', closed_at = clock_timestamp(), closed_by = 'person' WHERE state = 'open'`);
     await db.pool.query(`UPDATE wf.ws_help_alerts SET closed_at = clock_timestamp(), closed_by = 'owner' WHERE closed_at IS NULL`);
-    expect((await o.get("/")).text).not.toContain("urgent help messages");
+    expect((await o.get("/")).text).not.toContain("Urgent help messages");
     await write(sam, "made-up: nothing works at all", "blocked");
     await sam.act("/feedback/send", { rating: "2", topic: "files", text: "made-up complaint" });
     const page = (await o.get("/")).text;
-    expect(page).toMatch(/<a href="\/help">1 urgent help messages<\/a>/);
-    expect(page).toMatch(/<a href="\/owner">1 new feedback items<\/a>/);
+    expect(page).toMatch(/<a href="\/help">Urgent help messages: 1<\/a>/);
+    expect(page).toMatch(/<a href="\/owner">New feedback: 1<\/a>/);
     const menu = /<nav>(.*?)<details><summary>More<\/summary>(.*?)<\/details>/s.exec(page)!;
     const top = [...menu[1]!.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
     expect(top).toEqual(["Needs me", "Companies", "Help messages", "Agent requests", "Feedback", "Costs", "Stop agents"]);

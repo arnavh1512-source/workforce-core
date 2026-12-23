@@ -109,7 +109,7 @@ export function helpPages(pool: Pool, o: { keyFile?: string } = {}): DomainPages
     nav: [["/help", "Help messages"]],
     needsMe: async () => {
       const b = await helpBox(pool);
-      return [{ label: "urgent help messages", count: b.urgent, href: "/help" }, { label: "warnings from the system about companies", count: b.alerts.filter((a) => !a.closed).length, href: "/help" }];
+      return [{ label: "Urgent help messages", count: b.urgent, href: "/help" }, { label: "System warnings about companies", count: b.alerts.filter((a) => !a.closed).length, href: "/help" }];
     },
     routes: [
       { method: "GET", path: /^\/help$/, handler: async (c) => { await sweepHelp(pool, c.operator); await showBox(c); } },

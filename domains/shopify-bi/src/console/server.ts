@@ -407,7 +407,7 @@ export class ConsoleServer {
       // What companies are waiting on the owner for: each set of pages says its own.
       const companies = (await Promise.all(this.o.pages.map((p) => p.needsMe?.() ?? []))).flat().filter((w) => w.count > 0);
       this.page(c, "Needs me", html`
-        <h2>From companies</h2>${companies.length ? html`<ul>${companies.map((w) => html`<li><a href="${w.href}">${w.count} ${w.label}</a></li>`)}</ul>` : html`<p class="empty">Nothing waiting.</p>`}
+        <h2>From companies</h2>${companies.length ? html`<ul>${companies.map((w) => html`<li><a href="${w.href}">${w.label}: ${w.count}</a></li>`)}</ul>` : html`<p class="empty">Nothing waiting.</p>`}
         <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Company", "What would be sent", "Requested"], reports.map(row))}
         <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Company", "What would be sent", "Requested"], drafts.map(row))}
         ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Company", "Summary", "Requested"], other.map(row))}` : ""}
@@ -521,7 +521,7 @@ export class ConsoleServer {
       const ended = d.changes.filter((x) => ["rolled_back", "undone", "rejected"].includes(x.status));
       const weekAgo = Date.now() - 7 * 86_400_000;
       const recent = d.changes.filter((x) => new Date(x.applied_at ?? x.created_at).getTime() > weekAgo || (x.ended_at && new Date(x.ended_at).getTime() > weekAgo));
-      this.page(c, "Improvements", html`
+      this.page(c, "Rule changes", html`
         <p>The self-improvement loop may propose only prompt wording, report template wording and company notes. It recommends a change only when it improves both the training and the held-out sets beyond noise. You apply every new rule; a rule needs at least 2 occurrences of evidence, stops being used at its sunset unless you re-justify it, and the number of rules is capped (5 per agent, 12 per company, 10 global). You can undo any change.</p>
         <h2>Weekly digest</h2><ul>
           <li>Changed: ${String(recent.filter((x) => x.status === "applied").length)} (all applied by a person)</li>
@@ -562,12 +562,12 @@ export class ConsoleServer {
       const f = await this.form(c);
       if (!f) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
-      if (!note) return this.page(c, "Improvements", html`<p class="warn">A note is required.</p>`, 400);
+      if (!note) return this.page(c, "Rule changes", html`<p class="warn">A note is required.</p>`, 400);
       const decision = c.params[1] as "undo" | "reject" | "apply";
       try {
         await db.improvementDecide(this.o.pool, Number(c.params[0]), decision, this.op(c), note);
       } catch (err) {
-        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+        return this.page(c, "Rule changes", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), `improvement_${decision}`, c.params[0]!, { note });
       this.redirect(c.res, "/improvements");
@@ -577,11 +577,11 @@ export class ConsoleServer {
       if (!f) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
       const days = Number(first(f, "days") ?? "30");
-      if (!note || !Number.isInteger(days) || days < 1 || days > 90) return this.page(c, "Improvements", html`<p class="warn">A reason and 1 to 90 days are required.</p>`, 400);
+      if (!note || !Number.isInteger(days) || days < 1 || days > 90) return this.page(c, "Rule changes", html`<p class="warn">A reason and 1 to 90 days are required.</p>`, 400);
       try {
         await db.rejustifyRule(this.o.pool, Number(c.params[0]), this.op(c), note, days);
       } catch (err) {
-        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+        return this.page(c, "Rule changes", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), "rule_rejustify", c.params[0]!, { note, days });
       this.redirect(c.res, "/improvements");
@@ -590,12 +590,12 @@ export class ConsoleServer {
       const f = await this.form(c);
       if (!f) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
-      if (!note) return this.page(c, "Improvements", html`<p class="warn">A reason is required.</p>`, 400);
+      if (!note) return this.page(c, "Rule changes", html`<p class="warn">A reason is required.</p>`, 400);
       let n: number;
       try {
         n = await db.withdrawNotice(this.o.pool, Number(c.params[0]), this.op(c), note);
       } catch (err) {
-        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+        return this.page(c, "Rule changes", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), "notice_withdraw", c.params[0]!, { note, flagged: n });
       this.redirect(c.res, "/improvements");
@@ -813,7 +813,7 @@ export class ConsoleServer {
     this.route("GET", /^\/test-runs$/, async (c) => {
       const today = localDay(this.o.now(), "Asia/Kolkata");
       const lastMonday = isoWeek(addDays(today, -7)).monday;
-      this.page(c, "Test runs", html`<p class="ok">A test run drafts and verifies a report from fake data, recorded fixtures or an uploaded export. It can never send anything: its tools cannot act outside and it has no publish step. Sending only happens through the approval flow.</p>
+      this.page(c, "Practice runs", html`<p class="ok">A test run drafts and verifies a report from fake data, recorded fixtures or an uploaded export. It can never send anything: its tools cannot act outside and it has no publish step. Sending only happens through the approval flow.</p>
         <form method="post" action="/test-runs">${csrfField(c.session!.csrf)}
           <label>Company <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id} (${cl.dataSource.kind})</option>`)}</select></label>
           <label>Week starting (Monday) <input type="text" name="weekStart" value="${lastMonday}" pattern="\\d{4}-\\d{2}-\\d{2}" required></label>

@@ -133,7 +133,7 @@ async function demo(name: string): Promise<void> {
     cleanups.push(() => testRunner.stop());
     const operatorPassword = randomBytes(12).toString("base64url");
     const console_ = new ConsoleServer({
-      pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "operator", passwordHash: await hashPassword(operatorPassword) },
+      pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "owner", passwordHash: await hashPassword(operatorPassword) },
       pages: domainPages(consolePool, { clients: () => [], workspaceUrl, helpKeyFile }),
     });
     const consoleUrl = `http://${bind.console}:${await listening(console_, () => console_.listen(Number(process.env.WF_DEMO_CONSOLE_PORT ?? 4800), bind.console))}`;
@@ -182,8 +182,8 @@ Each link works once. Open it, choose a password (12 characters or more), then s
   Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)
 ${people.map((p) => `  User    ${p.email} (${p.departments.join(", ")})   ${p.link}`).join("\n")}
 
-Operator console:           ${consoleUrl}
-  username operator   password ${operatorPassword}
+Owner's console:            ${consoleUrl}
+  username owner   password ${operatorPassword}
   The company is under Companies; the final review and payments under Feedback.
   Messages from Get help, and the system's alerts, are under Help messages.
 

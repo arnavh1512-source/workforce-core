@@ -21,7 +21,7 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
   const want = c.url.searchParams.get("client");
   if (want !== null && !all.includes(want)) return notFound(c, "client");
   const client = want ?? all[0];
-  if (!client) return c.page("Diagnosis", html`<p class="empty">No companies yet.</p>`);
+  if (!client) return c.page("Money check-ups", html`<p class="empty">No companies yet.</p>`);
   const { sources, reports } = await humanRead(pool, async (q) => ({
     sources: (await q.query(`SELECT tool, file_name, rows_read, errors, truncated, sha256, imported_by, imported_at FROM wf.diag_sources WHERE project_id = $1 ORDER BY id DESC LIMIT 200`, [client])).rows,
     reports: (await q.query(`SELECT id, run_id, kind, version, checks, created_at FROM wf.diag_reports WHERE project_id = $1 ORDER BY version DESC LIMIT 200`, [client])).rows,

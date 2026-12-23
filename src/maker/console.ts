@@ -144,7 +144,7 @@ export function makerPages(pool: Pool): DomainPages {
     domain: "maker",
     nav: [["/maker", "Agent requests"]],
     // The stages where the next step is the owner's: a quote, building or approving.
-    needsMe: async () => [{ label: "agent requests to quote, build or approve", count: (await overview(pool)).requests.filter((r) => ["waiting for a quote", "being made", "being checked"].includes(r.stage)).length, href: "/maker" }],
+    needsMe: async () => [{ label: "Agent requests to quote, build or approve", count: (await overview(pool)).requests.filter((r) => ["waiting for a quote", "being made", "being checked"].includes(r.stage)).length, href: "/maker" }],
     routes: [
       { method: "GET", path: /^\/maker$/, handler: (c) => listPage(pool, c) },
       { method: "GET", path: new RegExp(`^\\/maker\\/r\\/${UUID}$`), handler: (c) => requestPage(pool, c, c.params[0]!) },
