@@ -358,6 +358,7 @@ describe("standing permission", () => {
     expect((await suggested(sam, "sales", "sales", { sure: false })).automatic).toBe(false);
     expect((await suggested(sam, "sales", "sales", { missing: ["a GST number"] })).automatic).toBe(false);
     expect((await suggested(sam, "finance")).automatic).toBe(false); // another department: never, permission or not
+    await allow("invoices"); // even for a member of the receiving department who has its permission
     expect((await suggested(both, "invoices", "finance")).automatic).toBe(false);
     expect((await suggested(hana, "hr", "hr")).automatic).toBe(false);
     expect((await suggested(boss, "it", null)).automatic).toBe(false); // an admin who is not a member
