@@ -110,6 +110,18 @@ describe("the key", () => {
     expect(Object.values((await w.api.owner("ws_owner_ai_keys")) as object).every((v) => ["untested", "working", "not_working"].includes(v))).toBe(true);
   });
 
+  it("an error from the provider reaches the pipeline without the key in it", async () => {
+    const { boss, key } = await company("quoted");
+    await w.ask(boss, "finance");
+    let said = "";
+    await enforced(() => w.runner({ realAi: true, providerWithKey: spyProvider([]), adapters: { finance: async (c) => {
+      said = await c.provider(() => () => ({ text: "" })).generate({} as never).then(() => "", (e: Error) => `${e.message}\n${e.stack}`);
+      return { status: "failed", reason: "provider" };
+    } } }).runOnce());
+    expect(said).toContain("refused");
+    expect(said).not.toContain(key);
+  });
+
   it("is never used while the owner's switch is off, and a test then says it was not tested", async () => {
     const { boss } = await company("off");
     const made: string[] = [];

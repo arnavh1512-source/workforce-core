@@ -1,7 +1,9 @@
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runnerLoginProblems } from "../../src/workspace/store.ts";
 import { Crash, type CrashPoint } from "../../src/workspace/runner.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
-import { freshDb, MIGRATIONS, migrateDownThrough, pgCode } from "./helpers.ts";
+import { baseConfig, freshDb, MIGRATIONS, migrateDownThrough, pgCode } from "./helpers.ts";
 import { calls } from "./workspace-helpers.ts";
 import { runnerWorld, type RunnerWorld } from "./runner-helpers.ts";
 
@@ -104,19 +106,20 @@ describe("Finance, from asking to Outcome", () => {
       await w.finance(c);
     }
     for (let i = 0; i < 3; i++) await w.ask(big, "finance");
-    await w.ask(small, "finance");
+    for (let i = 0; i < 2; i++) await w.ask(small, "finance");
     const claim = async () => (await w.pool.query(`SELECT wf.wr_claim('t', 60, false) AS v`)).rows[0].v;
-    const order: string[] = [];
-    const first = await claim();
-    const second = await claim();
+    const finish = (j: { job: string; fence: number }) => w.pool.query(`SELECT wf.wr_finish($1, $2, NULL)`, [j.job, j.fence]);
+    const [first, second] = [await claim(), await claim()];
     expect([first.company, second.company]).toEqual(["big-co", "small-co"]);
     expect(await claim()).toBeNull(); // both have one at work
-    for (const j of [first, second]) await w.pool.query(`SELECT wf.wr_finish($1, $2, NULL)`, [j.job, j.fence]);
+    await finish(first);
+    await finish(second);
+    const order: string[] = [];
     for (let j = await claim(); j; j = await claim()) {
       order.push(j.company);
-      await w.pool.query(`SELECT wf.wr_finish($1, $2, NULL)`, [j.job, j.fence]);
+      await finish(j);
     }
-    expect(order).toEqual(["big-co", "big-co"]);
+    expect(order).toEqual(["big-co", "small-co", "big-co"]);
   });
 
   it("waits while agents are stopped, and a stop in the middle loses nothing", async () => {
@@ -139,6 +142,59 @@ describe("Finance, from asking to Outcome", () => {
     expect(await w.runner().runOnce()).toBe(1);
   });
 
+  it("an answer that is ready when agents are stopped is not stored", async () => {
+    const boss = await w.company("late-stop");
+    await w.setKey(boss);
+    await w.finance(boss);
+    await w.ask(boss, "finance");
+    await w.runner({ adapters: { finance: async () => {
+      await w.store.stopAgents(boss.token, "now");
+      return { status: "answer", work: { title: "x" } };
+    } } }).runOnce();
+    expect((await w.rows(`SELECT state, attempts FROM wf.ws_jobs WHERE company = 'late-stop'`))[0]).toEqual({ state: "waiting", attempts: 0 });
+    expect(await count("wf.ws_errands WHERE company = $1", ["late-stop"])).toBe(0);
+    await w.store.startAgents(boss.token, "");
+    await w.rows(`UPDATE wf.ws_asks SET state = 'cancelled' WHERE company = 'late-stop'`);
+  });
+
+  it("does not run what was cancelled, or a disabled company's work", async () => {
+    const [a, b] = [await w.company("cancelled-co"), await w.company("gone-co")];
+    for (const c of [a, b]) {
+      await w.setKey(c);
+      await w.finance(c);
+    }
+    await w.store.askCancel(a.token, await w.ask(a, "finance"));
+    await w.ask(b, "finance");
+    await w.api.owner("ws_owner_disable_company", "owner", "gone-co");
+    expect(await w.runner().runOnce()).toBe(0);
+  });
+
+  it("reads only the chosen files that are still in the department", async () => {
+    const boss = await w.company("chosen");
+    await w.setKey(boss);
+    const [kept, moved] = await w.choose(boss, "finance", [["kept.csv", "a,b\n1,2\n"], ["moved.csv", "a,b\n3,4\n"]], "", "cafe");
+    await w.files.add(boss.token, "finance", "not chosen.csv", Buffer.from("a,b\n5,6\n"));
+    await w.files.move(boss.token, moved!, "hr");
+    await w.ask(boss, "finance");
+    const read: string[] = [];
+    await w.runner({ adapters: { finance: async (c) => (read.push(...(await c.files()).map((f) => f.name)), { status: "failed", reason: "no_data" }) } }).runOnce();
+    expect([read, !!kept]).toEqual([["kept.csv"], true]);
+  });
+
+  it("a lock left by a runner that died does not outlast its lease", async () => {
+    const boss = await w.company("locked");
+    await w.setKey(boss);
+    await w.finance(boss);
+    await w.ask(boss, "finance");
+    await expect(w.runner({ leaseSeconds: 1, adapters: { finance: async (c) => {
+      expect(await c.ownership.ownClaim("diag_run", c.company, "run", c.owner, 2700)).not.toBeNull();
+      throw new Crash();
+    } } }).runOnce()).rejects.toBeInstanceOf(Crash);
+    await sleep(1100);
+    expect(await w.runner().runOnce()).toBe(1);
+    expect((await w.rows(`SELECT state FROM wf.ws_jobs WHERE company = 'locked'`))[0]).toEqual({ state: "done" });
+  });
+
   it("stops at the monthly cap and says why", async () => {
     const boss = await w.company("capped");
     await w.setKey(boss);
@@ -157,6 +213,17 @@ describe("Finance, from asking to Outcome", () => {
 });
 
 describe("who may do what", () => {
+  it("the runner starts only on a login of its own", async () => {
+    expect(await runnerLoginProblems(w.pool)).toEqual([]);
+    expect((await runnerLoginProblems(w.db.pool)).length).toBeGreaterThan(0);
+    const member = new pg.Pool({ ...baseConfig(), database: w.db.name, max: 1, options: "-c role=wf_member" });
+    try {
+      expect((await runnerLoginProblems(member)).length).toBeGreaterThan(0);
+    } finally {
+      await member.end();
+    }
+  });
+
   it("the runner reads no table of the workspace, and the site cannot call it", async () => {
     for (const t of ["ws_ai_keys", "ws_blobs", "ws_file_keys", "ws_files", "ws_asks", "ws_jobs", "ws_users"]) expect(await code(w.pool.query(`SELECT * FROM wf.${t}`)), t).toBe("42501");
     const fns = await w.rows<{ proname: string; member: boolean; human: boolean; worker: boolean; runner: boolean }>(
