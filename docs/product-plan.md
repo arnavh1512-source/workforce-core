@@ -21,6 +21,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
     - A company admin may reset a staff member's password. It is recorded, and the person is told at their next sign-in.
     - Anyone who steals the site's database login could sign in as any user. Accepted while it runs only on the owner's machine; to be fixed before the pilot.
 
+12. **Four key agents stand out** everywhere, in the town and on every page of the site: the Guide, the File Sorter, the Advisor and the Trainer. Decided 2026-12-23.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
