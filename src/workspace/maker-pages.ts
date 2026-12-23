@@ -43,7 +43,7 @@ function quoteBlock(me: Me, r: AgentRequest): Safe | string {
   const q = r.quote;
   if (!q || r.state !== "confirmed") return "";
   return html`<h2>Quote (version ${q.version})</h2>
-    ${table(["", ""], [["Size", q.size], ["Setup, paid once", rupees(q.setupPaise)], ...q.extras.map((e) => [`Extra: ${e.name}`, rupees(e.paise)]), ["To pay before it is made", rupees(q.duePaise)],
+    ${table(["", ""], [["Size", q.size], ["Setup, paid once", rupees(q.setupPaise)], ...q.extras.map((e) => [`Extra: ${e.name}`, rupees(e.paise)]), ["To pay before it is made", q.waived ? `${rupees(0)} (the setup fee was waived)` : rupees(q.duePaise)],
       ["Monthly, from the day you switch it on", rupees(q.monthlyPaise)], ["AI cost, paid by you to the AI company on your own key (an ESTIMATE)", `about $${q.aiUsdMonth ?? 0} a month`],
       ["Delivery", q.delivery], ["Included", q.included], ["Not included", q.notIncluded], ["Valid until", q.validUntil ?? ""]])}
     ${q.state === "sent" ? html`${post(me, `quote/${q.id}/accept`, html`<input type="hidden" name="request" value="${r.id}"><button>Accept the quote</button>`)}

@@ -71,3 +71,10 @@ describe("a made agent", () => {
     expect(String(requestPage(me, me.departments, request({ agent })))).toContain("A made agent cannot do real work yet");
   });
 });
+
+describe("a waived fee", () => {
+  const quote = { id: "q", version: 1, state: "accepted", size: "simple", setupPaise: 100000, monthlyPaise: 100000, extras: [], duePaise: 100000, paid: true, waived: true, aiUsdMonth: 0, delivery: "two weeks", included: "a", notIncluded: "b", validUntil: null, reference: "AQ" };
+  it("shows nothing to pay", () => {
+    expect(String(requestPage(me, me.departments, request({ quote })))).toContain("\u20b90.00 (the setup fee was waived)");
+  });
+});
