@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createPerson } from './people.js';
 import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, STARS, fill } from './data.js';
-import { HOMES } from './layout.js';
+import { HOMES, WORKSHOP } from './layout.js';
 import { createNav } from './nav.js';
 import { createTraffic } from './traffic.js';
 import { createPlay } from './play.js';
@@ -429,6 +429,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     question: { check: (e) => e.id && e.title && Array.isArray(e.choices) && e.choices.length >= 2 && !liveJob(e.id), run: (e) => { const by = findAgent(e.agent) || 'fern'; roles.ask(makeJob({ id: 'question', domain: byId[by].def.home, title: txt(e.title, 120), why: 'It came from your workforce.', result: '', steps: [] }, { liveId: String(e.id), demo: false, duty: true, heldBy: by, question: { text: txt(e.summary, 300), choices: e.choices.slice(0, 4).map((c) => ({ id: txt(c?.id ?? c, 40), name: txt(c?.name ?? c, 40) })) } })); } },
     answered: { check: (e) => !live || !!liveJob(e.id), run: (e) => { const j = liveJob(e.id); if (j.status === 'waiting' || j.status === 'held') { j.answer = txt(e.choice, 40); j.status = 'done'; j.finished = T; promote(); } } },
     filed: { check: (e) => e.name && house(e.building), run: (e) => { roles.addFile(e.building, e.name); const a = byId[findAgent(e.agent) || 'fern']; log(a, `Filed “${txt(e.name, 60)}” in ${world.buildings[e.building].name}.`); const p = world.buildings[e.building]; burst(p.x, p.h + 2, p.z, 'sparkle'); } },
+    agent_ready: { check: (e) => e.name && (e.building === undefined || house(e.building)), run: (e) => { const where = e.building ? ` to ${world.buildings[e.building].name}` : ''; log(byId.mira, `“${txt(e.name, 60)}” is ready and goes${where} from the workshop.`); burst(WORKSHOP.x, 4, WORKSHOP.z, 'sparkle'); } },
     busy: { check: (e) => !!house(e.building), run: (e) => { lit[e.building] = e.busy === false ? 0 : clamp(Math.round(Number(e.count) || 1), 0, 4); } },
   };
   function goLive() { // the made-up day ends here: everyone drops the pretend work and plays until real news comes in

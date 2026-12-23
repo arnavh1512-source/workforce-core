@@ -1,7 +1,7 @@
 // Ground, roads, the park and its moving toys, water, trees and lamps.
 import * as THREE from 'three';
 import { Kit, toy, rbox, box, ball, cyl, cone, torus, puck, capsule, lathe, tube, extrude, flat, ribbon, rng, U, clamp } from './build.js';
-import { RING, PLAY, BENCHES, PICNICS, PATHS, PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, SORTING, HOMES, POSTS, postAt, LOOP, ringPoints, ringAt, nearestS, curbOf, toWorld, insideRing } from './layout.js';
+import { RING, PLAY, BENCHES, PICNICS, PATHS, PLACES, COFFEE, STALL, MACHINE, LESSON, ENTRANCE, SORTING, WORKSHOP, HOMES, POSTS, postAt, LOOP, ringPoints, ringAt, nearestS, curbOf, toWorld, insideRing } from './layout.js';
 import { islandEdge, ISLAND } from './sky.js';
 
 const PI = Math.PI, GRASS = '#86cf56', WHITE = '#ffffff', SAND = '#f7dfa8', WOOD = '#d79a5e', METAL = '#7d86a8', LEAF = '#4fae48', LEAF2 = '#97df66';
@@ -99,6 +99,12 @@ export function createPark(scene, ctx) {
         for (let j = 0; j < 2 + i % 2; j++) k.add(box(1, 0.07, 0.8), j % 2 ? '#fff4df' : WHITE, { p: [x, 1.55 + j * 0.09, 0], r: [0, j * 0.25 - 0.2, 0] }); });
       k.add(cyl(0.07, 0.07, 3.4, 6), '#59607e', { p: [-3, 1.7, -0.6] }); k.add(rbox(1.2, 0.9, 0.14, 0.05), '#1a46e0', { p: [-3, 3.5, -0.6] }); k.add(box(0.7, 0.55, 0.04), WHITE, { p: [-3, 3.5, -0.5], glow: 0.4 });
     }); block(S0.x, S0.z, 2.2); ctx.shade(S0.x, S0.z, 2.8, 1, 0, 0.4, 1.2); ctx.light(S0.x, S0.z + 2, 6, '#ffd9a0', 0.7); }
+  // --- the Agent Maker's small workshop: a hut with a door and a cog over it ---
+  { const W0 = WORKSHOP; k.at(W0.x, 0, W0.z, 0, () => {
+      k.add(rbox(3.6, 2.4, 2.6, 0.15), '#d8eef0', { p: [0, 1.2, 0] }); k.add(rbox(4.1, 0.35, 3.1, 0.12), '#22b8c9', { p: [0, 2.55, 0] });
+      k.add(rbox(1.1, 1.7, 0.1, 0.05), '#8a5428', { p: [0, 0.85, 1.32] }); for (const s of [-1, 1]) k.add(box(0.6, 0.55, 0.05), '#bfe0ff', { p: [s * 1.2, 1.45, 1.32], glow: 0.4 });
+      k.add(torus(0.42, 0.13, 6, 12), '#ffd23f', { p: [0, 3.25, 0.4], gloss: 0.6 }); for (let i = 0; i < 8; i++) k.add(rbox(0.16, 0.24, 0.16, 0.03), '#ffd23f', { p: [Math.cos(i * PI / 4) * 0.56, 3.25 + Math.sin(i * PI / 4) * 0.56, 0.4], r: [0, 0, i * PI / 4 + PI / 2] });
+    }); block(W0.x, W0.z, 2.2); ctx.shade(W0.x, W0.z, 2.1, 1.5, 0, 0.4, 1.4); ctx.light(W0.x, W0.z + 2.4, 5, '#ffd9a0', 0.6); }
   // --- the Trainer's open-air classroom ---
   { const L0 = LESSON; gk.add(flat(circle(L0.x, L0.z + 2, 5.4, 36, 4.4)), '#e8c98e', { p: [0, 0.008, 0] });
     k.at(L0.x, 0, L0.z - 0.6, 0, () => { for (const s of [-1, 1]) k.add(cyl(0.09, 0.09, 4.2, 6), WOOD, { p: [s * 1.9, 2, 0] }); k.add(rbox(4.6, 2.7, 0.18, 0.07), WOOD, { p: [0, 2.9, 0.05] }); k.add(rbox(4.25, 2.35, 0.2, 0.04), '#2f6b52', { p: [0, 2.9, 0.06] }); for (let i = 0; i < 4; i++) { k.add(box(2.4 - i * 0.3, 0.12, 0.02), WHITE, { p: [0.4 - i * 0.14, 3.68 - i * 0.52, 0.18] }); k.add(box(0.22, 0.22, 0.02), '#ffd23f', { p: [-1.6, 3.68 - i * 0.52, 0.18] }); } });
@@ -208,7 +214,7 @@ export function createPark(scene, ctx) {
   const taken = []; const clearSpot = (x, z, r) => {
     if (taken.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < (t[2] + r) ** 2)) return false;
     if (insideRing(x, z)) { if (Math.abs(x) > 24.6 || z < -18.4 || z > 38.6) return false; if (nearPath(x, z, r + 0.5) || Math.hypot(x, z) < 9.4 + r) return false; if (obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r + 0.9) ** 2)) return false;
-      const zones = [[COFFEE.x, COFFEE.z, 7.5, 5.8], [STALL.x, STALL.z, 3.6, 3], [MACHINE.x, MACHINE.z, 3.6, 2.6], [LESSON.x, LESSON.z, 3.6, 3], [ENTRANCE.x, ENTRANCE.z, 2, 2], [-16, 10, 5.2, 2.4], [-8, 18, 4.4, 2.4], [-18, 24, 4.4, 3.8], [-6, 8, 4, 4], [-14, 33, 3.8, 3.8], [16, 12, 7.8, 7.4], [13, 29, 11, 6.8], [0, 34, 5.5, 5.2], [11, -9, 3, 4]]; return !zones.some((q) => Math.abs(q[0] - x) < q[2] + r * 0.5 && Math.abs(q[1] - z) < q[3] + r * 0.5); }
+      const zones = [[COFFEE.x, COFFEE.z, 7.5, 5.8], [STALL.x, STALL.z, 3.6, 3], [MACHINE.x, MACHINE.z, 3.6, 2.6], [LESSON.x, LESSON.z, 3.6, 3], [WORKSHOP.x, WORKSHOP.z, 3, 2.6], [ENTRANCE.x, ENTRANCE.z, 2, 2], [-16, 10, 5.2, 2.4], [-8, 18, 4.4, 2.4], [-18, 24, 4.4, 3.8], [-6, 8, 4, 4], [-14, 33, 3.8, 3.8], [16, 12, 7.8, 7.4], [13, 29, 11, 6.8], [0, 34, 5.5, 5.2], [11, -9, 3, 4]]; return !zones.some((q) => Math.abs(q[0] - x) < q[2] + r * 0.5 && Math.abs(q[1] - z) < q[3] + r * 0.5); }
     const e = Math.pow(((x - ISLAND.x) / ISLAND.hx) ** 4 + ((z - ISLAND.z) / ISLAND.hz) ** 4, 0.25); if (e > 0.86) return false; const s = nearestS(x, z), o = ringAt(s, 0, {}); if (Math.hypot(o.x - x, o.z - z) < 7 + r) return false;
     for (const p of PLACES) { const c = Math.cos(p.ry), sn = Math.sin(p.ry), dx = x - p.x, dz = z - p.z, lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.abs(lx) < p.w / 2 + 0.7 + r && lz > -5.4 - r && lz < 13) return false; if (POSTS[p.id]) { const q = postAt(p); if (Math.abs(lx - q.x) < 2 + r && Math.abs(lz - q.z) < 3 + r) return false; } } return true; };
   const kinds = ['round', 'round', 'lime', 'pine', 'poplar', 'pink', 'round', 'gold']; const want = ctx.mobile ? 50 : 60; let n = 0;
