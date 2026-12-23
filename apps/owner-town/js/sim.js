@@ -142,17 +142,17 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   function feedback({ id, company, text, theme }) {
     const c = byId(company); text = clean(text, 240); if (!c || !text) return null;
     id = id || 'm' + (++serial); if (letters.has(id)) return null;
-    const l = { id, company, companyName: c.name, color: c.color, text, theme: theme && (THEMES[theme] || improvements.has(theme)) ? theme : null, status: 'arrived', verdict: null, note: '' };
+    const l = { id, company, companyName: c.name, color: c.color, text, theme: clean(theme, 60) || null, status: 'arrived', verdict: null, note: '' };
     letters.set(id, l); hooks.changed(); return id;
   }
   function checked({ id, verdict, note, theme }) {
     const l = letters.get(id); if (!l || !VERDICTS[verdict] || l.status === 'trained' || l.status === 'delivered') return false;
-    l.verdict = verdict; l.note = clean(note, 160) || NOTES[verdict] || ''; if (theme && (THEMES[theme] || improvements.has(theme))) l.theme = theme; l.fromFeed = true; hooks.changed(); return true;
+    l.verdict = verdict; l.note = clean(note, 160) || NOTES[verdict] || ''; if (theme) l.theme = clean(theme, 60); l.fromFeed = true; hooks.changed(); return true;
   }
   function judge(l) { // the demo's stand-in for Fumi's real check
     if ([...letters.values()].some((o) => o !== l && o.verdict && plain(o.text) === plain(l.text) && o.company === l.company)) return 'duplicate';
     if (plain(l.text).split(' ').length < 4) return 'unclear';
-    return l.theme ? 'clear' : 'asks';
+    return THEMES[l.theme] || improvements.has(l.theme) ? 'clear' : 'asks';
   }
   function dispatch() {
     for (const l of letters.values()) {
@@ -276,15 +276,24 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   }
 
   // ---- public -------------------------------------------------------------------------------------------------------------------------
-  const goLive = () => { live = true; };
+  // the first real news clears away everything made up, so the two are never mixed
+  const goLive = () => {
+    if (live) return; live = true;
+    for (const c of companies.filter((x) => x.example)) removeCompany(c.id);
+    letters.clear(); improvements.clear(); payments.length = 0; health.delivered.clear(); desk.queue.length = desk.checked.length = 0; desk.stamping = null; dojo.lesson = null; dojo.fill = 0;
+    for (const c of companies) for (const a of c.agents) a.letter = null;
+    const f = cast.fumi; f.carry = null; if (f.state !== 'idle') { to(f, 'back'); const [x, z] = HOME().fumi; travel(f, x, z, (b) => to(b, 'idle'), { mode: 'run' }); }
+    hooks.live(); hooks.changed();
+  };
   const sim = {
-    companies, letters, improvements, payments, cast, desk, dojo, health, world, trained: TRAINED,
+    companies, letters, improvements, payments, cast, desk, dojo, health, world, get trained() { return live ? [] : TRAINED; },
     get live() { return live; }, byId, route, VERDICTS,
     /** Every actor that is in the town right now. */
     actors(out = []) { out.length = 0; for (const k in cast) out.push(cast[k]); for (const c of companies) for (const a of c.agents) if (a.person) out.push(a); return out; },
     start(L, spots) {
       world.L = L; world.spots = spots;
-      for (const c of COMPANIES) if (demo) addCompany(c, true);
+      for (const c of COMPANIES) if (demo) { addCompany(c, true); byId(c.id).example = true; }
+      if (!demo) goLive();
       for (const [k, [x, z]] of Object.entries(HOME())) { const a = cast[k]; a.x = x; a.z = z; body(a); to(a, 'idle'); }
       refill();
     },

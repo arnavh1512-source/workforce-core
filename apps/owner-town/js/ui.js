@@ -89,7 +89,7 @@ export function createUI({ sim, app }) {
   function training(box) {
     const approved = [...sim.improvements.values()].filter((i) => i.state === 'approved');
     if (approved.length) box.append(el('h3', '', 'Approved, waiting to be measured'), items(approved.map((i) => [i.who + ': ' + i.title, i.teach])));
-    box.append(el('h3', '', 'What was taught, before and after (examples)'));
+    if (sim.trained.length) box.append(el('h3', '', 'What was taught, before and after (examples)')); else if (!approved.length) box.append(el('p', '', 'No training has been measured yet.'));
     for (const t of sim.trained) { const r = el('div', 'row'); r.style.gridTemplateColumns = '1fr auto'; const bar = el('div', 'bar'), fill = el('i'); fill.style.width = t.after + '%'; fill.style.background = `linear-gradient(90deg,#1b1533 ${t.before / t.after * 100}%,#ff3f80 0)`; bar.append(fill); r.append(el('b', '', t.who), el('span', '', `${t.before}% to ${t.after}%`), el('span', '', t.what), bar); box.append(r); }
   }
 

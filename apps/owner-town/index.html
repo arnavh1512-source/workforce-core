@@ -11,8 +11,6 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js"}}</script>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="Your town in 3D. Arrow keys move, plus and minus zoom, Q and E turn. The List button has the same information as text."></canvas>
-<div id="over"></div>
 <header id="head">
   <div class="title"><h1>Owner town</h1><p>Only you see this. Example companies, feedback and payments until it is connected.</p></div>
   <div class="tools">
@@ -22,6 +20,8 @@
     <button class="b" id="home-btn" type="button">Whole town</button>
   </div>
 </header>
+<canvas id="view" tabindex="0" aria-label="Your town in 3D. Arrow keys move, plus and minus zoom, Q and E turn. The List button has the same information as text."></canvas>
+<div id="over"></div>
 <nav id="dock" aria-label="Places"></nav>
 <dialog id="dlg" aria-labelledby="nm"></dialog>
 <div id="toast" role="status" hidden><span></span><button class="b" type="button">Undo</button></div>

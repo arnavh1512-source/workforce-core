@@ -72,6 +72,7 @@ function boot() {
     razed(c) { const h = houses.get(c.id); if (h) { scene.remove(h.mesh); h.mesh.geometry.dispose(); houses.delete(c.id); } fx.burst(at.set(c.x, 2, c.z + 3), 'dust'); buildGround(sim.world.rows); refit = true; },
     say: (who, text, delay) => ui?.say(who, text, delay),
     changed: () => ui?.changed(),
+    live() { document.querySelector('.title p').textContent = 'Only you see this. Showing what has been sent to this page.'; },
     burst: (x, y, z, kind) => { if (!calm || kind === 'dust') fx.burst(at.set(x, y, z), kind); },
     jet: (x, y, z) => { if (!calm) fx.jet(at.set(x, y, z)); },
     link: (a, b, color) => { const head = (q) => (out) => out.set(q.x, q.y + 2.6, q.z); return fx.link(head(a), head(b), color); },
