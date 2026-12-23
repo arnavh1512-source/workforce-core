@@ -186,7 +186,7 @@ export function playground(L) {
     [-1.6, 1.6].forEach((dx, i) => {
       const m = own((q) => { for (const s of [-1, 1]) q.add(box(0.07, 3.9, 0.07), '#8b86b0', { p: [s * 0.6, -1.95, 0] }); q.add(box(1.5, 0.18, 0.62), '#2f9bff', { p: [0, -3.95, 0] }); }); m.position.set(x + dx, 5.2, z);
       const phase = i * 1.7; anim.push((t) => { m.rotation.x = Math.sin(t * 1.9 + phase) * 0.55; });
-      spot('swing', x + dx, z, 0, 'swing', 1.25, (t, out) => { const a = Math.sin(t * 1.9 + phase) * 0.55; out.set(x + dx, 5.2 - Math.cos(a) * 3.9 - 0.45, z - Math.sin(a) * 3.9); return 'swing'; });
+      spot('swing', x + dx, z, 0, 'swing', 0.85, (t, out) => { const a = Math.sin(t * 1.9 + phase) * 0.55; out.set(x + dx, 5.2 - Math.cos(a) * 3.9 - 0.45, z - Math.sin(a) * 3.9); return 'swing'; });
     });
   }
   if (P.seesaw) { const [x, z] = P.seesaw; k.add(cone(0.7, 1, 4), '#8a5cff', { p: [x, 0.5, z], r: [0, PI / 4, 0] });

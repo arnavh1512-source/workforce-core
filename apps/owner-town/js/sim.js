@@ -174,8 +174,8 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
       case 'arriving': a.wait -= dt; if (a.wait <= 0) comeOut(a, c, null); break;
       case 'hello': a.pose = 'wave'; if (a.t > 0.4 && a.t - dt <= 0.4 && a === c.agents[0]) hooks.say(a, c.fresh ? 'We just moved in!' : 'On my way!'); if (a.t > (a.then ? 0.8 : 2.6)) { c.fresh = false; const f = a.then; a.then = null; f ? f(a) : goPlay(a); } break;
       case 'play': {
-        const s = a.spot; if (s && s.move) { const r = s.move(world.clock, scratch); a.x = scratch.x; a.y = scratch.y; a.z = scratch.z; if (typeof r === 'string') { a.pose = r; a.ry = s.ry; if (r === 'run' || r === 'climb') a.ry = r === 'climb' ? Math.PI / 2 : -Math.PI / 2; } else { a.pose = r.pose; a.ry = r.ry; } a.speed = 4; }
-        else if (s) { a.pose = s.pose; a.y = s.y; a.ry = s.ry; }
+        const s = a.spot; if (s && s.move && !calm) { const r = s.move(world.clock, scratch); a.x = scratch.x; a.y = scratch.y; a.z = scratch.z; if (typeof r === 'string') { a.pose = r; a.ry = s.ry; if (r === 'run' || r === 'climb') a.ry = r === 'climb' ? Math.PI / 2 : -Math.PI / 2; } else { a.pose = r.pose; a.ry = r.ry; } a.speed = 4; }
+        else if (s) { a.pose = calm && s.pose === 'jump' ? 'idle' : s.pose; a.x = s.x; a.z = s.z; a.y = s.y; a.ry = s.ry; }
         if (a.t > a.stay) goPlay(a); break;
       }
       case 'wander': if (a.t > a.stay) goPlay(a); break;

@@ -68,7 +68,7 @@ function boot() {
       const h = houses.get(c.id) || makeHouse(c); h.mesh.position.set(c.x, 0, c.z);
     },
     built() { buildGround(sim.world.rows); for (const h of houses.values()) if (h.simple !== simpleNow()) { scene.remove(h.mesh); h.mesh.geometry.dispose(); const n = makeHouse(h.c); n.mesh.position.set(h.c.x, 0, h.c.z); } refit = true; },
-    popped(c) { const h = houses.get(c.id); if (!h) return; h.pop = 0; h.boom = false; h.mesh.scale.setScalar(0.001); shake = calm ? 0 : 0.9; if (rig.atHome === false) rig.flyTo(c.x, c.z + 6, 70); },
+    popped(c) { const h = houses.get(c.id); if (!h || calm) return; /* reduced motion: the house is simply there */ h.pop = 0; h.boom = false; h.mesh.scale.setScalar(0.001); shake = calm ? 0 : 0.9; if (rig.atHome === false) rig.flyTo(c.x, c.z + 6, 70); },
     razed(c) { const h = houses.get(c.id); if (h) { scene.remove(h.mesh); h.mesh.geometry.dispose(); houses.delete(c.id); } fx.burst(at.set(c.x, 2, c.z + 3), 'dust'); buildGround(sim.world.rows); refit = true; },
     say: (who, text, delay) => ui?.say(who, text, delay),
     changed: () => ui?.changed(),
