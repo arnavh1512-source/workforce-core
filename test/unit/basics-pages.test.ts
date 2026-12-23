@@ -5,6 +5,7 @@ import { feedbackPage } from "../../src/workspace/feedback-pages.ts";
 import { filePage } from "../../src/workspace/file-pages.ts";
 import { requestPage } from "../../src/workspace/maker-pages.ts";
 import { changesPage, loginPage, signedIn } from "../../src/workspace/pages.ts";
+import { departmentName } from "../../src/maker/console.ts";
 import type { AgentRequest, Change, Me } from "../../src/workspace/store.ts";
 
 /** Small faults found by using the two sites (basics check, 2026-12-23). */
@@ -84,5 +85,11 @@ describe("proposing an agent", () => {
     const r = request({ state: "proposed", stage: "proposed to your admin" });
     expect(String(requestPage(me, me.departments, r))).not.toContain("The Agent Maker asks");
     expect(String(requestPage({ ...me, isAdmin: true }, me.departments, r))).toContain("The Agent Maker asks");
+  });
+});
+
+describe("the owner's words for a request", () => {
+  it("names departments", () => {
+    expect(["hr", "it", "legal", "front_desk", "sales"].map(departmentName)).toEqual(["HR", "IT", "Legal/Compliance", "Front desk", "Sales"]);
   });
 });

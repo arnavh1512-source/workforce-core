@@ -4,7 +4,7 @@ import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts"
 import { isStoppedError } from "../core/stop.ts";
 import { rupees, toPaise } from "../feedback/console.ts";
 import { approve, draftQuote, editQuote, makeAgent, overview, sendQuote, setPrices, undoPrices, unwaive, waive, type OwnerRequest, type Overview, type PriceList, type Quote, type Size } from "./owner.ts";
-import { ACTIONS, OUTSIDE, TYPES, type AgentType } from "./spec.ts";
+import { ACTIONS, HOW_OFTEN, OUTSIDE, TYPES, type AgentType, type HowOften } from "./spec.ts";
 
 /**
  * The owner's Agent Maker pages in the operator console (ADR-0052). There is no
@@ -28,6 +28,9 @@ const WHY: Record<string, [number, string]> = {
 };
 const SIZES: Size[] = ["simple", "connected", "complex"];
 const field = (f: Map<string, string[]>, k: string) => (f.get(k)?.[0] ?? "").trim();
+/** A department's name as people read it; the request holds only its short code. */
+const NAMES: Record<string, string> = { hr: "HR", it: "IT", legal: "Legal/Compliance" };
+export const departmentName = (slug: string) => NAMES[slug] ?? slug.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const bad = () => Object.assign(new Error("not well formed"), { code: "WF153" });
 const paise = (s: string) => {
   const p = toPaise(s);
@@ -90,11 +93,11 @@ async function requestPage(pool: Pool, c: PageContext, id: string, notice?: Safe
   if (!r) return c.page("No such request", html`<p class="warn">No such request.</p>`, 404);
   const s = r.spec;
   const paid = r.quotes.some((q) => q.paid);
-  const may = [...r.rights.readFiles.map((d) => `read files of ${d}`), ...Object.entries(ACTIONS).filter(([k]) => r.rights[k as keyof typeof ACTIONS]).map(([, v]) => v)];
+  const may = [...r.rights.readFiles.map((d) => `read the files of ${departmentName(d)}`), ...Object.entries(ACTIONS).filter(([k]) => r.rights[k as keyof typeof ACTIONS]).map(([, v]) => v)];
   c.page(`${r.name} (${r.company})`, html`${notice ?? ""}<p><a href="/maker">All requests</a> · ${r.stage}</p>
     ${table(["Question", "Their answer"], [
       ["Purpose", untrusted(s.purpose)], ["Kind of work", TYPES[s.type as AgentType]], ["Starts when", untrusted(s.trigger)], ["Steps", untrusted(s.steps)],
-      ["Never", untrusted(s.never)], ["Judged by", untrusted(s.judged)], ["How often", s.howOften], ["Departments", r.departments.join(", ")], ["May", may.join("; ") || "nothing beyond what is typed to it"],
+      ["Never", untrusted(s.never)], ["Judged by", untrusted(s.judged)], ["How often", HOW_OFTEN[s.howOften as HowOften] ?? "not said"], ["Departments", r.departments.map(departmentName).join(", ")], ["May", may.join("; ") || "nothing beyond what is typed to it"],
       ["Separate work asked for", r.outside.map((x) => OUTSIDE[x as keyof typeof OUTSIDE]).join(", ") || "none"], ["Note about it", untrusted(s.outsideNote)],
     ])}
     <h2>Examples</h2>${table(["Comes in", "Wanted"], (s.examples ?? []).map((e) => [untrusted(e.input), untrusted(e.wanted)]))}
