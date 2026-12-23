@@ -8,7 +8,7 @@ import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, P
 export const STYLE = `${CSS}
 .cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
 
-.note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note p{margin:.2rem 0}
+.note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note,div.warn:has(>form){display:flex;gap:.5rem;align-items:center;justify-content:space-between}.note p,div.warn p{margin:.2rem 0}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}
 @media(max-width:40rem){.cards{gap:.4rem}.cards a{min-width:8.5rem;flex:1;padding:.5rem}h1{margin:.3rem 0}h2{margin:.6rem 0 .4rem}}`;
 
@@ -18,9 +18,13 @@ const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */
 const SECURITY = new Set(["password_reset", "owner_reset"]);
-/** The person's notices, above every page until dismissed. The text comes from the database and is escaped. */
-const notices = (me: Me, list: Notice[]): Safe =>
-  html`${list.map((n) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`)}`;
+/** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
+const notices = (me: Me, list: Notice[]): Safe => {
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${n.text}${n.department ? html` <a href="/d/${n.department}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
+  const rest = sorted.slice(3);
+  return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
+};
 const minute = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 /** ADR-0051: on every page while agents are stopped. `null`: the switch could not be read, which counts as stopped. */
 export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
