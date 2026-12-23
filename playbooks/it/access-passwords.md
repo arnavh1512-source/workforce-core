@@ -25,4 +25,4 @@ Checks:
 Mistakes:
 - Approving because a message sounds urgent or claims to be the boss.
 - Forgetting phone, email forwarding and vendor logins when someone leaves.
-Ask a person: every grant or removal, a request from an unusual address, or any sign of misuse. A cyber incident must be reported to CERT-In within 6 hours of noticing it, so raise it at once. [1]
+Ask a person: every grant or removal, a request from an unusual address, or any sign of misuse. A cyber incident has a short official deadline for reporting to CERT-In, so raise it at once and check the duty with a professional. [1]
