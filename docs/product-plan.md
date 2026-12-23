@@ -51,6 +51,9 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 27. **The Outcome department** (2026-12-23): a department of its own, the 14th, where all finished work arrives. An agent only for this carries each finished result there from the department that made it. People see only results from departments they may open. The owner's console stops showing a company's results.
 
+28. **Automations** (2026-12-23): when something happens, check it, do one thing. Our own system, not n8n, whose licence does not allow providing it to paying customers. Simple ones are included in the monthly fee; AI steps run on the company's own key; special ones cost a setup fee. The owner sees that they run, how often and what failed, never what is in them.
+29. **Keep it simple** (2026-12-23): the basics are checked and cleaned up before anything new is added.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
