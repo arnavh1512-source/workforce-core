@@ -6,6 +6,7 @@ import type { ModelProvider } from "../providers/types.ts";
 import { StaleWriteError, type Claim, type Queue, type TaskContext } from "../queue/queue.ts";
 import { ToolGateway, untrustedWithWrites } from "../tools/gateway.ts";
 import { ConfigError } from "../core/errors.ts";
+import { isStoppedError, readStopped } from "../core/stop.ts";
 import { spendMeter } from "../quality/spend.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import type { OperationLedger, TaskServices } from "../tools/types.ts";
@@ -182,6 +183,7 @@ export class WorkerEngine {
       try {
         return await fn();
       } catch (err) {
+        if (isStoppedError(err)) throw err;
         if (err instanceof StaleWriteError) {
           this.emit({ type: "stale", taskId: claim.taskId, during });
           return undefined;
@@ -272,6 +274,7 @@ export class WorkerEngine {
         model,
         prices: this.o.prices,
         signal: abort.signal,
+        stopped: () => queue.stopped(ctx.projectId),
         ...(this.o.runtime?.sleep ? { sleep: this.o.runtime.sleep } : {}),
         ...(this.o.runtime?.random ? { random: this.o.runtime.random } : {}),
         resume: (sameAgentCheckpoint?.state as RuntimeState | undefined) ?? null,
@@ -372,14 +375,29 @@ export class WorkerEngine {
           break;
         case "lost":
           break;
+        case "stopped":
+          await this.putAside(claim);
+          break;
       }
     } catch (err) {
+      if (isStoppedError(err)) {
+        stopHeartbeat?.();
+        await this.putAside(claim);
+        return;
+      }
       this.emit({ type: "error", taskId: claim.taskId, message: (err as Error).message });
       // Bugs and infrastructure errors count as a retryable attempt; attempts are bounded.
       await write("fail", () => queue.failAttempt(claim, workerId, { reason: "internal_error", detail: (err as Error).message }, true)).catch(() => {});
     } finally {
       stopHeartbeat?.();
     }
+  }
+
+  /** ADR-0051: the task waits, with its checkpoint, until a person starts agents again. */
+  private async putAside(claim: Claim): Promise<void> {
+    if (this.killed) return;
+    // If this fails (the database cannot be reached) the lease runs out and the task is taken up again later.
+    await this.o.queue.pause(claim, this.o.workerId).catch((err: Error) => this.emit({ type: "error", taskId: claim.taskId, message: `could not put the task aside: ${err.message}` }));
   }
 
   /**
@@ -405,6 +423,7 @@ export class WorkerEngine {
 export function buildTaskServices(queue: Queue, claim: Claim, workerId: string, ctx: TaskContext, killed: () => boolean = () => false): TaskServices {
   const writeTrust = envelopeTrust(ctx);
   return {
+    stopped: () => queue.stopped(ctx.projectId),
     artifacts: {
       create: async (name, content) => {
         if (killed()) throw new LeaseLostError();

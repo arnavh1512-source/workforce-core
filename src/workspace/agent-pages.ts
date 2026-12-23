@@ -1,6 +1,7 @@
 import { csrfField, html, table, type Safe } from "../console/html.ts";
 import { size, when } from "./file-pages.ts";
-import type { AgentPanel, Inbox, InboxItem, Me, Question, Suggestion } from "./store.ts";
+import { MAX_BATCH_FILES } from "./limits.ts";
+import type { AgentPanel, Inbox, InboxItem, Left, LeftPerson, Me, Question, Suggestion } from "./store.ts";
 
 /** The Inbox, suggestions, questions and a department's agents (ADR-0048). Names are people's text: always escaped. No scripts. */
 const name = (s: string) => html`<bdi>${s}</bdi>`;
@@ -18,8 +19,36 @@ function stands(i: InboxItem): Safe {
 }
 
 export const uploadForm = (me: Me, action: string): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
-  <label>Drop a file here, or choose one (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB at most; one at a time) <input type="file" name="file" required></label>
+  <label>Drop files here, or choose them (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB each at most; up to ${MAX_BATCH_FILES} at once) <input type="file" name="file" multiple required></label>
   <button>Give it to the File Sorter</button></form>`;
+
+export function leftListPage(people: LeftPerson[]): Safe {
+  const rows = people.map((p) => [html`${name(p.name)}<br>${p.email}`, p.status, p.count, html`<a href="/left/${p.id}">Look</a>`]);
+  return html`<p>Files that people added to their Inbox and have not filed. You can hand them to someone else.</p>
+    ${table(["Person", "State", "Files waiting", ""], rows)}<p><a href="/people">Back to People</a></p>`;
+}
+
+export function leftPage(me: Me, l: Left, others: Array<{ id: string; name: string; email: string }>): Safe {
+  const p = l.person;
+  const rows = l.files.map((f) => [f.name && f.id ? html`<a href="/left/files/${f.id}">${name(f.name)}</a>` : "not shown", f.kind, size(f.size), when(f.addedAt)]);
+  return html`<h2>${name(p.name)} (${p.email}), ${p.status}</h2><p>${l.count} file${l.count === 1 ? "" : "s"} waiting.</p>
+    ${table(["Name", "Kind", "Size", "Added"], rows)}
+    ${l.count ? html`${post(me, `/left/${p.id}/show`, html`<button>Show names and contents</button>`)}
+      <p>Show is written in Changes${p.status === "active" ? ", and this person is told" : ""}. It lasts one hour.</p>
+      <h2>Hand them over</h2>${post(me, `/left/${p.id}/handover`, html`<label>Give all of them to <select name="to" required><option value="">Choose a person</option>${others.map((o) => html`<option value="${o.id}">${o.name} (${o.email})</option>`)}</select></label><button>Hand over</button>`, "place")}
+      <p>It can be undone in Changes while nothing was done with the files. Suggestions and questions about them end.</p>` : ""}
+    <p><a href="/left">Files left behind</a></p>`;
+}
+
+export type Added = { name: string; /** null: it was added. */ refused: string | null };
+
+/** What happened to each of several files. */
+export function addedPage(results: Added[], unlisted: number, back: string): Safe {
+  const added = results.filter((r) => !r.refused).length;
+  return html`<p><strong>${added} added, ${results.length - added + unlisted} refused.</strong></p>
+    ${table(["Name", "Result"], results.map((r) => [name(r.name.slice(0, 200)), r.refused ? html`<span class="warn">Refused: ${r.refused}</span>` : html`Added`]))}
+    ${unlisted ? html`<p>And ${unlisted} more, not added.</p>` : ""}<p><a href="${back}">Your files that are not filed yet</a></p>`;
+}
 
 export function inboxPage(me: Me, inbox: Inbox): Safe {
   const d = inbox.department;

@@ -9,6 +9,7 @@ import * as view from "./maker-pages.ts";
 export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
 
 const REFUSED: Record<string, [status: number, text: string]> = {
+  WF190: [409, "Agents are stopped, so nothing is switched on. You can still ask for agents and read quotes."],
   WF153: [400, "Check what you entered: something is missing, too long or not on the list."],
   WF210: [409, "That is not possible as the request stands. Once work or a payment has started, ask the maker of the app."],
   WF211: [400, "The request is not complete yet. Answer the Agent Maker's questions first."],

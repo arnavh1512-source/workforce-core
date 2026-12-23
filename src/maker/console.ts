@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
+import { isStoppedError } from "../core/stop.ts";
 import { rupees, toPaise } from "../feedback/console.ts";
 import { approve, draftQuote, editQuote, makeAgent, overview, sendQuote, setPrices, undoPrices, unwaive, waive, type OwnerRequest, type Overview, type PriceList, type Quote, type Size } from "./owner.ts";
 import { ACTIONS, OUTSIDE, TYPES, type AgentType } from "./spec.ts";
@@ -12,6 +13,7 @@ import { ACTIONS, OUTSIDE, TYPES, type AgentType } from "./spec.ts";
  */
 const WHY: Record<string, [number, string]> = {
   WF151: [404, "Not found."],
+  WF190: [409, "That company's agents are stopped. Building and practising wait until they are started again."],
   WF153: [400, "Check the form: amounts are rupees such as 1500 or 1500.50; every text is needed; a waiver needs a reason of 10 to 500 characters; extra work is one per line as name = amount."],
   WF157: [409, "Cannot undo: it has changed since, or was already delivered. Nothing was changed."],
   WF158: [409, "Nothing would change."],
@@ -122,7 +124,7 @@ export function makerPages(pool: Pool): DomainPages {
       try {
         await work(c, f);
       } catch (err) {
-        const why = WHY[(err as { code?: string }).code ?? ""];
+        const why = isStoppedError(err) ? WHY.WF190 : WHY[(err as { code?: string }).code ?? ""];
         if (!why) throw err;
         const note = html`<p class="warn">${why[1]}</p>`;
         return id ? requestPage(pool, c, id, note, why[0]) : listPage(pool, c, note, why[0]);

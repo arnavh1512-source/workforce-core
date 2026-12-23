@@ -89,13 +89,16 @@ export class WorkspaceFiles {
   /** An Inbox file in the clear, for the person who added it. */
   openItem = (session: string, item: string) => this.opened("ws_inbox_content", session, item);
 
+  /** A file left waiting in someone else's Inbox, for an admin who pressed "Show". */
+  openLeft = (session: string, item: string) => this.opened("ws_left_content", session, item);
+
   /** The content in the clear. For an admin from outside the department the database records this. */
   open = (session: string, file: string) => this.opened("ws_file_content", session, file);
 
   /** A parcel's snapshot in the clear, for the receiving department only (ADR-0047). */
   openParcel = (session: string, parcel: string) => this.opened("ws_parcel_content", session, parcel);
 
-  private async opened(fn: "ws_file_content" | "ws_parcel_content" | "ws_inbox_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
+  private async opened(fn: "ws_file_content" | "ws_parcel_content" | "ws_inbox_content" | "ws_left_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
     const r = (
       await this.pool.query<{ company: string; blob_id: string; key_version: number; wrapped: Buffer; master_version: number; nonce: Buffer; content: Buffer; name: string; kind: Kind }>(
         `SELECT * FROM wf.${fn}($1, $2)`, [tokenHash(session), id])

@@ -250,12 +250,12 @@ describe("a department's agents", () => {
 });
 
 describe("the new routes", () => {
-  const NEW = /drop|inbox|suggestions|questions|agents|guide/;
+  const NEW = /drop|inbox|suggestions|questions|agents|guide|left/;
   const paths = () => (server as unknown as { signed: Array<{ method: string; path: RegExp }> }).signed.filter((r) => NEW.test(r.path.source));
   const fill = (p: RegExp) => p.source.replace(/^\^|\$$/g, "").replaceAll("\\/", "/").replace("([a-z][a-z0-9_]{1,30})", "sales").replace(/\([^)]*\)/g, "00000000-0000-0000-0000-000000000000");
 
   it("need a sign-in, and every action needs this session's token and origin", async () => {
-    expect(paths().length).toBe(20);
+    expect(paths().length).toBe(25);
     const before = JSON.stringify(await one(`SELECT (SELECT count(*) FROM wf.ws_inbox_items) a, (SELECT count(*) FROM wf.ws_agent_permissions) b`));
     const theirs = await fay.browser.csrf();
     for (const r of paths()) {
@@ -277,6 +277,47 @@ describe("the new routes", () => {
     expect((await sam.browser.get("/d/finance/inbox")).status).toBe(404);
     expect((await sam.browser.upload("/d/finance/inbox", "x.txt", "x")).status).toBe(404);
     expect((await other.browser.act("/d/secret_lab/agents/filing", { on: "yes" })).status).toBe(404);
+  });
+});
+
+describe("files left behind", () => {
+  it("counts first, names after Show, handed over and taken back from the pages", async () => {
+    await db.pool.query(`TRUNCATE wf.ws_inbox_items CASCADE`);
+    await sam.browser.upload("/drop", "private<i>plan.txt", "the plan");
+    const samId = (await one(`SELECT id FROM wf.ws_users WHERE email = 'sam@acme.test'`)).id;
+    const sueId = (await one(`SELECT id FROM wf.ws_users WHERE email = 'sue@acme.test'`)).id;
+    const item = (await one(`SELECT id FROM wf.ws_inbox_items`)).id;
+    for (const path of ["/left", `/left/${samId}`, `/left/files/${item}`]) expect((await sue.browser.get(path)).status, path).toBe(403);
+    expect((await sue.browser.act(`/left/${samId}/handover`, { to: sueId })).status).toBe(403);
+    expect((await other.browser.get(`/left/${samId}`)).status).toBe(404);
+    expect((await boss.browser.get("/people")).text).toContain('href="/left"');
+    expect((await boss.browser.get("/left")).text).toContain("sam@acme.test");
+
+    const before = (await boss.browser.get(`/left/${samId}`)).text;
+    expect(before).toContain("1 file waiting");
+    expect(before).toContain("not shown");
+    expect(before).not.toContain("plan");
+    expect((await boss.browser.get(`/left/files/${item}`)).status).toBe(403);
+    expect((await boss.browser.act(`/left/${samId}/show`)).location).toBe(`/left/${samId}`);
+    const after = (await boss.browser.get(`/left/${samId}`)).text;
+    expect(after).toContain("private&lt;i&gt;plan.txt");
+    expect((await boss.browser.get(`/left/files/${item}`)).text).toBe("the plan");
+    expect((await sam.browser.get("/")).text).toContain("opened the list of files waiting in your Inbox");
+
+    expect((await boss.browser.act(`/left/${samId}/handover`, {})).status).toBe(400);
+    expect((await boss.browser.act(`/left/${samId}/handover`, { to: samId })).status).toBe(409);
+    expect((await boss.browser.act(`/left/${samId}/handover`, { to: sueId })).location).toBe("/changes");
+    expect((await sue.browser.get("/drop")).text).toContain("private&lt;i&gt;plan.txt");
+    expect((await sam.browser.get("/drop")).text).not.toContain("plan.txt");
+    const changes = (await boss.browser.get("/changes")).text;
+    expect(changes).toContain("Handed over waiting files");
+    const undo = first(changes, /action="\/changes\/(\d+)\/undo"/);
+    expect((await sue.browser.act(`/inbox/${item}/remove`)).status).toBe(303);
+    const refused = await boss.browser.act(`/changes/${undo}/undo`);
+    expect([refused.status, refused.text.includes("Something was done with these files")]).toEqual([409, true]);
+    await sue.browser.act(`/inbox/${item}/restore`);
+    expect((await boss.browser.act(`/changes/${undo}/undo`)).location).toBe("/changes");
+    expect((await sam.browser.get("/drop")).text).toContain("private&lt;i&gt;plan.txt");
   });
 });
 

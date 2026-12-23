@@ -231,6 +231,16 @@ describe("what the Sorter decides", () => {
       return job;
     };
 
+    it("is not called when agents are stopped after the job was taken (ADR-0051)", async () => {
+      const p = provider("sales");
+      const item = await add("stopped.txt", UNSURE);
+      await sortOnce(agentPool, { model: { provider: p, hasCompanyKey: async () => (await rows(`SELECT wf.stop_set('acme', 'now', 'olive')`), true), prices } });
+      expect(p.calls).toBe(0);
+      expect(await rows(`SELECT state, attempts FROM wf.ws_agent_jobs WHERE item_id = $1`, [item])).toEqual([{ state: "queued", attempts: 0 }]);
+      await rows(`SELECT wf.stop_lift('acme', 'owner', '', 'olive')`);
+      await clear();
+    });
+
     it("is off without a company key, and never calls a real provider", async () => {
       const p = provider("sales");
       expect(await run(p, false)).toMatchObject({ model: "rules", state: "asked" });

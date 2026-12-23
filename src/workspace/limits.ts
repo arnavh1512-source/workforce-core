@@ -34,6 +34,9 @@ export class AttemptLimiter {
   }
 }
 
+/** Files that may be chosen at once for an Inbox. */
+export const MAX_BATCH_FILES = 50;
+
 /** Too many password checks are waiting. */
 export class Busy extends Error {}
 

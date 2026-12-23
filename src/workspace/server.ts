@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { BadRequest, first, readForm, readMultipart, TooLarge, type Upload } from "../console/body.ts";
+import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile } from "../console/body.ts";
 import { html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
 import { fileRoutes } from "./file-routes.ts";
@@ -9,8 +9,8 @@ import { makerRoutes } from "./maker-routes.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { face, KEY_AGENTS } from "./key-agents.ts";
-import { WorkspaceFiles } from "./files.ts";
-import { AttemptLimiter, Busy, Gate } from "./limits.ts";
+import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
+import { AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
 
@@ -26,6 +26,8 @@ export type WorkspaceOptions = {
   /** Where the invite links point; defaults to the address the server listens on. */
   publicUrl?: string;
   allowedHosts?: string[];
+  /** How long a request may take to arrive, unless it is a signed-in person's upload. One minute. */
+  arrivalMs?: number;
   secureCookies?: boolean;
   limiter?: AttemptLimiter;
   /** The master key file for company files (ADR-0043). Without it the site has no file pages. */
@@ -57,6 +59,12 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF157: [409, "Cannot undo", "Nothing was changed: the person has changed since, or this change was already undone or has no undo."],
   WF158: [409, "Nothing done", "That is not possible as things stand now, or nothing would change. Reload the page."],
   WF159: [409, "Not done", "The history cannot be changed."],
+  WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
+  WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
+  WF192: [409, "Already stopped", "Your company's agents are already stopped."],
+  WF193: [403, "Not allowed", "The app's owner stopped the agents. Only the owner can start them again."],
+  WF194: [400, "Say why", "Say why, in 1 to 500 characters. Nothing was changed."],
+  WF197: [409, "Cannot undo", "Something was done with these files since they were handed over. Nothing was changed."],
 };
 
 const isLoopback = (host: string) => {
@@ -82,9 +90,14 @@ const same = (a: string | undefined, b: string | undefined) => {
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
-type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"] };
-/** `upload`: the form is multipart with one file, and may be this many bytes. */
-type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | undefined };
+type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
+/** Reads the request's files one at a time, after checking the form token. */
+export type Receive = (onFile: (file: UploadedFile) => Promise<void>) => Promise<void>;
+/** `upload`: the form is multipart; a number: one file, and at most this many bytes; "many": up to 50 files. */
+type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | "many" | undefined };
+class Forged extends Error {}
+/** Bigger than 50 files of the largest size, so that one that is too big is refused alone. */
+const BATCH = { perFile: MAX_FILE_BYTES, total: MAX_BATCH_FILES * MAX_FILE_BYTES + 1024 * 1024, parts: 1000 };
 /** An upload is held in memory while it is read and encrypted, so only so many at once. */
 const UPLOADS_AT_ONCE = 8;
 
@@ -108,6 +121,9 @@ export class WorkspaceServer {
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
+    // A request is read as its files are dealt with, so 50 large ones may take longer than the usual 5 minutes.
+    // Only a signed-in person's upload gets this long: see `arrivalMs` in handle().
+    this.server.requestTimeout = 15 * 60_000;
     this.publicRoutes();
     if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
     this.memberRoutes();
@@ -162,7 +178,12 @@ export class WorkspaceServer {
   }
   /** Every signed-in page carries the person's notices, read as it is made. */
   private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session)));
+    // ADR-0051: every page says so while agents are stopped, and when that cannot be read.
+    const stop = await this.store.stopStatus(c.session).catch((err) => {
+      if ((err as { code?: string }).code === "WF150") throw err;
+      return null;
+    });
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop)));
   }
   private cookie(name: string, value: string, maxAge: number): string {
     return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
@@ -192,6 +213,10 @@ export class WorkspaceServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // Someone sending a byte at a time does not hold a connection for long, even after an early
+    // answer: the timer always runs, and does nothing to a request that has fully arrived.
+    const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, this.o.arrivalMs ?? 60_000);
+    slow.unref();
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.plain(res, 421, "Wrong host", "This site is not served under that host name.");
     const url = new URL(req.url ?? "/", "http://workspace.local");
     for (const r of this.open) {
@@ -216,7 +241,30 @@ export class WorkspaceServer {
         }
         if (this.uploads >= UPLOADS_AT_ONCE) return this.plain(res, 503, "Busy", "Too many uploads at once. Try again in a moment.", { "Retry-After": "5" });
         this.uploads++;
+        clearTimeout(slow); // signed in, and one of the few uploads at once
         try {
+          if (r.upload === "many") {
+            let trusted = false;
+            const check = (fields: Map<string, string>) => {
+              if (!same(fields.get("_csrf"), me.csrf)) throw new Forged();
+              trusted = true;
+            };
+            ctx.receive = async (onFile) => {
+              const fields = await readUploads(req, BATCH, async (file, sent) => {
+                if (!trusted) check(sent); // the form sends its token before its files
+                await onFile(file);
+              });
+              if (!trusted) check(fields);
+            };
+            try {
+              return await r.handler(ctx);
+            } catch (err) {
+              if (err instanceof Forged) return forged();
+              throw err;
+            } finally {
+              req.resume(); // whatever was not read is thrown away, so the answer arrives
+            }
+          }
           const upload = await readMultipart(req, r.upload).catch((err) => {
             if (err instanceof TooLarge) return null;
             throw err;
@@ -421,6 +469,21 @@ export class WorkspaceServer {
       const purpose = await this.store.newLink(c.session, c.params[0]!, invite);
       const email = (await this.store.listUsers(c.session)).find((p) => p.id === c.params[0])?.email ?? "them";
       await people(c, view.linkNotice(`${this.base}/invite/${invite}`, purpose, email));
+    });
+
+    const stopping = async (c: SignedCtx, notice?: Safe, status = 200) => {
+      if (!c.me.isAdmin) return this.plain(c.res, 403, "Not allowed", "Only a company admin may do this.");
+      await this.show(c, "Stop agents", view.stopPage(c.me, await this.store.stopStatus(c.session), notice), status);
+    };
+    on("GET", /^\/stop$/, (c) => stopping(c));
+    on("POST", /^\/stop$/, async (c) => {
+      await this.store.stopAgents(c.session, first(c.form, "reason") ?? "");
+      this.redirect(c.res, "/stop");
+    });
+    on("POST", /^\/stop\/start$/, async (c) => {
+      if (first(c.form, "confirm") !== "yes") return stopping(c, html`<p class="warn">Tick the box to confirm. Nothing was started.</p>`, 400);
+      await this.store.startAgents(c.session, first(c.form, "note") ?? "");
+      this.redirect(c.res, "/stop");
     });
 
     on("GET", /^\/changes$/, async (c) => {

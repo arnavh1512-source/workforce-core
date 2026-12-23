@@ -1,4 +1,5 @@
 import { spendMeter, type SpendStore } from "../../../src/quality/spend.ts";
+import { isStoppedError, readStopped, StoppedError } from "../../../src/core/stop.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,6 +76,8 @@ export type DiagnosisRequest = { sector: Sector; kind: "one_off" | "weekly"; asO
 export type Intake = { files: Array<{ name: string; duplicate: boolean; records: number; errors: number; truncated: boolean }>; suspicious: Array<{ file: string; row: number }>; gaps: string[]; /** Entries on file more than once. Reported, never removed. Absent when there are no records. */ duplicates?: IntakeDuplicates; /** What the client's consent does not cover (ADR-0041). */ consent: string[] };
 export type DiagnosisOutcome =
   | { status: "busy" }
+  /** "Stop everything" (ADR-0051): nothing more was done; run it again after the start. */
+  | { status: "stopped" }
   | { status: "no_data"; intake: Intake }
   | { status: "failed"; step: Role; detail: string; intake: Intake; runId: string }
   | { status: "done"; runId: string; reportId: string; version: number; report: Report; checks: CheckResult[]; valueFound: number; costUsd: number; summary: string; intake: Intake };
@@ -123,15 +126,32 @@ export class DiagnosisPipeline {
 
   async run(q: DiagnosisRequest): Promise<DiagnosisOutcome> {
     const o = this.d.ownership;
-    const fence = await o.ownClaim(RUN_SCOPE, this.d.project, "run", this.d.owner, RUN_TTL_SECONDS);
+    if (await this.stopped()) return { status: "stopped" };
+    let fence: string | null;
+    try {
+      fence = await o.ownClaim(RUN_SCOPE, this.d.project, "run", this.d.owner, RUN_TTL_SECONDS);
+    } catch (err) {
+      if (isStoppedError(err)) return { status: "stopped" };
+      throw err;
+    }
     if (fence === null) return { status: "busy" };
     try {
-      return await this.owned(q, async () => {
+      const out = await this.owned(q, async () => {
+        if (await this.stopped()) throw new StoppedError();
         if (!(await o.ownRenew(RUN_SCOPE, this.d.project, "run", this.d.owner, fence, RUN_TTL_SECONDS))) throw new Error("this run lost its ownership; another worker has it");
       });
+      return out.status === "failed" && (await this.stopped()) ? { status: "stopped" } : out;
+    } catch (err) {
+      if (isStoppedError(err) || (await this.stopped())) return { status: "stopped" };
+      throw err;
     } finally {
       await o.ownRelease(RUN_SCOPE, this.d.project, "run", this.d.owner, fence);
     }
+  }
+
+  /** ADR-0051: asked before every step, tool call and model call; an error counts as stopped. */
+  private stopped(): Promise<boolean> {
+    return readStopped(this.d.spend.stopped && (() => this.d.spend.stopped!(this.d.project)));
   }
 
   private async slot<T>(fn: () => Promise<T>): Promise<T> {
@@ -270,13 +290,13 @@ export class DiagnosisPipeline {
       const guard = { honeytokens: this.d.honeytokens };
       const session = new ToolGateway(registry, this.d.audit).openSession(
         { agentId: def.id, projectId: this.d.project, objectiveId: `diagnosis:${this.d.project}`, taskId: `diagnosis:${role}`, grantedPermissions: new Set(def.permissions), quarantined: false },
-        def.tools, def.outputSchema, { services: this.d.services, ...guard },
+        def.tools, def.outputSchema, { services: { ...this.d.services, stopped: () => this.stopped() }, ...guard },
       );
       const provider = this.d.providerFor(role);
       if (provider.live) await this.aiConsent();
       const override = this.d.models?.[role];
       const definition = override?.maxCostUsd === undefined ? def : { ...def, limits: { ...def.limits, maxCostUsd: override.maxCostUsd } };
-      const r = await runAgent({ definition, input, provider, session, model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, meter: spendMeter(this.d.spend, { projectId: this.d.project, agent: def.id, correlation: `diagnosis:${role}:${randomUUID()}` }), ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
+      const r = await runAgent({ definition, input, provider, session, stopped: () => this.stopped(), model: selectModel(def, override), ...(override?.effort ? { effort: override.effort } : {}), prices: this.prices, meter: spendMeter(this.d.spend, { projectId: this.d.project, agent: def.id, correlation: `diagnosis:${role}:${randomUUID()}` }), ...guard, ...(this.d.allocator ? { allocator: this.d.allocator } : {}) });
       this.costUsd += r.state.costUsd;
       this.agentRuns.push({ role, model: r.model, effort: override?.effort ?? def.effort ?? null, status: r.status, reason: r.status === "failed" ? r.reason : null, usage: r.state.usage, costUsd: r.state.costUsd, durationMs: r.durationMs });
       if (session.honeytoken && r.status === "failed") {

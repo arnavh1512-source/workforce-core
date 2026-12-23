@@ -378,3 +378,39 @@ describe("damage and what is written down", () => {
     for (const text of [log, printed.join("\n")]) expect(text).not.toMatch(/SECRETNAME|CONTENT-|secret-marker|notes\.txt|about pay/);
   });
 });
+
+describe("slow requests", () => {
+  it("one that trickles in is cut off, signed in or not; only a signed-in person's upload may take longer", async () => {
+    const quick = new WorkspaceServer({ pool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile: keyFile, arrivalMs: 400 });
+    const port = await quick.listen(0);
+    const cookie = `wfw_session=${sam.browser.jar.get("wfw_session")}`;
+    /** Send the head and one byte, then nothing. How long until the server ends it (or 1.5 s)? */
+    const held = (path: string, headers: Record<string, string>) =>
+      new Promise<number>((done) => {
+        const t0 = Date.now();
+        const req = request({ host: "127.0.0.1", port, path, method: "POST", headers: { "content-length": "5000", ...headers } });
+        const end = () => { clearTimeout(limit); done(Date.now() - t0); };
+        const limit = setTimeout(() => { req.off("close", end); req.destroy(); done(1500); }, 1500);
+        req.on("error", () => {});
+        req.on("close", end);
+        req.write("-");
+      });
+    try {
+      const form = { "content-type": "application/x-www-form-urlencoded" };
+      const [login, account, upload, strangerUpload, wrongHost] = await Promise.all([
+        held("/login", form),
+        held("/account/password", { ...form, cookie }),
+        held("/d/sales/files", { "content-type": "multipart/form-data; boundary=x", cookie }),
+        held("/d/sales/files", { "content-type": "multipart/form-data; boundary=x", cookie: "wfw_session=made-up" }),
+        held("/login", { ...form, host: "elsewhere.example" }),
+      ]);
+      expect(login).toBeLessThan(1200);
+      expect(account).toBeLessThan(1200);
+      expect(strangerUpload).toBeLessThan(1200);
+      expect(wrongHost).toBeLessThan(1200);
+      expect(upload).toBe(1500);
+    } finally {
+      await quick.close();
+    }
+  });
+});

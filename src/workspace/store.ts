@@ -19,7 +19,9 @@ export const tokenHash = (token: string) => createHash("sha256").update(token).d
 export type Department = { slug: string; name: string };
 export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[] };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
-export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number };
+export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number; files?: number; to?: string };
+export type LeftPerson = { id: string; name: string; email: string; status: string; count: number };
+export type Left = { person: { id: string; name: string; email: string; status: string }; count: number; shown: boolean; files: Array<{ kind: string; size: number; addedAt: string; id: string | null; name: string | null }> };
 export type ParcelStatus = "new" | "accepted" | "returned" | "withdrawn";
 type ParcelFacts = { id: string; kind: "file" | "request"; title: string; note: string; sender: string; sentAt: string; status: ParcelStatus; decidedBy: string | null; decidedAt: string | null; reason: string | null; answer: string | null };
 export type ParcelRow = ParcelFacts & { from: string; to: string };
@@ -29,6 +31,7 @@ export type Parcel = ParcelFacts & { from: Department; to: Department; file: { n
 export type Courier = { department: Department; parcels: ParcelRow[]; more: boolean };
 export type Activity = { at: string; action: string; title: string | null; file: string | null; parcel: string | null; by: string };
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
+export type StopStatus = { stopped: boolean; byOwner: boolean; byCompany: boolean; at: string | null; reason: string | null };
 export type Notice = { id: number; at: string; kind: string; text: string; department: string | null };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
@@ -76,6 +79,17 @@ export class WorkspaceStore {
   dismissNotice = (session: string, notice: number) => this.call<void>("ws_dismiss_notice", tokenHash(session), notice);
   listChanges = (session: string, before: number | null) => this.call<Change[]>("ws_list_changes", tokenHash(session), before);
   undo = (session: string, change: number) => this.call<string>("ws_undo", tokenHash(session), change);
+
+  // ---- files left behind (ADR-0051) ----
+  leftList = (session: string) => this.call<LeftPerson[]>("ws_left", tokenHash(session));
+  leftPerson = (session: string, user: string) => this.call<Left>("ws_left_person", tokenHash(session), user);
+  leftShow = (session: string, user: string) => this.call<void>("ws_left_show", tokenHash(session), user);
+  leftHandover = (session: string, from: string, to: string) => this.call<string>("ws_left_handover", tokenHash(session), from, to);
+
+  // ---- stop everything (ADR-0051) ----
+  stopStatus = (session: string) => this.call<StopStatus>("ws_stop_status", tokenHash(session));
+  stopAgents = (session: string, reason: string) => this.call<void>("ws_stop", tokenHash(session), reason);
+  startAgents = (session: string, note: string) => this.call<void>("ws_start", tokenHash(session), note);
 
   // ---- department dashboards and the Courier (ADR-0047) ----
   dashboard = (session: string, department: string) => this.call<Dashboard>("ws_dashboard", tokenHash(session), department);

@@ -88,6 +88,25 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+## Stop agents
+If something looks wrong, stop first and look after. Agents then take no new work, call no AI, run no tool and send nothing. People can still sign in and work by hand. What was under way waits where it is.
+
+- **You (the owner):** open the console, **Stop agents**. Stop everything or one company and say why. To start again, type START.
+- **A company admin:** **Stop agents** on the company site. They cannot start again what you stopped.
+
+**Try it** (in the demo below): sign in as the admin, **Stop agents**, type a reason. Drop a file: it waits and the Sorter leaves it alone. Start again: a suggestion appears.
+
+**Practise it** on your own database: `pnpm stop:drill` (or `pnpm stop:drill -- --company <id>`), with the console's database login. It stops, checks that nothing moves, starts again and prints a report. It takes about ten seconds. Do it every month.
+
+## Many files at once
+On Home ("Drop files here") or in a department's Inbox, choose up to 50 files together. A list says which were added and why any was refused.
+
+## Files left behind
+When someone leaves (or whenever you need to), as admin open **People**, then **Files left behind in Inboxes**.
+1. You see how many files wait, their kinds and dates.
+2. **Show names and contents** lets you look for one hour. It is written in Changes, and the person is told if still active.
+3. **Hand over** gives all of them to another person. **Changes** has **Undo**, while nothing was done with the files.
+
 ## Feedback, the final review and payments
 Every signed-in page has **Give feedback**. It is shared with the maker of the app (you); names cannot be hidden for certain.
 

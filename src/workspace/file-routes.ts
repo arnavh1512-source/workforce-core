@@ -8,15 +8,16 @@ import { panel } from "./agent-pages.ts";
 import { agentRoutes } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
 import { summary } from "./courier-pages.ts";
+import type { Receive } from "./server.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
 
 /** The file pages of the workspace site (ADR-0043). Sign-in, origin and the form token are checked before these run. */
-export type FileCtx = { res: ServerResponse; url: URL; params: string[]; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"] };
+export type FileCtx = { res: ServerResponse; url: URL; params: string[]; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
 export type FileSite = {
   files: WorkspaceFiles;
   store: WorkspaceStore;
-  /** `upload` is the most bytes a multipart body may have. */
-  on(method: "GET" | "POST", path: RegExp, handler: (c: FileCtx) => Promise<void>, upload?: number): void;
+  /** `upload` is the most bytes a multipart body with one file may have, or "many" files read one by one. */
+  on(method: "GET" | "POST", path: RegExp, handler: (c: FileCtx) => Promise<void>, upload?: number | "many"): void;
   show(c: FileCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
   bytes(res: ServerResponse, headers: Record<string, string>, data: Buffer): void;

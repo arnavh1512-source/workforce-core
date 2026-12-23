@@ -266,3 +266,23 @@ describe("the diagnosis team", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('"stop everything" (ADR-0051)', () => {
+  const spec: ClientSpec = { sector: "clinic", plants: ["cost_spike"] };
+  const set = (project: string) => asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.stop_set($1, 'why', 'op')`, [project]));
+  const lift = (project: string) => asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.stop_lift($1, 'owner', '', 'op')`, [project]));
+
+  it("a run does not start while stopped, a stop during it ends it without a failure, and it works after", async () => {
+    const c = await client();
+    await set(c.project);
+    const first = await diagnose(spec, {}, c);
+    expect(first.out).toEqual({ status: "stopped" });
+    expect(first.calls).toEqual({});
+    await lift(c.project);
+    const mid = await diagnose(spec, { challenger: () => { const b = carefulTeam.challenger(); return async (t) => (await set(c.project).catch(() => {}), b(t)); } }, c);
+    expect(mid.out).toEqual({ status: "stopped" });
+    expect(mid.calls.synthesiser).toBeUndefined();
+    await lift(c.project);
+    done((await diagnose(spec, {}, c)).out);
+  });
+});

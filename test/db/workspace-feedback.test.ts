@@ -95,6 +95,17 @@ describe("the check and the one follow-up question", () => {
     await reset();
   });
 
+  it("a stopped company's text goes to no model; the rules still check it (ADR-0051)", async () => {
+    await send(sam, "the thing with the widgets happened again today");
+    let calls = 0;
+    const model = { model: "m", provider: { name: "fake", live: false, generate: async () => (calls++, { content: [{ type: "text" as const, text: "missing" }], stopReason: "end" as const }) } };
+    await asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.stop_set('acme', 'why', 'owner')`));
+    expect(await checkFeedback(owner(), "owner", model as never)).toBe(1);
+    expect(calls).toBe(0);
+    await asRoleCommit(db.pool, "wf_human", (x) => x.query(`SELECT wf.stop_lift('acme', 'owner', '', 'owner')`));
+    await reset();
+  });
+
   it("a check that is out of date changes nothing", async () => {
     const id = await send(sam, "bad");
     const record = (answered: boolean) => asRole(db.pool, "wf_human", async (x) =>

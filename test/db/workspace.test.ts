@@ -114,6 +114,16 @@ const SIGNED: Record<string, Signed> = {
   ws_maker_quote_decide: { args: () => [bMade.quote, true], adminOnly: true, cross: () => [bMade.quote, true] },
   ws_maker_switch_on: { args: () => [bMade.agent, "sales"], adminOnly: true, cross: () => [bMade.agent, "sales"] },
   ws_maker_act: { args: () => [bMade.agent, "pause"], adminOnly: true, cross: () => [bMade.agent, "remove"] },
+  // 0044: stop everything. They name no company or department: the session says whose.
+  ws_stop_status: { args: () => [] },
+  ws_stop: { args: () => ["why"], adminOnly: true },
+  ws_start: { args: () => [""], adminOnly: true },
+  // 0044: files left behind.
+  ws_left: { args: () => [], adminOnly: true },
+  ws_left_person: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
+  ws_left_show: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
+  ws_left_content: { args: () => [bAgent.item], adminOnly: true, cross: () => [bAgent.item] },
+  ws_left_handover: { args: () => [aSales.id, aHr.id], adminOnly: true, cross: () => [bSales.id, aHr.id] },
 };
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };

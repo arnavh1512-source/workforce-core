@@ -269,3 +269,30 @@ describe("the sales pipeline", () => {
     expect((await p.planFollowUps([id!], "2027-02-01"))[0]).toMatchObject({ planned: null, why: "status replied" });
   });
 });
+
+describe('"stop everything" (ADR-0051)', () => {
+  const stop = () => asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.stop_set('sp-c', 'why', 'op')`));
+  const lift = () => asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.stop_lift('sp-c', 'owner', '', 'op')`));
+
+  it("no lead is worked while stopped; pressed during a run it is left as it was, and runs again after", async () => {
+    const before = seq;
+    seq = 0;
+    const ids = await addLeads("sp-c", 1);
+    seq = before;
+    const status = async () => (await db.pool.query(`SELECT status FROM wf.sales_leads WHERE id = $1`, [ids[0]])).rows[0].status as string;
+    const fresh = await status();
+    modelCalls = {};
+    await stop();
+    const p = await pipeline("sp-c", "w");
+    expect(await p.run(ids)).toEqual([{ leadId: ids[0], outcome: "stopped" }]);
+    expect(await p.planFollowUps(ids, "2026-12-10")).toMatchObject([{ planned: null, why: "agents are stopped" }]);
+    expect(modelCalls).toEqual({});
+    expect(await status()).toBe(fresh);
+    await lift();
+    const mid = await pipeline("sp-c", "w", { ...careful, drafter: async (t) => (await stop(), careful.drafter!(t)) });
+    expect(await mid.run(ids)).toEqual([{ leadId: ids[0], outcome: "stopped" }]);
+    expect(modelCalls.reviewer).toBeUndefined();
+    await lift();
+    expect((await (await pipeline("sp-c", "w")).run(ids))[0]!.outcome).not.toBe("stopped");
+  });
+});

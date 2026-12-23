@@ -198,6 +198,20 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | A made agent only reads and proposes | its tools only read; `untrustedWithWrites` | `test/unit/maker.test.ts` |
 | A request, quote or agent is seen by its own company only; the owner sees confirmed requests | `wf.ws_maker_*`, `wf.ws_owner_maker_overview` | `workspace-maker.test.ts`; `test/db/workspace.test.ts` |
 
+## Stop everything, many files and files left behind (ADR-0051)
+On 2026-12-23, 31 breaks were made one at a time (database rules, runtime, gateway, send paths, pages, upload reader); each was caught by a test. Three first went unnoticed; two got the test that now catches them, and the third was a mistake in the break itself.
+| Rule | Enforced by | Test |
+|---|---|---|
+| While stopped no task is claimed, no money is reserved for a model call, no new tool operation or ownership is taken and no agent job is used | triggers and `wf._stop_guard`, `wf._wa_job`, `wf.wa_job_claim` | `test/db/stop.test.ts`: "the database gives nothing while stopped" |
+| No model is called, no tool runs and nothing is sent; a switch that cannot be read counts as stopped | `src/core/stop.ts`, `runtime.ts`, `gateway.ts`, the pipelines | `test/db/stop.test.ts`; `test/unit/lane.test.ts`, `agents.runtime.test.ts`; Sales, Inbound, Diagnosis and BI send tests |
+| What was running carries on after the start without repeats and without using an attempt | `wf.pause_task`, checkpoints, `wf.stop_held_deadlines` | `test/db/stop.test.ts`: "stops at a safe point" |
+| A company admin cannot start what the owner stopped; no program can stop or start | `wf._stop_end`, grants | `test/db/stop.test.ts`: "who may stop and start"; `apps/test/db/stop-http.test.ts` |
+| While stopped no made agent is built, practised, switched on, resumed or taken back a version | triggers on `ws_made_agents` and `ws_agent_versions`, `src/maker/owner.ts` | `test/db/workspace-maker.test.ts`: "stop everything" |
+| Every page says so while stopped | `stopBanner` on both sites | `apps/test/db/stop-http.test.ts` |
+| A bad file blocks no other; 50 at once; 20 MB each, never more than one file in memory; the form token is checked before any file | `agent-routes.ts`, `readUploads`, `server.ts` | `apps/test/db/workspace-many-files.test.ts`; `test/unit/uploads.test.ts` |
+| An admin sees no name or content of another's Inbox file before a recorded Show, which an active person is told of | `wf.ws_left_person`, `wf.ws_left_content` | `test/db/workspace-left.test.ts`: "what an admin sees" |
+| A handover can be undone only while nothing was done with the files | `wf._ws_left_undo` | `test/db/workspace-left.test.ts`: "handing over" |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

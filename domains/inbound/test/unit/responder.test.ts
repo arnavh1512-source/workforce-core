@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FakeBehavior } from "../../../../src/testing/fake-agents.ts";
 import { FakeWhatsApp } from "../../src/channels.ts";
 import { carefulAgent } from "../../src/fakes/careful-agent.ts";
+import { MemorySpend } from "../../../../src/quality/spend.ts";
 import { HOLDING_REPLY, OPT_OUT_REPLY } from "../../src/responder.ts";
 import { fakeResponder, inboundRuntime, fixtureHost, runInboundGolden } from "../../src/runtime.ts";
 import { weeklyHandoffSummary } from "../../src/summary.ts";
@@ -180,5 +181,47 @@ describe("the inbound golden set", () => {
     expect(failures).toEqual([]);
     expect(report.cases).toBeGreaterThanOrEqual(10);
     expect(report.passRate).toMatchObject({ mean: 1, spread: 0, runs: [1, 1, 1] });
+  });
+});
+
+describe('"stop everything" (ADR-0051)', () => {
+  const make = async (behaviour: FakeBehavior, stopped: () => Promise<boolean>) => {
+    const spend = Object.assign(new MemorySpend(), { stopped });
+    const r = await fakeResponder({ behaviour, now, spend });
+    const m = (text: string, customer = "s1") => r.responder.handle({ clientId: "smile-dental", channel: "web_chat", customer, text });
+    const notes = () => r.host.forIdentity({ projectId: "smile-dental" }).handoffs().map((h) => h.reason + ": " + h.note);
+    return { ...r, m, notes, sent: () => r.channels.web_chat.delivered.length };
+  };
+  const never: FakeBehavior = () => { throw new Error("the model must not be called"); };
+
+  it("nothing is called or sent; the message goes to a person, an urgent one as urgent; STOP is still recorded", async () => {
+    for (const stopped of [async () => true, async () => Promise.reject(new Error("cannot read"))]) {
+      const r = await make(never, stopped as () => Promise<boolean>);
+      expect(await r.m("How much does teeth cleaning cost?")).toMatchObject({ kind: "stopped" });
+      expect(await r.m("My gums are bleeding and my face is swollen", "s2")).toMatchObject({ kind: "stopped" });
+      expect(await r.m("STOP", "s3")).toMatchObject({ kind: "stopped" });
+      expect(await r.m("hello", "s3")).toMatchObject({ kind: "ignored_opted_out" });
+      expect(await r.m("START", "s3")).toMatchObject({ kind: "stopped" });
+      expect([r.modelCalls(), r.sent()]).toEqual([0, 0]);
+      expect(r.notes().join("\n")).toContain("urgent_symptoms: urgent symptoms, and agents are stopped");
+      expect(r.notes().join("\n")).toContain("answer this customer yourself");
+    }
+  });
+
+  it("pressed while the reply is being written, or just before it goes out: it is not sent", async () => {
+    let on = false;
+    const during = await make((t) => ((on = true), carefulAgent(t)), async () => on);
+    expect(await during.m("How much does teeth cleaning cost?")).toMatchObject({ kind: "stopped" });
+    expect([during.modelCalls(), during.sent()]).toEqual([1, 0]);
+    // Pressed while waiting for the send lane: the look just before the send sees it.
+    let pressed = false;
+    const late = await make(carefulAgent, async () => pressed);
+    const lanesFor = late.lanes.for.bind(late.lanes);
+    late.lanes.for = (c) => {
+      const lane = lanesFor(c);
+      return { acquire: async (...a) => ((pressed = true), lane.acquire(...a)), renew: (...a) => lane.renew(...a), release: (...a) => lane.release(...a) };
+    };
+    expect(await late.m("How much does teeth cleaning cost?")).toMatchObject({ kind: "stopped" });
+    expect(late.sent()).toBe(0);
   });
 });

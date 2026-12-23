@@ -2,6 +2,7 @@ import { spendMeter } from "../quality/spend.ts";
 import type { AgentDefinition } from "../agents/loader.ts";
 import { ConfigError } from "../core/errors.ts";
 import { guardLoader, trippedWhere, type HoneytokenGuard } from "../core/honeytokens.ts";
+import { readStopped } from "../core/stop.ts";
 import { routeModel } from "../quality/routing.ts";
 import { runAgent } from "../agents/runtime.ts";
 import type { PriceTable } from "../providers/pricing.ts";
@@ -68,7 +69,8 @@ export async function judgeClosed(gate: string, run: () => Promise<AcceptanceDec
       return { decision: "escalate", reasons: [`${gate} gave an unknown verdict (${JSON.stringify((r as { decision?: unknown } | null)?.decision ?? null)}); counted as not passed`], failedCriteria: [] };
     }
     const spendCapped = (r as { spendCapped?: string }).spendCapped; // ADR-0045: not a verdict at all
-    return { decision: r.decision, reasons: Array.isArray(r.reasons) ? r.reasons : [], failedCriteria: Array.isArray(r.failedCriteria) ? r.failedCriteria : [], ...(spendCapped ? { spendCapped } : {}) };
+    const stopped = (r as { stopped?: boolean }).stopped; // ADR-0051: nor is this
+    return { decision: r.decision, reasons: Array.isArray(r.reasons) ? r.reasons : [], failedCriteria: Array.isArray(r.failedCriteria) ? r.failedCriteria : [], ...(spendCapped ? { spendCapped } : {}), ...(stopped ? { stopped } : {}) };
   } catch (err) {
     return { decision: "escalate", reasons: [`${gate} could not judge: ${(err as Error).message}; counted as not passed`], failedCriteria: [] };
   } finally {
@@ -167,6 +169,12 @@ export class Orchestrator {
   /** Verifier runs so far (for tests and reports). */
   verifierRuns = 0;
 
+  /** ADR-0051. The real queue answers from the database; an error counts as stopped. A stand-in queue may have no switch. */
+  private stopped(projectId: string): Promise<boolean> {
+    const queue: Partial<Pick<Queue, "stopped">> = this.o.queue;
+    return readStopped(queue.stopped && (() => this.o.queue.stopped(projectId)));
+  }
+
   async submit(spec: ObjectiveSpec): Promise<string> {
     return this.o.queue.createObjective({ ...spec, deadline: spec.deadline ?? null });
   }
@@ -175,6 +183,9 @@ export class Orchestrator {
   async plan(objectiveId: string): Promise<{ ok: true; plan: ValidatedPlan; taskIds: Map<string, string> } | { ok: false; problems: string[] }> {
     const { queue } = this.o;
     const objective = await queue.getObjective(objectiveId);
+    // ADR-0051: nothing is planned while stopped; the objective is left to be planned later.
+    const halted = { ok: false as const, problems: ["agents are stopped"] };
+    if (await this.stopped(objective.projectId)) return halted;
     const planner = this.o.definitions.get(this.o.plannerId);
     if (!planner) throw new Error(`planner definition "${this.o.plannerId}" not loaded`);
     const taskAgents = new Set([...this.o.definitions.values()].filter((d) => d.id !== planner.id && d.id !== this.o.verifierId && !d.quarantined).map((d) => d.id));
@@ -199,6 +210,7 @@ export class Orchestrator {
         { honeytokens: guard },
       );
       const run = await runAgent({
+        stopped: () => this.stopped(objective.projectId),
         honeytokens: guard,
         definition: planner,
         input: { objective: objective.statement, hardConstraints: objective.hardConstraints, ...(feedback.length ? { feedback } : {}) },
@@ -220,6 +232,7 @@ export class Orchestrator {
       }
       // ADR-0045: the objective is not cancelled; it can be planned once the cap is raised.
       if (run.status === "spend_cap") return { ok: false, problems: [run.detail] };
+      if (run.status === "stopped") return halted;
       if (run.status !== "submitted") {
         feedback = [`planning run ended with ${run.status}${"detail" in run ? ": " + run.detail : ""}`];
         if (run.status === "failed" && !run.retryable) break;
@@ -271,6 +284,8 @@ export class Orchestrator {
             : criteria.some((c) => c.check?.type === "registered")
               ? await evaluateWithRegistry(d.content, criteria, t.method, artifactMap(d), this.o.checks, { projectId: t.projectId, objectiveId: t.objectiveId, taskId: t.taskId })
               : evaluateBasic(d.content, criteria, t.method, artifactMap(d)), ms);
+        // ADR-0051: stopped meanwhile: nothing is decided now; the task stays in REVIEW.
+        if ((raw as { stopped?: boolean }).stopped || (await this.stopped(t.projectId))) continue;
         const capped = (raw as { spendCapped?: string }).spendCapped;
         if (capped) {
           await queue.spendReviewHold(t.taskId, capped);
@@ -373,6 +388,7 @@ export class Orchestrator {
       { honeytokens: guard },
     );
     const run = await runAgent({
+      stopped: () => this.stopped(objective.projectId),
       honeytokens: guard,
       definition: def,
       // Later rounds: the change since the previous version too (the work only, never an earlier verdict).
@@ -393,6 +409,7 @@ export class Orchestrator {
       return { decision: "escalate", reasons: ["the verifier's run reached a place agents must never reach; the objective is stopped and a person alerted"], failedCriteria: [] };
     }
     if (run.status === "spend_cap") return { decision: "escalate", reasons: [run.detail], failedCriteria: [], spendCapped: run.detail } as Awaited<ReturnType<Judge>>;
+    if (run.status === "stopped") return { decision: "escalate", reasons: ["agents are stopped"], failedCriteria: [], stopped: true } as Awaited<ReturnType<Judge>>;
     if (run.status !== "submitted") return { decision: "escalate", reasons: [`verifier run ended with ${run.status}${"detail" in run && run.detail ? ": " + run.detail : ""}`], failedCriteria: [] };
     return interpretVerifierOutput(run.output as VerifierOutput, criteria);
   };

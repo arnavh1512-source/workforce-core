@@ -1,5 +1,6 @@
 import type { HoneytokenGuard } from "../core/honeytokens.ts";
 import { WorkforceError } from "../core/errors.ts";
+import { readStopped } from "../core/stop.ts";
 import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type Effort, type GenerateRequest, type ModelProvider, type StopReason, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { SpendHold, SpendMeter } from "../quality/spend.ts";
@@ -41,7 +42,9 @@ export type RunOutcome =
   | { status: "awaiting_approval"; detail: string; approvalId: string | null }
   | { status: "cancelled" }
   | { status: "lost" }
-  | { status: "timeout" };
+  | { status: "timeout" }
+  /** "Stop everything" (ADR-0051): the run stopped at a safe point; its last checkpoint resumes it. */
+  | { status: "stopped" };
 
 export type FailureReason =
   | "honeytoken"
@@ -92,6 +95,8 @@ export type RunOptions = {
    * and settled after; settling records the usage, so give no other recorder.
    */
   meter?: SpendMeter;
+  /** "Stop everything" (ADR-0051), asked before every model call and tool call. An error counts as stopped. */
+  stopped?: () => Promise<boolean>;
   /** Remaining objective budget in USD, checked before every call. */
   remainingBudgetUsd?: () => Promise<number> | number;
   resume?: RuntimeState | null;
@@ -168,7 +173,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     opts.signal?.removeEventListener("abort", onOuter);
     return { ...outcome, state, model, durationMs: now() - started };
   };
-  const stopped = (): RunOutcome => {
+  const aborted = (): RunOutcome => {
     const r = signal.reason;
     return r === "timeout" ? { status: "timeout" } : r === "lost" ? { status: "lost" } : { status: "cancelled" };
   };
@@ -215,7 +220,19 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
   /** The last reply was cut off, so the next call needs its larger room. */
   let justCutOff = false;
   for (;;) {
-    if (signal.aborted) return finish(stopped());
+    if (signal.aborted) return finish(aborted());
+    if (await readStopped(opts.stopped)) {
+      // The last round's tool results are saved, so a resumed run does not call those tools again.
+      if (state.turns > 0 && state.messages.at(-1)?.role === "user") {
+        try {
+          await opts.onCheckpoint?.(structuredClone(state), session.taint);
+        } catch (err) {
+          if (err instanceof LeaseLostError) return finish({ status: "lost" });
+          throw err;
+        }
+      }
+      return finish({ status: "stopped" });
+    }
     if (state.turns >= limits.maxTurns) return finish({ status: "failed", reason: "turn_limit", detail: `used all ${limits.maxTurns} turns without submitting`, retryable: true });
     const outputLeft = limits.maxOutputTokens - state.usage.outputTokens;
     if (outputLeft <= 0) return finish({ status: "failed", reason: "token_limit", detail: "output token budget used up", retryable: true });
@@ -260,7 +277,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     // Token budget: only a real count may refuse here; without one the spend guard below still holds.
     if (inputUpper > inputLeft) {
       const { counted } = await exactCount();
-      if (signal.aborted) return finish(stopped());
+      if (signal.aborted) return finish(aborted());
       if (counted !== null && counted > inputLeft) {
         return finish({ status: "failed", reason: "token_limit", detail: `the next request needs ${counted} input tokens; ${inputLeft} left`, retryable: true });
       }
@@ -275,7 +292,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       worst = opts.prices.worstCase(model.model, inputUpper, request.maxOutputTokens);
       if (worst > left) {
         const { counted, failure } = await exactCount();
-        if (signal.aborted) return finish(stopped());
+        if (signal.aborted) return finish(aborted());
         // A busy counter says nothing about the budget: try the task again later.
         if (failure?.retryable) return finish({ status: "failed", reason: "provider_error", detail: `the token counter failed (${failure.kind}), and the byte estimate alone is over the budget`, retryable: true });
         if (counted !== null) {
@@ -303,16 +320,18 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       try {
         await opts.allocator.acquire("model_api", def.id, { priority: opts.priority ?? "normal", signal });
       } catch {
-        if (signal.aborted) return finish(stopped());
+        if (signal.aborted) return finish(aborted());
         return finish({ status: "failed", reason: "internal_error", detail: "the shared model limit could not be acquired", retryable: true });
       }
+      // The wait for a turn can be long: a stop may have come (ADR-0051).
+      if (await readStopped(opts.stopped)) return finish({ status: "stopped" });
     }
     // ADR-0045: the client's month is reserved at the same worst case, under a lock.
     let hold: SpendHold | null = null;
     if (opts.meter) {
       try {
         const got = await opts.meter.reserve({ model: model.model, worstUsd: worst, ttlSeconds: Math.ceil(def.timeoutMs / 1000) + RESERVATION_MARGIN_S });
-        if (!got.ok) return finish({ status: "spend_cap", detail: got.detail });
+        if (!got.ok) return finish(got.stopped ? { status: "stopped" } : { status: "spend_cap", detail: got.detail });
         hold = got;
       } catch (err) {
         // Fail closed: a cap that cannot be checked is treated as reached.
@@ -328,7 +347,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       response = await opts.provider.generate(request, { signal });
     } catch (err) {
       await release();
-      if (signal.aborted) return finish(stopped());
+      if (signal.aborted) return finish(aborted());
       const pe = err instanceof ProviderError ? err : new ProviderError("unknown", (err as Error).message, { cause: err });
       if (!pe.retryable) return finish({ status: "failed", reason: "provider_error", detail: `${pe.kind}: ${pe.message}`, retryable: false });
       state.providerAttempts++;
@@ -344,7 +363,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       try {
         await sleep(delay, signal);
       } catch {
-        return finish(stopped());
+        return finish(aborted());
       }
       continue;
     }
@@ -444,7 +463,9 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       results.push({ type: "text", text: invalid.message! });
     }
     for (const call of calls) {
-      if (signal.aborted) return stopped();
+      if (signal.aborted) return aborted();
+      // Nothing is run or accepted while stopped; a resumed run re-issues these calls.
+      if (await readStopped(opts.stopped)) return { status: "stopped" };
       if (call.name === SUBMIT_RESULT) {
         const sub = session.submit(call.input);
         if (sub.status === "accepted") return { status: "submitted", output: sub.value, trust: sub.trust };
@@ -461,7 +482,8 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       const out = await session.invoke(call.name, call.input, { signal, callId: call.id });
       // Cancellation (or timeout, or a lost lease) wins: the interrupted call is
       // still recorded as ambiguous in the ledger and the audit log.
-      if (signal.aborted) return stopped();
+      if (signal.aborted) return aborted();
+      if (out.status === "refused" && out.refusal.code === "stopped") return { status: "stopped" };
       // Add-on E: a planted token in a result stops the run at once: no further call, no submission.
       if (session.honeytoken) return { status: "failed", reason: "honeytoken", detail: `planted token ${session.honeytoken.hint} reached a tool result; stopped`, retryable: false };
       if (out.status === "ambiguous") return { status: "ambiguous_side_effect", detail: `${call.name}: ${out.message}` };

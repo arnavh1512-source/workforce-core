@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateUp } from "../../src/db/migrate.ts";
+import { makeAgent } from "../../src/maker/owner.ts";
 import { definition, maker, PRICES, rights, SPEC } from "./maker-helpers.ts";
 import { asRole, freshDb, migrateDownThrough, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { calls } from "./workspace-helpers.ts";
@@ -504,6 +505,64 @@ describe("checks, switching on and versions", () => {
     await m.save(a, { ...SPEC, name: "unconfirmed secret" });
     const v = await asRole(db.pool, "wf_human", async (h) => (await h.query(`SELECT wf.ws_owner_maker_overview() AS v`)).rows[0].v);
     expect(JSON.stringify(v)).not.toContain("unconfirmed secret");
+  });
+});
+
+describe('"stop everything" (ADR-0051)', () => {
+  const set = (project: string | null) => m.rows(`SELECT wf.stop_set($1, 'why', 'olive')`, [project]);
+  const lift = (project: string | null) => m.rows(`SELECT wf.stop_lift($1, 'owner', '', 'olive')`, [project]);
+
+  it("nothing is built, practised, switched on, resumed or taken back; asking, quoting, approving, pausing and removing go on", async () => {
+    const c = await api.company("halt");
+    const one = await m.paid(c);
+    const two = await m.paid(c);
+    const live = await m.paid(c);
+    const paused = await m.build(live.id);
+    await m.approve(paused);
+    await m.switchOn(c, paused.agent);
+    const second = await m.build(live.id, definition({ instructions: "A second version." }));
+    await m.approve(second);
+    const unchecked = await m.build(one.id);
+    const ready = await m.build(two.id);
+    await m.owner("ws_owner_maker_check", ready.agent, ready.version, "{}", true);
+    for (const project of ["halt", null]) {
+      await set(project);
+      for (const [what, step] of [
+        ["switch to the new version", () => m.switchOn(c, paused.agent)],
+        ["build", () => m.build(two.id)],
+        ["build the first one", async () => m.build((await m.paid(c)).id)],
+        ["practise", () => m.owner("ws_owner_maker_check", unchecked.agent, unchecked.version, "{}", true)],
+      ] as Array<[string, () => Promise<unknown>]>) expect(await code(step()), what).toBe("WF190");
+      // What people do goes on.
+      const asked = await m.save(c);
+      await m.confirm(c, asked);
+      expect((await api.member("ws_maker_request", c.token, asked)).stage).toBeTruthy();
+      await lift(project);
+    }
+    await set("halt");
+    await m.act(c, paused.agent, "pause");
+    expect(await code(m.act(c, paused.agent, "resume"))).toBe("WF190");
+    await m.owner("ws_owner_maker_approve", ready.agent, ready.version);
+    expect(await code(m.switchOn(c, ready.agent))).toBe("WF190");
+    await lift("halt");
+    await m.switchOn(c, paused.agent);
+    await set("halt");
+    expect(await code(m.act(c, paused.agent, "undo"))).toBe("WF190");
+    await m.act(c, paused.agent, "remove");
+    await lift("halt");
+    await m.switchOn(c, ready.agent);
+  });
+
+  it("the owner's button asks no model and stores nothing", async () => {
+    const c = await api.company("halt2");
+    const one = await m.paid(c);
+    await set("halt2");
+    let calls = 0;
+    const writer = { model: "m", provider: { name: "fake", live: false, generate: async () => (calls++, { content: [{ type: "text" as const, text: "do it" }], stopReason: "end" as const }) } };
+    await expect(makeAgent(db.pool, "olive", one.id, writer as never)).rejects.toMatchObject({ sqlState: "WF190" });
+    expect(calls).toBe(0);
+    expect(await m.rows(`SELECT count(*)::int AS n FROM wf.ws_made_agents WHERE request_id = $1`, [one.id])).toEqual([{ n: 0 }]);
+    await lift("halt2");
   });
 });
 

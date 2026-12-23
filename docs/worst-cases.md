@@ -6,7 +6,7 @@ A living list. Every review adds to it. "Ready" means it was tried and there is 
 |---|---|---|---|---|
 | 1 | The server or its disk is lost | Not ready: no backups | Encrypted daily backups in a second place, the master key backed up apart from them, and a restore practised every month | Before the pilot |
 | 2 | The master key for files is lost | Files could never be opened again. The docs say to back it up; nothing checks | A check that warns until a backup is confirmed, and a sealed copy with a second trusted person | Before the pilot |
-| 3 | An agent does harm at speed | Partly: changes need approval and can be undone, spending is capped | One "stop everything" switch for the owner, and one per company for its admin | Next |
+| 3 | An agent does harm at speed | Ready with made-up data: changes need approval and can be undone, spending is capped, and one switch stops everything or one company (tested; a drill passes in seconds) | Run `pnpm stop:drill` every month and after each update; repeat it once real models and sends are connected | Monthly |
 | 4 | A user's account is stolen | Partly: sessions end, resets are announced | Two-step sign-in, a notice for a sign-in from a new device, a limit on mass downloads | Before the pilot |
 | 5 | One company sees another's data | Tested on every function; not checked by an outsider | Outside security test, and a daily self-check that tries to cross and alerts if it can | Before the first sale |
 | 6 | Anthropic is down, or changes prices or a model | Partly: retries, checkpoints, prices in one file | Work waits and says so; tell companies; a tested second model per job | Before the pilot |

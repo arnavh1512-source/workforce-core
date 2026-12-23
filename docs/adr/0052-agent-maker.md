@@ -21,7 +21,7 @@ A company can ask for an agent of its own. The owner said: quote it, make nothin
 13. **What the owner sees:** confirmed requests only, in the console (`/maker`) and in `dashboard.json` (`agentRequests`, `agentFees`, `events`: agentRequested, quoteSent, quotePaid, agentReady, paymentTakenBack).
 
 ## Limits
-- No runner: a switched-on agent does nothing yet. A runner must read `suggest_until`, the state, the rights and the payment before every run, and the stop button (decision 17) when that exists.
+- No runner: a switched-on agent does nothing yet. A runner must read `suggest_until`, the state, the rights and the payment before every run, and the stop button (ADR-0051) before every run. Building, practising and switching on already wait while a company is stopped.
 - No payment provider and no program that runs the sync: until then, only a waiver or a test can open the gate. The demo database owner counts as the sync.
 - The owner or a database superuser can still do anything directly in the database.
 - A company that pays in two parts is not counted; the owner can ask for one payment, or waive.

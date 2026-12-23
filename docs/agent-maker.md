@@ -30,6 +30,9 @@ A refund before the agent is first switched on stops the work. After that the ag
 
 **Before real payments:** the program that runs the sync needs its own database login with `wf_human` and `wf_paysync`. The console's login must never get `wf_paysync`.
 
+## When agents are stopped
+Nothing is built, practised or switched on for a stopped company until its agents are started again. It can still ask for agents and read, accept and pay quotes.
+
 ## What a made agent can never do
 It only reads what was ticked and proposes. It cannot send, pay, delete or change anything, see another company, or give itself more. For its first two weeks everything is a suggestion.
 

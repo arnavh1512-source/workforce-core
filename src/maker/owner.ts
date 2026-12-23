@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { humanAct, humanRead } from "../console/db.ts";
+import { readStopped, StoppedError } from "../core/stop.ts";
 import { runChecks } from "./checks.ts";
 import { writeDefinition, type Definition, type WriterStep } from "./definition.ts";
 import type { Request } from "./spec.ts";
@@ -47,8 +48,14 @@ export const approve = (pool: Pool, operator: string, agent: string, version: nu
 export async function makeAgent(pool: Pool, operator: string, request: string, step: WriterStep | null = null): Promise<{ agent: string; version: number; passed: boolean }> {
   const r = (await overview(pool)).requests.find((x) => x.id === request);
   if (!r) throw Object.assign(new Error("not found"), { code: "WF151" });
+  // ADR-0051: no model writes and nothing is practised for a stopped company; the database refuses to store either.
+  const unlessStopped = async () => {
+    if (await readStopped(() => humanRead(pool, async (c) => (await c.query(`SELECT wf.is_stopped($1) AS s`, [r.company])).rows[0]!.s as boolean))) throw new StoppedError();
+  };
+  await unlessStopped();
   const { definition, writtenBy } = await writeDefinition(step, r);
   const built = await act<{ agent: string; version: number }>(pool, "ws_owner_maker_build", [operator, request, JSON.stringify(definition), writtenBy]);
+  await unlessStopped();
   const { checks, passed } = await runChecks(definition, r);
   await act(pool, "ws_owner_maker_check", [operator, built.agent, built.version, JSON.stringify(checks), passed]);
   return { ...built, passed };
