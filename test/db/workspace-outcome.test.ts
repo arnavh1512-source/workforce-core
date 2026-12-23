@@ -320,6 +320,8 @@ describe("who sees what", () => {
     await db.pool.query(`UPDATE wf.ws_results SET answer = 'Account 1234567890 was paid.' WHERE id = $1`, [all["Money check"]]);
     expect((await outcome(fay, { q: "1234567890" })).results).toEqual([]);
     expect((await outcome(fay, { q: "was paid" })).results).toHaveLength(1);
+    await db.pool.query(`UPDATE wf.ws_results SET answer = 'Account 1234 5678 9012 was paid.' WHERE id = $1`, [all["Money check"]]);
+    expect((await outcome(fay, { q: "5678" })).results).toEqual([]);
   });
 
   it("filters by kind and date, and treats search marks as text", async () => {
@@ -432,6 +434,30 @@ describe("a source that is deleted", () => {
     await db.pool.query(`SELECT wf.sales_lead_erase('acme', $1, (wf.sales_lead_erase_preview('acme', $1))->>'fingerprint', 'owner', 'asked')`, [d.lead]);
     expect((await mk.dash.deliver(j)).state).toBe("withdrawn");
     expect(await count("ws_results")).toBe(0);
+  });
+});
+
+describe("a check-up that mixes departments", () => {
+  beforeEach(async () => { await stopOff(); await clear(); });
+  it("goes to Finance only when every finding is about money", async () => {
+    await mk.diagnosis("acme", { title: "Money only", domains: ["finance", "cash_flow"] });
+    await mk.diagnosis("acme", { title: "With sales", domains: ["pricing", "sales"] });
+    await mk.diagnosis("acme", { title: "Staff sheet", files: ["staff-list.csv"] });
+    await mk.dash.run();
+    expect(await titles(fay)).toEqual(["Money only"]);
+    expect(await titles(boss)).toEqual(["Money only", "Staff sheet", "With sales"]);
+  });
+  it("a question about a deleted result, and its answer, are deleted with it", async () => {
+    const d = await mk.draft("acme", { business: "Erase Me Cafe" });
+    await mk.dash.run();
+    await m("ws_result_ask", sam, await resultOf(sam, /Draft/), "Why Erase Me Cafe?");
+    const job = (await mk.askClaim())!;
+    await mk.askFinish(job.ask, job.fence, { ...WORK, answer: "Erase Me Cafe has no booking button." });
+    await mk.dash.run();
+    expect(await titles(sam)).toHaveLength(2);
+    await db.pool.query(`SELECT wf.sales_lead_erase('acme', $1, (wf.sales_lead_erase_preview('acme', $1))->>'fingerprint', 'owner', 'asked')`, [d.lead]);
+    expect(await titles(sam)).toEqual([]);
+    expect(JSON.stringify([await rows(`SELECT * FROM wf.ws_results`), await rows(`SELECT * FROM wf.ws_asks`)])).not.toContain("Erase Me");
   });
 });
 

@@ -363,6 +363,8 @@ BEGIN
   UPDATE wf.ws_results SET title = '', answer = '', saving = '', next_step = '', sources = '[]', sections = '[]', tbl = NULL, edited = NULL, removed_at = clock_timestamp()
    WHERE errand_id = e.id RETURNING id INTO v_result;
   UPDATE wf.ws_result_changes SET note = NULL, before = NULL, after = NULL WHERE result_id = v_result;
+  -- A question about it, and any answer that has arrived, may quote it: they go too.
+  PERFORM wf._rs_wipe(p_company, 'ask', a.id::text || '/' || a.returns) FROM wf.ws_asks a WHERE a.company = p_company AND a.about_result = v_result;
   UPDATE wf.ws_asks SET question = '[removed]', work = NULL WHERE about_result = v_result;
 END $$;
 CREATE FUNCTION wf.outcome_source_deleted() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
@@ -423,9 +425,12 @@ BEGIN
   v_next := COALESCE(wf._rs_list(report->'tryNext')->0->>'text', wf._rs_list(report->'checkNext')->0->>'text');
   SELECT count(*) INTO v_failed FROM jsonb_array_elements(wf._rs_list(r.checks)) x WHERE x->'ok' IS DISTINCT FROM 'true'::jsonb;
   IF v_failed > 0 THEN sections := jsonb_build_array(jsonb_build_object('heading', 'Before you rely on this', 'text', v_failed || ' automatic check(s) failed on this report.')) || sections; END IF;
-  -- Anything about people, pay or law is for admins only: the report mixes departments.
-  v_restricted := EXISTS (SELECT 1 FROM wf.diag_findings x WHERE x.project_id = e.company AND x.run_id = r.run_id AND wf._rs_list(x.content->'domains') ?| ARRAY['hr', 'compliance'])
-    OR EXISTS (SELECT 1 FROM jsonb_array_elements(wf._rs_list(r.content->'intake'->'files')) x WHERE x->>'name' ~* '(salar|payroll|wage|pay.?slip|employee|attendance|legal|contract|agreement)');
+  -- The report mixes departments. Finance sees it only when every finding is about money
+  -- and no file name speaks of people, pay or law; otherwise company admins only.
+  v_restricted := EXISTS (SELECT 1 FROM wf.diag_findings x WHERE x.project_id = e.company AND x.run_id = r.run_id
+                           AND (jsonb_array_length(wf._rs_list(x.content->'domains')) = 0
+                                OR EXISTS (SELECT 1 FROM jsonb_array_elements(wf._rs_list(x.content->'domains')) d WHERE d #>> '{}' NOT IN ('finance', 'invoices', 'cash_flow'))))
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(wf._rs_list(r.content->'intake'->'files')) x WHERE x->>'name' ~* '(salar|payroll|wage|pay.?slip|employee|staff|attendance|legal|contract|agreement)');
   RETURN jsonb_build_object('kind', 'report', 'title', wf._rs_clip(COALESCE(report->>'title', 'Business check-up'), 200), 'answer', wf._rs_clip(r.content->>'summary', 300),
     'saving', CASE WHEN v_value IS NULL THEN 'Cannot be said yet, because no confirmed finding carries an amount.'
       ELSE 'Largest confirmed finding: ' || wf._rs_inr(v_value) || ' ' || wf._rs_when(v_period) || ', worked out from your own records. The calculation is under Evidence. Findings are not added up.' END,
@@ -743,7 +748,7 @@ BEGIN
       SELECT m.* FROM mine m
        WHERE (p_department IS NULL OR (m.r).department = p_department) AND (p_kind IS NULL OR (m.r).kind = p_kind)
          -- A long number is masked before it is searched, so a search cannot confirm a masked one.
-         AND (v_q = '' OR position(v_q IN lower(regexp_replace((m.r).title || ' ' || COALESCE((m.r).edited->>'answer', (m.r).answer), '\d{6,}', 'X', 'g'))) > 0)
+         AND (v_q = '' OR position(v_q IN lower(regexp_replace((m.r).title || ' ' || COALESCE((m.r).edited->>'answer', (m.r).answer), '\d( ?\d){5,}', 'X', 'g'))) > 0)
          AND (p_from IS NULL OR m.arrived_at >= p_from) AND (p_to IS NULL OR m.arrived_at < p_to + 1)
          AND (p_before IS NULL OR (m.arrived_at, m.id) < (SELECT b.arrived_at, b.id FROM mine b WHERE b.id = p_before))
        ORDER BY m.arrived_at DESC, m.id DESC LIMIT 51)
