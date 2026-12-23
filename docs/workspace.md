@@ -44,7 +44,7 @@ Open a department from the home page to see its files.
 
 **Try it** (in the demo above, signed in as the user for Sales):
 1. Open **Sales**. Click a file's name to read it; use **Download** to save it.
-2. Add a file of your own (pdf, docx, xlsx, csv, txt, md, png or jpg, up to 20 MB). Use a made-up one.
+2. Drop a file of your own on the page, or choose it (pdf, docx, xlsx, csv, txt, md, png or jpg, up to 20 MB). Use a made-up one. It goes straight into Sales.
 3. On a file's page: **Rename** it, **Duplicate** it, **Remove** it to the bin.
 4. Open **Bin** and press **Put back**. Open a file's **History and undo** and undo a change.
 5. Moving needs two departments: sign in as the Finance user (Finance and Invoices) and move a file between them.
@@ -57,7 +57,7 @@ Open a department from the home page to see its files.
 - Never put it in the project folder, email or chat.
 
 ## Departments and the Courier
-Each department's page starts with a short summary (files, parcels waiting, newest activity), then its files.
+Each department's page shows its files first, then what waits, then the newest activity. Standing permissions are folded at the end.
 
 The **Courier** is how departments send each other files and requests. The other department gets only what you send.
 
@@ -71,8 +71,8 @@ The **Courier** is how departments send each other files and requests. The other
 
 A parcel is a copy as of the moment you sent it. Changing or removing your file later does not change it. Withdrawing cannot make anyone forget what they already read.
 
-## The four key agents
-Home starts with four cards: **Guide**, **File Sorter**, **Advisor** and **Trainer**. The same four are at the top of every page, with a number when something waits for you. Advisor and Trainer are not built yet and say "Coming soon".
+## The agents
+Home is: drop files, your departments, what waits for you. **Guide** and **File Sorter** are one small line at the top of every page, with a number when something waits for you.
 
 ## File Sorter
 Drop a file on Home, or in a department's **Inbox** (link on its page). Only you see it until it is filed. The File Sorter reads it and either **suggests** where it goes or **asks** you. Nothing moves until you accept. For another department it sends a copy by Courier.
@@ -81,7 +81,7 @@ Drop a file on Home, or in a department's **Inbox** (link on its page). Only you
 1. Open **Suggestions**. One file is for Sales itself; one would go to Invoices by Courier. Press **Accept** on each, then **Undo** on one.
 2. Open **Questions**. It is unsure about a quotation, misses a GST number on a bill, and cannot read a scanned page. Choose an answer; a few seconds later a suggestion appears.
 3. Drop a made-up file of your own on Home and reload after a few seconds.
-4. Open **Sales**. Under **Agents** press **Allow filing without asking**. Then add a price list in the Sales Inbox: it is filed at once, with a notice and an Undo. Withdraw the permission the same way.
+4. Open **Sales**. At the end, open **Standing permissions** and press **Allow filing without asking**. Then add a price list in the Sales Inbox: it is filed at once, with a notice and an Undo. Withdraw the permission the same way.
 
 It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and pictures are not read yet. It works by fixed rules, not an AI model.
 

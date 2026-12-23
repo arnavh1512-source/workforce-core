@@ -18,9 +18,10 @@ function stands(i: InboxItem): Safe {
   return html`Waiting for you to file it`;
 }
 
-export const uploadForm = (me: Me, action: string): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
+/** The one way to add files, on Home, in a department and in an Inbox. */
+export const uploadForm = (me: Me, action: string, button = "Give it to the File Sorter"): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
   <label>Drop files here, or choose them (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB each at most; up to ${MAX_BATCH_FILES} at once) <input type="file" name="file" multiple required></label>
-  <button>Give it to the File Sorter</button></form>`;
+  <button>${button}</button></form>`;
 
 export function leftListPage(people: LeftPerson[]): Safe {
   const rows = people.map((p) => [html`${name(p.name)}<br>${p.email}`, p.status, p.count, html`<a href="/left/${p.id}">Look</a>`]);
@@ -43,11 +44,11 @@ export function leftPage(me: Me, l: Left, others: Array<{ id: string; name: stri
 export type Added = { name: string; /** null: it was added. */ refused: string | null };
 
 /** What happened to each of several files. */
-export function addedPage(results: Added[], unlisted: number, back: string): Safe {
+export function addedPage(results: Added[], unlisted: number, back: string, label = "Your files that are not filed yet"): Safe {
   const added = results.filter((r) => !r.refused).length;
   return html`<p><strong>${added} added, ${results.length - added + unlisted} refused.</strong></p>
     ${table(["Name", "Result"], results.map((r) => [name(r.name.slice(0, 200)), r.refused ? html`<span class="warn">Refused: ${r.refused}</span>` : html`Added`]))}
-    ${unlisted ? html`<p>And ${unlisted} more, not added.</p>` : ""}<p><a href="${back}">Your files that are not filed yet</a></p>`;
+    ${unlisted ? html`<p>And ${unlisted} more, not added.</p>` : ""}<p><a href="${back}">${label}</a></p>`;
 }
 
 export function inboxPage(me: Me, inbox: Inbox): Safe {
@@ -100,17 +101,18 @@ export function questionsPage(me: Me, q: { held: number; questions: Question[] }
     <p>Never type a password, key or full account or card number anywhere to answer an agent.</p>`;
 }
 
-/** The agents part of a department's page. */
-export function panel(me: Me, p: AgentPanel, list: Suggestion[]): Safe {
+/** The agents' parts of a department's page: what waits, and (folded) the standing permissions. */
+export function panel(me: Me, p: AgentPanel, list: Suggestion[]): { waiting: Safe; permissions: Safe } {
   const slug = p.department.slug;
   const waiting = list.filter((s) => s.state === "waiting");
   const admin = !me.isAdmin
     ? ""
     : html`${post(me, `/d/${slug}/agents/filing`, html`<input type="hidden" name="on" value="${p.filing ? "no" : "yes"}"><button>${p.filing ? "Withdraw: ask every time" : "Allow filing without asking"}</button>`)}
       ${post(me, `/d/${slug}/agents/question-limit`, html`<label>Questions a day <input type="number" name="limit" value="${p.questionLimit}" min="0" max="100" required></label><button>Save</button>`)}`;
-  return html`<section class="agents"><h2>Agents</h2>
-    <p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${p.working ? `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}` : "No agent is working right now"}.</p>
-    <h3>Suggestions waiting</h3>${suggestionCards(me, waiting, `/d/${slug}`)}
-    <h3>Standing permissions</h3>
-    <p>File Sorter may file into ${p.department.name} without asking when it is sure and nothing is missing: <strong>${p.filing ? "Yes" : "No"}</strong>. It never sends to another department or deletes without asking.</p>${admin}</section>`;
+  return {
+    waiting: html`<p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${p.working ? `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}` : "No agent is working right now"}.</p>
+      <h3>Suggestions waiting</h3>${suggestionCards(me, waiting, `/d/${slug}`)}`,
+    permissions: html`<details class="permissions"><summary>Standing permissions</summary>
+      <p>File Sorter may file into ${p.department.name} without asking when it is sure and nothing is missing: <strong>${p.filing ? "Yes" : "No"}</strong>. It never sends to another department or deletes without asking.</p>${admin}</details>`,
+  };
 }

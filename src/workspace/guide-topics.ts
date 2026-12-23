@@ -7,7 +7,7 @@ export type Topic = { id: string; title: string; words: string[]; answer: string
 
 export const TOPICS: Topic[] = [
   { id: "add", title: "How do I add a file?", words: ["add", "upload", "drop", "put", "new file", "sort"],
-    answer: "Drop it on the Home page, or in a department's Inbox. The File Sorter suggests where it belongs. To put it straight into a department, use Add a file on that department's page.",
+    answer: "Drop it on the Home page and the File Sorter suggests where it belongs. Or drop it on a department's page and it goes straight into that department.",
     links: [["/drop", "Drop files here"], ["/d/{department}", "A department's page"]] },
   { id: "find", title: "Where is a file?", words: ["find", "search", "where", "file", "lost", "missing"],
     answer: "Type a word of its name in the box here. I look only in what you may see. Each department's page also has a search.",
@@ -30,7 +30,7 @@ export const TOPICS: Topic[] = [
     answer: "Open People to invite, change departments or disable someone. What you change is listed under Changes, with undo.",
     links: [["/people", "People"], ["/changes", "Changes"]] },
   { id: "filing", title: "How do I let the File Sorter file without asking?", words: ["without asking", "automatic", "standing", "allow"], admin: true,
-    answer: "Open the department's page. Under Standing permissions press Allow filing without asking. You can withdraw it at any time.",
+    answer: "Open the department's page. At the end, open Standing permissions and press Allow filing without asking. You can withdraw it at any time.",
     links: [["/d/{department}", "A department's page"]] },
 ];
 

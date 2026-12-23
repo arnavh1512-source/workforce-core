@@ -55,10 +55,11 @@ export function agentRoutes(site: FileSite): void {
   const field = (c: FileCtx, what: string) => first(c.form, what) ?? "";
   /**
    * Up to 50 files, each on its own: a bad one is refused with its reason and
-   * the rest go on. One file alone is answered as before.
+   * the rest go on. One file alone is answered as before. `straight`: dropped on
+   * a department's page, so the files go into that department, not to an Inbox.
    */
-  const upload = async (c: FileCtx, department: string | null) => {
-    const to = department ? `/d/${department}/inbox` : "/drop";
+  const upload = async (c: FileCtx, department: string | null, straight = false) => {
+    const to = straight ? `/d/${department}` : department ? `/d/${department}/inbox` : "/drop";
     if (department) await store.inbox(c.session, department); // not my department: not found, before anything
     const results: view.Added[] = [];
     let unlisted = 0;
@@ -70,7 +71,8 @@ export function agentRoutes(site: FileSite): void {
       try {
         if (results.length >= MAX_BATCH_FILES) return void results.push({ name, refused: `Only ${MAX_BATCH_FILES} files can be added at once. Choose it again.` });
         if (!file.data) throw new FileTooLarge("a file is 20 MB at most");
-        await files.addToInbox(c.session, department, name, file.data);
+        if (straight) await files.add(c.session, department!, name, file.data);
+        else await files.addToInbox(c.session, department, name, file.data);
         results.push({ name, refused: null });
       } catch (err) {
         if ((err as { code?: string }).code === "WF150") throw err; // signed out meanwhile
@@ -80,10 +82,12 @@ export function agentRoutes(site: FileSite): void {
     });
     if (!results.length) throw new BadRequest("choose a file");
     if (results.length === 1) {
+      // WF153 means something more exact for a file than for a form.
+      if ((failure as { code?: string })?.code === "WF153") return site.show(c, "Not done", html`<p class="warn">${why(failure)}</p><p><a href="${to}">Back</a></p>`, 400);
       if (failure) throw failure;
       return site.redirect(c.res, to);
     }
-    await site.show(c, "Files added", view.addedPage(results, unlisted, to));
+    await site.show(c, "Files added", view.addedPage(results, unlisted, to, straight ? "Back to the department" : undefined));
   };
   /** Back to the page the button was on; only our own, never an address from outside. */
   const back = (c: FileCtx) => site.redirect(c.res, new RegExp(`^(/suggestions|/d/${SLUG})$`).test(field(c, "from")) ? field(c, "from") : "/suggestions");
@@ -95,6 +99,7 @@ export function agentRoutes(site: FileSite): void {
     await site.show(c, `${inbox.department!.name}: Inbox`, view.inboxPage(c.me, inbox));
   });
   on("POST", `/d/(${SLUG})/inbox`, (c) => upload(c, c.params[0]!), "many");
+  on("POST", `/d/(${SLUG})/files`, (c) => upload(c, c.params[0]!, true), "many");
 
   on("GET", `/inbox/(${UUID})`, async (c) => {
     const item = await store.inboxItem(c.session, c.params[0]!);
