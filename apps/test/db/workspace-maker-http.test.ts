@@ -128,9 +128,9 @@ let id = "";
 
 describe("from the request to a working agent, over HTTP", () => {
   it("every page needs a session, the form token and the same origin", async () => {
-    for (const path of ["/", "/account"]) expect((await sam.send(path)).text).toContain(`<a href="/agents">Our agents</a>`);
-    expect((await new Browser().send("/agents")).location).toBe("/login");
-    for (const path of ["/agents/create", "/agents/propose", "/agents/r/00000000-0000-0000-0000-000000000000/confirm", "/agents/a/00000000-0000-0000-0000-000000000000/switch"]) {
+    for (const path of ["/", "/account"]) expect((await sam.send(path)).text).toContain(`<a href="/maker">Our agents</a>`);
+    expect((await new Browser().send("/maker")).location).toBe("/login");
+    for (const path of ["/maker/create", "/maker/propose", "/maker/r/00000000-0000-0000-0000-000000000000/confirm", "/maker/a/00000000-0000-0000-0000-000000000000/switch"]) {
       expect((await new Browser().send(path, { name: "x" })).status, path).toBe(401);
       expect((await boss.send(path, { name: "x" })).status, path).toBe(403);
       expect((await boss.send(path, { _csrf: await boss.csrf(), name: "x" }, { origin: "http://evil.example" })).status, path).toBe(403);
@@ -145,15 +145,15 @@ describe("from the request to a working agent, over HTTP", () => {
   });
 
   it("the form is masked and escaped; questions and what was understood are shown; a member can only propose", async () => {
-    expect((await sam.send("/agents/create", form(await sam.csrf()))).status).toBe(403);
-    const thin = await sam.send("/agents/propose", new URLSearchParams({ _csrf: await sam.csrf(), name: "Idea" }));
+    expect((await sam.send("/maker/create", form(await sam.csrf()))).status).toBe(403);
+    const thin = await sam.send("/maker/propose", new URLSearchParams({ _csrf: await sam.csrf(), name: "Idea" }));
     expect(thin.status).toBe(303);
     const asked = (await sam.send(thin.location!)).text;
     expect(asked.match(/<li>/g)!.length).toBeGreaterThanOrEqual(5);
     expect(/The Agent Maker asks:<\/strong><\/p><ol>(.*?)<\/ol>/s.exec(asked)![1]!.match(/<li>/g)).toHaveLength(5);
     expect(asked).not.toContain("ask for a quote");
 
-    const made = await boss.send("/agents/create", form(await boss.csrf()));
+    const made = await boss.send("/maker/create", form(await boss.csrf()));
     expect(made.status).toBe(303);
     id = made.location!.split("/").at(-1)!;
     const page = (await boss.send(made.location!)).text;
@@ -166,14 +166,14 @@ describe("from the request to a working agent, over HTTP", () => {
     const stored = JSON.stringify((await db.pool.query(`SELECT spec FROM wf.ws_agent_requests WHERE id = $1`, [id])).rows[0].spec);
     expect(stored).not.toMatch(/ravi@|98765 43210/);
     for (const who of [sam, betaBoss]) expect((await who.send(made.location!)).status).toBe(404);
-    expect((await betaBoss.act(`/agents/r/${id}/confirm`)).status).toBe(404);
+    expect((await betaBoss.act(`/maker/r/${id}/confirm`)).status).toBe(404);
   });
 
   it("is quoted by rules, shown only when the owner sends it, and accepted", async () => {
     const c = await owner();
     expect((await c.post("/maker/prices", PRICE)).status).toBe(303);
-    expect((await boss.act(`/agents/r/${id}/confirm`)).status).toBe(303);
-    expect((await boss.send(`/agents/r/${id}`)).text).not.toContain("Quote (version");
+    expect((await boss.act(`/maker/r/${id}/confirm`)).status).toBe(303);
+    expect((await boss.send(`/maker/r/${id}`)).text).not.toContain("Quote (version");
     let page = (await c.get(`/maker/r/${id}`)).text;
     expect(page).not.toContain(HOSTILE);
     expect(page).toContain("Nothing is made until it is paid");
@@ -181,12 +181,12 @@ describe("from the request to a working agent, over HTTP", () => {
     const q = /\/maker\/quotes\/([0-9a-f-]{36})\/send/.exec(page)![1]!;
     expect((await c.post(`/maker/quotes/${q}/edit`, { request: id, setup: "6000", monthly: "1200", extras: "Email link = 1500.50", included: "One agent", notIncluded: "Outside work", delivery: "a week", validDays: "14" })).status).toBe(303);
     expect((await c.post(`/maker/quotes/${q}/send`, { request: id })).status).toBe(303);
-    page = (await boss.send(`/agents/r/${id}`)).text;
+    page = (await boss.send(`/maker/r/${id}`)).text;
     expect(page).toContain("Quote (version 1)");
     expect(page).toContain("₹7500.50");
     expect(page).toContain("ESTIMATE");
-    expect((await boss.act(`/agents/quote/${q}/accept`, { request: id })).status).toBe(303);
-    expect((await boss.send(`/agents/r/${id}`)).text).toMatch(/reference: <code>AQ-[0-9A-F]{32}<\/code>/);
+    expect((await boss.act(`/maker/quote/${q}/accept`, { request: id })).status).toBe(303);
+    expect((await boss.send(`/maker/r/${id}`)).text).toMatch(/reference: <code>AQ-[0-9A-F]{32}<\/code>/);
   });
 
   it("is not made until a synced payment arrives; no button marks it paid", async () => {
@@ -216,22 +216,22 @@ describe("from the request to a working agent, over HTTP", () => {
     expect(page).toContain("Version 1: checks passed");
     expect(page).toContain("Practice stand-in");
     expect(page).toContain("Quality was not measured");
-    expect((await boss.send(`/agents/r/${id}`)).text).not.toContain("Switch it on");
+    expect((await boss.send(`/maker/r/${id}`)).text).not.toContain("Switch it on");
     const agent = /\/maker\/agents\/([0-9a-f-]{36})\/approve/.exec(page)![1]!;
     expect((await c.post(`/maker/agents/${agent}/approve`, { request: id, version: "1" })).status).toBe(303);
-    page = (await boss.send(`/agents/r/${id}`)).text;
+    page = (await boss.send(`/maker/r/${id}`)).text;
     expect(page).toContain("It may see");
     expect(page).toContain("The files of Sales");
     expect(page).toContain("cannot send, pay, delete or change anything");
-    expect((await sam.act(`/agents/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(403);
-    expect((await betaBoss.act(`/agents/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(404);
-    expect((await boss.act(`/agents/a/${agent}/switch`, { request: id, department: "hr" })).status).toBe(409);
-    expect((await boss.act(`/agents/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(303);
-    expect((await sam.send("/agents")).text).toContain("Suggestions only");
-    expect((await betaBoss.send("/agents")).text).not.toContain("tidier");
+    expect((await sam.act(`/maker/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(403);
+    expect((await betaBoss.act(`/maker/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(404);
+    expect((await boss.act(`/maker/a/${agent}/switch`, { request: id, department: "hr" })).status).toBe(409);
+    expect((await boss.act(`/maker/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(303);
+    expect((await sam.send("/maker")).text).toContain("Suggestions only");
+    expect((await betaBoss.send("/maker")).text).not.toContain("tidier");
     expect((await boss.send("/changes")).text).toContain("Switched an agent on");
     expect((await boss.send("/")).text).toContain("is switched on");
-    for (const act of ["pause", "resume", "remove"]) expect((await boss.act(`/agents/a/${agent}/${act}`, { request: id })).status, act).toBe(303);
+    for (const act of ["pause", "resume", "remove"]) expect((await boss.act(`/maker/a/${agent}/${act}`, { request: id })).status, act).toBe(303);
     const data = await feed(await owner());
     expect(data.events.map((e: { type: string }) => e.type).reverse()).toEqual(["agentRequested", "quoteSent", "quotePaid", "agentReady"]);
     expect(data.agentRequests).toEqual([expect.objectContaining({ company: "acme", stage: "removed" })]);
