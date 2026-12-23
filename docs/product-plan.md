@@ -49,6 +49,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 26. **Monthly savings summary** (2026-12-23): each month a company sees money found, money really saved (confirmed by a person) and time saved, next to what it pays. Every number shows where it comes from. The owner sees totals only if the company shares them.
 
+27. **The Outcome department** (2026-12-23): a department of its own, the 14th, where all finished work arrives. An agent only for this carries each finished result there from the department that made it. People see only results from departments they may open. The owner's console stops showing a company's results.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
