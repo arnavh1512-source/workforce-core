@@ -14,7 +14,9 @@ You need the local PostgreSQL running, and an account that may create databases 
 6. Open a user's link in a private window (or another browser), set a password and sign in. You see only that person's departments. Typing another department's address (for example `/d/hr`) says "No such page".
 7. As admin, open a department from the home page, then look at **Changes**: it is recorded.
 8. Open the operator console address, sign in as `operator` with the printed password, and open **Companies**.
-9. Stop with Ctrl-C. Remove the demo with the command it printed: `pnpm workspace:demo remove wf_demo_ws_...`
+9. **A locked-out admin.** In the console open **Companies**, the company, then **Make a password reset link for an admin**. Choose the admin, type a reason, press **Make reset link**. Open the link in a private window, choose a new password and sign in: two notices are shown (one about your password, one that the app's owner made a link, with your reason). Open **Changes**: it is written there too.
+10. **The reset notice.** As admin, open **People** and press **Password reset link** for the user. Use the link, then sign in as that user: a notice says who made the link and when. Press **Dismiss**; as admin, **Changes** shows the dismissal. Make and use a second link: the first notice is shown again.
+11. Stop with Ctrl-C. Remove the demo with the command it printed: `pnpm workspace:demo remove wf_demo_ws_...`
 
 On macOS or Windows both sites use `127.0.0.1` with different ports.
 
@@ -55,3 +57,10 @@ Open a department from the home page to see its files.
 
 ## Before real companies use it
 It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
+
+Also: there is no email sending and no second factor, and you (the operator) can take over an admin's account with a reset link. The company always sees that, inside the site only.
+
+## Passwords
+- A user who forgot theirs: a company admin presses **Password reset link** on **People**.
+- A company admin who cannot sign in: another admin does the same, or you make the link from the console (step 9).
+- Every reset link lasts 1 day and works once. The person is told at their next sign-in.

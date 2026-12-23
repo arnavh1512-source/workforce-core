@@ -129,7 +129,10 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | An admin opening a department they are not in is recorded | `wf._ws_note_admin_view` | `test/db/workspace.test.ts` |
 | The history is append-only; undo restores only an unchanged state | trigger (WF159); `wf.ws_undo` (WF157) | `test/db/workspace.test.ts` |
 | Raw tokens and passwords never reach the database | shape checks; hashing in the app | both files above |
-| The operator sees counts and their own invites, not a company's people | no table grants; `wf.ws_owner_*` | `test/db/workspace.test.ts`; `apps/test/db/workspace-operator.test.ts` |
+| The operator sees counts and their own invites; names a company's people only on the reset-link page, and only its active admins | no table grants; `wf.ws_owner_*` | `test/db/workspace.test.ts`; `apps/test/db/workspace-operator.test.ts` |
+| The operator's reset link is only for an active admin, needs a reason, lasts a day, and the company is always told | `wf.ws_owner_reset_link`, `wf._ws_change` | `test/db/workspace-notices.test.ts`; `apps/test/db/workspace-operator.test.ts` |
+| A person is told of every reset link made for them; only they can dismiss it, and the next reset by link shows it again | `wf._ws_link`, `wf.ws_dismiss_notice`, `wf.ws_invite_accept` | `test/db/workspace-notices.test.ts`; `apps/test/db/workspace-http.test.ts` |
+| Notices are written by database functions only and shown escaped | no grant on `wf._ws_notify` or the table; `src/workspace/pages.ts` | `test/db/workspace.test.ts`; `apps/test/db/workspace-http.test.ts` |
 | Parallel sign-in attempts cannot pass the limit | `src/workspace/limits.ts`: counted before the check | `apps/test/db/workspace-http.test.ts` |
 
 ## Workspace: company files (ADR-0043)
