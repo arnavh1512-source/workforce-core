@@ -150,9 +150,12 @@ describe("from the request to a working agent, over HTTP", () => {
     const thin = await sam.send("/maker/propose", new URLSearchParams({ _csrf: await sam.csrf(), name: "Idea" }));
     expect(thin.status).toBe(303);
     const asked = (await sam.send(thin.location!)).text;
-    expect(asked.match(/<li>/g)!.length).toBeGreaterThanOrEqual(5);
-    expect(/The Agent Maker asks:<\/strong><\/p><ol>(.*?)<\/ol>/s.exec(asked)![1]!.match(/<li>/g)).toHaveLength(5);
+    // The person who proposed cannot answer, so is not asked.
+    expect(asked).toContain("Your admin will answer the questions");
+    expect(asked).not.toContain("The Agent Maker asks");
     expect(asked).not.toContain("ask for a quote");
+    const admins = (await boss.send(thin.location!)).text;
+    expect(/The Agent Maker asks:<\/strong><\/p><ol>(.*?)<\/ol>/s.exec(admins)![1]!.match(/<li>/g)).toHaveLength(5);
 
     const made = await boss.send("/maker/create", form(await boss.csrf()));
     expect(made.status).toBe(303);
