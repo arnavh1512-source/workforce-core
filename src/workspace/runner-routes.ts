@@ -4,7 +4,7 @@ import { html, type Safe } from "../console/html.ts";
 import { deskInfo, InfoProblem, salesInfo } from "./agent-info.ts";
 import { UUID } from "./file-routes.ts";
 import type { WorkspaceFiles } from "./files.ts";
-import { AGENT_DEPARTMENTS, aiKeyForm, aiKeyPage, setupPage, type AgentDepartment } from "./runner-pages.ts";
+import { AGENT_DEPARTMENTS, aiKeyForm, aiKeyPage, leadsPage, setupPage, type AgentDepartment } from "./runner-pages.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
 
 /** The AI key and agent setup pages (ADR-0057). Sign-in, origin and the form token are checked before these run; the database decides who may. */
@@ -53,6 +53,13 @@ export function runnerRoutes(site: RunnerSite): void {
   on("POST", "/ai-key/test", async (c) => {
     await store.aiKeyTest(c.session);
     site.redirect(c.res, "/ai-key");
+  });
+
+  on("GET", "/sales-leads", async (c) => site.show(c, "Sales leads", leadsPage(c.me, await store.salesLeads(c.session))));
+  on("POST", `/sales-leads/(${UUID})/(no-contact|remove)`, async (c) => {
+    const reason = first(c.form, "reason") ?? "";
+    await (c.params[1] === "remove" ? store.salesLeadRemove(c.session, c.params[0]!, reason) : store.salesLeadDnc(c.session, c.params[0]!, reason));
+    site.redirect(c.res, "/sales-leads");
   });
 
   const setup = async (c: RunnerCtx, notice?: Safe, status = 200) => {

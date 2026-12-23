@@ -139,6 +139,7 @@ const WHAT: Record<string, string> = {
   agent_permission_on: "Allowed filing without asking", agent_permission_off: "Withdrew filing without asking", question_limit: "Changed the daily limit of questions",
   agent_requested: "Asked for a new agent", agent_request_cancelled: "Dropped an agent request", agent_quote_accepted: "Accepted an agent quote", agent_quote_declined: "Declined an agent quote",
   ai_key_added: "Added the AI key", ai_key_replaced: "Replaced the AI key", ai_key_removed: "Removed the AI key", agent_setup: "Changed what an agent works from", agent_setup_undone: "Undid a change to what an agent works from",
+  lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",

@@ -57,6 +57,8 @@ export type JobContext = {
   /** The model for one agent run: the company's own key, or the scripted stand-in. */
   provider(standIn: () => FakeBehavior): ModelProvider;
   files(): Promise<JobFile[]>;
+  /** Did a company admin remove this lead at its request? Then it is not stored again. */
+  erasedLead(dedupeKey: string): Promise<boolean>;
   /** A new objective of this job, for a pipeline that plans its own tasks. */
   objective(statement?: string): Promise<string>;
   /** A claimed task, for a pipeline that runs in this program and stores through it. */
@@ -267,6 +269,7 @@ export class Runner {
           },
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
+          erasedLead: (key) => this.call<boolean>("wr_sales_erased", job.job, job.fence, key),
           objective: newObjective,
           task: async () => {
             const objective = await newObjective();

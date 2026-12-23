@@ -1,6 +1,6 @@
-import { csrfField, html, type Safe } from "../console/html.ts";
+import { csrfField, html, table, type Safe } from "../console/html.ts";
 import { DESK_EXAMPLE, SALES_EXAMPLE } from "./agent-info.ts";
-import type { AiKeyState, Me, RunnerSetup } from "./store.ts";
+import type { AiKeyState, Me, RunnerSetup, WorkspaceStore } from "./store.ts";
 
 /** The AI key page and "what the agent works from" (ADR-0057). No scripts. A key is never put into a page. */
 const day = (at: string) => new Date(at).toISOString().slice(0, 10);
@@ -47,5 +47,13 @@ export function setupPage(me: Me, slug: AgentDepartment, s: RunnerSetup, notice?
       ? html`<form method="post" action="/d/${slug}/agent">${csrfField(me.csrf)}${fields}<button>Save</button></form>
         ${s.version ? html`<form method="post" action="/d/${slug}/agent/undo">${csrfField(me.csrf)}<button>Undo the last change</button></form>` : ""}`
       : html`<p>A company admin chooses what the agent works from. Chosen now: ${s.files.filter((f) => f.chosen).map((f) => f.name).join(", ") || (s.info ? "the business information" : "nothing")}.</p>`}
-    <p><a href="/d/${slug}/ask">Ask for work</a></p>`;
+    <p><a href="/d/${slug}/ask">Ask for work</a>${slug === "sales" && me.isAdmin ? html` · <a href="/sales-leads">Leads: do not contact, or remove</a>` : ""}</p>`;
+}
+
+export function leadsPage(me: Me, leads: Awaited<ReturnType<WorkspaceStore["salesLeads"]>>): Safe {
+  const post = (id: string, what: string, label: string) => html`<form class="inline" method="post" action="/sales-leads/${id}/${what}">${csrfField(me.csrf)}<input type="text" name="reason" maxlength="300" required placeholder="Why (without the name)"><button>${label}</button></form>`;
+  return html`<p><strong>Do not contact</strong> stops any new draft for a lead. <strong>Remove</strong> deletes the lead, its drafts and their copies in Outcome, and keeps it from being added again. Neither can be undone. Also take it out of your list file.</p>
+    ${leads.length ? table(["Lead", "City", "State", ""], leads.map((l) => [html`<bdi>${l.name}</bdi>`, html`<bdi>${l.city}</bdi>`, l.doNotContact ? "Do not contact" : "",
+      html`${l.doNotContact ? "" : post(l.id, "no-contact", "Do not contact")} ${post(l.id, "remove", "Remove")}`])) : html`<p class="empty">No leads yet.</p>`}
+    <p><a href="/d/sales/agent">Back</a></p>`;
 }

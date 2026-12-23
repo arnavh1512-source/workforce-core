@@ -381,6 +381,58 @@ BEGIN
   UPDATE wf.ws_jobs SET state = 'done', lease_until = NULL, finished_at = clock_timestamp() WHERE id = j.id;
 END $$;
 
+-- ---- Sales leads: the company's admin keeps the do-not-contact list on the company site ----
+CREATE FUNCTION wf.ws_sales_leads(p_token_hash text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE me wf.ws_users := wf._ws_me(p_token_hash);
+BEGIN
+  PERFORM wf._ws_admin(me);
+  PERFORM wf._ws_note_admin_view(me, 'sales');
+  RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.business_name, 'city', l.city,
+            'doNotContact', l.status = 'do_not_contact' OR wf._sales_blocked(l)) ORDER BY l.created_at DESC, l.id), '[]')
+            FROM (SELECT * FROM wf.sales_leads x WHERE x.project_id = me.company ORDER BY x.created_at DESC, x.id LIMIT 500) l);
+END $$;
+CREATE FUNCTION wf._wr_lead(p_company text, p_lead uuid) RETURNS wf.sales_leads
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE l wf.sales_leads;
+BEGIN
+  SELECT * INTO l FROM wf.sales_leads x WHERE x.id = p_lead AND x.project_id = p_company;
+  IF l.id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
+  RETURN l;
+END $$;
+-- By its name and city, and by its phone and email where it has them. Never taken off again.
+CREATE FUNCTION wf.ws_sales_lead_dnc(p_token_hash text, p_lead uuid, p_reason text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); l wf.sales_leads; v_why text; k record;
+BEGIN
+  PERFORM wf._ws_admin(me);
+  l := wf._wr_lead(me.company, p_lead);
+  v_why := wf._ws_parcel_text(p_reason, 300);
+  IF v_why IS NULL THEN RAISE EXCEPTION 'say why' USING ERRCODE = 'WF153'; END IF;
+  FOR k IN SELECT * FROM (VALUES ('business', wf._sales_business_key(l.dedupe_key)), ('phone', l.phone_hash), ('email', l.email_hash)) v(kind, value) WHERE v.value IS NOT NULL LOOP
+    PERFORM wf.sales_dnc_add(me.company, k.kind, k.value, v_why, me.email);
+  END LOOP;
+  INSERT INTO wf.ws_changes (company, who, action) VALUES (me.company, me.id, 'lead_do_not_contact');
+  PERFORM wf._ws_audit('workspace_lead_do_not_contact', me.company, jsonb_build_object('by', me.id, 'lead', l.id));
+END $$;
+-- The same deletion the console had (ADR-0040): the lead, its drafts and their copies in Outcome.
+CREATE FUNCTION wf.ws_sales_lead_remove(p_token_hash text, p_lead uuid, p_reason text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); l wf.sales_leads;
+BEGIN
+  PERFORM wf._ws_admin(me);
+  l := wf._wr_lead(me.company, p_lead);
+  PERFORM wf.sales_lead_erase(me.company, l.id, wf.sales_lead_erase_preview(me.company, l.id)->>'fingerprint', me.email, COALESCE(wf._ws_parcel_text(p_reason, 300), ''));
+  INSERT INTO wf.ws_changes (company, who, action) VALUES (me.company, me.id, 'lead_removed');
+  PERFORM wf._ws_audit('workspace_lead_removed', me.company, jsonb_build_object('by', me.id));
+END $$;
+CREATE FUNCTION wf.wr_sales_erased(p_job uuid, p_fence bigint, p_dedupe_key text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE j wf.ws_jobs := wf._wr_job(p_job, p_fence);
+BEGIN
+  RETURN EXISTS (SELECT 1 FROM wf.sales_do_not_contact d WHERE d.project_id = j.company AND d.kind = 'business' AND d.value_norm = wf._sales_business_key(p_dedupe_key));
+END $$;
+
 -- ---- what people see: the asked line now says where the job is, and results say if no real AI made them ----
 CREATE FUNCTION wf._wr_stand_in(p_errand uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, wf, pg_temp AS $$
@@ -417,7 +469,7 @@ DO $$
 DECLARE f record;
 BEGIN
   FOR f IN SELECT p.oid::regprocedure AS sig, p.proname FROM pg_proc p WHERE p.pronamespace = 'wf'::regnamespace
-             AND p.proname ~ '^(_wr_|wr_|workspace_job_|ws_ai_key|ws_runner_|ws_spend_cap_enforced$|ws_owner_ai_keys$)' LOOP
+             AND p.proname ~ '^(_wr_|wr_|workspace_job_|ws_ai_key|ws_runner_|ws_sales_|ws_spend_cap_enforced$|ws_owner_ai_keys$)' LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f.sig);
     IF f.proname = 'ws_owner_ai_keys' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO wf_human', f.sig);
     ELSIF f.proname = 'ws_spend_cap_enforced' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO wf_member, wf_runner', f.sig);

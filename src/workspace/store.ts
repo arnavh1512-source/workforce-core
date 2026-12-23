@@ -130,6 +130,9 @@ export class WorkspaceStore {
   runnerSetup = (session: string, department: string) => this.call<RunnerSetup>("ws_runner_setup", tokenHash(session), department);
   runnerSetupSet = (session: string, department: string, files: string[], info: string, sector: string) => this.call<void>("ws_runner_setup_set", tokenHash(session), department, files, info, sector);
   runnerSetupUndo = (session: string, department: string) => this.call<void>("ws_runner_setup_undo", tokenHash(session), department);
+  salesLeads = (session: string) => this.call<Array<{ id: string; name: string; city: string; doNotContact: boolean }>>("ws_sales_leads", tokenHash(session));
+  salesLeadDnc = (session: string, lead: string, reason: string) => this.call<void>("ws_sales_lead_dnc", tokenHash(session), lead, reason);
+  salesLeadRemove = (session: string, lead: string, reason: string) => this.call<void>("ws_sales_lead_remove", tokenHash(session), lead, reason);
   spendCapEnforced = () => this.call<boolean>("ws_spend_cap_enforced");
 
   passkeyLeave = (session: string) => this.call<void>("ws_passkey_leave", tokenHash(session));

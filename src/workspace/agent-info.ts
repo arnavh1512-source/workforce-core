@@ -8,7 +8,7 @@ export class InfoProblem extends Error {}
 export const SALES_EXAMPLE = `Name: Your name
 Business: Your business
 City: Your city
-Service: a simple online booking page | 15000`;
+Service: a one-page website for your business | 15000`;
 export const DESK_EXAMPLE = `Business: Your business
 Kind: cafe
 Address: 12 Market Road, Your city

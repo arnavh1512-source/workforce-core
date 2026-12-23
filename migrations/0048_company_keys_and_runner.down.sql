@@ -22,7 +22,7 @@ DO $$
 DECLARE f record;
 BEGIN
   FOR f IN SELECT p.oid::regprocedure AS sig FROM pg_proc p WHERE p.pronamespace = 'wf'::regnamespace
-             AND p.proname ~ '^(_wr_|wr_|workspace_job_|ws_ai_key|ws_runner_|ws_spend_cap_enforced$|ws_owner_ai_keys$)' LOOP
+             AND p.proname ~ '^(_wr_|wr_|workspace_job_|ws_ai_key|ws_runner_|ws_sales_|ws_spend_cap_enforced$|ws_owner_ai_keys$)' LOOP
     EXECUTE format('DROP FUNCTION %s', f.sig);
   END LOOP;
 END $$;

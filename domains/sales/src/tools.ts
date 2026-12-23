@@ -29,7 +29,7 @@ const domainOf = (ctx: ToolContext) => {
 
 export type LeadSummary = { leadId: string; name: string; category: string; city: string; website: string | null; phoneLast4: string | null; emailDomain: string | null };
 
-async function addLead(ctx: ToolContext, contacts: ContactSecret, l: { name: string; category: string; city: string; website?: string | null; phone?: string | null; email?: string | null }, source: "search" | "import", untrusted: boolean): Promise<LeadSummary> {
+export async function addLead(ctx: ToolContext, contacts: ContactSecret, l: { name: string; category: string; city: string; website?: string | null; phone?: string | null; email?: string | null }, source: "search" | "import", untrusted: boolean): Promise<LeadSummary> {
   const c = leadContact({ phone: l.phone ?? null, email: l.email ?? null, website: l.website ?? null }, contacts);
   const category = (CATEGORIES as readonly string[]).includes(l.category) ? l.category : "other";
   // A number written into the name or city would be stored with it.

@@ -1,6 +1,7 @@
 import { financeAdapter } from "../domains/diagnosis/src/workspace-adapter.ts";
 import { reportsAdapter } from "../domains/shopify-bi/src/workspace-adapter.ts";
+import { salesAdapter } from "../domains/sales/src/workspace-adapter.ts";
 import type { RunnerOptions } from "../src/workspace/runner.ts";
 
 /** The one place the four departments' pipelines are put together with the runner (ADR-0057). */
-export const departmentAdapters = (): RunnerOptions["adapters"] => ({ finance: financeAdapter, reports: reportsAdapter });
+export const departmentAdapters = (): RunnerOptions["adapters"] => ({ finance: financeAdapter, reports: reportsAdapter, sales: salesAdapter });

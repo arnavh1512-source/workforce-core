@@ -176,7 +176,12 @@ const SIGNED: Record<string, Signed> = {
   ws_runner_setup: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_runner_setup_set: { args: () => ["sales", [], "info", ""], adminOnly: true, cross: () => ["secret_lab", [], "info", ""] },
   ws_runner_setup_undo: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
+  ws_sales_leads: { args: () => [], adminOnly: true },
+  ws_sales_lead_dnc: { args: () => [noLead, "why"], adminOnly: true, cross: () => [noLead, "why"] },
+  ws_sales_lead_remove: { args: () => [noLead, "why"], adminOnly: true, cross: () => [noLead, "why"] },
 };
+/** A lead id that is not the asker's: "not found", like one that is not there. */
+const noLead = "00000000-0000-4000-8000-000000000000";
 const bResult = { id: "", change: 0, ask: "", schedule: "" };
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
