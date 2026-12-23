@@ -240,6 +240,9 @@ describe("a file through the Courier", () => {
     const q = await ask("How many?");
     expect((await fay.browser.act(`/parcels/${q}/accept`, { answer: "Twelve" })).status).toBe(303);
     expect((await sam.browser.get(`/parcels/${q}`)).text).toContain("Twelve");
+    // The undo button's redirect takes a parcel id only, never an address from outside.
+    const step = (await steps(q))[0]!.id;
+    expect((await fay.browser.act(`/parcels/changes/${step}/undo`, { parcel: "https://evil.example/" })).location).toBe("/");
   });
 });
 
