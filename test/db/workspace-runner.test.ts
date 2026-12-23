@@ -129,6 +129,7 @@ describe("Finance, from asking to Outcome", () => {
     const ask = await w.ask(boss, "finance");
     await w.store.stopAgents(boss.token, "test");
     expect(await w.line(boss, ask)).toMatchObject({ state: "asked", why: "stopped" });
+    expect((await w.pool.query(`SELECT wf.wr_claim('t', 60, false) AS v`)).rows[0].v).toBeNull();
     expect(await w.runner().runOnce()).toBe(0);
     await w.store.startAgents(boss.token, "");
     // Stopped after it was claimed: put back, no try used.
