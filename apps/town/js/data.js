@@ -1,7 +1,8 @@
 // Who lives in the town, where they work, and the jobs they do.
-// Agents marked `real` match an agent definition in this repository (`def` is its id).
-// HR, Marketing, Invoices, Support, Legal, IT, Procurement, Inventory and Operations are planned: they are in the town, but
-// no such agent exists yet. Single characters can be planned too (`planned: true`).
+// What is true of each (keep it so):
+//   works    the Guide, File Sorter and Courier work on the company site (Help is the button in the town).
+//   written  `def` is the id of an agent definition in this repository: written, not connected yet. No app starts it.
+//   planned  everyone else (`planned: true`, or a planned building): in the town, not built.
 
 /** The four the owner wants to find at a glance: their name tag and their one colour. */
 export const STARS = [
@@ -13,10 +14,10 @@ export const STARS = [
 
 export const DOMAINS = {
   townhall:  { id: 'townhall',  name: 'Town Hall',  color: '#d9553f', lead: 'maya',  blurb: 'The boss, the manager and the two all-rounders.' },
-  finance:   { id: 'finance',   name: 'Finance',    color: '#2f9e78', lead: 'ana',   blurb: 'Reads a business’s records and finds where money leaks.' },
-  sales:     { id: 'sales',     name: 'Sales',      color: '#ff7a3d', lead: 'remy',  blurb: 'Looks into leads and drafts a first message.' },
-  reports:   { id: 'reports',   name: 'Reports',    color: '#2aa3b8', lead: 'reggie', blurb: 'Writes shop reports from checked numbers.' },
-  frontdesk: { id: 'frontdesk', name: 'Front Desk', color: '#e0a21f', lead: 'ivy',   blurb: 'Answers customers and books them in.' },
+  finance:   { id: 'finance',   name: 'Finance',    color: '#2f9e78', lead: 'ana',   blurb: 'Reads a business’s records and finds where money leaks. Its agents are written, not connected yet.' },
+  sales:     { id: 'sales',     name: 'Sales',      color: '#ff7a3d', lead: 'remy',  blurb: 'Looks into leads and drafts a first message. Its agents are written, not connected yet.' },
+  reports:   { id: 'reports',   name: 'Reports',    color: '#2aa3b8', lead: 'reggie', blurb: 'Writes shop reports from checked numbers. Its agents are written, not connected yet.' },
+  frontdesk: { id: 'frontdesk', name: 'Front Desk', color: '#e0a21f', lead: 'ivy',   blurb: 'The Guide and the Courier work. The receptionist, who answers customers, is written, not connected yet.' },
   invoice:   { id: 'invoice',   name: 'Invoices',   color: '#3f86e0', lead: 'ines',  planned: true, blurb: 'Will prepare invoices and chase late ones.' },
   hr:        { id: 'hr',        name: 'HR',         color: '#ef6f91', lead: 'hana',  planned: true, blurb: 'Will help with hiring and first weeks.' },
   marketing: { id: 'marketing', name: 'Marketing',  color: '#a65fd4', lead: 'milo',  planned: true, blurb: 'Will plan campaigns and draft posts.' },
@@ -35,11 +36,13 @@ const A = (id, name, home, title, does, def, taste, look, good = '') =>
 
 // Planned people who are not in a planned department.
 const P = (id, name, home, title, does, taste, look, good) => ({ ...A(id, name, home, title, does, null, taste, look, good), planned: true });
+// Those that work on the company site.
+const W = (id, name, home, title, does, taste, look, good) => A(id, name, home, title, does, null, taste, look, good);
 
 // taste: how this one likes to get around. good: words that make it the right one for a request.
 export const AGENTS = [
-  { ...A('boss', 'Bruno', 'townhall', 'The boss', 'Decides what matters today and calls the team.', null, 'car',
-    { skin: skins[1], hair: 'short', hairColor: '#8d8f96', shirt: '#ffffff', tie: '#d8352a', extra: ['glasses', 'moustache'], scale: 1.12 }), role: 'boss' },
+  { ...A('boss', 'Bruno', 'townhall', 'The boss', 'Will decide what matters today and call the team.', null, 'car',
+    { skin: skins[1], hair: 'short', hairColor: '#8d8f96', shirt: '#ffffff', tie: '#d8352a', extra: ['glasses', 'moustache'], scale: 1.12 }), role: 'boss', planned: true },
   { ...A('maya', 'Maya', 'townhall', 'Manager', 'Turns a goal into a plan and hands out the steps.', 'planner', 'car',
     { skin: skins[3], hair: 'bun', hairColor: '#2b1d18', shirt: '#fff4e2', tie: '#2f8f6b', extra: ['headset'], scale: 1.05 }, 'plan organise schedule split'), role: 'manager' },
   A('wes', 'Wes', 'townhall', 'All-rounder', 'Takes one clear piece of work and finishes it.', 'worker', 'run',
@@ -100,13 +103,13 @@ export const AGENTS = [
   A('penn', 'Penn', 'invoice', 'Invoice chasing, junior', 'Will draft kind reminders for late payments.', null, 'car',
     { skin: skins[2], hair: 'short', hairColor: '#6e4a2c', shirt: '#9ad0b5', tie: '#23604a', extra: 'cap', pack: '#a65fd4', junior: true, gear: ['backpack', 'lanyard', 'clock'] }, 'late overdue payment chase reminder'),
   // ---- newer townsfolk. None of them is built yet, so each is `planned`. `gear` is the outfit (people.js). --------
-  P('fern', 'Fern', 'townhall', 'File Sorter', 'Will look inside each new file and take it to the right building. Asks you when unsure.', 'run',
+  W('fern', 'Fern', 'townhall', 'File Sorter', 'Reads each new file and suggests the right building. Asks you when unsure.', 'run',
     { skin: skins[1], hair: 'bob', hairColor: '#8a3f22', shirt: '#1a46e0', tie: '#ffffff', pants: '#16256b', extra: 'roundglasses', gear: ['sortcap', 'satchel'], scale: 1.62 }, 'sort file folder document inbox'),
   P('ambrose', 'Ambrose', 'townhall', 'Advisor', 'Will offer one idea at a time from his stall in the park. You decide.', 'run',
     { skin: skins[2], hair: 'short', hairColor: '#e9e6df', shirt: '#7a1fd6', tie: '#ffe23a', pants: '#35146b', extra: 'moustache', gear: ['strawhat', 'apron', 'bulb'], scale: 1.62 }, 'advice idea suggest improve'),
-  P('gigi', 'Gigi', 'frontdesk', 'Guide', 'Walks you to the place you ask about and explains it. Waits near the entrance.', 'run',
+  W('gigi', 'Gigi', 'frontdesk', 'Guide', 'Walks you to the place you ask about and explains it. Waits near the entrance.', 'run',
     { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#ff1a8c', tie: '#ffffff', pants: '#7a0b45', extra: null, gear: ['guideflag', 'badge'], scale: 1.62 }, 'where how guide help show'),
-  P('pip', 'Pip', 'frontdesk', 'Courier', 'Will carry parcels of work between the Courier posts, with a record of each.', 'run',
+  W('pip', 'Pip', 'frontdesk', 'Courier', 'Carries parcels of work between the Courier posts, with a record of each.', 'run',
     { skin: skins[0], hair: 'short', hairColor: '#5a321c', shirt: '#ffb400', tie: '#8a4b00', extra: ['cap', 'freckles'], accent: '#e8333a', pants: '#2f4a7a' }, 'courier parcel deliver send between'),
   P('mira', 'Mira', 'townhall', 'Agent Maker', 'Will make a new agent for a company, after the quote is paid. Her workshop is at the front of town.', 'run',
     { skin: skins[2], hair: 'bun', hairColor: '#4a2b63', shirt: '#22b8c9', tie: '#0d5f6b', pants: '#123f55', extra: 'glasses', accent: '#ffd23f', gear: ['apron'] }, 'new agent make build workshop quote'),

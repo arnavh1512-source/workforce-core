@@ -89,7 +89,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
     if (id === 'bea') return [{ h: 'Where feedback goes' }, { p: 'Feedback is shared with the maker of the app.' }, { p: 'In this demo nothing is collected or sent.', soft: true }];
     if (id === 'gigi') return [{ h: 'Ask me' }, { p: 'Type “where is Finance?” or “how do I give work?” in the chat or below.' }];
     if (id === 'ambrose') return [ideasShown && { h: 'Example ideas' }, ideasShown && { list: IDEAS.map((i) => i[0]) }, { h: 'One idea at a time' }, { p: 'Never more than one idea waits. Dismiss it any time; no work is held up.' }].filter(Boolean);
-    if (id === 'fern') return [{ h: 'How filing works' }, { p: 'Looks inside, then takes the file to the right building. Asks you when unsure. Nothing moves on its own to another department once built: it will ask first.' }];
+    if (id === 'fern') return [{ h: 'How filing works' }, { p: 'Looks inside, then takes the file to the right building. Asks you when unsure. Nothing moves to another department until you accept.' }];
     if (id === 'pip') { const open = sim.roles.parcels.slice(-5).reverse(); return [{ h: 'Parcels' }, open.length ? { table: [['From', 'To', 'State'], ...open.map((p) => [placeName(p.from), placeName(p.to), p.state])] } : { p: 'No parcels right now.' }]; }
     return null;
   }
@@ -97,7 +97,7 @@ export function createUI({ sim, world, root, over, app, mobile }) {
     if (!state.kind) return; const closeBtn = () => $('button', { class: 'round', type: 'button', 'aria-label': 'Close', html: I.close, onclick: close, 'data-k': 'x' });
     if (state.kind === 'agent') {
       const b = sim.brief(state.id), pill = $('span', { class: `pill ${b.status}` }, STATUS[b.status]);
-      part(pHead, b.id + b.status, () => [face(b.id), $('div', {}, $('h2', {}, b.name), $('p', {}, `${b.title}, ${DOMAINS[b.home].name} `), $('p', {}, pill, ' ', b.planned && $('span', { class: 'pill plan' }, 'Planned'))), closeBtn()]);
+      part(pHead, b.id + b.status, () => [face(b.id), $('div', {}, $('h2', {}, b.name), $('p', {}, `${b.title}, ${DOMAINS[b.home].name} `), $('p', {}, pill, ' ', b.planned && $('span', { class: 'pill plan' }, 'Planned'), b.written && $('span', { class: 'pill plan' }, 'Written, not connected yet'))), closeBtn()]);
       if (state.sig !== 'agent') { state.sig = 'agent'; pBody.replaceChildren(secs.act, secs.now, secs.why, secs.next, secs.extra, secs.steps, secs.rel, secs.log); }
       const star = STARS.find((s) => s.id === b.id); secs.act.hidden = !star; part(secs.act, b.id, () => (star ? [$('button', { class: 'btn go wide', type: 'button', 'data-k': 'act', onclick: () => mainAction(star.id) }, star.action), $('p', { class: 'soft' }, 'Examples for now: nothing real is connected yet.')] : []));
       const x = extras(b.id); secs.extra.hidden = !x; part(secs.extra, b.id + JSON.stringify(x), () => (x ? x.map((e) => (e.h ? $('h3', {}, e.h) : e.list ? $('ul', { class: 'log' }, e.list.map((l) => $('li', {}, l))) : e.table ? $('table', { class: 'mini-table' }, $('thead', {}, $('tr', {}, e.table[0].map((c) => $('th', { scope: 'col' }, c)))), $('tbody', {}, e.table.slice(1).map((r) => $('tr', {}, r.map((c) => $('td', {}, c)))))) : $('p', { class: e.soft ? 'soft' : '' }, e.p))) : []));
