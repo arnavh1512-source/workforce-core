@@ -13,6 +13,8 @@ Infrastructure for running teams of AI agents inside a company. Each company get
 5. **The agent suggests, and a person accepts.** Sending or paying needs a person's approval. Replies to incoming customer messages can go out by themselves, but only if they pass fixed checks.
 6. **Changes to files and people are logged and can be undone.** Departments pass files and requests to each other through a Courier.
 
+**Custom agents:** a company can ask for its own agent. The Agent Maker asks what it should do and may touch, and prepares a quote. Nothing is made until it is paid for, or the owner waives the fee. Made agents cannot do real work yet; that part is still to be built.
+
 People see it as a 3D town: buildings are departments and characters are agents.
 
 ## Which models do the work, and what it costs
