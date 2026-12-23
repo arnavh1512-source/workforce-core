@@ -254,6 +254,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     companies, letters, improvements, payments, cast, desk, dojo, health, agents, life, heroes, waiting, perform, get trained() { return live ? [] : TRAINED; },
     get live() { return live; }, byId, VERDICTS,
     stats() { const bringing = companies.reduce((n, c) => n + c.members.filter((m) => m.letter).length, 0); return { companies: companies.length, playing: agents.filter((a) => a.company && a.kind === 'play').length, bringing, waiting: Math.min(MAX_CARDS, waiting().length), all: waiting().length }; },
+    setDemo(v) { demo = v; },
     start() { for (const c of COMPANIES) if (demo) { addCompany(c, true); byId(c.id).example = true; } if (!demo) goLive(); },
     update(dt) {
       if (demo && !live) { nextDemo -= dt; if (nextDemo <= 0) nextDemo = demoStep(); }

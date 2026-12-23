@@ -1,7 +1,7 @@
 // Where everything stands. The park, ring road and coordinates are the company town's own (../../town/js/layout.js);
 // this file only says which plots the companies and the owner's four houses take. +z is towards the viewer.
 export const PALETTE = ['#ff5f8f', '#2f9bff', '#ff9f1c', '#8a5cff', '#12b886', '#f2555a', '#00b4d8', '#c85be0', '#6fbf2a', '#5b6bff', '#e8871e', '#e0409a'];
-export const HOUSE = 1.22;
+export const HOUSE = 1.34;
 const E = -Math.PI / 2, W = Math.PI / 2;
 const row = (z, xs, tier) => xs.map((x) => ({ x, z, ry: 0, tier }));
 // west and east plots taken in turn, from the back towards the front
@@ -19,6 +19,6 @@ export const BACK = [-50, -50, -64, -79];
 
 /** The owner's four houses, in front of the ring across the river, facing the viewer. */
 export const OWN = { pay: [-30, 64], feedback: [-10, 64], trainer: [10, 64], owner: [30, 64] };
-export const OWN_SCALE = 1.25;
+export const OWN_SCALE = 1.3;
 /** The river runs between the ring road and the owner's houses, crossed by bridges. */
 export const RIVER = { z: 54.6, w: 3.6, bridges: [-36, -20, 0, 20, 36] };

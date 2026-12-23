@@ -116,8 +116,8 @@ export function createSky(scene, { mobile = false } = {}) {
         if (el > -0.01 && el < 0.3) { vec4 t = texture2D(clouds, vec2(az / 2.4 + time * 0.0024, el / 0.3)); float cover = smoothstep(0.35, 0.65, t.a);
           c = mix(c, mix(shade, lit, smoothstep(0.42, 1.0, t.r / max(t.a, 0.001))), cover * 0.97); }
         // two bands of far hills with a little town on the nearer one
-        float a1 = 0.05 + 0.022 * sin(az * 5.0) + 0.012 * sin(az * 13.0 + 1.0), a2 = 0.018 + 0.012 * sin(az * 8.0 + 2.0) + 0.007 * sin(az * 21.0);
-        if (el < a1) c = hill1;
+        float peak = abs(fract(az * 1.15 + 0.2) - 0.5) * 2.0; float a1 = 0.035 + 0.09 * peak * peak + 0.005 * sin(az * 29.0), a2 = 0.018 + 0.012 * sin(az * 8.0 + 2.0) + 0.007 * sin(az * 21.0);
+        if (el < a1) c = (a1 > 0.085 && el > a1 - 0.03 + 0.006 * sin(az * 90.0)) ? mix(lit, hill1, 0.12) : hill1; // mountains with snow on the peaks
         float k = floor(az * 38.0), tall = a2 + 0.03 * step(0.6, h1(vec2(k, 3.0))) * h1(vec2(k, 7.0)) * step(0.14, fract(az * 38.0));
         if (el < tall) { c = hill2; if (night > 0.4 && el > a2 - 0.02 && h1(floor(vec2(az * 220.0, el * 220.0))) > 0.86) c = vec3(1.0, 0.72, 0.3); }
         gl_FragColor = vec4(c, 1.0);

@@ -110,7 +110,7 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
   lanternRow(k, -8, 42.5, -5, 42.5, 2); lanternRow(k, 5, 42.5, 8, 42.5, 2);
   shrineHill(k, -62, 66, rnd, 1); shrineHill(k, 62, 66, rnd, -1);
   { let i = 0; for (const [x, z, ry] of [[-50, 80, 0.2], [-40, 82, 0], [40, 82, 0], [50, 79, -0.2], [-47, 58, 0.1], [47, 58, -0.1], [-20, 86, 0], [0, 87, 0], [20, 86, 0], [-62, 46, PI / 2], [62, 46, -PI / 2], [-64, 30, PI / 2], [64, 30, -PI / 2]]) cottage(k, x, z, ry, i++); }
-  for (const [x, z] of [[-44, 72], [-20, 76], [20, 76], [44, 72], [-55, 52], [55, 52], [-76, 60], [76, 60], [-30, 90], [30, 90], [-68, 82], [68, 82]]) cherry(k, x, z, 1 + rnd() * 0.25, rnd);
+  for (const [x, z] of [[-44, 72], [44, 72], [-55, 52], [55, 52], [-76, 60], [76, 60], [-30, 90], [30, 90], [-68, 82], [68, 82]]) cherry(k, x, z, 1 + rnd() * 0.25, rnd);
   const add = (kit, o) => { const m = kit.mesh({ material: toon, ...o }); scene.add(m); return m; };
   add(g, { cast: false }); add(k);
   // extra land for the second and third streets

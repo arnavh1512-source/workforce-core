@@ -88,7 +88,7 @@ async function boot() {
       const house = (x, z, ry, w, h) => { const s = Math.sin(ry), c = Math.cos(ry); for (const lx of [-w, w]) pts.push([x + lx * c + 4 * s, 0.5, z - lx * s + 4 * c], [x + lx * c - 4 * s, h, z - lx * s - 4 * c]); };
       for (const c of sim.companies) { const p = PLOTS[c.slot]; if (whole || p.tier === 1) house(p.x, p.z, p.ry, 5, 9); }
       for (const [x, z] of Object.values(own)) pts.push([x - 7, 0, z + 10], [x + 7, 0, z + 10], [x, 12, z]);
-      pts.push([-40, 0, -34], [40, 0, -34], [-40, 0, 46], [40, 0, 46], [0, 15, r.edge - 2]); // the ring, and a little sky
+      pts.push([-40, 0, -34], [40, 0, -34], [-40, 0, 46], [40, 0, 46], [0, 22, r.edge - 2]); // the ring, and a little sky
       return pts;
     }
     function fit(whole) {
@@ -165,7 +165,7 @@ async function boot() {
     cam.update(real);
     for (const h of world.houses.values()) if (h.pop < 1) {
       h.pop = Math.min(1, h.pop + dt * 0.9); const u = Math.max(0, (h.pop - 0.25) / 0.75), s = u <= 0 ? 0.001 : 1 + Math.sin(u * Math.PI * 3) * (1 - u) * 0.35 - (1 - u) ** 3, wide = u > 0 ? 1.22 * (1 + (1 - s) * 0.25) : 0.001;
-      h.mesh.scale.set(wide, Math.max(0.001, s) * 1.22, wide); h.mesh.position.x = h.p.x + (u <= 0 ? Math.sin(time * 70) * 0.25 : 0);
+      h.mesh.scale.set(wide, Math.max(0.001, s) * 1.34, wide); h.mesh.position.x = h.p.x + (u <= 0 ? Math.sin(time * 70) * 0.25 : 0);
       if (u > 0.15 && !h.boom) { h.boom = true; burst(h.p.x, 9, h.p.z, 'confetti'); burst(h.p.x - 3, 5, h.p.z + 3, 'sparkle'); burst(h.p.x + 3, 5, h.p.z + 3, 'sparkle'); flashAt(h.p.x, 5, h.p.z); shake = 0.5; }
     }
     if (shake > 0) { shake = Math.max(0, shake - dt); camera.position.x += Math.sin(time * 61) * shake * 0.45; camera.position.y += Math.sin(time * 47) * shake * 0.45; camera.updateMatrixWorld(); }
