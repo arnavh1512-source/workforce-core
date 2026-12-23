@@ -27,6 +27,8 @@ export async function runnerWorld() {
   pool.on("error", () => {});
   const carrier = new pg.Pool({ ...baseConfig(), database: db.name, max: 2, options: "-c role=wf_carrier" });
   const member = new pg.Pool({ ...baseConfig(), database: db.name, max: 4, options: "-c role=wf_member" });
+  carrier.on("error", () => {});
+  member.on("error", () => {});
   const dir = await mkdtemp(join(tmpdir(), "wf-runner-test-"));
   const masterKeyFile = join(dir, "master.key");
   createKeyFile(masterKeyFile);
