@@ -17,8 +17,8 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF163: [400, "The name must keep the ending that fits the file's kind, for example .pdf."],
   WF172: [409, "500 parcels are already waiting for that department. Nothing was sent; the file is still in your Inbox."],
   WF173: [409, "Cannot undo: the other department has already answered the parcel. Nothing was changed."],
-  WF180: [409, "That file is not waiting in your Inbox any more. Reload the page."],
-  WF181: [409, "That suggestion is not waiting any more, or there is nothing to undo. Reload the page."],
+  WF186: [409, "That file is not waiting in your Inbox any more. Reload the page."],
+  WF187: [409, "That suggestion is not waiting any more, or there is nothing to undo. Reload the page."],
   WF183: [409, "That question is not open any more. Reload the page."],
 };
 

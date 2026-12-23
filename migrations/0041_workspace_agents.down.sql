@@ -1,4 +1,4 @@
--- Rollback of 0040. The Inbox (with the files still waiting in it, though their stored content
+-- Rollback of 0041. The Inbox (with the files still waiting in it, though their stored content
 -- stays), agent jobs, suggestions, questions and permissions are dropped. Files already filed,
 -- their history, parcels, notices and admin records stay. The role wf_agent is not dropped.
 DROP TRIGGER workspace_inbox_undone_guard ON wf.ws_files;
@@ -45,3 +45,7 @@ DROP TABLE wf.ws_question_jobs, wf.ws_questions, wf.ws_question_limits, wf.ws_ag
 DROP SEQUENCE wf.ws_agent_fence_seq;
 DROP FUNCTION wf.workspace_inbox_undone_guard();
 REVOKE USAGE ON SCHEMA wf FROM wf_agent;
+CREATE OR REPLACE FUNCTION wf._ws_file_arrived(c wf.ws_file_changes) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
+  SELECT COALESCE((c).after ? 'department' AND ((c).action IN ('added', 'duplicated', 'received') OR (c).after->>'department' IS DISTINCT FROM (c).before->>'department'), false)
+$$;

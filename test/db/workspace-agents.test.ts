@@ -4,7 +4,7 @@ import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { agents, calls, files, newHash } from "./workspace-helpers.ts";
 
-/** The Inbox, agent jobs, suggestions, permissions, questions and the Guide's search (0040, ADR-0048). */
+/** The Inbox, agent jobs, suggestions, permissions, questions and the Guide's search (0041, ADR-0048). */
 let db: TestDb;
 let api: ReturnType<typeof calls>;
 let x: ReturnType<typeof agents>;
@@ -121,12 +121,12 @@ describe("the Inbox belongs to the person who added the file", () => {
     expect(await code(m("ws_inbox_place", sam, id, "hr", null))).toBe("WF151");
     expect(await code(m("ws_inbox_place", sam, id, "sales", "mine.pdf"))).toBe("WF163");
     await m("ws_inbox_remove", sam, id);
-    expect(await code(m("ws_inbox_place", sam, id, "sales", null))).toBe("WF180");
+    expect(await code(m("ws_inbox_place", sam, id, "sales", null))).toBe("WF186");
     expect((await job(id)).state).toBe("cancelled");
     await m("ws_inbox_restore", sam, id);
     const file = await m("ws_inbox_place", sam, id, "sales", null);
     expect((await m("ws_file_history", sam, file, null)).changes[0]).toMatchObject({ action: "added", by: "sam" });
-    for (const [fn, args] of [["ws_inbox_place", [id, "sales", null]], ["ws_inbox_remove", [id]], ["ws_inbox_restore", [id]]] as const) expect(await code(m(fn, sam, ...args)), fn).toBe("WF180");
+    for (const [fn, args] of [["ws_inbox_place", [id, "sales", null]], ["ws_inbox_remove", [id]], ["ws_inbox_restore", [id]]] as const) expect(await code(m(fn, sam, ...args)), fn).toBe("WF186");
     expect((await rows(`SELECT id FROM wf.ws_files WHERE blob_id = (SELECT blob_id FROM wf.ws_inbox_items WHERE id = $1)`, [id])).length).toBe(1);
   });
 });
@@ -226,7 +226,7 @@ describe("suggestions", () => {
     expect(done).toMatchObject({ state: "accepted", decidedBy: "sam" });
     expect((await m("ws_file_history", sam, done.file, null)).changes[0]).toMatchObject({ action: "sorted", by: "sam" });
     expect((await m("ws_inbox_item", sam, item)).state).toBe("placed");
-    for (const fn of ["ws_suggestion_accept", "ws_suggestion_decline"]) expect(await code(m(fn, sam, s))).toBe("WF181");
+    for (const fn of ["ws_suggestion_accept", "ws_suggestion_decline"]) expect(await code(m(fn, sam, s))).toBe("WF187");
   });
 
   it("another department's file is only ever a send by Courier, decided by the database", async () => {
@@ -286,7 +286,7 @@ describe("suggestions", () => {
     expect((await suggestions(sam)).find((r) => r.id === s)!.state).toBe("undone");
     const removal = (await m("ws_file_history", sam, done.file, null)).changes[0].id;
     expect(await code(m("ws_file_undo", sam, removal))).toBe("WF185");
-    expect(await code(m("ws_suggestion_undo", sam, s))).toBe("WF181");
+    expect(await code(m("ws_suggestion_undo", sam, s))).toBe("WF187");
     await m("ws_inbox_place", sam, item, "sales", null); // it can be filed again, once
   });
 
@@ -531,8 +531,22 @@ describe("a token that is not alive", () => {
   });
 });
 
+describe("news of a new file", () => {
+  it("a file the Sorter files, asked or not, is told to the department's other people and the admin; an Inbox file is not", async () => {
+    const news = async (w: Who) => ((await m("ws_my_notices", w)) as Array<{ kind: string; text: string }>).filter((k) => k.kind === "files_new").map((k) => k.text);
+    for (const w of [sam, sue, boss]) await m("ws_files_seen", w, "sales");
+    const r = await suggested(sam, "sales");
+    expect([await news(sue), await news(boss)]).toEqual([[], []]); // still only in sam's Inbox
+    await m("ws_suggestion_accept", sam, r.s);
+    expect([await news(sue), await news(boss), await news(sam)]).toEqual([["1 new file in Sales."], ["1 new file in Sales."], []]);
+    await allow("sales");
+    expect((await suggested(sam, "sales")).automatic).toBe(true);
+    expect(await news(sue)).toEqual(["2 new files in Sales."]);
+  });
+});
+
 describe("rollback", () => {
-  it("0040 goes down and up again, keeping filed files", async () => {
+  it("0041 goes down and up again, keeping filed files", async () => {
     const before = (await one(`SELECT count(*)::int AS n FROM wf.ws_files`)).n;
     await migrateDown(db.pool, MIGRATIONS, 1);
     expect((await one(`SELECT to_regclass('wf.ws_inbox_items') AS t`)).t).toBeNull();

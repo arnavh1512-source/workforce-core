@@ -1,6 +1,6 @@
 # ADR-0048: Agents inside the workspace: suggestions, questions, File Sorter and Guide
 
-**Status:** Implemented with made-up files only (2026-12-23). No real model is connected. Code: migration 0040, `src/workspace/{extract,read-file,sorter,sorter-rules,agent-*,guide-*,key-agents}.ts`, `apps/workspace-sorter.ts`. Step 1.3, on ADR-0042, 0043 and 0047.
+**Status:** Implemented with made-up files only (2026-12-23). No real model is connected. Code: migration 0041, `src/workspace/{extract,read-file,sorter,sorter-rules,agent-*,guide-*,key-agents}.ts`, `apps/workspace-sorter.ts`. Step 1.3, on ADR-0042, 0043 and 0047.
 
 ## Context
 The owner decided that every change an agent makes needs a person's permission, a log entry and an undo, and that the File Sorter decides from the content, asks when unsure, and never moves a file to another department by itself. Later agents need the same base.
@@ -41,4 +41,4 @@ A list of written topics and a search over the names of files, parcels, suggesti
 - Masking is the shared rules of ADR-0036; what they miss reaches the job's text.
 - A thread limit is not a separate process: a crash in native code would still take the site down.
 - The question limit counts days in UTC.
-- Rolling back 0040 drops the Inbox, including files still waiting in it (their stored content stays but nothing points at it).
+- Rolling back 0041 drops the Inbox, including files still waiting in it (their stored content stays but nothing points at it).

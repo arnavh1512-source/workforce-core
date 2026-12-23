@@ -1,4 +1,4 @@
--- 0040: agents inside the workspace (ADR-0048): an Inbox, agent jobs, suggestions,
+-- 0041: agents inside the workspace (ADR-0048): an Inbox, agent jobs, suggestions,
 -- standing permissions, questions and the Guide's search.
 --   * Same rules as 0036 to 0039: wf_member has no table access; every member
 --     function takes the session token's hash first; what is not mine is "not found".
@@ -11,8 +11,8 @@
 --   * A file in an Inbox is not a department's file: only the person who added it sees it.
 --   * The masked text of a file is kept only while its job waits to run.
 --   * New error codes (earlier ones also used here):
---       WF180  the Inbox file is not waiting any more
---       WF181  the suggestion is not waiting any more, or cannot be undone
+--       WF186  the Inbox file is not waiting any more
+--       WF187  the suggestion is not waiting any more, or cannot be undone
 --       WF182  the job is not yours any more (lease lost, finished or cancelled)
 --       WF183  the question is not open
 --       WF184  a question may not ask for a password, key or full number
@@ -259,7 +259,7 @@ DECLARE i wf.ws_inbox_items; f wf.ws_files; v_file uuid; v_parcel uuid; v_change
 BEGIN
   SELECT * INTO i FROM wf.ws_inbox_items x WHERE x.id = s.item_id AND x.company = me.company AND x.owner = me.id;
   IF i.id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
-  IF i.state <> 'waiting' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF180'; END IF;
+  IF i.state <> 'waiting' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF186'; END IF;
   IF NOT wf._ws_in_department(me, s.department) THEN RAISE EXCEPTION 'you are not in that department' USING ERRCODE = 'WF160'; END IF;
   v_file := wf._ws_file_new(me, s.department, s.new_name, i.kind, i.blob_id, 'sorted');
   SELECT max(c.id) INTO v_change FROM wf.ws_file_changes c WHERE c.company = me.company AND c.file_id = v_file;
@@ -390,7 +390,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); i wf.ws_inbox_items; d wf.ws_departments; v_name text; v_file uuid;
 BEGIN
   i := wf._ws_item(me, p_item);
-  IF i.state <> 'waiting' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF180'; END IF;
+  IF i.state <> 'waiting' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF186'; END IF;
   d := wf._ws_require_department(me, p_department);
   v_name := wf._ws_file_name(COALESCE(NULLIF(btrim(p_name), ''), i.name));
   IF NOT wf._ws_file_ending_ok(v_name, i.kind) THEN RAISE EXCEPTION 'the name must end like its kind' USING ERRCODE = 'WF163'; END IF;
@@ -406,7 +406,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); i wf.ws_inbox_items;
 BEGIN
   i := wf._ws_item(me, p_item);
-  IF i.state <> 'waiting' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF180'; END IF;
+  IF i.state <> 'waiting' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF186'; END IF;
   UPDATE wf.ws_inbox_items SET state = 'removed' WHERE id = i.id;
   PERFORM wf._ws_item_settle(i.id, NULL);
   PERFORM wf._ws_audit('workspace_inbox_remove', me.company, jsonb_build_object('by', me.id, 'item', i.id));
@@ -417,7 +417,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); i wf.ws_inbox_items;
 BEGIN
   i := wf._ws_item(me, p_item);
-  IF i.state <> 'removed' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF180'; END IF;
+  IF i.state <> 'removed' THEN RAISE EXCEPTION 'the file is not waiting any more' USING ERRCODE = 'WF186'; END IF;
   UPDATE wf.ws_inbox_items SET state = 'waiting' WHERE id = i.id;
   PERFORM wf._ws_audit('workspace_inbox_restore', me.company, jsonb_build_object('by', me.id, 'item', i.id));
 END $$;
@@ -451,7 +451,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); s wf.ws_suggestions;
 BEGIN
   s := wf._ws_suggestion(me, p_suggestion);
-  IF s.state <> 'waiting' THEN RAISE EXCEPTION 'the suggestion is not waiting any more' USING ERRCODE = 'WF181'; END IF;
+  IF s.state <> 'waiting' THEN RAISE EXCEPTION 'the suggestion is not waiting any more' USING ERRCODE = 'WF187'; END IF;
   PERFORM wf._ws_suggestion_apply(me, s, 'accepted', false);
   RETURN wf._ws_suggestion_json((SELECT x FROM wf.ws_suggestions x WHERE x.id = s.id));
 END $$;
@@ -461,7 +461,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); s wf.ws_suggestions;
 BEGIN
   s := wf._ws_suggestion(me, p_suggestion);
-  IF s.state <> 'waiting' THEN RAISE EXCEPTION 'the suggestion is not waiting any more' USING ERRCODE = 'WF181'; END IF;
+  IF s.state <> 'waiting' THEN RAISE EXCEPTION 'the suggestion is not waiting any more' USING ERRCODE = 'WF187'; END IF;
   UPDATE wf.ws_suggestions SET state = 'declined', decided_by = me.id, decided_at = clock_timestamp() WHERE id = s.id;
   PERFORM wf._ws_audit('workspace_suggestion_declined', me.company, jsonb_build_object('suggestion', s.id, 'by', me.id));
 END $$;
@@ -473,7 +473,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $
 DECLARE me wf.ws_users := wf._ws_lock(p_token_hash); s wf.ws_suggestions; v_parcel text;
 BEGIN
   s := wf._ws_suggestion(me, p_suggestion);
-  IF s.state NOT IN ('accepted', 'done') THEN RAISE EXCEPTION 'there is nothing to undo' USING ERRCODE = 'WF181'; END IF;
+  IF s.state NOT IN ('accepted', 'done') THEN RAISE EXCEPTION 'there is nothing to undo' USING ERRCODE = 'WF187'; END IF;
   IF s.parcel_id IS NOT NULL THEN
     SELECT p.status INTO v_parcel FROM wf.ws_parcels p WHERE p.id = s.parcel_id;
     IF v_parcel = 'new' THEN PERFORM wf.ws_parcel_withdraw(p_token_hash, s.parcel_id);
@@ -785,6 +785,12 @@ BEGIN
          finished_at = CASE WHEN v_state = 'failed' THEN clock_timestamp() END WHERE id = j.id;
   RETURN v_state;
 END $$;
+
+-- A file the Sorter files is a new file for its department too (0040).
+CREATE OR REPLACE FUNCTION wf._ws_file_arrived(c wf.ws_file_changes) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, wf, pg_temp AS $$
+  SELECT COALESCE((c).after ? 'department' AND ((c).action IN ('added', 'duplicated', 'received', 'sorted') OR (c).after->>'department' IS DISTINCT FROM (c).before->>'department'), false)
+$$;
 
 DO $$
 DECLARE f record;
