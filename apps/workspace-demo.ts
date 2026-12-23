@@ -15,6 +15,8 @@ import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
 import { sortOnce } from "../src/workspace/sorter.ts";
 import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
+import { carryOnce, makeRegular } from "../src/workspace/carrier.ts";
+import { handOverSummary } from "../domains/inbound/src/outcome.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
 import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
 import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
@@ -33,7 +35,7 @@ import { domainPages } from "./pages.ts";
  */
 const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
 const MARK = "throwaway database made by pnpm workspace:demo";
-const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c`, agent: `${db}_a` });
+const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c`, agent: `${db}_a`, carrier: `${db}_d` });
 
 class Refused extends Error {}
 
@@ -88,12 +90,13 @@ async function demo(name: string): Promise<void> {
   try {
     const admin = new pg.Pool(adminConfig(name));
     admin.on("error", () => {});
-    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url"), agent: randomBytes(24).toString("base64url") };
+    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url"), agent: randomBytes(24).toString("base64url"), carrier: randomBytes(24).toString("base64url") };
     let port: number;
     try {
       await migrateUp(admin, resolve(import.meta.dirname, "../migrations"));
       await provisionLogin(admin, { name: logins(name).member, memberOf: "wf_member", password: passwords.member });
       await provisionLogin(admin, { name: logins(name).agent, memberOf: "wf_agent", password: passwords.agent });
+      await provisionLogin(admin, { name: logins(name).carrier, memberOf: "wf_carrier", password: passwords.carrier });
       await provisionLogin(admin, { name: logins(name).console, memberOf: CONSOLE_ROLES, password: passwords.console });
       port = Number((await admin.query(`SHOW port`)).rows[0].port);
     } finally {
@@ -110,6 +113,7 @@ async function demo(name: string): Promise<void> {
     const memberPool = poolFor(logins(name).member, passwords.member);
     const consolePool = poolFor(logins(name).console, passwords.console);
     const agentPool = poolFor(logins(name).agent, passwords.agent);
+    const carrierPool = poolFor(logins(name).carrier, passwords.carrier);
 
     // WF_DEMO_PASSKEYS=1: both sites on http://localhost, the only local address a browser allows passkeys on (ADR-0054).
     const bind = process.env.WF_DEMO_PASSKEYS === "1" ? { workspace: "localhost", console: "localhost" }
@@ -163,6 +167,18 @@ async function demo(name: string): Promise<void> {
     const parcels = await seedDemoParcels(store, demoFiles, session);
     const inbox = await seedDemoInbox(demoFiles, session);
     await sortOnce(agentPool);
+    // One made-up finished result, carried to Outcome as `pnpm workspace:carrier` would.
+    const worker = await consolePool.connect();
+    try {
+      await worker.query("SET ROLE wf_worker");
+      const week = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+      // Only the reasons that happened are listed.
+      await handOverSummary(worker as unknown as pg.Pool, company, { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: slow service" }], feedback: ["1 complaint went to a person."] } as unknown as Parameters<typeof handOverSummary>[2]);
+    } finally {
+      await worker.query("RESET ROLE").catch(() => {});
+      worker.release();
+    }
+    await carryOnce(carrierPool);
     const made = await seedDemoFeedback(store, session, consolePool, company);
     await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});
     const reset = newToken();
@@ -176,6 +192,7 @@ Sample files:               ${seeded} made-up files, spread over the departments
 Courier:                    ${parcels} made-up parcels: waiting, accepted, returned and withdrawn
 File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
                             suggestions and questions wait for the admin. It runs every 3 seconds.
+Outcome:                    1 made-up result from the Front desk, carried by Dash, who looks every 3 seconds
 Feedback and payments:      ${made.feedback} made-up feedback items and ${made.payments} made-up payments
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
@@ -198,7 +215,12 @@ Ready.`);
     const timer = setInterval(() => {
       if (busy) return;
       busy = true;
-      sorting = sortOnce(agentPool, { log: (line) => console.error(line) }).catch(() => {}).finally(() => (busy = false));
+      sorting = sortOnce(agentPool, { log: (line) => console.error(line) })
+        .then(async () => {
+          await makeRegular(carrierPool);
+          await carryOnce(carrierPool, { log: (line) => console.error(line) });
+        })
+        .catch(() => {}).finally(() => (busy = false));
     }, 3000);
     // Cleanups run last first: the Sorter stops before its pool closes.
     cleanups.push(async () => {
