@@ -29,7 +29,7 @@ import { domainPages } from "./pages.ts";
  * It never touches a database that is already there, and removes only ones it
  * marked itself. Needs an admin PG* connection that may create databases and
  * roles. The demo logins connect over TCP with passwords kept only in memory.
- * WF_DEMO_PORT (4810), WF_DEMO_CONSOLE_PORT (4800), WF_DEMO_PG_HOST (PostgreSQL's TCP host).
+ * WF_DEMO_PASSKEYS=1 to try passkeys; WF_DEMO_PORT (4810), WF_DEMO_CONSOLE_PORT (4800), WF_DEMO_PG_HOST (PostgreSQL's TCP host).
  */
 const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
 const MARK = "throwaway database made by pnpm workspace:demo";
@@ -111,7 +111,9 @@ async function demo(name: string): Promise<void> {
     const consolePool = poolFor(logins(name).console, passwords.console);
     const agentPool = poolFor(logins(name).agent, passwords.agent);
 
-    const bind = platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
+    // WF_DEMO_PASSKEYS=1: both sites on http://localhost, the only local address a browser allows passkeys on (ADR-0054).
+    const bind = process.env.WF_DEMO_PASSKEYS === "1" ? { workspace: "localhost", console: "localhost" }
+      : platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
     // A key of its own, thrown away when the demo stops: never the real one.
     const keyDir = await mkdtemp(join(tmpdir(), "wf-demo-key-"));
     cleanups.push(() => rm(keyDir, { recursive: true, force: true }));

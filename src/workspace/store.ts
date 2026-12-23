@@ -17,9 +17,9 @@ export const newToken = () => randomBytes(32).toString("base64url");
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export type Department = { slug: string; name: string };
-export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[] };
+export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[]; /** set by the site: passkeys work at this address */ passkeys?: boolean };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
-export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number; help?: string; files?: number; to?: string };
+export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string; agent?: string; limit?: number; help?: string; files?: number; to?: string; rule?: string };
 export type LeftPerson = { id: string; name: string; email: string; status: string; count: number };
 export type Left = { person: { id: string; name: string; email: string; status: string }; count: number; shown: boolean; files: Array<{ kind: string; size: number; addedAt: string; id: string | null; name: string | null }> };
 export type ParcelStatus = "new" | "accepted" | "returned" | "withdrawn";
@@ -33,6 +33,10 @@ export type Activity = { at: string; action: string; title: string | null; file:
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
 export type StopStatus = { stopped: boolean; byOwner: boolean; byCompany: boolean; at: string | null; reason: string | null };
 export type Notice = { id: number; at: string; kind: string; text: string; department: string | null };
+export type Device = { id: string; name: string; added: string; lastUsed: string | null };
+export type StoredKey = { publicKey: string; handle: string };
+export type MyPasskeys = { email: string; name: string; handle: string; csrf: string; shared: boolean; enrolOnly: boolean; via: "password" | "passkey" | "code"; required: boolean; codesLeft: number; exclude: string[]; devices: Device[] };
+export type SigninRules = { rule: "either" | "admin_passkey" | "passkey_only"; adminsWithout: string[] };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
 export type MyFeedback = { id: number; date: string; rating: number; topic: string; text: string; withdrawn: boolean; question: string | null; answer: string | null; inReview: boolean };
@@ -88,6 +92,36 @@ export class WorkspaceStore {
   dismissNotice = (session: string, notice: number) => this.call<void>("ws_dismiss_notice", tokenHash(session), notice);
   listChanges = (session: string, before: number | null) => this.call<Change[]>("ws_list_changes", tokenHash(session), before);
   undo = (session: string, change: number) => this.call<string>("ws_undo", tokenHash(session), change);
+
+  // ---- passkeys, backup codes, sign-in rules (ADR-0054). Challenges and codes arrive hashed. ----
+  passkeyLoginStart = (challenge: string, browser: string) => this.call<void>("ws_passkey_login_start", tokenHash(challenge), tokenHash(browser));
+  passkeyLookup = (challenge: string, browser: string, credential: string) => this.call<StoredKey | null>("ws_passkey_lookup", tokenHash(challenge), tokenHash(browser), credential);
+  passkeySessionCreate = (challenge: string, browser: string, credential: string, counter: number, session: string, csrf: string, shared: boolean) =>
+    this.call<"ok" | "clone">("ws_passkey_session_create", tokenHash(challenge), tokenHash(browser), credential, counter, tokenHash(session), csrf, shared);
+  codeLogin = (company: string, email: string, codeHash: string, session: string, csrf: string, shared: boolean) =>
+    this.call<boolean>("ws_code_login", company, email, codeHash, tokenHash(session), csrf, shared);
+  invitePasskeys = (token: string) => this.call<{ required: boolean; devices: Device[] }>("ws_invite_passkeys", tokenHash(token));
+  inviteAcceptRemoving = (token: string, passwordHash: string, remove: string[]) => this.call<void>("ws_invite_accept_removing", tokenHash(token), passwordHash, remove);
+  sessionShare = (session: string) => this.call<void>("ws_session_share", tokenHash(session));
+  passkeyMine = (session: string) => this.call<MyPasskeys>("ws_passkey_mine", tokenHash(session));
+  passkeyMayAdd = (session: string) => this.call<void>("ws_passkey_may_add", tokenHash(session));
+  passkeyChallenge = (session: string, purpose: "register" | "fresh", challenge: string, action = "", target = "") =>
+    this.call<void>("ws_passkey_challenge", tokenHash(session), purpose, tokenHash(challenge), action, target);
+  passkeyTakeRegister = (session: string, challenge: string) => this.call<void>("ws_passkey_take_register", tokenHash(session), tokenHash(challenge));
+  passkeyAdd = (session: string, challenge: string, credential: string, publicKey: Buffer, counter: number, transports: string[], name: string) =>
+    this.call<string>("ws_passkey_add", tokenHash(session), tokenHash(challenge), credential, publicKey, counter, transports, name);
+  passkeyRemove = (session: string, id: string) => this.call<void>("ws_passkey_remove", tokenHash(session), id);
+  codesMake = (session: string, hashes: string[]) => this.call<void>("ws_codes_make", tokenHash(session), hashes);
+  passkeyConfirmKey = (session: string, challenge: string, credential: string) => this.call<StoredKey | null>("ws_passkey_confirm_key", tokenHash(session), tokenHash(challenge), credential);
+  passkeyConfirmed = (session: string, challenge: string, credential: string, counter: number, action: string, target: string) =>
+    this.call<"ok" | "clone">("ws_passkey_confirmed", tokenHash(session), tokenHash(challenge), credential, counter, action, target);
+  passwordConfirmed = (session: string, passwordHash: string, action: string, target: string, passkeysOff: boolean) =>
+    this.call<void>("ws_password_confirmed", tokenHash(session), passwordHash, action, target, passkeysOff);
+  passkeyLeave = (session: string) => this.call<void>("ws_passkey_leave", tokenHash(session));
+  passkeysOff = (session: string) => this.call<void>("ws_passkeys_off", tokenHash(session));
+  passkeyCounts = (session: string) => this.call<Record<string, number>>("ws_passkey_counts", tokenHash(session));
+  signinRules = (session: string) => this.call<SigninRules>("ws_signin_rules_get", tokenHash(session));
+  setSigninRules = (session: string, rule: string) => this.call<void>("ws_signin_rules_set", tokenHash(session), rule);
 
   // ---- files left behind (ADR-0051) ----
   leftList = (session: string) => this.call<LeftPerson[]>("ws_left", tokenHash(session));

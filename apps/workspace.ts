@@ -16,6 +16,8 @@ import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/
  *   WF_WORKSPACE_URL           the address people use, for invite links (default: the one it listens on)
  *   WF_WORKSPACE_ALLOWED_HOSTS extra host names it may be reached under, comma-separated
  *   WF_WORKSPACE_SECURE_COOKIES=1 behind TLS
+ *   WF_WORKSPACE_RP_ID         passkeys (ADR-0054): default the host name of WF_WORKSPACE_URL. Decide it
+ *                              before the first company joins: changing it makes every passkey useless
  *   WF_WORKSPACE_MASTER_KEY    the master key file for company files (default
  *                              ~/.workforce/workspace-master.key, made by `pnpm workspace:key create`);
  *                              the site does not start without it and never makes one
@@ -49,10 +51,16 @@ try {
 }
 const allowedHosts = (process.env.WF_WORKSPACE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const publicUrl = process.env.WF_WORKSPACE_URL;
-const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}) });
+const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
 const host = process.env.WF_WORKSPACE_HOST ?? (platform() === "linux" ? "127.78.0.1" : "127.0.0.1");
-const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" });
+const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" }).catch(async (err: Error) => {
+  console.error(`the workspace will not start: ${err.message}`);
+  await pool.end();
+  process.exit(2);
+});
 console.log(`workspace on http://${host}:${port}`);
+const keys = server.passkeyState();
+console.log(keys.on ? `passkeys: on, at ${keys.origin} (RP ID ${keys.rpId})` : `passkeys: off. ${keys.why}`);
 const stop = async () => {
   await server.close();
   await pool.end();

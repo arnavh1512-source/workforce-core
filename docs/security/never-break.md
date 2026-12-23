@@ -225,6 +225,25 @@ On 2026-12-23, 31 breaks were made one at a time (database rules, runtime, gatew
 | Alerts hold ids, never content, grouped and not raised twice | `wf._wh_alert` | `test/db/workspace-help.test.ts` |
 | An urgent message gets through the flood limits | `wf.ws_help_send` | same |
 
+## Passkeys and the fresh check (ADR-0054)
+On 2026-12-23, 39 breaks were made one at a time (database rules, signature checks, pages, the console); each was caught by a test. Some first went unnoticed because a second layer still refused or a test was missing; the tests were added, or both layers were broken together.
+| Rule | Enforced by | Test |
+|---|---|---|
+| A challenge is random, used up by the first answer, for one purpose and one browser or session, and gone after 5 minutes | `wf._ws_challenge_take`, `_ws_challenge_spend` | `apps/test/db/workspace-passkeys.test.ts`: "signing in with a passkey", "adding a passkey" |
+| Origin and RP ID are the configured ones; the person is verified; the user handle matches | `src/passkeys/ceremony.ts`, `config.ts` | same file; `console-passkeys.test.ts` |
+| Unknown, removed and disabled get the same answer | `wf.ws_passkey_lookup`, the dummy key in `ceremony.ts` | "every other lie", "a removed device" |
+| A counter that goes backwards is refused and the person warned | `wf._ws_counter_ok` | "a counter that goes backwards"; `passkeys-browser.test.ts`: "a copied device" |
+| A credential id is registered once across all companies | unique `wf.ws_passkeys.credential_id` | "refuses a lie at registration" |
+| Adding (after the first) and removing a passkey and making codes need a fresh check; the last way in cannot be removed | `wf.ws_passkey_add`, `ws_passkey_remove`, `ws_codes_make` | "later needs a fresh confirmation", "the company's sign-in rule" |
+| A backup code works once, and new codes end the old | `wf.ws_code_login`, `ws_codes_make` | "backup codes" |
+| A fresh check is for one action on one thing, once, for 5 minutes; a passkey holder cannot use the password | `wf._ws_fresh_use`, `ws_passkey_confirmed`, `ws_password_confirmed` | "the fresh check on big actions" |
+| Enforced, the listed company actions are refused without it (undo included) | the wrappers in migration 0046_passkeys | same |
+| Enforced, the listed owner actions are refused without it | `src/console/owner-signin.ts` with `wf.ws_owner_fresh_take` | `console-passkeys.test.ts`: "the owner's big actions" |
+| A sign-in rule cannot be tightened while an admin has no passkey; a covered password session can only add one | `wf.ws_signin_rules_set`, `wf._ws_me` | "the company's sign-in rule" |
+| A shared computer: 15 quiet minutes, and no passkey saved | `wf._ws_me_any`, `wf.ws_passkey_add` | "a shared computer" |
+| With two passkeys the console's password alone does not sign in | `domains/shopify-bi/src/console/server.ts` | `console-passkeys.test.ts` |
+| No challenge, credential id, code or handle in logs, history or notices | the functions write ids of people only | "what is written down" |
+
 ## Developer guardrails (coding agents working on this repository)
 | Rule | Enforced by | Test |
 |---|---|---|

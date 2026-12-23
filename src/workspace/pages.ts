@@ -1,7 +1,8 @@
 import { uploadForm } from "./agent-pages.ts";
+import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, agentCards, AGENT_STYLE } from "./key-agents.ts";
 import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
-import type { AgentCounts, Change, Department, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
+import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
 
 /** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
 export const STYLE = `${CSS}
@@ -11,7 +12,7 @@ export const STYLE = `${CSS}
 fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
 
 const PRODUCT = "Workforce";
-const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/account", "My account"], ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
+const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
 
 export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
 /** These are warnings; every other notice is news. */
@@ -45,21 +46,36 @@ export function stopPage(me: Me, s: StopStatus, notice?: Safe): Safe {
 
 const formField = (token: string) => html`<input type="hidden" name="form_token" value="${token}">`;
 
-export function loginPage(token: string, notice?: Safe): Safe {
-  return html`${notice ?? ""}<form method="post" action="/login">${formField(token)}
+const sharedBox = html`<label><input type="checkbox" name="shared" value="yes"> This is a shared computer</label>`;
+
+/** `passkeys`: they work at this address. `added`: the person has just set a password, so offer a passkey after it. */
+export function loginPage(token: string, notice?: Safe, passkeys = false, added = false): Safe {
+  const password = html`<form method="post" action="/login">${formField(token)}${added ? html`<input type="hidden" name="new" value="1">` : ""}
     <label>Company id <input type="text" name="company" autocomplete="organization" required maxlength="41"></label>
     <label>Email <input type="text" name="email" autocomplete="username" required maxlength="254"></label>
-    <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Sign in</button></form>`;
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}<button>Sign in</button></form>`;
+  if (!passkeys) return html`${notice ?? ""}${password}<p><a href="/login/code">Sign in with a backup code</a></p>`;
+  return html`${notice ?? ""}<form method="post" action="/login/passkey">
+    ${passkeyButton("get", "/login/passkey/options", "Use your fingerprint, face or PIN")}${sharedBox}</form>
+    <p>No sensor on this computer? Press the button and choose your phone: your browser shows a code to scan with a phone that is near.
+    Your fingerprint or face never leaves your device, and we never receive it.</p>
+    <details${added ? html` open` : ""}><summary>Use a password instead</summary>${password}</details>
+    <p><a href="/login/code">Sign in with a backup code</a></p>${PASSKEY_SCRIPT}`;
 }
 
-export function setPasswordPage(action: string, token: string, who: { companyName: string; company: string; email: string; purpose: string }, problem?: string): Safe {
+export function setPasswordPage(action: string, token: string, who: { companyName: string; company: string; email: string; purpose: string }, problem?: string, lost?: { required: boolean; devices: Device[] }): Safe {
   return html`${problem ? html`<p class="warn">${problem}</p>` : ""}
     <p>${who.purpose === "reset" ? "Choose a new password" : "Welcome. Choose your password"} for <strong>${who.email}</strong> at <strong>${who.companyName}</strong>.</p>
     <p>You sign in with the company id <code>${who.company}</code>, your email and this password.</p>
     <form method="post" action="${action}">${formField(token)}
       <label>New password (12 characters or more) <input type="password" name="password" autocomplete="new-password" required minlength="12"></label>
-      <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label><button>Save password</button></form>`;
+      <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label>${lost?.devices.length ? lostDevices(lost) : ""}<button>Save password</button></form>`;
 }
+
+const lostDevices = (lost: { required: boolean; devices: Device[] }): Safe =>
+  html`<fieldset><legend>Devices that can sign in as you</legend><p>Tick every device you no longer have. It is removed when you save.
+    ${lost.required ? html`Your company signs you in with a passkey, so all are ticked: untick only a device you still have.` : ""}</p>
+    ${lost.devices.map((d) => html`<label><input type="checkbox" name="remove" value="${d.id}" ${lost.required ? html`checked` : ""}> <bdi>${d.name}</bdi> (added ${d.added}${d.lastUsed ? `, last used ${d.lastUsed}` : ""})</label>`)}</fieldset>`;
 
 /** `waiting`: new parcels per department. The four key agents come first. `drop`: whether files can be added here. */
 export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false): Safe {
@@ -86,17 +102,17 @@ const boxes = (all: Department[], chosen: readonly string[]): Safe =>
   html`<fieldset><legend>Departments</legend>${all.map((d) => html`<label><input type="checkbox" name="department" value="${d.slug}" ${chosen.includes(d.slug) ? html`checked` : ""}> ${d.name}</label>`)}</fieldset>`;
 
 /** An admin's departments are all of the company's, so `me.departments` is the full list here. */
-export function peoplePage(me: Me, people: Person[], notice?: Safe): Safe {
+export function peoplePage(me: Me, people: Person[], notice?: Safe, devices?: Record<string, number>): Safe {
   const post = (p: Person, what: string, inner: Safe) => html`<form class="inline" method="post" action="/people/${p.id}/${what}">${csrfField(me.csrf)}${inner}</form>`;
   const rows = people.map((p) => [
     html`${p.name}<br>${p.email}${post(p, "rename", html`<br><input type="text" name="name" value="${p.name}" maxlength="100" required><button>Rename</button>`)}`,
-    html`${p.status}${p.isAdmin ? ", admin" : ""}`,
+    html`${p.status}${p.isAdmin ? ", admin" : ""}${devices ? html`<br><small>Devices: ${devices[p.id] ?? 0}</small>` : ""}`,
     post(p, "departments", html`${boxes(me.departments, p.departments)}<button>Save departments</button>`),
     html`${post(p, "admin", html`<input type="hidden" name="admin" value="${p.isAdmin ? "no" : "yes"}"><button>${p.isAdmin ? "Remove admin" : "Make admin"}</button>`)}
       ${p.status === "disabled" ? post(p, "enable", html`<button>Enable</button>`) : html`${post(p, "disable", html`<button>Disable</button>`)} ${post(p, "link", html`<button>${p.status === "invited" ? "New invite link" : "Password reset link"}</button>`)}`}`,
   ]);
   return html`${notice ?? ""}<p>There is no email sending: a link is shown to you once, and you pass it to the person yourself.</p>
-    <p><a href="/left">Files left behind in Inboxes</a></p>
+    <p><a href="/left">Files left behind in Inboxes</a>${me.passkeys ? html` · <a href="/sign-in-rules">Sign-in rules</a>` : ""}</p>
     ${table(["Person", "State", "Departments", "Actions"], rows)}
     <h2>Invite someone</h2><form method="post" action="/people/invite">${csrfField(me.csrf)}
       <label>Email <input type="text" name="email" required maxlength="254"></label>
@@ -124,13 +140,18 @@ const WHAT: Record<string, string> = {
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",
   help_file_sent: "Sent a file with a help message to the maker of the app", help_file_opened: "The app's owner opened a file sent with a help message", help_file_deleted: "A file sent with a help message was deleted",
+  signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
+  backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 };
+
+export const RULES: Record<string, string> = { either: "Passkey or password", admin_passkey: "Passkey only for admins", passkey_only: "Passkey only for everyone" };
 
 function words(s: State | null, names: Map<string, string>): string {
   if (!s) return "-";
   const out: string[] = [];
   if (s.status !== undefined) out.push(s.status);
+  if (s.rule !== undefined) out.push(RULES[s.rule] ?? s.rule);
   if (s.isAdmin !== undefined) out.push(s.isAdmin ? "admin" : "not admin");
   if (s.name !== undefined) out.push(`named ${s.name}`);
   if (s.departments !== undefined) out.push(`departments: ${s.departments.map((d) => names.get(d) ?? d).join(", ") || "none"}`);

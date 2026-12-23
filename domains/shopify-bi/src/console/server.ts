@@ -14,6 +14,9 @@ import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.t
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
 import { RefusalLog } from "../../../../src/console/refusals.ts";
+import { OwnerSignin, type SigninCtx } from "../../../../src/console/owner-signin.ts";
+import { passkeys as passkeysAt, type Passkeys } from "../../../../src/passkeys/config.ts";
+import { PASSKEY_SCRIPT_TAG } from "../../../../src/passkeys/script.ts";
 import { stopBanner, stopPages } from "../../../../src/console/stop-pages.ts";
 import type { ContactSecret } from "../../../../src/core/keyed-hash.ts";
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
@@ -48,6 +51,9 @@ export type ConsoleOptions = {
   customerKey?: ContactSecret | null;
   /** Extra host names the console may be reached under (review C3); the bound address and localhost are always allowed. */
   allowedHosts?: string[];
+  /** ADR-0054: the address the owner types (for passkeys) and, if not its host name, the RP ID. */
+  publicUrl?: string;
+  rpId?: string;
   limiter?: LoginLimiter;
   sessions?: Sessions;
   now?: () => Date;
@@ -116,12 +122,14 @@ export class ConsoleServer {
   readonly o: Required<Omit<ConsoleOptions, "now">> & { now: () => Date };
   readonly server: Server;
   private hosts = new Set<string>();
+  private passkeys: Passkeys = { on: false, why: "the console is not listening yet" };
+  private readonly signin: OwnerSignin;
   /** Refusals that need no sign-in: counted and summarised, not one audit row each (ADR-0045). */
   private readonly refusals: RefusalLog;
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
-    this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
+    this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], publicUrl: "", rpId: "", ...o };
     // ADR-0051: the stop switch is part of every console, whichever domains it hosts.
     this.o.pages = [stopPages(this.o.pool, { clients: () => this.o.clients.all().map((c) => c.id) }), ...this.o.pages];
     this.refusals = new RefusalLog((action, address, detail) => db.audit(this.o.pool, "-", action, address, detail), { now: () => this.o.now().getTime() });
@@ -129,6 +137,7 @@ export class ConsoleServer {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
     this.defineRoutes();
+    this.signin = this.ownerSignin();
     this.registerDomainPages();
   }
 
@@ -166,14 +175,44 @@ export class ConsoleServer {
       }
     }
   }
+  /** ADR-0054: passkeys, backup codes and the fresh check for the owner. */
+  private ownerSignin(): OwnerSignin {
+    return new OwnerSignin({
+      pool: this.o.pool,
+      operator: this.o.operator,
+      passkeys: () => this.passkeys,
+      secure: this.o.secureCookies,
+      limiter: this.o.limiter,
+      verifyPassword,
+      cookies,
+      route: (method, path, handler, auth) => this.route(method, path, (c) => handler(c as SigninCtx), auth),
+      page: (c, title, body, status) => this.page(c as Ctx, title, body, status),
+      send: (res, status, body, headers) => this.send(res, status, body, headers),
+      redirect: (res, to, headers) => this.redirect(res, to, headers),
+      form: (c) => this.form(c as Ctx),
+      begin: () => {
+        const s = this.o.sessions.create(this.o.operator.username);
+        return {
+          cookie: this.sessionCookie(s.id, 8 * 3600),
+          sessionId: s.id,
+          keep: async (c, how) => db.audit(this.o.pool, s.username, "login", c.req.socket.remoteAddress ?? "unknown", { with: how }),
+          drop: () => this.o.sessions.destroy(s.id),
+        };
+      },
+    });
+  }
+  /** Whether passkeys work at the console's address, and if not why. */
+  passkeyState(): Passkeys {
+    return this.passkeys;
+  }
   private get extraNav() {
-    return this.o.pages.flatMap((p) => p.nav);
+    return [...this.o.pages.flatMap((p) => p.nav), ["/devices", "Sign-in devices"] as const];
   }
 
   /** Listen on loopback unless told otherwise; a non-loopback bind must be explicit. */
   listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
     if (!isLoopback(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the console binds to a loopback address unless allowNonLoopback is set`);
-    return new Promise((resolve) =>
+    return new Promise((resolve, reject) =>
       this.server.listen(port, host, () => {
         const bound = (this.server.address() as { port: number }).port;
         // Review C3: the Host header must name this console, so a DNS-rebinding
@@ -181,6 +220,12 @@ export class ConsoleServer {
         const names = [host.includes(":") ? `[${host}]` : host, "localhost", ...this.o.allowedHosts];
         this.hosts = new Set(names.map((n) => `${n.toLowerCase()}:${bound}`));
         for (const n of this.o.allowedHosts) this.hosts.add(n.toLowerCase());
+        try {
+          this.passkeys = passkeysAt(this.o.publicUrl || `http://${names[0]}:${bound}`, this.o.rpId);
+        } catch (err) {
+          this.server.close();
+          return reject(err);
+        }
         resolve(bound);
       }),
     );
@@ -192,7 +237,9 @@ export class ConsoleServer {
 
   // ---- plumbing ------------------------------------------------------------------
   private send(res: ServerResponse, status: number, body: string, headers: Record<string, string | string[]> = {}): void {
-    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...headers });
+    // Only pages with a passkey button may run the one script.
+    const script = body.includes(PASSKEY_SCRIPT_TAG) ? { "Content-Security-Policy": `${SECURITY_HEADERS["Content-Security-Policy"]}; script-src 'self'; connect-src 'self'` } : {};
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...script, ...headers });
     res.end(body);
   }
   private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number } = {}): void {
@@ -260,7 +307,9 @@ export class ConsoleServer {
   }
   private async form(c: Ctx): Promise<Map<string, string[]> | null> {
     const f = await readForm(c.req);
-    return (await this.checkCsrf(c, first(f, "_csrf"))) ? f : null;
+    if (!(await this.checkCsrf(c, first(f, "_csrf")))) return null;
+    // ADR-0054: a big action may first ask "confirm it is you".
+    return (await this.signin.fresh(c, f)) ? f : null;
   }
   private op(c: Ctx): string {
     return c.session!.username;
@@ -299,9 +348,10 @@ export class ConsoleServer {
     // ---- login ----
     this.route("GET", /^\/login$/, async (c) => {
       const token = randomBytes(24).toString("base64url");
-      this.send(c.res, 200, layout("Log in", html`<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
+      const extra = this.signin.loginExtras();
+      this.send(c.res, 200, layout("Log in", html`${extra.before}<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
         <label>Username <input type="text" name="username" autocomplete="username" required></label>
-        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>`), {
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>${extra.after}`), {
         "Set-Cookie": `wfc_login=${token}; HttpOnly; SameSite=Strict; Path=/login; Max-Age=600${this.o.secureCookies ? "; Secure" : ""}`,
       });
     }, false);
@@ -321,6 +371,10 @@ export class ConsoleServer {
       if (!login.ok) {
         await this.refusals.record("login_failed", key, login.usernameMatched);
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
+      }
+      if (await this.signin.passkeyRequired()) {
+        await db.audit(this.o.pool, user, "login_needs_passkey", key);
+        return this.send(c.res, 401, layout("Log in", html`<p class="warn">A passkey is registered for this console, so the password alone no longer signs in. Use your passkey or a backup code.</p><p><a href="/login">Back</a></p>`));
       }
       const s = this.o.sessions.create(user);
       await db.audit(this.o.pool, user, "login", key);

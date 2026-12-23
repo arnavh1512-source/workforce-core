@@ -253,6 +253,17 @@ describe("every signed-in page and action, against other companies and other peo
     maker_quote: { path: `/maker/quote/${NONE}/accept`, adminOnly: true },
     maker_switch: { path: `/maker/a/${NONE}/switch`, adminOnly: true },
     maker_act: { path: `/maker/a/${NONE}/pause`, adminOnly: true },
+    // Passkeys (ADR-0054). This server's address is an IP, so they are off here; workspace-passkeys-http.test.ts has them on.
+    "GET ^\\/devices$": { path: "/devices" },
+    "GET ^\\/devices\\/first$": { path: "/devices/first" },
+    "GET ^\\/sign-in-rules$": { path: "/sign-in-rules" },
+    devices_add_start: { path: "/devices/add-start" },
+    devices_options: { path: "/devices/options" },
+    devices_add: { path: "/devices/add" },
+    devices_remove: { path: `/devices/${NONE}/remove` },
+    devices_codes: { path: "/devices/codes" },
+    devices_confirm: { path: "/devices/confirm/options" },
+    rules_set: { path: "/sign-in-rules", fields: [["rule", "passkey_only"]] },
   });
   const method = (k: string, path: string) => (k.startsWith("GET") || path === "/changes" || path === "/people" ? "GET" : "POST");
 

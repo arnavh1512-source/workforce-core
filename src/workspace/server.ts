@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
 import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile } from "../console/body.ts";
-import { html, maskPhones, type Safe } from "../console/html.ts";
+import { csrfField, html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
 import { helpRoutes } from "./help-routes.ts";
 import { safePage } from "../help/agent.ts";
@@ -10,6 +10,10 @@ import { fileRoutes } from "./file-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
+import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
+import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
+import { confirmFresh, passkeyRoutes, type PasskeySite } from "./passkey-routes.ts";
+import { confirmPage } from "./passkey-pages.ts";
 import { face, KEY_AGENTS } from "./key-agents.ts";
 import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
 import { AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
@@ -31,6 +35,8 @@ export type WorkspaceOptions = {
   /** How long a request may take to arrive, unless it is a signed-in person's upload. One minute. */
   arrivalMs?: number;
   secureCookies?: boolean;
+  /** ADR-0054: the passkey RP ID, if not the host name of `publicUrl`. */
+  rpId?: string;
   limiter?: AttemptLimiter;
   /** The master key file for company files (ADR-0043). Without it the site has no file pages. */
   masterKeyFile?: string;
@@ -47,6 +53,9 @@ const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
+/** Only the pages that use passkeys may run the one script and ask this site for options. */
+const WITH_SCRIPT = `${SECURITY_HEADERS["Content-Security-Policy"]}; script-src 'self'; connect-src 'self'`;
+
 const ACCOUNT_LIMIT = 5;
 const ADDRESS_LIMIT = 20;
 const MIN_PASSWORD = 12;
@@ -62,6 +71,12 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF156: [410, "Link not valid", "This link is unknown, already used, expired or replaced. Ask a company admin for a new one."],
   WF157: [409, "Cannot undo", "Nothing was changed: the person has changed since, or this change was already undone or has no undo."],
   WF158: [409, "Nothing done", "That is not possible as things stand now, or nothing would change. Reload the page."],
+  WF240: [400, "Try again", "That took too long or was already used. Go back and try again."],
+  WF241: [401, "Not accepted", "That was not accepted."],
+  WF242: [409, "Not added", "That device is already registered, or you have ten already."],
+  WF245: [403, "Confirm it is you", "Confirm it is you, then try again."],
+  WF247: [409, "Shared computer", "This is a shared computer: no passkey is saved here."],
+  WF249: [503, "Busy", "Too many sign-ins at once. Try again in a moment."],
   WF159: [409, "Not done", "The history cannot be changed."],
   WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
   WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
@@ -98,7 +113,7 @@ type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; f
 /** Reads the request's files one at a time, after checking the form token. */
 export type Receive = (onFile: (file: UploadedFile) => Promise<void>) => Promise<void>;
 /** `upload`: the form is multipart; a number: one file, and at most this many bytes; "many": up to 50 files. */
-type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | "many" | undefined };
+type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | "many" | undefined; /** also for a session that may only add a passkey */ anySession?: boolean };
 class Forged extends Error {}
 /** Bigger than 50 files of the largest size, so that one that is too big is refused alone. */
 const BATCH = { perFile: MAX_FILE_BYTES, total: MAX_BATCH_FILES * MAX_FILE_BYTES + 1024 * 1024, parts: 1000 };
@@ -117,6 +132,7 @@ export class WorkspaceServer {
   private readonly open: Array<{ method: string; path: RegExp; handler: (c: Ctx) => Promise<void> }> = [];
   private readonly signed: SignedRoute[] = [];
   private uploads = 0;
+  private passkeys: Passkeys = { on: false, why: "the site is not listening yet" };
 
   constructor(o: WorkspaceOptions) {
     this.o = o;
@@ -129,6 +145,8 @@ export class WorkspaceServer {
     // Only a signed-in person's upload gets this long: see `arrivalMs` in handle().
     this.server.requestTimeout = 15 * 60_000;
     this.publicRoutes();
+    const site = this.passkeySite();
+    passkeyRoutes(site);
     if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
     this.memberRoutes();
     feedbackRoutes({
@@ -155,7 +173,7 @@ export class WorkspaceServer {
   /** Loopback unless told otherwise, as the operator console does. */
   listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
     if (!isLoopback(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the workspace binds to a loopback address unless allowNonLoopback is set`);
-    return new Promise((resolve) =>
+    return new Promise((resolve, reject) =>
       this.server.listen(port, host, () => {
         const bound = (this.server.address() as { port: number }).port;
         const name = host.includes(":") ? `[${host}]` : host;
@@ -163,9 +181,20 @@ export class WorkspaceServer {
         this.hosts = new Set([name, "localhost", ...allowed].map((n) => `${n.toLowerCase()}:${bound}`));
         for (const n of allowed) this.hosts.add(n.toLowerCase());
         this.base = (this.o.publicUrl ?? `http://${name}:${bound}`).replace(/\/+$/, "");
+        try {
+          this.passkeys = passkeysAt(this.base, this.o.rpId);
+        } catch (err) {
+          this.server.close();
+          return reject(err);
+        }
         resolve(bound);
       }),
     );
+  }
+
+  /** Whether passkeys work at this site's address, and if not why (for the owner; staff see nothing). */
+  passkeyState(): Passkeys {
+    return this.passkeys;
   }
 
   close(): Promise<void> {
@@ -177,7 +206,8 @@ export class WorkspaceServer {
 
   // ---- plumbing ------------------------------------------------------------------
   private send(res: ServerResponse, status: number, body: string, headers: Record<string, string | string[]> = {}): void {
-    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...headers });
+    const script = body.includes(PASSKEY_SCRIPT_TAG) ? { "Content-Security-Policy": WITH_SCRIPT } : {};
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...script, ...headers });
     res.end(body);
   }
   private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
@@ -198,8 +228,9 @@ export class WorkspaceServer {
     const help = await this.store.helpStatus(c.session);
     this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }));
   }
-  private cookie(name: string, value: string, maxAge: number): string {
-    return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+  /** maxAge null: gone when the browser closes (a shared computer). */
+  private cookie(name: string, value: string, maxAge: number | null): string {
+    return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/${maxAge === null ? "" : `; Max-Age=${maxAge}`}${this.o.secureCookies ? "; Secure" : ""}`;
   }
   private sameOrigin(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
@@ -247,13 +278,15 @@ export class WorkspaceServer {
       if (!session) return signIn();
       if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
       try {
-        const me = await this.store.me(session);
+        const me: Me = r.anySession ? await this.anyMe(session) : await this.store.me(session);
+        me.passkeys = this.passkeys.on;
         const ctx: SignedCtx = { req, res, url, params: m.slice(1), me, session, form: new Map() };
         const forged = () => this.plain(res, 403, "Forbidden", "The form token is missing or wrong. Reload the page and try again.");
         if (req.method !== "POST") return await r.handler(ctx);
         if (r.upload === undefined) {
           ctx.form = await readForm(req);
-          return same(first(ctx.form, "_csrf"), me.csrf) ? await r.handler(ctx) : forged();
+          if (!same(first(ctx.form, "_csrf"), me.csrf)) return forged();
+          return await this.withFresh(ctx, r);
         }
         if (this.uploads >= UPLOADS_AT_ONCE) return this.plain(res, 503, "Busy", "Too many uploads at once. Try again in a moment.", { "Retry-After": "5" });
         this.uploads++;
@@ -293,11 +326,68 @@ export class WorkspaceServer {
           this.uploads--;
         }
       } catch (err) {
-        if ((err as { code?: string }).code === "WF150") return signIn();
+        const code = (err as { code?: string }).code;
+        if (code === "WF150") return signIn();
+        if (code === "WF243") return req.method === "GET" ? this.redirect(res, "/devices/first") : this.plain(res, 403, "Add a passkey", "Add a passkey before anything else.");
         throw err;
       }
     }
     this.plain(res, 404, "Not found", "No such page.");
+  }
+
+  // ---- passkeys and the fresh check (ADR-0054) ---------------------------------------
+  /** A session that may only add a passkey has no ws_me; its own function says who and which form token. */
+  private async anyMe(session: string): Promise<Me> {
+    const mine = await this.store.passkeyMine(session);
+    return { userId: "", company: "", companyName: "", email: mine.email, name: mine.name, isAdmin: false, csrf: mine.csrf, departments: [] };
+  }
+  private passkeySite(): PasskeySite {
+    return {
+      store: this.store,
+      limiter: this.limiter,
+      passwords: this.o.passwords,
+      passkeys: () => this.passkeys,
+      run: (job) => this.gate.run(job),
+      open: (method, path, handler) => this.open.push({ method, path, handler }),
+      signed: (method, path, handler, anySession) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], ...(anySession ? { anySession } : {}) }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      bare: (c, title, body, status = 200) => this.send(c.res, status, view.signedOut(title, html`${body}<form method="post" action="/logout">${csrfField(c.me.csrf)}<button>Sign out</button></form>`)),
+      formPage: (res, status, title, body) => this.formPage(res, status, title, body),
+      openForm: (c) => this.openForm(c),
+      send: (res, status, type, body, headers = {}) => {
+        res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type, ...headers });
+        res.end(body);
+      },
+      redirect: (res, to, headers) => this.redirect(res, to, headers),
+      plain: (res, status, title, text, headers) => this.plain(res, status, title, text, headers),
+      cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
+      cookies,
+    };
+  }
+  /**
+   * A submitted form, with the confirmation it may carry. If the database then asks for one
+   * (WF245 names the action and the thing), the person is shown "Confirm it is you", which
+   * sends the same form again.
+   */
+  private async withFresh(c: SignedCtx, r: SignedRoute): Promise<void> {
+    // The script's request for options sends these fields too, with the answer still empty.
+    const confirming = !!first(c.form, "fresh_response") || c.form.has("fresh_password");
+    const ask = async (action: string, target: string, problem?: string) => {
+      const keep = [...c.form].filter(([k]) => k !== "_csrf" && !k.startsWith("fresh_")).flatMap(([k, vs]) => vs.map((v) => [k, v] as [string, string]));
+      const byPasskey = this.passkeys.on && (await this.store.passkeyMine(c.session)).exclude.length > 0;
+      await this.show(c, "Confirm it is you", confirmPage(c.me, c.url.pathname, action, target, keep, byPasskey, problem), 403);
+    };
+    if (confirming && !(await confirmFresh(this.passkeySite(), c))) {
+      return ask(first(c.form, "fresh_action") ?? "", first(c.form, "fresh_target") ?? "", "That did not confirm it is you. Try again.");
+    }
+    try {
+      await r.handler(c);
+    } catch (err) {
+      const e = err as { code?: string; detail?: string };
+      if (e.code !== "WF245" || c.res.headersSent) throw err;
+      const [action = "", target = ""] = (e.detail ?? "").split(" ");
+      await ask(action, target);
+    }
   }
 
   // ---- before sign-in ------------------------------------------------------------
@@ -326,15 +416,17 @@ export class WorkspaceServer {
       });
     }
     on("GET", /^\/login$/, async (c) => {
-      const done = c.url.searchParams.has("set") ? html`<p class="ok">Your password is saved. Sign in with it.</p>` : undefined;
-      this.formPage(c.res, 200, "Sign in", (t) => view.loginPage(t, done));
+      const set = c.url.searchParams.has("set");
+      const done = set ? html`<p class="ok">Your password is saved. Sign in with it.</p>` : undefined;
+      this.formPage(c.res, 200, "Sign in", (t) => view.loginPage(t, done, this.passkeys.on, set));
     });
     on("POST", /^\/login$/, (c) => this.login(c));
 
     const link = /^\/invite\/([A-Za-z0-9_-]{43})$/;
     on("GET", link, async (c) => {
       const who = await this.store.invitePeek(c.params[0]!);
-      this.formPage(c.res, 200, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who));
+      const lost = who.purpose === "reset" ? await this.store.invitePasskeys(c.params[0]!) : undefined;
+      this.formPage(c.res, 200, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, undefined, lost));
     });
     on("POST", link, async (c) => {
       const f = await this.openForm(c);
@@ -342,9 +434,14 @@ export class WorkspaceServer {
       const who = await this.store.invitePeek(c.params[0]!); // a dead link costs no password hashing
       const password = first(f, "password") ?? "";
       const problem = this.passwordProblem(password, first(f, "again") ?? "");
-      if (problem) return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem));
+      if (problem) {
+        const lost = who.purpose === "reset" ? await this.store.invitePasskeys(c.params[0]!) : undefined;
+        return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem, lost));
+      }
       const hash = await this.gate.run(() => this.o.passwords.hash(password));
-      await this.store.inviteAccept(c.params[0]!, hash);
+      const remove = (f.get("remove") ?? []).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id));
+      if (remove.length) await this.store.inviteAcceptRemoving(c.params[0]!, hash, remove);
+      else await this.store.inviteAccept(c.params[0]!, hash);
       this.redirect(c.res, "/login?set=1", { "Set-Cookie": this.cookie("wfw_form", "", 0) });
     });
   }
@@ -372,6 +469,8 @@ export class WorkspaceServer {
     this.dummy ??= this.o.passwords.hash(newToken());
     const dummy = await this.dummy;
     const session = newToken();
+    const shared = first(f, "shared") === "yes";
+    let needsPasskey = false as boolean;
     const signedIn = await this.gate.run(async () => {
       const found = await this.store.loginLookup(clean(company), clean(email));
       // The check always runs, against a stand-in when there is nobody, so the time taken says nothing.
@@ -379,9 +478,12 @@ export class WorkspaceServer {
       if (!matches || !found.userId || !found.passwordHash || password.length > MAX_PASSWORD) return false;
       try {
         await this.store.sessionCreate(found.userId, found.passwordHash, session, newToken());
+        if (shared) await this.store.sessionShare(session);
+        if (!this.passkeys.on) await this.store.passkeysOff(session);
         return true;
       } catch (err) {
         if ((err as { code?: string }).code === "WF150") return false; // disabled or changed while we looked
+        if ((err as { code?: string }).code === "WF246") return (needsPasskey = true); // said only after the right password
         throw err;
       }
     });
@@ -391,7 +493,9 @@ export class WorkspaceServer {
     }
     this.limiter.forget(account);
     this.limiter.giveBack(address);
-    this.redirect(c.res, "/", { "Set-Cookie": [this.cookie("wfw_session", session, 8 * 3600), this.cookie("wfw_form", "", 0)] });
+    if (needsPasskey) return this.formPage(c.res, 403, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Your company signs you in with your fingerprint, face or PIN, not with a password. Use the button, or a backup code.</p>`, this.passkeys.on));
+    const offer = this.passkeys.on && !shared && first(f, "new") === "1";
+    this.redirect(c.res, offer ? "/devices?offer=1" : "/", { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
   }
 
   private filePages(files: WorkspaceFiles): void {
@@ -433,10 +537,10 @@ export class WorkspaceServer {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
       await this.show(c, "My account", view.accountPage(c.me, done));
     });
-    on("POST", /^\/logout$/, async (c) => {
-      await this.store.sessionEnd(c.session);
+    this.signed.push({ method: "POST", path: /^\/logout$/, anySession: true, handler: async (c) => {
+      await this.store.passkeyLeave(c.session);
       this.redirect(c.res, "/login", { "Set-Cookie": gone() });
-    });
+    } });
     on("POST", /^\/account\/sign-out-everywhere$/, async (c) => {
       await this.store.sessionEndAll(c.session);
       this.redirect(c.res, "/login", { "Set-Cookie": gone() });
@@ -457,7 +561,8 @@ export class WorkspaceServer {
       this.redirect(c.res, "/account?changed=1");
     });
 
-    const people = async (c: SignedCtx, notice?: Safe) => await this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice));
+    const people = async (c: SignedCtx, notice?: Safe) =>
+      await this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice, this.passkeys.on ? await this.store.passkeyCounts(c.session) : undefined));
     on("GET", /^\/people$/, (c) => people(c));
     on("POST", /^\/people\/invite$/, async (c) => {
       const invite = newToken();

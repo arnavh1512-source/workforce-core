@@ -25,6 +25,9 @@ import { sweepHelp } from "../src/help/owner.ts";
  *                             a non-loopback address needs WF_CONSOLE_ALLOW_NON_LOOPBACK=1
  *   WF_CONSOLE_ALLOWED_HOSTS  extra host names the console may be reached under, comma-separated
  *   WF_CONSOLE_CLIENTS_DIR    client registry folder (default ~/.workforce/clients)
+ *   WF_CONSOLE_URL            the address you type, for passkeys (ADR-0054): http://localhost:4800 (with
+ *                             WF_CONSOLE_HOST=127.0.0.1) or your own https address. WF_CONSOLE_RP_ID
+ *                             only if passkeys should belong to a parent domain of it
  *   WF_WORKSPACE_URL          address of the company site, for invite links on the Companies pages (ADR-0042)
  *   WF_BI_CUSTOMER_KEY        key for customer references in uploaded exports (`openssl rand -hex 32`);
  *                             without it an export with customer ids is refused (ADR-0045)
@@ -52,13 +55,15 @@ const clients = await ClientRegistry.load(clientsDir);
 const host = await buildHost(pool, clients);
 const testRunner = new TestRunner({ pool, host, clients });
 const allowedHosts = (process.env.WF_CONSOLE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1", customerKey: customerKeyFromEnv(), pages: domainPages(pool, { clients: () => clients.all().map((c) => c.id), ...(process.env.WF_WORKSPACE_URL ? { workspaceUrl: process.env.WF_WORKSPACE_URL } : {}) }) });
+const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1", customerKey: customerKeyFromEnv(), ...(process.env.WF_CONSOLE_URL ? { publicUrl: process.env.WF_CONSOLE_URL } : {}), ...(process.env.WF_CONSOLE_RP_ID ? { rpId: process.env.WF_CONSOLE_RP_ID } : {}), pages: domainPages(pool, { clients: () => clients.all().map((c) => c.id), ...(process.env.WF_WORKSPACE_URL ? { workspaceUrl: process.env.WF_WORKSPACE_URL } : {}) }) });
 const defaultHost = platform() === "linux" ? "127.77.0.1" : "127.0.0.1";
 if (!process.env.WF_CONSOLE_HOST && defaultHost === "127.0.0.1") {
   console.warn("warning: on this system the console shares 127.0.0.1 with other local programs, which can set cookies for it. See ADR-0025 (residual risks).");
 }
 const bindHost = process.env.WF_CONSOLE_HOST ?? defaultHost;
 const port = await server.listen(Number(process.env.WF_CONSOLE_PORT ?? 4800), bindHost, { allowNonLoopback: process.env.WF_CONSOLE_ALLOW_NON_LOOPBACK === "1" });
+const keys = server.passkeyState();
+console.log(keys.on ? `passkeys: on, at ${keys.origin} (RP ID ${keys.rpId})` : `passkeys: off. ${keys.why}`);
 const resumed = await testRunner.resume();
 console.log(`operator console on http://${bindHost}:${port} (${clients.all().length} clients${resumed.length ? `; resumed ${resumed.length} unfinished test runs` : ""})`);
 // The Help Agent's watch (ADR-0053): stopped agents, failures, caps, and attachments past their 30 days.

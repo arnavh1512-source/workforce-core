@@ -36,7 +36,8 @@ On macOS or Windows both sites use `127.0.0.1` with different ports.
 | `WF_WORKSPACE_ALLOW_NON_LOOPBACK` | off | `1` to listen beyond this machine (put TLS in front) |
 | `WF_WORKSPACE_SECURE_COOKIES` | off | `1` behind TLS |
 | `WF_WORKSPACE_ALLOWED_HOSTS` | none | Extra host names it answers to |
-| `WF_WORKSPACE_URL` | the listening address | Address written into invite links; set it for the console too |
+| `WF_WORKSPACE_URL` | the listening address | Address written into invite links; set it for the console too. Passkeys belong to it |
+| `WF_WORKSPACE_RP_ID` | its host name | Passkeys: only to share them with a parent domain. See [passkeys.md](passkeys.md) |
 
 ## Files
 Open a department from the home page to see its files.

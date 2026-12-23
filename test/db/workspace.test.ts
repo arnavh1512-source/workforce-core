@@ -134,21 +134,42 @@ const SIGNED: Record<string, Signed> = {
   ws_help_thread: { args: () => [bHelp], cross: () => [bHelp] },
   ws_help_status: { args: () => [] },
   ws_help_site_error: { args: () => ["0a1b2c3d"] },
+  // 0046: passkeys, backup codes, sign-in rules; their own rules are in workspace-passkeys.test.ts.
+  ws_session_share: { args: () => [] },
+  ws_passkey_mine: { args: () => [] },
+  ws_passkey_may_add: { args: () => [] },
+  ws_passkey_challenge: { args: () => ["fresh", newHash(), "stop", ""] },
+  ws_passkey_take_register: { args: () => [newHash()] },
+  ws_passkey_add: { args: () => [newHash(), "c".repeat(20), Buffer.alloc(40), 0, [], "Phone"] },
+  ws_passkey_remove: { args: () => [bKey], cross: () => [bKey] },
+  ws_codes_make: { args: () => [Array.from({ length: 10 }, newHash)] },
+  ws_passkey_confirm_key: { args: () => [newHash(), "c".repeat(20)] },
+  ws_passkey_confirmed: { args: () => [newHash(), "c".repeat(20), 1, "stop", ""] },
+  ws_password_confirmed: { args: () => [X().pw, "stop", "", false] },
+  ws_passkey_leave: { args: () => [] },
+  ws_passkeys_off: { args: () => [] },
+  ws_passkey_counts: { args: () => [], adminOnly: true },
+  ws_signin_rules_get: { args: () => [], adminOnly: true },
+  ws_signin_rules_set: { args: () => ["passkey_only"], adminOnly: true },
 };
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
-const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
+const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept",
+  "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing"];
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals",
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
   "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
   "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",
   "ws_owner_maker_waive", "ws_owner_maker_unwaive", "ws_owner_maker_build", "ws_owner_maker_check", "ws_owner_maker_approve", "ws_owner_maker_overview",
   "ws_owner_help_box", "ws_owner_help_thread", "ws_owner_help_reply", "ws_owner_help_take_back", "ws_owner_help_state", "ws_owner_help_known", "ws_owner_help_unknown",
-  "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages"];
+  "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages",
+  "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
+  "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take"];
 let bFeedback: number;
+let bKey: string;
 let bChange: number;
 let bNotice: number;
 const bFile = { id: "", change: 0 };
@@ -174,6 +195,7 @@ beforeAll(async () => {
   bMade.agent = (await made.build(paid.id)).agent;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
+  bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
 });
 
 describe("which role can call what", () => {
