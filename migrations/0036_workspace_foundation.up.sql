@@ -707,7 +707,7 @@ BEGIN
   SELECT p_company, d.slug, d.name, d.position FROM (VALUES
     ('hr', 'HR', 1), ('finance', 'Finance', 2), ('sales', 'Sales', 3), ('customer_support', 'Customer support', 4), ('legal', 'Legal/Compliance', 5),
     ('it', 'IT', 6), ('procurement', 'Procurement', 7), ('marketing', 'Marketing', 8), ('invoices', 'Invoices', 9), ('reports', 'Reports', 10),
-    ('front_desk', 'Front desk', 11)) AS d(slug, name, position);
+    ('front_desk', 'Front desk', 11), ('inventory', 'Inventory', 12), ('operations', 'Operations', 13)) AS d(slug, name, position);
   PERFORM wf._ws_event(p_company, NULL, p_operator, 'company_created', NULL);
   PERFORM wf._ws_audit('workspace_company_created', p_company, jsonb_build_object('operator', p_operator));
 END $$;

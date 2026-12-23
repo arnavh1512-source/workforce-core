@@ -15,6 +15,8 @@ const SAMPLES: Record<string, Array<[name: string, content: string | Buffer]>> =
   invoices: [["Invoice register.csv", "number,amount\nDEMO-001,1500\n"]],
   reports: [["Weekly summary.txt", "A made-up summary of the week.\n"]],
   front_desk: [["Visitor log.csv", "name,time\nDemo visitor,10:30\n"]],
+  inventory: [["Stock count.csv", "item,shelf,system\nDemo soap,18,20\nDemo towel,40,40\n"]],
+  operations: [["Opening checklist.txt", "Lights on. Card machine tested. Float counted. (Made-up demo text.)\n"]],
 };
 
 export async function seedDemoFiles(files: WorkspaceFiles, session: string): Promise<number> {

@@ -176,8 +176,8 @@ describe("the session token is the only proof of who is asking", () => {
 describe("departments", () => {
   const slugs = async (w: Who) => (await api.member("ws_me", w.token)).departments.map((d: { slug: string }) => d.slug);
 
-  it("each company is seeded with the eleven departments", async () => {
-    expect(await slugs(a)).toEqual(["hr", "finance", "sales", "customer_support", "legal", "it", "procurement", "marketing", "invoices", "reports", "front_desk"]);
+  it("each company is seeded with its thirteen departments", async () => {
+    expect(await slugs(a)).toEqual(["hr", "finance", "sales", "customer_support", "legal", "it", "procurement", "marketing", "invoices", "reports", "front_desk", "inventory", "operations"]);
   });
 
   it("a person sees only their own; another department is not found; an admin sees all of their company only", async () => {
@@ -632,7 +632,7 @@ describe("the operator", () => {
   it("gets counts and its own invites, never the company's people, departments or history", async () => {
     const list = await api.owner("ws_owner_companies");
     const acme = list.find((c: { id: string }) => c.id === "acme");
-    expect(acme).toMatchObject({ name: "Company acme", departments: 11, admins: 1, disabled: false });
+    expect(acme).toMatchObject({ name: "Company acme", departments: 13, admins: 1, disabled: false });
     expect(acme.active).toBeGreaterThan(2);
     expect(acme.invitedAdmins).toEqual([{ email: "boss@acme.test", name: "Boss", status: "active" }]);
     const text = JSON.stringify(list);
