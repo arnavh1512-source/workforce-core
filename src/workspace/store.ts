@@ -17,7 +17,16 @@ export const tokenHash = (token: string) => createHash("sha256").update(token).d
 export type Department = { slug: string; name: string };
 export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[] };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
-export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; reason?: string; kind?: string };
+export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string };
+export type ParcelStatus = "new" | "accepted" | "returned" | "withdrawn";
+type ParcelFacts = { id: string; kind: "file" | "request"; title: string; note: string; sender: string; sentAt: string; status: ParcelStatus; decidedBy: string | null; decidedAt: string | null; reason: string | null; answer: string | null };
+export type ParcelRow = ParcelFacts & { from: string; to: string };
+export type ParcelStep = { id: number; at: string; action: string; by: string; note: string | null; undoes: number | null; undoneBy: number | null };
+/** `receiver` and `isSender`: which side the person is on. `copy` (the accepted file) is for the receiving side only. */
+export type Parcel = ParcelFacts & { from: Department; to: Department; file: { name: string; kind: string; size: number } | null; receiver: boolean; isSender: boolean; copy: string | null; history: ParcelStep[] };
+export type Courier = { department: Department; parcels: ParcelRow[]; more: boolean };
+export type Activity = { at: string; action: string; title: string; file: string | null; parcel: string | null; by: string };
+export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
 export type Notice = { id: number; at: string; kind: string; text: string };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
@@ -60,6 +69,19 @@ export class WorkspaceStore {
   dismissNotice = (session: string, notice: number) => this.call<void>("ws_dismiss_notice", tokenHash(session), notice);
   listChanges = (session: string, before: number | null) => this.call<Change[]>("ws_list_changes", tokenHash(session), before);
   undo = (session: string, change: number) => this.call<string>("ws_undo", tokenHash(session), change);
+
+  // ---- department dashboards and the Courier (ADR-0047) ----
+  dashboard = (session: string, department: string) => this.call<Dashboard>("ws_dashboard", tokenHash(session), department);
+  parcelCounts = (session: string) => this.call<Record<string, number>>("ws_parcel_counts", tokenHash(session));
+  courier = (session: string, department: string, box: "inbox" | "sent", before: string | null = null) => this.call<Courier>("ws_courier", tokenHash(session), department, box, before);
+  parcelTargets = (session: string, from: string) => this.call<{ department: Department; targets: Department[] }>("ws_parcel_targets", tokenHash(session), from);
+  parcel = (session: string, parcel: string) => this.call<Parcel>("ws_parcel", tokenHash(session), parcel);
+  sendFile = (session: string, file: string, to: string, note: string) => this.call<string>("ws_parcel_send_file", tokenHash(session), file, to, note);
+  sendRequest = (session: string, from: string, to: string, title: string, note: string) => this.call<string>("ws_parcel_send_request", tokenHash(session), from, to, title, note);
+  acceptParcel = (session: string, parcel: string, answer: string | null) => this.call<{ file: string | null }>("ws_parcel_accept", tokenHash(session), parcel, answer);
+  returnParcel = (session: string, parcel: string, reason: string) => this.call<void>("ws_parcel_return", tokenHash(session), parcel, reason);
+  withdrawParcel = (session: string, parcel: string) => this.call<void>("ws_parcel_withdraw", tokenHash(session), parcel);
+  undoParcel = (session: string, change: number) => this.call<string>("ws_parcel_undo", tokenHash(session), change);
 }
 
 /**

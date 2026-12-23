@@ -70,10 +70,15 @@ export class WorkspaceFiles {
   }
 
   /** The content in the clear. For an admin from outside the department the database records this. */
-  async open(session: string, file: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
+  open = (session: string, file: string) => this.opened("ws_file_content", session, file);
+
+  /** A parcel's snapshot in the clear, for the receiving department only (ADR-0047). */
+  openParcel = (session: string, parcel: string) => this.opened("ws_parcel_content", session, parcel);
+
+  private async opened(fn: "ws_file_content" | "ws_parcel_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
     const r = (
       await this.pool.query<{ company: string; blob_id: string; key_version: number; wrapped: Buffer; master_version: number; nonce: Buffer; content: Buffer; name: string; kind: Kind }>(
-        `SELECT * FROM wf.ws_file_content($1, $2)`, [tokenHash(session), file])
+        `SELECT * FROM wf.${fn}($1, $2)`, [tokenHash(session), id])
     ).rows[0]!;
     const key = unwrapDataKey(readKeyRing(this.keyFile), r.company, r.wrapped, r.master_version);
     return { name: r.name, kind: r.kind, data: openBlob(key, r.company, r.blob_id, r.key_version, r.nonce, r.content) };
