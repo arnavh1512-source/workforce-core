@@ -15,7 +15,7 @@ export function createRig(camera) {
     size(w, h, head) { W = w; H = h; top = head; },
     /** pts: [x,y,z] that must all be in the picture, below the header. */
     fit(pts, rows, zoomOut = 0) {
-      const pitch = Math.min(0.95, 0.52 + Math.max(0, rows - 1) * 0.07 + (W / H < 1 ? 0.16 : 0)), l = liftFor(pitch);
+      const pitch = Math.min(1.04, 0.52 + Math.max(0, rows - 1) * 0.11 + (W / H < 1 ? 0.16 : 0)), l = liftFor(pitch);
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
       const s = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, d: 30, pitch, yaw: 0 };
       const room = rows < 3 ? Math.max(top, H * 0.2) : top;

@@ -15,7 +15,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   const R = (a, b) => a + random() * (b - a), pick = (l) => l[(random() * l.length) | 0];
   const companies = [], letters = new Map(), improvements = new Map(), payments = [];
   const world = { L: null, rows: 1, shift: 0, spots: [], clock: 0 };
-  let serial = 0, made = 0, live = false, nextDemo = 14, demoAt = 0;
+  let again = 2, serial = 0, made = 0, live = false, nextDemo = 14, demoAt = 0;
   const health = { stuck: [], delivered: new Map(), errors: 0 };
 
   // ---- walking ---------------------------------------------------------------------------------------------------
@@ -94,13 +94,16 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   function door(c) { return { x: c.x, z: c.z + c.front * HOUSE + 1.4 }; }
   function goPlay(a) {
     if (a.hidden) return;
-    a.file = false; const s = spotFor(); a.spot = null;
+    a.file = false;
+    // with many companies only some carriers stay outside; the others go home until they are called
+    if (out() > CAP() && !a.letter) { const d = door(a.company); travel(a, d.x, d.z, (b) => { vanish(b); b.state = 'idle'; }); to(a, 'goingIn'); return; }
+    const s = spotFor(); a.spot = null;
     if (s) { travel(a, s.x, s.lane.z, (b) => { b.x = s.x; b.z = s.z; b.ry = s.ry; to(b, 'play'); b.stay = R(14, 30); }, { mode: a.state === 'play' || a.state === 'wander' ? 'walk' : 'run' }); s.by = a; a.spot = s; to(a, 'toPlay'); }
     else { const L = world.L; travel(a, R(-L.roam, L.roam), L.front + R(-0.5, 2.5), (b) => { to(b, 'wander'); b.stay = R(2, 6); b.pose = pick(['idle', 'talk', 'wave', 'think', 'dance']); }, { mode: 'walk' }); to(a, 'toPlay'); }
   }
   function comeOut(a, c, then) { a.hidden = false; const d = door(c); a.x = d.x + R(-1.2, 1.2); a.z = d.z; a.y = 0; a.ry = 0; a.path = a.fly = null; to(a, 'hello'); body(a); hooks.burst(a.x, 0.3, a.z, 'dust'); a.then = then; }
   function placeAll() {
-    const L = world.L; world.rows = Math.max(1, Math.ceil(companies.length / L.cols));
+    const L = world.L; L.cols = L.colsFor(companies.length); world.rows = Math.max(1, Math.ceil(companies.length / L.cols));
     companies.forEach((c, i) => hooks.plot(c, i));
   }
   function addCompany({ id, name, color, agents = 2, paid = false }, quiet) {
@@ -109,7 +112,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
     const c = { id, name, color: color || PALETTE[(made) % PALETTE.length], paid: !!paid, plan: clamp(agents | 0, 1, 3), fee: feeFor(clamp(agents | 0, 1, 3)), agents: [], x: 0, z: 0, front: 3 };
     for (let i = 0; i < c.plan; i++) c.agents.push(actor(carrierSpec(made * 3 + i, c.color), { company: c, id: c.id + ':' + i, hidden: true }));
     made++; companies.push(c); placeAll(); hooks.built(c, quiet);
-    if (!quiet) { c.agents.forEach((a, i) => { if (out() < CAP() || i === 0) { a.wait = 0.9 + i * 0.35; a.hidden = false; to(a, 'arriving'); } }); }
+    if (!quiet) { c.agents.forEach((a, i) => { if (out() < CAP()) { a.wait = 0.9 + i * 0.35; a.hidden = false; to(a, 'arriving'); } }); }
     hooks.changed(); return id;
   }
   function removeCompany(id) {
@@ -154,7 +157,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
   function dispatch() {
     for (const l of letters.values()) {
       if (l.status !== 'arrived') continue; const c = byId(l.company); if (!c) continue;
-      const a = c.agents.find((x) => !x.letter && x.state !== 'arriving' && x.state !== 'hello'); if (!a) continue;
+      const a = c.agents.find((x) => !x.letter && x.person && x.state !== 'arriving' && x.state !== 'hello') || c.agents.find((x) => !x.letter && !x.person && x.state !== 'arriving'); if (!a) continue;
       a.letter = l; l.status = 'carried';
       if (!a.person) { comeOut(a, c, call); } else call(a);
     }
@@ -296,6 +299,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
       world.clock += dt;
       if (demo && !live) { nextDemo -= dt; if (nextDemo <= 0) nextDemo = demoStep(); }
       dispatch();
+      if ((again -= dt) <= 0) { again = 2.5; const c = companies.find((x) => x.agents.some((a) => a.hidden && !a.letter && a.state !== 'arriving')); if (c && out() < CAP()) { const a = c.agents.find((x) => x.hidden && !x.letter && x.state !== 'arriving'); comeOut(a, c, goPlay); } }
       const all = [...companies.flatMap((c) => c.agents), cast.fumi, cast.tam, cast.bruno, cast.kin];
       for (const a of all) {
         if (a.hidden) continue;
@@ -308,6 +312,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
         if (p.has('file') !== a.file) p.set({ file: a.file });
         const jet = a.pose === 'fly'; if (p.has('jetpack') !== jet) p.set({ jetpack: jet });
         p.talking = a.saying > 0; a.saying = Math.max(0, (a.saying || 0) - dt);
+        p.update(dt, world.clock);
       }
     },
     // ---- the documented feed: each call of these ends the made-up news ------------------------------------------------------------
@@ -330,7 +335,7 @@ export function createSim(scene, hooks, { random = Math.random, calm = false, de
     about(a) {
       const c = a.company, s = a.state, l = a.letter;
       if (c) {
-        const now = { play: a.spot ? 'Playing on the ' + ({ slide: 'slide', swing: 'swings', seesaw: 'seesaw', carousel: 'merry-go-round', trampoline: 'trampoline', football: 'football pitch', sand: 'sandpit', sand2: 'sandpit', coffee: 'coffee cart', coffee2: 'coffee cart' }[a.spot.kind] || 'fountain square') + '.' : 'Playing.', toPlay: 'Heading to the playground.', wander: 'Taking a stroll.', hello: 'Saying hello.', arriving: 'Moving in.', called: 'On the phone: feedback has arrived.', toCompany: 'Running to ' + c.name + ' for the letter.', pickup: 'Picking up the letter.', toOffice: 'Taking the letter to Fumi.', deliver: 'Handing the letter to Fumi.' }[s] || 'Resting.';
+        const now = { play: a.spot ? 'Playing on the ' + ({ slide: 'slide', swing: 'swings', seesaw: 'seesaw', carousel: 'merry-go-round', trampoline: 'trampoline', football: 'football pitch', sand: 'sandpit', sand2: 'sandpit', coffee: 'coffee cart', coffee2: 'coffee cart' }[a.spot.kind] || 'fountain square') + '.' : 'Playing.', toPlay: 'Heading to the playground.', wander: 'Taking a stroll.', hello: 'Saying hello.', arriving: 'Moving in.', called: 'On the phone: feedback has arrived.', goingIn: 'Going home.', toCompany: 'Running to ' + c.name + ' for the letter.', pickup: 'Picking up the letter.', toOffice: 'Taking the letter to Fumi.', deliver: 'Handing the letter to Fumi.' }[s] || 'Resting.';
         return { now, why: l ? '"' + l.text + '"' : 'No new feedback from ' + c.name + ' right now.', next: l ? 'Fumi checks it and stamps it.' : 'A call from Fumi when ' + c.name + ' writes something.', link: 'Carries feedback for ' + c.name + ' only. Never sees or brings their files.' };
       }
       if (a.id === 'fumi') { const q = desk.queue.length, k = desk.checked.length; return { now: { idle: k ? 'Holding the checked folder.' : 'Waiting for letters at the office.', check: 'Checking a letter.', toDojo: 'Walking to Tam with the checked folder.', train: 'Going through it with Tam.', toTower: 'Carrying the final review to your tower.', report: 'Giving you the final review.', back: 'Walking back to the office.' }[s], why: `${q} waiting to be checked, ${k} checked.`, next: k ? 'Talk it through with Tam, then bring you the review.' : 'Check the next letter that arrives.', link: 'Gets letters from the carriers, works with Tam, reports to you.' }; }

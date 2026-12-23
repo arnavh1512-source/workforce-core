@@ -8,7 +8,7 @@ import { peopleDetail } from '../../town/js/people.js';
 import { createInk, createSky, toon } from './style.js';
 import { createChar } from './chars.js';
 import { companyHouse, scenery, backEdge, playground, petals, payHouse, feedHouse, dojoHouse, towerHouse } from './town.js';
-import { layoutFor, plotOf, rowShift, HOUSE } from './layout.js';
+import { layoutFor, plotOf, rowShift, HOUSE, PITCH_X, PITCH_Z } from './layout.js';
 import { createRig } from './camera.js';
 import { createSim } from './sim.js';
 import { createUI } from './ui.js';
@@ -30,7 +30,7 @@ function boot() {
   const drop = (o) => { if (!o) return; scene.remove(o); o.traverse((m) => { if (m.isMesh && m.geometry.attributes.fx) m.geometry.dispose(); }); };
 
   // ---- the parts that depend on the plan ------------------------------------------------------------------------------------
-  function buildGround(rows) { if (rows === builtRows) return; builtRows = rows; drop(ground); ground = scenery(L, rows); scene.add(ground); }
+  function buildGround(rows) { const key = rows * 100 + L.cols; if (key === builtRows) return; builtRows = key; drop(ground); ground = scenery(L, rows); scene.add(ground); }
   function buildPlan() {
     drop(play?.group); drop(civic); builtRows = 0;
     play = playground(L); play.update(0); scene.add(play.group);
@@ -57,7 +57,7 @@ function boot() {
 
   // ---- company houses --------------------------------------------------------------------------------------------------------------
   const simpleNow = () => sim.companies.length > 20;
-  function makeHouse(c) { const h = companyHouse(c.design, c.color, simpleNow()); h.simple = simpleNow(); h.pop = 1; h.c = c; scene.add(h.mesh); houses.set(c.id, h); c.front = h.front; return h; }
+  function makeHouse(c) { const h = companyHouse(c.design, c.color, simpleNow()); h.simple = simpleNow(); h.mesh.castShadow = !h.simple; h.pop = 1; h.c = c; scene.add(h.mesh); houses.set(c.id, h); c.front = h.front; return h; }
   let designs = 0;
   const van = [];
   const hooks = {
@@ -103,9 +103,9 @@ function boot() {
     url = out.toDataURL(); faces.set(k, url); return url;
   }
 
-  const actorList = [];
+  const actorList = []; let headBottom = 70;
   const app = {
-    portrait, actors: () => sim.actors(actorList), actor: (id) => sim.actors(actorList).find((a) => a.id === id),
+    portrait, headBottom: () => headBottom, actors: () => sim.actors(actorList), actor: (id) => sim.actors(actorList).find((a) => a.id === id),
   };
   ui = createUI({ sim, app });
   sim.start(L, play.spots);
@@ -120,11 +120,13 @@ function boot() {
   // ---- framing --------------------------------------------------------------------------------------------------------------------------
   function frameTown(snap) {
     refit = false; const pts = [];
-    for (const c of sim.companies) { const h = houses.get(c.id); pts.push([c.x - 6, 0, c.z + 3], [c.x + 6, 0, c.z + 3], [c.x, h ? h.top : 10, c.z]); }
+    // a phone cannot hold dozens of readable names at once: it opens on the front rows, and the rest are a drag away
+    const rowsShown = innerWidth < 600 ? Math.min(sim.world.rows, 4) : sim.world.rows, minZ = L.rowZ - (rowsShown - 1) * PITCH_Z - 1;
+    for (const c of sim.companies) { if (c.z < minZ) continue; if (rowsShown > 2) pts.push([c.x, rowsShown > 3 ? 27 : 17, c.z]); const h = houses.get(c.id); pts.push([c.x - 6, 0, c.z + 3], [c.x + 6, 0, c.z + 3], [c.x, h ? h.top : 10, c.z]); }
     if (!sim.companies.length) pts.push([-12, 8, L.rowZ]);
     for (const [k, [x, z]] of Object.entries(L.civic)) pts.push([x - 5.6, 0, z + 5], [x + 5.6, 0, z + 5], [x, k === 'tower' ? 15.6 : 9.4, z]);
     pts.push(...L.points);
-    rig.size(innerWidth, innerHeight, head.getBoundingClientRect().bottom + 4); rig.fit(pts, sim.world.rows); if (snap) rig.snap();
+    headBottom = head.getBoundingClientRect().bottom; rig.size(innerWidth, innerHeight, headBottom + 4); rig.fit(pts, rowsShown); if (snap) rig.snap();
   }
   frameTown(true);
   document.fonts?.ready.then(() => { if (rig.atHome) frameTown(); });
@@ -171,6 +173,7 @@ function boot() {
 
   // ---- the loop ------------------------------------------------------------------------------------------------------------------------------------
   const cost = { sim: 0, frames: 0 };
+  let tagW = 0; const rows3 = () => innerWidth < 600;
   function step(dt, draw = true) {
     time += dt; U.uTime.value = time;
     const t0 = performance.now();
@@ -194,6 +197,8 @@ function boot() {
     peopleDetail(camera, innerHeight * Math.min(ratio, 1.5), null);
     const edge = project(camera.position.x * 0.3, 0, backEdge(L, sim.world.rows), true); sky.frame(innerWidth / innerHeight, edge ? 1 - edge[1] / innerHeight * 2 : 1.2, rig.now.yaw);
     const tall = sim.world.rows > 2; sky.aim(rig.now.x, rig.now.z - 4, Math.min(150, Math.max(34, rig.now.d * (tall ? 0.6 : 0.46))));
+    // name boards may be as wide as one plot is on screen
+    { const c = sim.companies[0]; if (c) { const a = project(c.x, 4, c.z + 3, true), ax = a[0], b = project(c.x + PITCH_X, 4, c.z + 3, true); const w = Math.round(Math.max(rows3() ? 76 : 96, Math.min(150, Math.abs(b[0] - ax) - 6)) / 4) * 4; if (w !== tagW) { tagW = w; document.getElementById('over').style.setProperty('--w', w + 'px'); ui.resized(w); } } }
     ink.render(scene, camera);
     ui.update(dt, project, anchors);
   }

@@ -140,8 +140,9 @@ export function createUI({ sim, app }) {
   dlg.addEventListener('close', () => { open = null; });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
 
-  let dirty = true;
+  let dirty = true, sizedFor = 0, width = 0;
   return {
+    resized(w) { width = w; },
     say, toast, show, close, tags,
     changed() { dirty = true; },
     get open() { return open; },
@@ -149,7 +150,16 @@ export function createUI({ sim, app }) {
     update(dt, project, anchors) {
       over.classList.toggle('talking', dlg.open);
       if (dirty) { dirty = false; refreshTags(); if (open && open.kind !== 'agent') show(open.kind, open.id, true); }
-      for (const [k, t] of tags) { const a = anchors(k); const p = a && project(a.x, a.y, a.z); t.el.hidden = !p; if (p) place(t.el, t, p[0], p[1] + (t.h || 26) / 2); }
+      const crowd = [];
+      for (const [k, t] of tags) { const a = anchors(k); const p = a && project(a.x, a.y, a.z); t.el.hidden = !p; if (!p) continue; if (k[0] !== '@' && sim.companies.length > 8) crowd.push({ t, x: p[0], y: p[1] + 13 }); else place(t.el, t, p[0], p[1] + 13); }
+      // many name boards: the front ones stay, those that would cover them move up
+      crowd.sort((a, b) => b.y - a.y);
+      for (let i = 0; i < crowd.length; i++) {
+        const c = crowd[i]; if (c.t.text !== c.t.sized || width !== sizedFor) { c.t.w = c.t.el.offsetWidth; c.t.h = c.t.el.offsetHeight; c.t.sized = c.t.text; }
+        for (let pass = 0; pass < 8; pass++) { const hit = crowd.slice(0, i).find((o) => Math.abs(o.x - c.x) < (o.t.w + c.t.w) / 2 + 1 && c.y > o.y - o.t.h - 1 && c.y - c.t.h < o.y + 1); if (!hit) break; c.y = hit.y - hit.t.h - 2; }
+        place(c.t.el, c.t, c.x, c.y); c.t.el.style.visibility = c.y - c.t.h < app.headBottom() - 6 ? 'hidden' : '';
+      }
+      sizedFor = width;
       for (let i = bubbles.length - 1; i >= 0; i--) {
         const b = bubbles[i]; b.life -= dt; if (b.delay > 0) { b.delay -= dt; if (b.delay <= 0) b.el.hidden = false; }
         if (b.life <= 0 || (b.who.company && !b.who.person)) { drop(i); continue; }

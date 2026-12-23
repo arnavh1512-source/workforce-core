@@ -109,6 +109,8 @@ export function cherry(k, x, z, s, rnd) {
   for (const [dx, dy, dz, r] of [[0, 4.9, 0, 1.75], [-1.55, 4.1, 0.2, 1.3], [1.55, 4.2, -0.1, 1.35], [-0.6, 4.2, 1, 1.15], [0.8, 4.6, 0.9, 1], [-0.2, 4.1, -1.1, 1.2]])
     k.add(ball(10, 8), '#ff82b4', { p: [x + dx * s, dy * s, z + dz * s], s: r * s, top: '#ffd3e6', sway: 0.07 });
 }
+/** A cheaper cherry tree for the edges of town. */
+function farCherry(k, x, z, s) { k.add(cyl(0.28, 0.48, 3, 6), '#8a5040', { p: [x, 1.5 * s, z], s }); for (const [dx, dy, dz, r] of [[0, 4.6, 0, 1.9], [-1.4, 4, 0.4, 1.35], [1.4, 4.1, 0.3, 1.4]]) k.add(ball(7, 5), '#ff82b4', { p: [x + dx * s, dy * s, z + dz * s], s: r * s, top: '#ffd3e6', sway: 0.07 }); }
 function bench(k, x, z, ry) { k.at(x, 0, z, ry, () => { k.add(box(2.6, 0.18, 0.8), WOOD, { p: [0, 0.62, 0] }); k.add(box(2.6, 0.5, 0.14), WOOD, { p: [0, 1.15, -0.4], r: [-0.12, 0, 0] }); for (const s of [-1, 1]) k.add(box(0.14, 0.62, 0.7), INK, { p: [s * 1.1, 0.31, 0] }); }); }
 function lamp(k, x, z) { k.add(cyl(0.08, 0.12, 3.6, 6), '#43356e', { p: [x, 1.8, z] }); k.add(ball(10, 8), '#fff0bd', { p: [x, 3.85, z], s: 0.36, glow: 1.8 }); k.add(cone(0.42, 0.3, 8), '#43356e', { p: [x, 4.28, z] }); }
 
@@ -148,9 +150,9 @@ export function scenery(L, rows) {
   rect(flatK, -L.half, L.front - 0.6, L.half, L.front + 1.8, 0.033, '#ffe6b8');
   for (const [x, z] of L.trees) cherry(k, x, z, 0.9 + rnd() * 0.25, rnd);
   // trees round the town
-  for (let z = -8; z > back + 3; z -= 9) for (const s of [-1, 1]) cherry(k, s * (half + 1 + rnd() * 3), z, 1 + rnd() * 0.3, rnd);
-  for (let x = -half - 6; x <= half + 6; x += 8.5) cherry(k, x + rnd() * 3, back + 1.5 + rnd() * 1.5, 0.95 + rnd() * 0.35, rnd);
-  for (const s of [-1, 1]) for (let z = -2; z < front; z += 11) if (z > 3) cherry(k, s * (half + 3 + rnd() * 4), z, 1 + rnd() * 0.3, rnd);
+  for (let z = -8; z > back + 3; z -= 9) for (const s of [-1, 1]) farCherry(k, s * (half + 1 + rnd() * 3), z, 1 + rnd() * 0.3);
+  for (let x = -half - 6; x <= half + 6; x += 8.5) farCherry(k, x + rnd() * 3, back + 1.5 + rnd() * 1.5, 0.95 + rnd() * 0.35);
+  for (const s of [-1, 1]) for (let z = -2; z < front; z += 11) if (z > 3) farCherry(k, s * (half + 3 + rnd() * 4), z, 1 + rnd() * 0.3);
   for (let x = -half; x <= half; x += 13) { lamp(k, x, 3.6); lamp(k, x + 6, -3.6); lights.push([x, 3.6, 7], [x + 6, -3.6, 7]); }
   for (const [x, z] of Object.values(L.civic)) lights.push([x, z + 4.5, 9]);
   lights.push([f[0], f[1], 11]);

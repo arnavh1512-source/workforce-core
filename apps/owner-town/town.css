@@ -23,9 +23,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #dock .b{font-size:14px;display:flex;align-items:center;gap:7px}
 .badge{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:var(--pink);color:#fff;font-size:14px;border:2px solid var(--ink)}
 /* name boards, speech bubbles and marks that follow things in the town */
-.tag{position:absolute;left:0;top:0;pointer-events:auto;white-space:normal;text-align:center;border:3px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:400 14px/1.15 var(--t);padding:3px 8px 4px;width:max-content;max-width:150px;box-shadow:3px 3px 0 var(--c,var(--ink));overflow-wrap:anywhere;min-height:26px}
+.tag{position:absolute;left:0;top:0;pointer-events:auto;white-space:normal;text-align:center;border:3px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:400 14px/1.15 var(--t);padding:3px 8px 4px;width:max-content;max-width:var(--w,150px);box-shadow:3px 3px 0 var(--c,var(--ink));overflow-wrap:anywhere;min-height:26px}
 .tag.small{font:800 13px/1.1 "M PLUS Rounded 1c",system-ui,sans-serif;padding:2px 4px;border-width:2px;min-height:20px;box-shadow:2px 2px 0 var(--c,var(--ink))}
-.tag.own{background:var(--ink);color:#fff;border-color:#fff}
+.tag.own{background:var(--ink);color:#fff;border-color:#fff;max-width:150px}
 .tag i{display:inline-block;font-style:normal;margin-left:6px;background:var(--pink);color:#fff;border-radius:9px;padding:0 6px;border:2px solid #fff}
 .tag .due{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ffb300;border:2px solid var(--ink);margin-right:5px;box-shadow:0 0 8px 3px #ffd23d}
 .say{position:absolute;left:0;top:0;width:max-content;max-width:210px;background:#fff;border:3px solid var(--ink);border-radius:18px;padding:4px 12px 5px;font-weight:800;font-size:14px;line-height:1.25;text-align:center;animation:pop .25s cubic-bezier(.2,1.6,.4,1)}
@@ -59,5 +59,5 @@ dialog::backdrop{background:rgb(27 21 51/.35)}
 #hello{position:fixed;inset:0;margin:0;display:grid;place-items:center;background:#1d8cf5;color:#fff;font:400 24px var(--t);z-index:20;padding:20px;text-align:center}
 #hello.gone{display:none}
 @media(max-width:900px){.title p{display:none}#cname{width:150px}}
-@media(max-width:600px){#head{padding:6px 8px;gap:6px}.title{display:none}.tools{width:100%;gap:6px}#add{flex:1 1 100%}#cname{flex:1;width:auto}#head .b{padding:4px 10px;font-size:14px}.nm{font-size:16px}.tag{max-width:112px;font:800 13px/1.1 "M PLUS Rounded 1c",system-ui,sans-serif;padding:2px 5px;border-width:2px}#toast{top:auto;bottom:70px}#dock{left:0;right:0;transform:none;gap:6px;justify-content:center}#dock .b{padding:4px 8px;font-size:13px;gap:4px}.pic{height:150px}}
+@media(max-width:600px){#head{padding:6px 8px;gap:6px}.title{display:none}.tools{width:100%;gap:6px}#add{flex:1 1 100%}#cname{flex:1;width:auto}#head .b{padding:4px 10px;font-size:14px}.nm{font-size:16px}.tag{max-width:var(--w,112px);font:800 13px/1.1 "M PLUS Rounded 1c",system-ui,sans-serif;padding:2px 5px;border-width:2px}#toast{top:auto;bottom:70px}#dock{left:0;right:0;transform:none;gap:6px;justify-content:center}#dock .b{padding:4px 8px;font-size:13px;gap:4px}.pic{height:150px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
