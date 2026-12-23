@@ -432,7 +432,8 @@ function bodyParts(k, o) {
     k.add(ball(10, 6), o.shoes, { p: [s * LX, ANK + 0.005, 0.07], s: [0.145, 0.115, 0.235], bone: ft, gloss: boss ? 0.6 : 0.2 });
     k.add(cyl(1, 0.96, 0.05, 11), boss ? '#1c1f30' : '#ffffff', { p: [s * LX, 0.027, 0.07], s: [0.155, 1, 0.245], bone: ft });
   }
-  // head
+  // head (opt.style may draw its own face and hair)
+  if (o.style) { o.style.draw(k, o, { B, HEAD, onHead, shell }); gearParts(k, o); return; }
   k.add(ball(20, 12), mixc(skin, '#e2684f', 0.1), { p: [0, HEAD.cy, 0], s: [HEAD.x, HEAD.y, HEAD.z], top: mixc(skin, '#ffffff', 0.06), bone: B.head });
   for (const s of [-1, 1]) {
     k.add(ball(7, 5), skin, { p: [s * 0.69, 1.8, -0.02], s: [0.1, 0.15, 0.11], bone: B.head });
@@ -710,7 +711,7 @@ export function createPerson(opt = {}) {
     extras: [].concat(opt.extra || []), pants: opt.pants || (role === 'boss' ? '#2c3350' : pick(['#3f4a73', '#5a4a52', '#40627a', '#6b5a48', '#4d4a66'])),
     shoes: opt.shoes || (role === 'boss' ? '#171a28' : pick(['#ff6b5e', '#ffffff', '#4aa8ff', '#5c3b2e', '#ffd34d', '#4cc9a6'])),
     vest: opt.vest || '#2a8f8a', accent: opt.accent || pick(['#ff5f6d', '#4aa8ff', '#ffc83d', '#4cc9a6', '#ff8a3c']),
-    gear: opt.gear || [], hat: opt.hat, pack: opt.pack,
+    gear: opt.gear || [], hat: opt.hat, pack: opt.pack, style: opt.style,
     browC: hair === 'bald' ? '#5a4034' : hairColor, scoop: pick(['#ff9ec4', '#a5e6c8', '#c98b5a', '#ffe27a']),
     glider: (() => { const i = n % 6; return [GLIDER_COLS[i], GLIDER_COLS[(i + 1) % 6], GLIDER_COLS[(i + 3) % 6]]; })(),
   };
@@ -723,13 +724,14 @@ export function createPerson(opt = {}) {
     bones[i].position.set(b.x - pr.x, b.y - pr.y, b.z - pr.z);
     (b.parent ? bones[B[b.parent]] : body).add(bones[i]);
   });
-  const mesh = new THREE.SkinnedMesh(geo, skinMat);
+  const mesh = new THREE.SkinnedMesh(geo, (o.style && o.style.material) || skinMat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   body.add(mesh); body.updateMatrixWorld(true);
   // draw only the props in use; the shadow uses the stand-in (which sits right behind the far copy of the glider)
   const mk = kit.marks; let shadowFrom = mk.stand, from = 0, drawn = mk.body, far = false;
   mesh.onBeforeShadow = () => geo.setDrawRange(shadowFrom, mk.end - shadowFrom); mesh.onAfterShadow = () => geo.setDrawRange(from, drawn - from);
   const skel = new THREE.Skeleton(bones); mesh.bind(skel, mesh.matrixWorld);
+  if (o.style && o.style.headScale) bones[B.head].scale.setScalar(o.style.headScale);
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.7, 0), 3.2);
   const own = opt.scale || (role === 'boss' ? 1.16 : role === 'manager' ? 1.07 : 0.95 + rnd() * 0.1), S = own * CHAR * (opt.junior ? 0.86 : 1);
   body.scale.setScalar(S); root.add(body);

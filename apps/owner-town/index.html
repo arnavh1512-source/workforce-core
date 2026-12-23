@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Owner town</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="town.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Your town in 3D. Arrow keys move, plus and minus zoom, Q and E turn. The List button has the same information as text."></canvas>
+<div id="over"></div>
+<header id="head">
+  <div class="title"><h1>Owner town</h1><p>Only you see this. Example companies, feedback and payments until it is connected.</p></div>
+  <div class="tools">
+    <form id="add"><input id="cname" maxlength="28" placeholder="New company name" aria-label="New company name" autocomplete="off" required><button class="b go">Add company</button></form>
+    <button class="b" id="list-btn" type="button">List</button>
+    <button class="b" id="time-btn" type="button">Night</button>
+    <button class="b" id="home-btn" type="button">Whole town</button>
+  </div>
+</header>
+<nav id="dock" aria-label="Places"></nav>
+<dialog id="dlg" aria-labelledby="nm"></dialog>
+<div id="toast" role="status" hidden><span></span><button class="b" type="button">Undo</button></div>
+<p id="live" class="sr" aria-live="polite"></p>
+<p id="hello">Building your town...</p>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
