@@ -1,4 +1,6 @@
 -- Rollback of 0036. Every workspace table and its data is dropped. The role wf_member stays (cluster-wide).
+DROP FUNCTION wf.ws_owner_reset_link(text, text, uuid, text, text);
+DROP FUNCTION wf.ws_owner_list_admins(text);
 DROP FUNCTION wf.ws_owner_companies();
 DROP FUNCTION wf.ws_owner_enable_company(text, text);
 DROP FUNCTION wf.ws_owner_disable_company(text, text);

@@ -8,8 +8,9 @@
 --     Five functions run before there is a session: ws_login_lookup,
 --     ws_login_failed, ws_session_create (needs the stored password hash),
 --     ws_invite_peek and ws_invite_accept (need the invite token's hash).
---   * wf.ws_owner_* are for the operator (wf_human): companies and the first
---     admin's invite. They return counts, never a company's people.
+--   * wf.ws_owner_* are for the operator (wf_human): companies, the first
+--     admin's invite and a reset link for a locked-out admin. They return
+--     counts; only ws_owner_list_admins names people, and only the active admins.
 --   * Raw tokens and passwords never arrive: only SHA-256 of tokens and the
 --     scrypt hash, checked by shape.
 --   * Error codes:
@@ -328,7 +329,9 @@ BEGIN
   -- A disabled person's sessions and links die at once; so do the links made by someone who stops being admin.
   IF p_state->>'status' = 'disabled' THEN PERFORM wf._ws_cut_off(p_target);
   ELSIF p_state->>'isAdmin' = 'false' THEN
-    UPDATE wf.ws_invites SET revoked_at = clock_timestamp() WHERE created_by = p_target AND used_at IS NULL AND revoked_at IS NULL;
+    -- Also a reset link the operator made for them: it was for an admin.
+    UPDATE wf.ws_invites SET revoked_at = clock_timestamp()
+      WHERE (created_by = p_target OR (user_id = p_target AND created_by IS NULL AND purpose = 'reset')) AND used_at IS NULL AND revoked_at IS NULL;
   END IF;
   IF v_admins > 0 AND wf._ws_admins(me.company) = 0 THEN
     RAISE EXCEPTION 'the company must keep at least one active admin' USING ERRCODE = 'WF155';
@@ -779,6 +782,40 @@ BEGIN
   UPDATE wf.ws_companies SET disabled_at = NULL WHERE project_id = p_company;
   PERFORM wf._ws_event(p_company, NULL, p_operator, 'company_enabled', NULL);
   PERFORM wf._ws_audit('workspace_company_enabled', p_company, jsonb_build_object('operator', p_operator));
+END $$;
+
+-- For a locked-out admin: the only place the operator sees who a company's admins are.
+CREATE FUNCTION wf.ws_owner_list_admins(p_company text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM wf.ws_companies c WHERE c.project_id = p_company) THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
+  RETURN (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', u.id, 'email', u.email, 'name', u.display_name) ORDER BY u.email), '[]')
+            FROM wf.ws_users u WHERE u.company = p_company AND u.is_admin AND u.status = 'active');
+END $$;
+
+-- A one-day, one-use reset link for an active admin. It is also a way in for the operator, so the
+-- company always sees it: a line in Changes with the reason, and a notice to every active admin.
+CREATE FUNCTION wf.ws_owner_reset_link(p_operator text, p_company text, p_user uuid, p_reason text, p_invite_hash text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, wf, pg_temp AS $$
+DECLARE c wf.ws_companies; u wf.ws_users; v_reason text := btrim(COALESCE(p_reason, '')); v_change bigint; v_text text;
+BEGIN
+  PERFORM wf._ws_operator(p_operator);
+  c := wf._ws_company(p_company);
+  IF c.disabled_at IS NOT NULL THEN RAISE EXCEPTION 'the company is disabled' USING ERRCODE = 'WF158'; END IF;
+  SELECT * INTO u FROM wf.ws_users x WHERE x.id = p_user AND x.company = p_company AND x.is_admin AND x.status = 'active';
+  IF u.id IS NULL THEN RAISE EXCEPTION 'not found' USING ERRCODE = 'WF151'; END IF;
+  IF length(v_reason) NOT BETWEEN 1 AND 500 OR v_reason ~ '[[:cntrl:]]' THEN
+    RAISE EXCEPTION 'a reason of 1 to 500 characters is required' USING ERRCODE = 'WF153';
+  END IF;
+  PERFORM wf._ws_link(u.id, 'reset', p_invite_hash, NULL);
+  INSERT INTO wf.ws_changes (company, operator, action, target, after)
+  VALUES (p_company, p_operator, 'owner_reset_link_made', u.id, jsonb_build_object('reason', v_reason)) RETURNING ws_changes.id INTO v_change;
+  v_text := 'The app''s owner made a password reset link for the admin ' || wf._ws_label(u.id) || ' on ' || wf._ws_time(clock_timestamp())
+            || '. Reason given: "' || v_reason || '".';
+  PERFORM wf._ws_notify(a.id, 'owner_reset', v_text, true, p_invite_hash)
+     FROM wf.ws_users a WHERE a.company = p_company AND a.is_admin AND a.status = 'active';
+  -- The reason is free text and may name a person: it stays in the company's history, not in the audit log.
+  PERFORM wf._ws_audit('workspace_owner_reset_link', p_company, jsonb_build_object('operator', p_operator, 'user', u.id, 'change', v_change));
 END $$;
 
 -- Counts, and only the admins the operator invited.

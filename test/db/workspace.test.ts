@@ -63,7 +63,7 @@ const SIGNED: Record<string, Signed> = {
   ws_dismiss_notice: { args: () => [1], cross: () => [bNotice] },
 };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
-const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_file_totals"];
+const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals"];
 let bChange: number;
 let bNotice: number;
 const bFile = { id: "", change: 0 };
