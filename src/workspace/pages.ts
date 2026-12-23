@@ -1,6 +1,6 @@
 import { uploadForm } from "./agent-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
-import { agentBar, agentCards, AGENT_STYLE } from "./key-agents.ts";
+import { agentBar, AGENT_STYLE } from "./key-agents.ts";
 import { CSS, csrfField, html, layout, table, type NavItem, type Safe } from "../console/html.ts";
 import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
 
@@ -9,7 +9,8 @@ export const STYLE = `${CSS}
 .cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
 
 .note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note p{margin:.2rem 0}
-fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}`;
+fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}
+@media(max-width:40rem){.cards{gap:.4rem}.cards a{min-width:8.5rem;flex:1;padding:.5rem}h1{margin:.3rem 0}h2{margin:.6rem 0 .4rem}}`;
 
 const PRODUCT = "Workforce";
 const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"]] as NavItem[]) : [])];
@@ -78,14 +79,13 @@ const lostDevices = (lost: { required: boolean; devices: Device[] }): Safe =>
     ${lost.required ? html`Your company signs you in with a passkey, so all are ticked: untick only a device you still have.` : ""}</p>
     ${lost.devices.map((d) => html`<label><input type="checkbox" name="remove" value="${d.id}" ${lost.required ? html`checked` : ""}> <bdi>${d.name}</bdi> (added ${d.added}${d.lastUsed ? `, last used ${d.lastUsed}` : ""})</label>`)}</fieldset>`;
 
-/** `waiting`: new parcels per department. The four key agents come first. `drop`: whether files can be added here. */
+/** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
 export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false): Safe {
-  const todo = counts
-    ? html`<p class="todo"><a href="/suggestions">${counts.suggestions} suggestion${counts.suggestions === 1 ? "" : "s"} waiting</a> · <a href="/questions">${counts.questions} question${counts.questions === 1 ? "" : "s"} waiting</a></p>`
-    : "";
-  return html`${agentCards(counts)}<p>Hello ${me.name}. You are signed in at ${me.companyName}.</p>
-    ${drop && me.departments.length ? html`<h2>Drop files here</h2>${uploadForm(me, "/drop")}<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}${todo}<h2>Your departments</h2>
-    ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}`;
+  return html`${drop && me.departments.length ? html`<h2>Drop files</h2>${uploadForm(me, "/drop")}` : ""}<h2>Your departments</h2>
+    ${me.departments.length ? html`<div class="cards">${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}
+    <h2>Waiting for you</h2>${counts ? html`<p><a href="/suggestions">${counts.suggestions} suggestion${counts.suggestions === 1 ? "" : "s"} waiting</a> · <a href="/questions">${counts.questions} question${counts.questions === 1 ? "" : "s"} waiting</a></p>` : ""}
+    ${drop && me.departments.length ? html`<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}
+    <p class="empty">Hello ${me.name}. You are signed in at ${me.companyName}.</p>`;
 }
 
 export const departmentPage = (d: Department): Safe => html`<p>This is the ${d.name} department. Files arrive here in the next step.</p><p><a href="/">Back to your departments</a></p>`;

@@ -121,28 +121,26 @@ const first = (text: string, re: RegExp) => re.exec(text)![1]!;
 const UUID = "([0-9a-f-]{36})";
 
 describe("Home", () => {
-  it("shows the four key agents first, each with its face, line and button; two say coming soon", async () => {
+  it("is drop files, then my departments, then what waits, with no cards and nothing that is coming soon", async () => {
     const text = (await sam.browser.get("/")).text;
     const main = text.slice(text.indexOf("<main>"));
-    const order = ["Ask me where something is", "Give me files to sort", "Show me ideas", "Teach the team something", "Hello sam", "Drop files here", "Your departments"].map((s) => main.indexOf(s));
-    expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), String(order)).toBe(true);
-    expect(main.match(/Coming soon/g)).toHaveLength(2);
-    expect(main).toContain('href="/guide">Ask me where something is');
-    expect(main).toContain('href="/drop">Give me files to sort');
-    for (const label of ["Show me ideas", "Teach the team something"]) expect(main).not.toMatch(new RegExp(`<a[^>]*>${label}`));
-    for (const id of ["guide", "sorter", "advisor", "trainer"]) {
+    const order = ["<h2>Drop files</h2>", 'action="/drop"', "<h2>Your departments</h2>", 'href="/d/sales"', "<h2>Waiting for you</h2>", "suggestions waiting", "Hello sam"].map((s) => main.indexOf(s));
+    expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!)), String(order)).toBe(true);
+    expect(text).not.toMatch(/Coming soon|\(soon\)|Advisor|Trainer|agent-card/);
+    for (const id of ["guide", "sorter"]) {
       const svg = await new Browser().get(`/static/agent-${id}.svg`);
       expect([svg.status, svg.headers.get("content-type"), svg.text.startsWith("<svg")]).toEqual([200, "image/svg+xml", true]);
       expect(svg.text).not.toMatch(/<script|onload|href/i);
     }
-    expect((await new Browser().get("/static/console.css")).text).toContain("/static/agent-advisor.svg");
+    expect((await new Browser().get("/static/agent-advisor.svg")).status).toBe(404);
   });
 
-  it("every signed-in page has the four small links and the ask box; signed-out pages do not", async () => {
+  it("every signed-in page has the small links of the agents that work and the ask box; signed-out pages do not", async () => {
     for (const path of ["/", "/account", "/d/sales", "/drop", "/suggestions", "/questions", "/guide", "/d/sales/courier"]) {
       const text = (await sam.browser.get(path)).text;
       expect(text, path).toContain('class="agent-bar"');
-      for (const name of ["Guide", "File Sorter", "Advisor", "Trainer"]) expect(text, `${path} ${name}`).toContain(`</span> ${name}`);
+      for (const name of ["Guide", "File Sorter"]) expect(text, `${path} ${name}`).toContain(`</span> ${name}`);
+      expect(text, path).not.toMatch(/Advisor|Trainer|\(soon\)/);
       expect(text, path).toContain('action="/guide"');
       expect(text, path).not.toMatch(/<script/i);
     }
@@ -167,7 +165,6 @@ describe("dropping a file, a suggestion, undo", () => {
 
     const home = (await sam.browser.get("/")).text;
     expect(home).toContain("1 suggestion waiting");
-    expect(home).toContain("1 waiting for you");
     expect(home).toContain('<span class="count">1</span>');
     const page = (await sam.browser.get("/suggestions")).text;
     expect(page).toContain("File into Sales");
