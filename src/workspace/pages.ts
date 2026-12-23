@@ -173,12 +173,12 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
   const rows = changes.map((c) => [
     c.id,
     new Date(c.at).toISOString().replace("T", " ").slice(0, 19) + " UTC",
-    c.by ?? (c.action === "owner_reset_link_made" || c.action.startsWith("help_file_") ? "The app's owner" : "The operator"),
+    c.by ?? "The app's owner",
     c.action === "owner_reset_link_made"
       ? `${WHAT[c.action]} for ${c.target}. Reason: ${c.after?.reason}`
       : `${WHAT[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
     c.target ?? me.companyName,
-    words(c.before, names),
+    c.action === "invited" ? "-" : words(c.before, names), // before an invite there was no person
     words(c.after, names),
     c.undoable
       ? html`<form class="inline" method="post" action="/changes/${c.id}/undo">${csrfField(me.csrf)}<button>Undo</button></form>`

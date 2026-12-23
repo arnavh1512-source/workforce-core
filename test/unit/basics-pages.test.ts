@@ -39,3 +39,17 @@ describe("forgotten password", () => {
     for (const passkeys of [false, true]) expect(String(loginPage("t", undefined, passkeys))).toContain("Forgot your password? Ask your company admin for a reset link.");
   });
 });
+
+describe("Changes", () => {
+  it("says The app's owner, never the operator, and shows nothing before an invite", () => {
+    const at = "2026-01-01T00:00:00Z";
+    const rows: Change[] = [
+      { id: 1, at, by: null, action: "agents_stopped", target: null, before: null, after: { reason: "made up" }, undoable: false, undoneBy: null, undoes: null },
+      { id: 2, at, by: "Asha", action: "invited", target: "Ivan", before: { status: "disabled" }, after: { status: "invited" }, undoable: true, undoneBy: null, undoes: null },
+    ];
+    const page = String(changesPage(me, rows));
+    expect(page).toContain("The app&#39;s owner");
+    expect(page).not.toContain("operator");
+    expect(page).not.toContain("disabled");
+  });
+});
