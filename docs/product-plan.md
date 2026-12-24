@@ -63,6 +63,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 33. **AI money page** (2026-12-24): a company sees what its AI key was spent on, task by task, and how much is left of its limit. What is left of the credit is worked out from the amount the company says it loaded, because Anthropic does not tell an ordinary key its balance.
 34. **The Guide's tour** (2026-12-24): when a company joins, the Guide shows it around, and explains for each department what it can do and which tasks to give it, with one practice task that costs nothing.
 
+35. **A key for open-source models** (2026-12-24): a company may bring one instead of a Claude key. Claude stays the recommended choice. A department works with an open model only after our own tests passed with that model, and requests go only to hosts that do not store or train on the data.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
