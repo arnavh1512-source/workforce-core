@@ -123,8 +123,8 @@ const UUID = "([0-9a-f-]{36})";
 describe("Home", () => {
   it("is drop files, then my departments, then what waits, with no cards and nothing that is coming soon", async () => {
     const text = (await sam.browser.get("/")).text;
-    const main = text.slice(text.indexOf("<main>"));
-    const order = ["<h2>Drop files</h2>", 'action="/drop"', "<h2>Your departments</h2>", 'href="/d/sales"', "<h2>Waiting for you</h2>", "suggestions waiting", "Hello sam"].map((s) => main.indexOf(s));
+    const main = text.slice(text.indexOf("<main"));
+    const order = ["Drop files</h2>", 'action="/drop"', "Your departments</h2>", 'href="/d/sales"', "Waiting for you</h2>", "suggestions waiting", "Hello sam"].map((s) => main.indexOf(s));
     expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!)), String(order)).toBe(true);
     expect(text).not.toMatch(/Coming soon|\(soon\)|Advisor|Trainer|agent-card/);
     for (const id of ["guide", "sorter"]) {

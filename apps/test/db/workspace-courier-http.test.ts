@@ -141,7 +141,7 @@ describe("the department page", () => {
     expect(page).toContain("Newest activity");
     expect(page).toContain('href="/d/sales/courier"');
     // The files come first, then what waits, then the activity; the permissions are folded at the end.
-    const order = ["<h2>Files</h2>", "<bdi>SamList.txt</bdi></a></td>", "<h2>Waiting</h2>", "Newest activity", '<details class="permissions">'].map((s) => page.indexOf(s));
+    const order = ["<h2>Files</h2>", "<bdi>SamList.txt</bdi></a>", "<h2>Waiting</h2>", "Newest activity", '<details class="permissions">'].map((s) => page.indexOf(s));
     expect(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), String(order)).toBe(true);
     expect(page).not.toContain("<details open");
     expect(page).not.toContain("HanaSecret");

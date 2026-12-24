@@ -21,7 +21,7 @@ describe("layout", () => {
 
 describe("one name for leaving", () => {
   it("the company site says Sign out; the console keeps Log out", () => {
-    expect(signedIn(me, "Home", html``)).toContain("<button>Sign out Asha</button>");
+    expect(signedIn(me, "Home", html``)).toContain("<button>Sign out</button>");
     expect(layout("x", html``, { user: "operator" })).toContain("<button>Log out operator</button>");
   });
 });
@@ -50,7 +50,7 @@ describe("Changes", () => {
       { id: 2, at, by: "Asha", action: "invited", target: "Ivan", before: { status: "disabled" }, after: { status: "invited" }, undoable: true, undoneBy: null, undoes: null },
     ];
     const page = String(changesPage(me, rows));
-    expect(page).toContain("<td>AK</td>");
+    expect(page).toContain('<td data-label="Who">AK</td>');
     expect(page).not.toContain("operator");
     expect(page).not.toContain("disabled");
   });
@@ -90,10 +90,11 @@ describe("the owner's words for a request", () => {
 describe("People", () => {
   it("is one line per person; the departments and actions are behind Edit", () => {
     const page = String(peoplePage({ ...me, isAdmin: true }, [{ id: "p1", name: "Ivan", email: "ivan@made.example", status: "active", isAdmin: false, departments: ["sales", "hr"] } as never]));
-    expect(page).toContain("<strong><bdi>Ivan</bdi></strong> ivan@made.example · active · Sales, HR</p>");
-    const folded = page.slice(page.indexOf("<details><summary>Edit</summary>"), page.indexOf("</details>"));
+    const line = page.slice(page.indexOf('<details class="person">'), page.indexOf("</summary>", page.indexOf('<details class="person">')));
+    for (const part of ["<bdi>Ivan</bdi>", "ivan@made.example", "Sales</span>", "HR</span>", ">active</span>"]) expect(line, part).toContain(part);
+    const folded = page.slice(page.indexOf("</summary>"), page.indexOf("</details>"));
     for (const action of ["departments", "rename", "admin", "disable", "link"]) expect(folded).toContain(`action="/people/p1/${action}"`);
-    expect(page.slice(0, page.indexOf("<details><summary>Edit"))).not.toContain("<button>Disable");
+    expect(page.slice(0, page.indexOf("</summary>"))).not.toContain("<button>Disable");
   });
 });
 

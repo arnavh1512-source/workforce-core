@@ -97,6 +97,12 @@ describe.skipIf(!playwright)("passkeys in a real browser", () => {
   const press = async (page: any, name: string) => {
     await Promise.all([page.waitForNavigation(), page.getByRole("button", { name, exact: true }).click()]);
   };
+  /** Sign out sits in the account menu, at the foot of the list. */
+  const signOut = async (page: any) => {
+    // It is open already on the pages it holds.
+    if ((await page.locator(".rail .account").getAttribute("open")) === null) await page.locator(".rail .account > summary").click();
+    await press(page, "Sign out");
+  };
   const body = async (page: any) => (await page.textContent("main")) as string;
   const rows = async (sql: string) => (await db.pool.query(sql)).rows;
 
@@ -123,7 +129,7 @@ describe.skipIf(!playwright)("passkeys in a real browser", () => {
     await shot(page, "3-my-devices");
 
     // Sign out, then in again with nothing typed.
-    await press(page, "Sign out Boss");
+    await signOut(page);
     await shot(page, "4-login");
     await press(page, "Use your fingerprint, face or PIN");
     expect(page.url()).toBe(`${base}/`);
@@ -195,7 +201,7 @@ describe.skipIf(!playwright)("passkeys in a real browser", () => {
     await press(page, "Add this device");
     const [key] = (await c.cdp.send("WebAuthn.getCredentials", { authenticatorId: c.device })).credentials;
     for (let i = 0; i < 2; i++) {
-      await press(page, "Sign out Cee");
+      await signOut(page);
       await press(page, "Use your fingerprint, face or PIN");
     }
     // The same key on a second device, with the counter it had at the start.

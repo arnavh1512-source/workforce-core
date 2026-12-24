@@ -95,7 +95,7 @@ describe("the workspace demo", () => {
     expect((await sara("/")).text).toContain("1 new in the Courier");
     expect((await sara("/d/sales/courier")).text).toContain("Sales team holiday dates");
     const sent = await Promise.all(["sales", "hr", "marketing", "finance", "procurement", "front_desk"].map(async (d) => (await admin(`/d/${d}/courier?box=sent`)).text));
-    for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`<td>${status}</td>`);
+    for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`>${status}</td>`);
 
     // The File Sorter's made-up files: sure, another department, unsure, missing and unreadable.
     const suggestions = (await admin("/suggestions")).text;

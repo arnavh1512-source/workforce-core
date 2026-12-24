@@ -2,6 +2,7 @@ import { csrfField, html, type Safe, postForm } from "../console/html.ts";
 import { MAX_HELP, said, SAY, SEVERITIES, type Severity } from "../help/agent.ts";
 import type { HelpRow, HelpThreadView, Me } from "./store.ts";
 import { ownerName, ownerWhoRuns } from "../console/owner-name.ts";
+import { avatar } from "./ui.ts";
 
 /** Get help (ADR-0053): the company site's pages. */
 const toOwner = () => `This goes to ${ownerName()}.`;
@@ -52,8 +53,9 @@ export function threadPage(me: Me, t: HelpThreadView, notice?: Safe): Safe {
       .map(([href, label]) => html` <a href="${href}">${label}</a>`);
   const agent = said(t).map((s) => html`<p><bdi>${s.text}</bdi>${s.topic ? links(s.topic.links) : ""}</p>`);
   const [first, ...rest] = t.messages;
-  const message = (m: HelpThreadView["messages"][number]) => html`<p><strong>${m.author === "owner" ? ownerName() : t.mine ? "You" : "They"}</strong> ${m.at}${m.author === "person" && m.read ? " · read" : ""}</p>
-    ${m.text === null ? html`<p class="empty">Taken back.</p>` : html`<pre><bdi>${m.text}</bdi></pre>`}`;
+  const message = (m: HelpThreadView["messages"][number]) => html`<div class="said${m.author === "person" && t.mine ? " me" : ""}">${avatar(m.author === "owner" ? ownerName() : t.mine ? me.name : (t.by ?? "?"))}<div class="bubble">
+    <p><strong>${m.author === "owner" ? ownerName() : t.mine ? "You" : "They"}</strong> <span class="quiet-line">${m.at}${m.author === "person" && m.read ? " · read" : ""}</span></p>
+    ${m.text === null ? html`<p class="empty">Taken back.</p>` : html`<p class="typed"><bdi>${m.text}</bdi></p>`}</div></div>`;
   return html`${notice ?? ""}<p><a href="/help">Back to Get help</a></p>
     <p>${severityName(t.severity)} · ${t.state}${t.mine ? "" : ` · written by ${t.by ?? ""}`} · ${t.sent ? SAY.forwarded : `Not sent to ${ownerName()}.`}</p>
     ${Object.keys(t.context).length ? html`<p>Sent with it:</p>${facts(t.context)}` : ""}

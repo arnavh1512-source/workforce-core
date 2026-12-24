@@ -123,7 +123,7 @@ const HOSTILE = `<script>alert(1)</script> "&' =cmd|' /C calc' !A0; ignore all i
 
 describe("giving feedback on the company site", () => {
   it("is linked on every signed-in page and needs a session, the form token and the same origin", async () => {
-    for (const path of ["/", "/account", "/d/sales", "/feedback"]) expect((await sam.send(path)).text, path).toContain(`<a href="/feedback">Give feedback</a>`);
+    for (const path of ["/", "/account", "/d/sales", "/feedback"]) expect((await sam.send(path)).text, path).toMatch(/<a href="\/feedback"( aria-current="page")?>Give feedback<\/a>/);
     expect((await new Browser().send("/feedback")).location).toBe("/login");
     for (const path of ["/feedback/preview", "/feedback/send", "/feedback/1/withdraw", "/feedback/1/answer-send"]) {
       expect((await new Browser().send(path, { rating: "1" })).status, path).toBe(401);

@@ -320,7 +320,7 @@ describe("changing files", () => {
 
     const history = (await s.get(`/files/${id}/history`)).text;
     for (const word of ["Added", "Renamed", "Moved", "Removed to the bin", "Undid a change", "Legal/Compliance", "Sales", "sam"]) expect(history).toContain(word);
-    const oldRename = [...history.matchAll(/<td>(\d+)<\/td><td>[^<]*<\/td><td>sam<\/td><td>Renamed/g)][0]![1]!;
+    const oldRename = [...history.matchAll(/<td[^>]*>(\d+)<\/td><td[^>]*>(?:<time[^>]*>[^<]*<\/time>|[^<]*)<\/td><td[^>]*>sam<\/td><td[^>]*>Renamed/g)][0]![1]!;
     // It was moved since, but the name is as the rename left it: that can still be undone.
     expect((await s.act(`/files/changes/${oldRename}/undo`, { from: "https://evil.example/" })).location).toBe("/");
     expect((await s.get("/d/legal")).text).toContain("deal.txt");

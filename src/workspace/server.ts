@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
@@ -50,7 +51,7 @@ export type WorkspaceOptions = {
 };
 
 const SECURITY_HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
@@ -134,6 +135,7 @@ const UPLOADS_AT_ONCE = 8;
 export class WorkspaceServer {
   readonly server: Server;
   private readonly store: WorkspaceStore;
+  private files: WorkspaceFiles | null = null;
   private readonly o: WorkspaceOptions;
   private readonly limiter: AttemptLimiter;
   private readonly gate = new Gate(2);
@@ -159,6 +161,7 @@ export class WorkspaceServer {
     const site = this.passkeySite();
     passkeyRoutes(site);
     const files = o.masterKeyFile ? new WorkspaceFiles(o.pool, o.masterKeyFile) : null;
+    this.files = files;
     this.outcomePages(files); // before the department pages: /d/outcome is its own
     if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
@@ -238,6 +241,17 @@ export class WorkspaceServer {
   private plain(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
     this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p><p><a href="/">Back to the start</a></p>`), headers);
   }
+  /**
+   * What the desk lists, each asked as this person. Recent files only for someone in one to three
+   * departments who is not an admin, so that looking at the desk never counts as an admin opening one.
+   */
+  private async desk(c: SignedCtx): Promise<view.Desk> {
+    const suggestions = (await this.store.suggestions(c.session)).filter((s) => s.state === "waiting");
+    const results = (await this.store.outcome(c.session)).results.filter((r) => r.status === "new").slice(0, 5);
+    const few = this.files && !c.me.isAdmin && c.me.departments.length <= 3 ? c.me.departments : [];
+    const rooms = await Promise.all(few.map(async (d) => ({ slug: d.slug, name: d.name, files: (await this.files!.list(c.session, d.slug, null, null)).files.slice(0, 4) })));
+    return { suggestions, results, rooms };
+  }
   /** Every signed-in page carries the person's notices, read as it is made. */
   private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
     // ADR-0051: every page says so while agents are stopped, and when that cannot be read.
@@ -247,7 +261,12 @@ export class WorkspaceServer {
     });
     const from = c.url.pathname.startsWith("/help") ? undefined : (safePage(c.url.pathname) ?? undefined);
     const help = await this.store.helpStatus(c.session);
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }));
+    const rail = {
+      path: c.url.pathname,
+      waiting: await this.store.parcelCounts(c.session),
+      results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
+    };
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail));
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
@@ -437,6 +456,15 @@ export class WorkspaceServer {
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/css; charset=utf-8", "Cache-Control": "max-age=300" });
       res.end(view.STYLE);
     });
+    // The sign-in picture and the two typefaces (OFL, look/fonts): the only files served from disk, named here.
+    for (const file of ["town.svg", ...readdirSync(new URL("./look/fonts/", import.meta.url)).filter((f) => f.endsWith(".woff2")).map((f) => `fonts/${f}`)]) {
+      const data = readFileSync(new URL(`./look/${file}`, import.meta.url));
+      const type = file.endsWith(".svg") ? "image/svg+xml" : "font/woff2";
+      on("GET", new RegExp(`^\\/static\\/${file.replaceAll(".", "\\.")}$`), async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": type, "Cache-Control": "max-age=86400" });
+        res.end(data);
+      });
+    }
     for (const a of KEY_AGENTS) {
       on("GET", new RegExp(`^\\/static\\/agent-${a.id}\\.svg$`), async ({ res }) => {
         res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "max-age=300" });
@@ -563,7 +591,7 @@ export class WorkspaceServer {
     const gone = () => this.cookie("wfw_session", "", 0);
 
     on("GET", /^\/$/, async (c) =>
-      this.show(c, "Home", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile)));
+      this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c))));
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
       const words = searchWords(q);

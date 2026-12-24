@@ -1,4 +1,5 @@
-import { csrfField, html, postForm, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, type Safe } from "../console/html.ts";
+import { table } from "./ui.ts";
 import { IMAGE_KINDS, size, when } from "./file-pages.ts";
 import type { FileInfo } from "./files.ts";
 import type { Activity, Courier, Dashboard, Department, Me, Parcel, ParcelRow, ParcelStep } from "./store.ts";
@@ -64,7 +65,7 @@ export function parcelPage(me: Me, p: Parcel, preview: Safe | null): Safe {
   const openable = p.receiver && p.file && (p.status === "new" || p.status === "accepted");
   const content = !openable
     ? ""
-    : html`<p><a href="/parcels/${p.id}/download">Download</a></p>${preview ?? (IMAGE_KINDS.has(p.file!.kind) ? html`<p><img src="/parcels/${p.id}/image" alt="the file" style="max-width:100%"></p>` : html`<p>This kind is not shown here. Download it to open it.</p>`)}`;
+    : html`<p><a href="/parcels/${p.id}/download">Download</a></p>${preview ?? (IMAGE_KINDS.has(p.file!.kind) ? html`<p><img src="/parcels/${p.id}/image" alt="the file"></p>` : html`<p>This kind is not shown here. Download it to open it.</p>`)}`;
   const decide = p.receiver && p.status === "new"
     ? html`<h2>Accept</h2>${post(me, `/parcels/${p.id}/accept`, p.kind === "file"
         ? html`<p>A copy is added to ${p.to.name}'s files.</p><button>Accept</button>`

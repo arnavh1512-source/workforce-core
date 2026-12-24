@@ -644,7 +644,9 @@ describe("hostile text and requests", () => {
     const invited = await x.act("/people/invite", [["email", "<svg/onload=alert(1)>@evil.test"], ["name", HOSTILE]]);
     pages.push(invited.text);
     for (const path of ["/", "/account", "/people", "/changes", "/d/hr"]) pages.push((await (path.startsWith("/d/") ? at(x) : x).get(path)).text);
-    for (const text of pages) {
+    for (const page of pages) {
+      // The site's own drawings (hidden from screen readers) and its town picture are set aside first.
+      const text = page.replace(/<svg (?:class="[^"]*" )?viewBox="[^"]*"(?: class="[^"]*")? aria-hidden="true">[\s\S]*?<\/svg>/g, "").replace(/<img src="\/static\/town\.svg" alt="[^"<>]*">/g, "");
       expect(text).not.toMatch(/<script|<img|<svg/i);
     }
     expect(pages.join("")).toContain("&lt;script&gt;");
@@ -653,7 +655,7 @@ describe("hostile text and requests", () => {
   it("every answer carries the security headers and no script", async () => {
     const x = a.browser;
     for (const res of [await new Browser().get("/login"), await x.get("/"), await x.get("/people"), await x.get("/nope"), await new Browser().get("/"), await new Browser().post("/logout"), await x.get("/static/console.css"), await x.get(`/invite/${"z".repeat(43)}`)]) {
-      expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+      expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
       expect(res.headers.get("x-frame-options")).toBe("DENY");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(res.headers.get("referrer-policy")).toBe("same-origin");

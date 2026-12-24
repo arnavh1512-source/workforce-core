@@ -1,27 +1,56 @@
+import { readFileSync } from "node:fs";
 import { uploadForm } from "./agent-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
-import { agentBar, AGENT_STYLE } from "./key-agents.ts";
-import { CSS, csrfField, html, layout, postForm, table, when, type NavItem, type Safe } from "../console/html.ts";
-import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus } from "./store.ts";
+import { agentBar, askForm } from "./key-agents.ts";
+import { TOWN_ORDER } from "./look/art.ts";
+import { csrfField, html, postForm, Safe } from "../console/html.ts";
+import { avatar, building, face, fileIcon, icon, key, sign, table, tag, when } from "./ui.ts";
+import { masked } from "./export/document.ts";
+import type { FileInfo } from "./files.ts";
+import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus, ResultRow, Suggestion } from "./store.ts";
 import { namedOwner, ownerName, ownerWhoRuns } from "../console/owner-name.ts";
 
-/** The workspace site's pages (ADR-0042): the console's look and escaping, no scripts. */
-export const STYLE = `${CSS}
-.cards{display:flex;flex-wrap:wrap;gap:.75rem}.cards a.outcome{background:#fff6d6;border-color:#c99700}.cards a{display:block;min-width:11rem;padding:1rem;background:#fff;border:1px solid #ddd;border-radius:6px;color:#111;text-decoration:none;font-weight:600}
-
-.note{background:#eaf4ff;border-left:4px solid #1f6fc4;padding:.5rem .75rem;margin:.5rem 0}.note,div.warn:has(>form){display:flex;gap:.5rem;align-items:center;justify-content:space-between}.note p,div.warn p{margin:.2rem 0}.person{background:#fff;border:1px solid #ddd;border-radius:6px;padding:.3rem .75rem;margin:.3rem 0;display:flex;flex-wrap:wrap;gap:0 1rem;align-items:center;justify-content:space-between}.person p{margin:.2rem 0;overflow-wrap:anywhere}.person details[open]{flex-basis:100%}summary{cursor:pointer;color:#1f6fc4}
-fieldset{border:1px solid #ddd;margin:.3rem 0}fieldset label{display:inline-block;margin-right:.8rem}${AGENT_STYLE}
-@media(max-width:40rem){.cards{gap:.4rem}.cards a{min-width:8.5rem;flex:1;padding:.5rem}h1{margin:.3rem 0}h2{margin:.6rem 0 .4rem}}`;
+/** The workspace site's pages (ADR-0042): the console's escaping, the company site's own look, no scripts. */
+export const STYLE = readFileSync(new URL("./look/site.css", import.meta.url), "utf8");
 
 const PRODUCT = "Workforce";
-const nav = (me: Me, help: HelpStatus & { from?: string }): NavItem[] => [["/", "Home"], ["/outcome", "Outcome"], ["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as NavItem[]) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ["/help", help.unread ? `Get help (${help.unread} new)` : "Get help"], ...(me.isAdmin ? ([["/people", "People"], ["/changes", "Changes"], ["/stop", "Stop agents"], ["/ai-key", "AI key"]] as NavItem[]) : [])];
+/** What a page's frame shows: what waits where, and which entry is the one being read. */
+export type Rail = { path: string; waiting: Record<string, number>; results: number };
 
-export const signedOut = (title: string, body: Safe) => layout(title, body, { product: PRODUCT });
+const document = (title: string, body: Safe): string =>
+  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css"></head>${body}</html>`.value;
+
+/** Before signing in, and for a page that stands alone: the town beside it. */
+export const signedOut = (title: string, body: Safe) =>
+  document(title, html`<body class="welcome"><div class="view"><img src="/static/town.svg" alt="Agent Town: the department buildings, with the Guide, the File Sorter and Dash the carrier"></div><main id="main"><h1>${title}</h1>${body}</main></body>`);
+
+const MARK = new Safe('<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#454259"/><path d="M7 19l11-10 11 10z" fill="#ff7f6b"/><path d="M10 19h16v10H10z" fill="#fff6e6"/><path d="M15 29v-6h6v6z" fill="#2f9e78"/></svg>');
+const count = (n: number, what: string): Safe | "" => (n ? html` <b>${n}<span class="sr"> ${what}</span></b>` : "");
+const here = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+const current = (path: string, href: string): Safe | "" => (here(path, href) ? html` aria-current="page"` : "");
+
+/** The dark list: Desk, Outcome, only my departments in the town's order, then the rest. */
+function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
+  const link = (href: string, inner: Safe | string, extra: Safe | "" = "", cls = "") =>
+    html`<li${cls ? html` class="${cls}"` : ""}><a href="${href}"${current(rail.path, href)}>${inner}${extra}</a></li>`;
+  const item = (href: string, ico: Safe, label: string, extra: Safe | "" = "") => link(href, html`${ico}<span class="label">${label}</span>`, extra);
+  const at = (slug: string) => (TOWN_ORDER.indexOf(slug) + 1 || TOWN_ORDER.length + 1);
+  const mine = [...me.departments].sort((a, b) => at(a.slug) - at(b.slug));
+  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
+  const open = account.some(([href]) => here(rail.path, href));
+  return html`<ul class="directory">${item("/", icon("home"), "Desk")}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
+    ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
+    <ul class="directory foot">${item("/help", icon("info"), help.unread ? `Get help (${help.unread} new)` : "Get help")}
+    ${me.isAdmin ? html`${item("/changes", icon("clock"), "Changes")}${item("/people", icon("person"), "People")}${item("/stop", icon("warn"), "Stop agents")}` : ""}
+    <li><details class="account"${open ? html` open` : ""}><summary>${avatar(me.name)}<span class="label"><bdi>${me.name}</bdi></span>${icon("chev", "i chev")}</summary><ul class="directory in">${account.map(([href, label]) => link(href, label))}
+      <li><form method="post" action="/logout">${csrfField(me.csrf)}<button>Sign out</button></form></li></ul></details></li></ul>`;
+}
+
 /** These are warnings; every other notice is news. */
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
   const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
@@ -33,14 +62,27 @@ export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? ownerName() : "A company admin"} stopped them${s.at ? html` on ${when(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
-export const signedIn = (me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }) =>
-  layout(title, html`${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${notices(me, list)}${body}${help.from
-    ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
-    : ""}`, { product: PRODUCT, user: me.name, csrf: me.csrf, nav: nav(me, help), signOut: "Sign out", top: agentBar(counts) });
+export function signedIn(me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }, rail: Rail = { path: "", waiting: {}, results: 0 }): string {
+  const brand = html`<a class="brand" href="/">${MARK}<span><bdi>${me.companyName}</bdi></span></a>`;
+  const all = directory(me, rail, help);
+  const waiting = Object.values(rail.waiting).reduce((a, b) => a + b, rail.results);
+  const dock = (href: string, label: string, n = 0, what = "") => html`<a href="${href}"${current(rail.path, href)}>${label}${count(n, what)}</a>`;
+  return document(title, html`<body class="app"><a class="skip" href="#main">Skip to the page</a>
+    <header class="rail">${brand}<nav aria-label="Main">${all}</nav></header>
+    <header class="phone">${brand}<details class="menu"><summary>Menu${count(waiting, "waiting")}</summary><nav class="sheet-list" aria-label="Menu">${askForm}${all}</nav></details></header>
+    <div class="floor"><div class="counter">${agentBar(counts)}</div>
+    <main id="main">${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${notices(me, list)}<h1>${title}</h1>${body}${help.from
+      ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
+      : ""}</main></div>
+    <nav class="dock" aria-label="Shortcuts">${dock("/", "Desk")}${dock("/outcome", "Outcome", rail.results, "new")}${dock("/drop", "Drop files", counts ? counts.suggestions + counts.questions : 0, "waiting")}${dock("/help", "Help", help.unread, "new")}</nav></body>`);
+}
+
+const lamp = (stopped: boolean) => new Safe(`<svg class="face-lamp" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="${stopped ? "#a4231b" : "#17663f"}"/>${stopped ? '<rect x="18" y="18" width="20" height="20" rx="4" fill="#fff"/>' : '<path d="M22 17l18 11-18 11z" fill="#fff"/>'}</svg>`);
 
 /** A company admin's switch for their own company. */
 export function stopPage(me: Me, s: StopStatus, notice?: Safe): Safe {
-  return html`${notice ?? ""}<p>Stopping takes effect at once for your company: no new job is taken, no AI model is called, no tool runs and nothing is sent. What is under way waits where it is. People can still sign in and work by hand. It is written in Changes, and every admin is told.</p>
+  const stopped = s.byCompany || s.byOwner;
+  return html`${notice ?? ""}<div class="switch">${lamp(stopped)}<div><h2>${stopped ? "Agents are stopped" : "Agents are working"}</h2></div></div><p>Stopping takes effect at once for your company: no new job is taken, no AI model is called, no tool runs and nothing is sent. What is under way waits where it is. People can still sign in and work by hand. It is written in Changes, and every admin is told.</p>
     ${s.byCompany
       ? html`<h2>Start again</h2>${s.byOwner ? html`<p class="warn">${ownerName()} has also stopped agents. Ending your stop does not start them.</p>` : ""}
         <form method="post" action="/stop/start">${csrfField(me.csrf)}<label>Note <input type="text" name="note" maxlength="500"></label>
@@ -58,7 +100,7 @@ export function loginPage(token: string, notice?: Safe, passkeys = false, added 
   const password = html`<form method="post" action="/login">${formField(token)}${added ? html`<input type="hidden" name="new" value="1">` : ""}
     <label>Company id <input type="text" name="company" autocomplete="organization" required maxlength="41"></label>
     <label>Email <input type="text" name="email" autocomplete="username" required maxlength="254"></label>
-    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}<button>Sign in</button></form>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}<button class="go">Sign in</button></form>
     <p>Forgot your password? Ask your company admin for a reset link.</p>`;
   if (!passkeys) return html`${notice ?? ""}${password}<p><a href="/login/code">Sign in with a backup code</a></p>`;
   return html`${notice ?? ""}<form method="post" action="/login/passkey">
@@ -83,13 +125,36 @@ const lostDevices = (lost: { required: boolean; devices: Device[] }): Safe =>
     ${lost.required ? html`Your company signs you in with a passkey, so all are ticked: untick only a device you still have.` : ""}</p>
     ${lost.devices.map((d) => html`<label><input type="checkbox" name="remove" value="${d.id}" ${lost.required ? html`checked` : ""}> <bdi>${d.name}</bdi> (added ${d.added}${d.lastUsed ? `, last used ${d.lastUsed}` : ""})</label>`)}</fieldset>`;
 
+/** What waits for this person, and, with few departments, what is in each. All of it asked as them. */
+export type Desk = { suggestions: Suggestion[]; results: ResultRow[]; rooms: Array<{ slug: string; name: string; files: FileInfo[] }> };
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
-export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false): Safe {
-  return html`${drop && me.departments.length ? html`<h2>Drop files</h2>${uploadForm(me, "/drop")}` : ""}<h2>Your departments</h2>
-    ${me.departments.length ? html`<div class="cards"><a class="outcome" href="/outcome">Outcome<br><small>Finished work</small></a>${me.departments.map((d) => html`<a href="/d/${d.slug}">${d.name}${waiting[d.slug] ? html`<br><small>${waiting[d.slug]} new in the Courier</small>` : ""}</a>`)}</div>` : html`<p class="empty">You are not in a department yet. Ask a company admin to add you.</p>`}
-    <h2>Waiting for you</h2>${counts ? html`<p><a href="/suggestions">${counts.suggestions} suggestion${counts.suggestions === 1 ? "" : "s"} waiting</a> · <a href="/questions">${counts.questions} question${counts.questions === 1 ? "" : "s"} waiting</a></p>` : ""}
-    ${drop && me.departments.length ? html`<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}
-    <p class="empty">Hello ${me.name}. You are signed in at ${me.companyName}.</p>`;
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }): Safe {
+  const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
+    html`<li>${who}<div class="grow"><span class="name">${title}</span><span class="meta">${meta}</span></div>${dept ?? ""}<a class="btn" href="${href}">${button}</a></li>`;
+  const slugOf = (name: string) => me.departments.find((d) => d.name === name)?.slug;
+  const rows = [
+    ...desk.suggestions.slice(0, 5).map((s) => row(face("sorter"), html`${s.kind === "file_place" ? "File" : "Send"} <bdi>${s.name}</bdi> ${s.kind === "file_place" ? "into" : "to"} ${s.to}?`,
+      html`<span>File Sorter is ${s.sureness}</span>${when(s.createdAt)}`, "/suggestions", "Look", slugOf(s.to) ? tag(slugOf(s.to)!, s.to) : undefined)),
+    ...(counts?.questions ? [row(face("sorter"), `The File Sorter has ${plural(counts.questions, "question")}`, "About files you added", "/questions", "Answer")] : []),
+    ...me.departments.filter((d) => waiting[d.slug]).map((d) => row(key(d.slug), `${waiting[d.slug]} new in the Courier`, `For ${d.name}`, `/d/${d.slug}/courier`, "Open")),
+    ...desk.results.map((r) => row(face("dash"), html`<bdi>${masked(r.title)}</bdi>`, html`<span>A result arrived</span>${when(r.arrivedAt)}`, `/outcome/results/${r.id}`, "Read", tag(r.department, r.departmentName))),
+  ];
+  const room = (r: Desk["rooms"][number]) => html`<section class="room d-${r.slug}"><div class="top"><div><h3>${r.name}</h3><a class="btn" href="/d/${r.slug}">Open ${r.name}</a></div>${building(r.slug)}</div>
+    ${r.files.length
+      ? html`<ul class="list rows">${r.files.map((f) => html`<li>${fileIcon(f.kind)}<div class="grow"><a class="name" href="/files/${f.id}"><bdi>${f.name}</bdi></a><span class="meta"><span><bdi>${f.addedBy}</bdi></span>${when(f.addedAt)}</span></div></li>`)}</ul>`
+      : html`<p>No files here yet. Drop the first one above, or open ${r.name} to add it.</p>`}</section>`;
+  return html`${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}
+    ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>You are not in a department yet. Ask a company admin to add you.</p></div>`
+      : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
+      : html`<h2 class="only-phone">Your departments</h2>
+        <ul class="chips only-phone">${me.departments.map((d) => html`<li class="d-${d.slug}"><a href="/d/${d.slug}">${key(d.slug)}<span>${d.name}${waiting[d.slug] ? html`<small>${waiting[d.slug]} new in the Courier</small>` : ""}</span></a></li>`)}</ul>`}
+    <section><h2>Waiting for you</h2>
+    ${counts ? html`<p><a href="/suggestions">${plural(counts.suggestions, "suggestion")} waiting</a> · <a href="/questions">${plural(counts.questions, "question")} waiting</a></p>` : ""}
+    ${rows.length ? html`<ul class="list rows">${rows}</ul>` : html`<p class="empty">Nothing else waits for you.</p>`}
+    ${drop && me.departments.length ? html`<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}</section>
+    <p class="quiet-line">Hello ${me.name}. You are signed in at ${me.companyName}.</p>`;
 }
 
 export function accountPage(me: Me, notice?: Safe): Safe {
@@ -108,16 +173,18 @@ const boxes = (all: Department[], chosen: readonly string[]): Safe =>
 export function peoplePage(me: Me, people: Person[], notice?: Safe, devices?: Record<string, number>): Safe {
   const post = (p: Person, what: string, inner: Safe) => postForm(me.csrf, `/people/${p.id}/${what}`, inner, "inline");
   const called = new Map(me.departments.map((d) => [d.slug, d.name]));
-  const row = (p: Person) => html`<div class="person"><p><strong><bdi>${p.name}</bdi></strong> ${p.email} · ${p.status}${p.isAdmin ? ", admin" : ""} · ${p.departments.map((d) => called.get(d) ?? d).join(", ") || "no department"}</p>
-    <details><summary>Edit</summary>
+  const state = (p: Person) => html`<span class="state ${p.status === "invited" ? "wait" : p.status === "disabled" ? "bad" : ""}">${p.status}${p.isAdmin ? ", admin" : ""}</span>`;
+  const row = (p: Person) => html`<li><details class="person"><summary>${avatar(p.name)}<span class="grow"><span class="name"><bdi>${p.name}</bdi></span><span class="meta">${p.email}</span></span>
+    <span class="tags">${p.isAdmin ? html`<span class="quiet-line">All departments</span>` : p.departments.length ? p.departments.map((d) => tag(d, called.get(d) ?? d)) : html`<span class="quiet-line">no department</span>`}</span>
+    <span class="stat">${state(p)}</span><span class="edit">Edit<span class="sr"> ${p.name}</span></span></summary><div class="in">
       ${post(p, "departments", html`${boxes(me.departments, p.departments)}<button>Save departments</button>`)}
       ${post(p, "rename", html`<p><input type="text" name="name" value="${p.name}" maxlength="100" required><button>Rename</button></p>`)}
       ${post(p, "admin", html`<input type="hidden" name="admin" value="${p.isAdmin ? "no" : "yes"}"><button>${p.isAdmin ? "Remove admin" : "Make admin"}</button>`)}
       ${p.status === "disabled" ? post(p, "enable", html`<button>Enable</button>`) : html`${post(p, "disable", html`<button>Disable</button>`)} ${post(p, "link", html`<button>${p.status === "invited" ? "New invite link" : "Password reset link"}</button>`)}`}
-      ${devices ? html`<p><small>Devices: ${devices[p.id] ?? 0}</small></p>` : ""}</details></div>`;
+      ${devices ? html`<p><small>Devices: ${devices[p.id] ?? 0}</small></p>` : ""}</div></details></li>`;
   return html`${notice ?? ""}<p>There is no email sending: a link is shown to you once, and you pass it to the person yourself.</p>
     <p><a href="/left">Files left behind in Inboxes</a>${me.passkeys ? html` · <a href="/sign-in-rules">Sign-in rules</a>` : ""}</p>
-    ${people.map(row)}
+    <ul class="list people">${people.map(row)}</ul>
     <h2>Invite someone</h2><form method="post" action="/people/invite">${csrfField(me.csrf)}
       <label>Email <input type="text" name="email" required maxlength="254"></label>
       <label>Name <input type="text" name="name" required maxlength="100"></label>

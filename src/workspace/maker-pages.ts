@@ -1,4 +1,5 @@
-import { html, postForm, table, type Safe } from "../console/html.ts";
+import { html, postForm, type Safe } from "../console/html.ts";
+import { table } from "./ui.ts";
 import { rupees } from "../feedback/console.ts";
 import { ACTIONS, accessWords, HOW_OFTEN, MAX_TEXT, OUTSIDE, TYPES, understood, questions, complete, type Request } from "../maker/spec.ts";
 import type { AgentRequest, AgentRequestRow, MadeAgent, Me } from "./store.ts";

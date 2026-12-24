@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { BadRequest, first, UUID_PATTERN } from "../console/body.ts";
-import { html, type Safe, when } from "../console/html.ts";
+import { html, type Safe } from "../console/html.ts";
+import { when } from "./ui.ts";
 import { decide, helpText, isSeverity, MAX_HELP, safePage } from "../help/agent.ts";
 import { MAX_ATTACHMENT, sealAttachment } from "../help/attachment.ts";
 import { fileKind, KindRefused } from "./file-kind.ts";

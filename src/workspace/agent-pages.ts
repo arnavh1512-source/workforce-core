@@ -1,4 +1,5 @@
-import { csrfField, html, postForm, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, type Safe } from "../console/html.ts";
+import { table } from "./ui.ts";
 import { size, when } from "./file-pages.ts";
 import { MAX_BATCH_FILES } from "./limits.ts";
 import type { AgentPanel, Inbox, InboxItem, Left, LeftPerson, Me, Question, Suggestion } from "./store.ts";
@@ -23,10 +24,10 @@ function stands(i: InboxItem, sorter: Sorter): Safe {
   return html`Waiting for you to file it`;
 }
 
-/** The one way to add files, on Home, in a department and in an Inbox. */
+/** The one way to add files, on the desk, in a department and in an Inbox. */
 export const uploadForm = (me: Me, action: string, button = "Give it to the File Sorter"): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
-  <label>Drop files here, or choose them (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB each at most; up to ${MAX_BATCH_FILES} at once) <input type="file" name="file" multiple required></label>
-  <button>${button}</button></form>`;
+  <span class="face big sorter" aria-hidden="true"></span><label>Drop files here, or choose them (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB each at most; up to ${MAX_BATCH_FILES} at once) <input type="file" name="file" multiple required></label>
+  <button class="go">${button}</button></form>`;
 
 export function leftListPage(people: LeftPerson[]): Safe {
   const rows = people.map((p) => [html`${name(p.name)}<br>${p.email}`, p.status, p.count, html`<a href="/left/${p.id}">Look</a>`]);

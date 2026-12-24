@@ -1,10 +1,12 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { when } from "./ui.ts";
+import { csrfField, html, type Safe } from "../console/html.ts";
+import { table } from "./ui.ts";
 import { ownerName } from "../console/owner-name.ts";
 import { DESK_EXAMPLE, SALES_EXAMPLE } from "./agent-info.ts";
 import type { AiKeyState, Me, RunnerSetup, WorkspaceStore } from "./store.ts";
 
 /** The AI key page and "what the agent works from" (ADR-0057). No scripts. A key is never put into a page. */
-const day = (at: string) => new Date(at).toISOString().slice(0, 10);
+const day = (at: string) => when(at, false);
 export const realAiNote = (real: boolean): Safe =>
   real ? html`<p class="note">Real AI is switched on: jobs use your company's key, and Anthropic bills your company.</p>`
     : html`<p class="warn">Real AI is switched off on this installation. Jobs run with a scripted stand-in: every result says "Test result made without real AI", your key is not sent anywhere and nothing is billed.</p>`;

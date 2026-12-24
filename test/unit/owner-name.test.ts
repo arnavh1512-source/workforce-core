@@ -53,10 +53,11 @@ describe("the owner's name", () => {
 
 describe("Home and notices, after the two lines of work were joined", () => {
   const me = { userId: "u", company: "c", companyName: "C", email: "a@c.example", name: "A", isAdmin: false, csrf: "t", departments: [{ slug: "hr", name: "HR" }] };
-  it("keeps Outcome among my departments, after the drop", () => {
-    const page = String(homePage(me, {}, null, true));
-    const at = ["Drop files", "Your departments", 'href="/outcome"', 'href="/d/hr"', "Waiting for you"].map((x) => page.indexOf(x));
+  it("keeps the drop, my departments, then what waits, and Outcome one step away in the frame", () => {
+    const body = homePage(me, {}, null, true);
+    const at = ["Drop files", "Your departments", 'href="/d/hr"', "Waiting for you"].map((x) => String(body).indexOf(x));
     expect(at.every((x, i) => x > 0 && (i === 0 || x > at[i - 1]!)), String(at)).toBe(true);
+    expect(signedIn(me, "Your desk", body)).toContain('href="/outcome"');
   });
   it("opens a notice about a result in Outcome", () => {
     const n = { id: 1, at: "", kind: "result_new", security: false, text: "A new result.", department: "hr" };
