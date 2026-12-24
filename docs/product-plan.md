@@ -11,7 +11,11 @@
 | 2 | The model that fits each request | Built. Real AI: once, a quick question on Haiku |
 | 3 | **Ambrose:** one place to ask about the whole company, and asking further under every answer ([ADR-0068](adr/0068-ambrose-and-asking-further.md)) | Built. Real AI: Ambrose once; asking further not yet |
 | 4 | A hard question and a full set of files on the site, and the rest of the exam | Waits for the owner's yes to the cost |
-| 5 | **Connectors,** read only first: Google Drive and Sheets, then shop, adverts, payments, social media | Planned |
+| 5 | **Connected tools** ([ADR-0069](adr/0069-connected-tools.md)): the customer connects Shopify, Razorpay, Keka, Meta Ads or a Google Drive folder, each in its own department | Built, reading only. Not yet with a real account |
+| 5a | Changing things in a connected tool, with a person's yes, a log and an undo | Next |
+| 5b | A Connect button and MCP (Razorpay, Meta Ads, Google Ads have official ones); then Google Ads and Instagram | After the final web address |
+| 5c | **The feedback agent:** what each company says it saved, in time and money, as proof | Planned |
+| 5d | Suggested open-source projects for each department | Planned |
 | 6 | Reading scans and photos | Planned |
 | 7 | A live chat, with the whole conversation in mind | Planned |
 | 8 | A pilot with one friendly company | After [before-launch.md](before-launch.md) |
@@ -84,6 +88,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 37. **AI employees** (2026-12-24, the owner's words): "a user comes to my portal, asks something from their files, sorts something out, gets some reports, gets some advices ... They don't have to rely on a person or any department and wait for them to get the answers." An agent knows its role and nothing about steps. The user gives the instruction. This is what the product is; where an older decision says otherwise, this one holds. ([ADR-0065](adr/0065-ai-employees.md); the old fixed jobs are gone, [ADR-0066](adr/0066-old-engines-removed.md).)
 
 38. **The model that fits** (2026-12-24): each request runs on the model that is best for it. ([ADR-0067](adr/0067-the-model-that-fits.md))
+
+39. **The customers connect their tools** (2026-12-24, the owner's words): "any way they can connect their tools will be helpful for them", and "HR tools will be connected to HR only". Reports are made when a person asks; nothing runs by itself unless they set it up. Agents may later change things in a tool, with a person's yes. ([ADR-0069](adr/0069-connected-tools.md))
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.

@@ -197,10 +197,17 @@ const SIGNED: Record<string, Signed> = {
   ws_money_estimate: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_money_set: { args: () => ["limit", 1000000, null], adminOnly: true },
   ws_money_undo: { args: () => ["limit"], adminOnly: true },
+  // 0056: connected tools; their pages are tried in workspace-tools-http.test.ts.
+  ws_links: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_link_open: { args: () => ["sales", "shopify"], adminOnly: true, cross: () => ["secret_lab", "google_drive"] },
+  ws_link_set: { args: () => ["sales", "shopify", "{}", 1, Buffer.alloc(12), Buffer.alloc(20)], adminOnly: true, cross: () => ["secret_lab", "google_drive", "{}", 1, Buffer.alloc(12), Buffer.alloc(20)] },
+  ws_link_remove: { args: () => [bTool.id], adminOnly: true, cross: () => [bTool.id] },
+  ws_link_read: { args: () => [bTool.id], cross: () => [bTool.id] },
 };
 /** A lead id that is not the asker's: "not found", like one that is not there. */
 const noLead = "00000000-0000-4000-8000-000000000000";
 const bResult = { id: "", change: 0, ask: "", schedule: "" };
+const bTool = { id: "" };
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };
@@ -250,6 +257,8 @@ beforeAll(async () => {
   bResult.change = Number(await api.member("ws_result_accept", bSales.token, bResult.id));
   bResult.ask = (await api.member("ws_ask", bSales.token, "sales", "made-up request")) as string;
   bResult.schedule = (await api.member("ws_schedule_set", b.token, "sales", "made-up regular request", "week", 1)) as string;
+  bTool.id = (await rows(`INSERT INTO wf.ws_links (company, department, tool, settings, key_version, nonce, sealed, set_by)
+     SELECT company, 'sales', 'shopify', '{}', version, $2, $3, $1 FROM wf.ws_file_keys WHERE company = 'beta' LIMIT 1 RETURNING id`, [b.id, Buffer.alloc(12), Buffer.alloc(20)]))[0].id;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;

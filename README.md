@@ -65,7 +65,7 @@ If the small model's answer does not pass the checks, the work is done again on 
 | **Tested through the site** | One real question, from asking to Outcome: right answer, 87 seconds, $0.19, by the model the work called for |
 | **Not tested yet** | Hard questions on the strongest model, asking further, 28 more questions, and a real company's messy files |
 | **Who uses it** | No company yet. It runs on made-up data |
-| **What it cannot do yet** | Read scans and photos, connect to your other tools, or chat live: each answer takes a minute or two |
+| **What it cannot do yet** | Read scans and photos, change things in your other tools, or chat live: each answer takes a minute or two |
 
 A person should read an answer before acting on it. What must be true before a company pays: [docs/before-launch.md](docs/before-launch.md).
 

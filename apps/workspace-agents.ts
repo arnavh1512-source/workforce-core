@@ -1,3 +1,5 @@
+import { TOOLS } from "../src/connectors/index.ts";
+import { readTools } from "../src/connectors/sync.ts";
 import { createPool } from "../src/db/pool.ts";
 import { masterKeyPath, readKeyRing } from "../src/workspace/file-crypto.ts";
 import { Runner } from "../src/workspace/runner.ts";
@@ -13,6 +15,8 @@ import { departmentAdapters } from "./agent-adapters.ts";
  *   WF_WORKSPACE_MASTER_KEY        the same key file as the site's
  *   WF_AGENTS_REAL_AI=1            use each company's own key with the real provider (off by default;
  *                                  refused while the monthly spending cap only warns)
+ *   WF_TOOLS=1                     read the tools companies connected (ADR-0069). Off by default: then
+ *                                  this program reaches no outside tool
  */
 // No fallback to any other key (decision 9): each job is given its own company's key and nothing from the environment.
 delete process.env.ANTHROPIC_API_KEY;
@@ -40,13 +44,19 @@ const runner = new Runner({ pool, masterKeyFile, adapters: departmentAdapters(),
 let stopping = false;
 process.on("SIGINT", () => (stopping = true));
 process.on("SIGTERM", () => (stopping = true));
-do {
-  try {
-    const n = await runner.runOnce();
-    if (n || once) console.log(`ran ${n} job${n === 1 ? "" : "s"}`);
-  } catch (err) {
-    console.error(`the department agents could not do the round (${(err as { code?: string }).code ?? (err as Error).name})`);
-  }
-  if (!once && !stopping) await new Promise((r) => setTimeout(r, 3000));
-} while (!once && !stopping);
+/** The tools are read beside the jobs, not between them: an answer may take minutes, and the next one may wait for fresh data. */
+async function rounds(what: string, round: () => Promise<number>): Promise<void> {
+  do {
+    try {
+      const n = await round();
+      if (n || once) console.log(`${what}: ${n}`);
+    } catch (err) {
+      console.error(`${what}: the round could not be done (${(err as { code?: string }).code ?? (err as Error).name})`);
+    }
+    if (!once && !stopping) await new Promise((r) => setTimeout(r, 3000));
+  } while (!once && !stopping);
+}
+const tools = process.env.WF_TOOLS === "1" ? () => rounds("tools read", () => readTools({ pool, masterKeyFile, tools: TOOLS, log: (line) => console.error(line) })) : null;
+if (once) await tools?.();
+await Promise.all([rounds("jobs ended", () => runner.runOnce()), ...(once || !tools ? [] : [tools()])]);
 await pool.end();

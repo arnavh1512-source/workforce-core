@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { maskAll } from "./extract.ts";
 import { readAndMask } from "./read-file.ts";
-import { newDataKey, openBlob, readKeyRing, sealAiKey, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
+import { newDataKey, openBlob, readKeyRing, sealAiKey, sealBlob, sealToolKey, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
 import { tokenHash, type Department } from "./store.ts";
 import { callFn } from "../console/db.ts";
@@ -65,6 +65,12 @@ export class WorkspaceFiles {
   async sealAiKey(session: string, plain: string): Promise<{ version: number; nonce: Buffer; content: Buffer }> {
     const { company, version, key } = await this.dataKey(session);
     return { version, ...sealAiKey(key, company, version, Buffer.from(plain)) };
+  }
+
+  /** Seals a connected tool's key for storing (ADR-0069). The site has no way to get it back. */
+  async sealToolKey(session: string, tool: string, plain: string): Promise<{ version: number; nonce: Buffer; content: Buffer }> {
+    const { company, version, key } = await this.dataKey(session);
+    return { version, ...sealToolKey(key, company, tool, version, Buffer.from(plain)) };
   }
 
   /** Decides the kind from content and name, encrypts, and stores. Returns the file's id. */

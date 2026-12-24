@@ -181,3 +181,8 @@ export const openBlob = (dataKey: Buffer, company: string, blobId: string, keyVe
 const aiKeyAad = (company: string, keyVersion: number) => JSON.stringify(["wf-workspace-ai-key", company, keyVersion]);
 export const sealAiKey = (dataKey: Buffer, company: string, keyVersion: number, plain: Buffer) => seal(dataKey, aiKeyAad(company, keyVersion), plain);
 export const openAiKey = (dataKey: Buffer, company: string, keyVersion: number, nonce: Buffer, sealed: Buffer) => unseal(dataKey, aiKeyAad(company, keyVersion), nonce, sealed);
+
+/** A connected tool's key (ADR-0069): like the AI key, and bound to the tool as well. */
+const toolKeyAad = (company: string, tool: string, keyVersion: number) => JSON.stringify(["wf-workspace-tool-key", company, tool, keyVersion]);
+export const sealToolKey = (dataKey: Buffer, company: string, tool: string, keyVersion: number, plain: Buffer) => seal(dataKey, toolKeyAad(company, tool, keyVersion), plain);
+export const openToolKey = (dataKey: Buffer, company: string, tool: string, keyVersion: number, nonce: Buffer, sealed: Buffer) => unseal(dataKey, toolKeyAad(company, tool, keyVersion), nonce, sealed);

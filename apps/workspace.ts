@@ -1,3 +1,4 @@
+import { TOOLS } from "../src/connectors/index.ts";
 import { platform } from "node:os";
 import { createPool } from "../src/db/pool.ts";
 import { masterKeyPath, readKeyRing } from "../src/workspace/file-crypto.ts";
@@ -21,6 +22,7 @@ import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/
  *   WF_WORKSPACE_MASTER_KEY    the master key file for company files (default
  *                              ~/.workforce/workspace-master.key, made by `pnpm workspace:key create`);
  *                              the site does not start without it and never makes one
+ *   WF_TOOLS=1                 the connected tools are read (ADR-0069); the same switch as for the agents' program
  *   WF_AGENTS_REAL_AI=1        the department agents may use the real AI provider (ADR-0057). Off by default;
  *                              refused while the monthly spending cap only warns
  *   WF_HELP_KEY                key file for help attachments (default ~/.workforce/help-attachments.key),
@@ -61,7 +63,7 @@ if (realAi && !(await new WorkspaceStore(pool).spendCapEnforced())) {
 }
 const allowedHosts = (process.env.WF_WORKSPACE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const publicUrl = process.env.WF_WORKSPACE_URL;
-const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
+const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
 const host = process.env.WF_WORKSPACE_HOST ?? (platform() === "linux" ? "127.78.0.1" : "127.0.0.1");
 const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" }).catch(async (err: Error) => {
   console.error(`the workspace will not start: ${err.message}`);

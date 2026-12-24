@@ -11,6 +11,8 @@ import { fileRoutes } from "./file-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
+import { toolRoutes } from "./tool-routes.ts";
+import type { Tool } from "../connectors/types.ts";
 import { moneyRoutes } from "./money-routes.ts";
 import { afterLine, beforeLine } from "./money-pages.ts";
 import { guidePage } from "./guide-pages.ts";
@@ -44,6 +46,10 @@ export type WorkspaceOptions = {
   arrivalMs?: number;
   /** The owner's switch for the real AI provider (ADR-0057). The site only says which is on. */
   realAi?: boolean;
+  /** The tools a company can connect (ADR-0069). */
+  tools?: readonly Tool[];
+  /** Whether this installation may reach outside tools. The site only says so. */
+  toolsOn?: boolean;
   secureCookies?: boolean;
   /** ADR-0054: the passkey RP ID, if not the host name of `publicUrl`. */
   rpId?: string;
@@ -95,6 +101,7 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF291: [409, "Already there", "The practice task is already there. Remove it before starting it again."],
   WF292: [409, "Nothing to remove", "There is no practice to remove."],
   WF293: [400, "Check what you entered", "That is not a place in the tour."],
+  WF300: [404, "Not found", "That tool does not belong to that department."],
   WF294: [409, "Practice only", "A practice result is not saved, sent or asked about."],
   WF247: [409, "Shared computer", "This is a shared computer: no passkey is saved here."],
   WF249: [503, "Busy", "Too many sign-ins at once. Try again in a moment."],
@@ -185,6 +192,15 @@ export class WorkspaceServer {
       store: this.store,
       files,
       realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    toolRoutes({
+      store: this.store,
+      files,
+      tools: o.tools ?? [],
+      toolsOn: o.toolsOn === true,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
@@ -444,7 +460,7 @@ export class WorkspaceServer {
     // The script's request for options sends these fields too, with the answer still empty.
     const confirming = !!first(c.form, "fresh_response") || c.form.has("fresh_password");
     const ask = async (action: string, target: string, problem?: string) => {
-      const keep = [...c.form].filter(([k]) => k !== "_csrf" && k !== "ai_key" && !k.startsWith("fresh_")).flatMap(([k, vs]) => vs.map((v) => [k, v] as [string, string]));
+      const keep = [...c.form].filter(([k]) => k !== "_csrf" && k !== "ai_key" && !k.startsWith("secret_") && !k.startsWith("fresh_")).flatMap(([k, vs]) => vs.map((v) => [k, v] as [string, string]));
       const byPasskey = this.passkeys.on && (await this.store.passkeyMine(c.session)).exclude.length > 0;
       await this.show(c, "Confirm it is you", confirmPage(c.me, c.url.pathname, action, target, keep, byPasskey, problem), 403);
     };

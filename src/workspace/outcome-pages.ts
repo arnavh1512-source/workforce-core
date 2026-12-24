@@ -34,7 +34,7 @@ export const why = (): Record<string, string> => ({
 /** Said on every result that no real AI made (ADR-0057). */
 export const STAND_IN = "Test result made without real AI";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-export const scheduleWhen = (s: Schedule) => (s.every === "week" ? `Every ${WEEKDAYS[s.day - 1]}` : `Day ${s.day} of every month`);
+export const scheduleWhen = (s: Schedule) => (s.every === "day" ? "Every day, in the morning" : s.every === "week" ? `Every ${WEEKDAYS[s.day - 1]}` : `Day ${s.day} of every month`);
 
 const post = (me: Me, action: string, inner: Safe) => html`<form class="inline" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
 
@@ -153,9 +153,9 @@ export function askPage(me: Me, department: { slug: string; name: string }, asks
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}
       <label>What, every time <input type="text" name="question" required maxlength="2000"></label>
-      <label>Day <select name="when">${WEEKDAYS.map((w, i) => html`<option value="week:${i + 1}">Every ${w}</option>`)}${Array.from({ length: 28 }, (_, i) => html`<option value="month:${i + 1}">Day ${i + 1} of every month</option>`)}</select></label><button>Set regular work</button></form>` : html`<p>A company admin sets regular work.</p>`}
+      <label>Day <select name="when"><option value="day:1">Every day, in the morning</option>${WEEKDAYS.map((w, i) => html`<option value="week:${i + 1}">Every ${w}</option>`)}${Array.from({ length: 28 }, (_, i) => html`<option value="month:${i + 1}">Day ${i + 1} of every month</option>`)}</select></label><button>Set regular work</button></form>` : html`<p>A company admin sets regular work.</p>`}
     <p><a href="/d/${department.slug}">Back to ${department.name}</a></p>`;
 }
 
 /** On each department's page. */
-export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a><a class="btn" href="/meet/${slug}">What it can do</a></p>`;
+export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a><a class="btn" href="/meet/${slug}">What it can do</a>${slug === "outcome" ? "" : html`<a class="btn" href="/d/${slug}/tools">Connected tools</a>`}</p>`;

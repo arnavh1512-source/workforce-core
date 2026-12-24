@@ -127,6 +127,8 @@ The work picks the model: a quick question gets a small, cheap one, a hard decis
 
 **Try it with one command:** `pnpm workspace:demo`. It adds a made-up AI key and made-up files, and runs the agents. Every result says **Test result made without real AI**.
 
+**Connected tools:** on a department's page, an admin can connect the company's own Shopify (Sales), Razorpay (Finance), Keka (HR), Meta Ads (Marketing) or a Google Drive folder (any department). The page shows how to get the key. After that, ask as always: the agent fetches fresh numbers first. We only read. Any other tool: export a file there and add it. This works only where the site was started with `WF_TOOLS=1`.
+
 **Ambrose** is on your first page if you are an admin: ask him anything about the whole company. Under every answer is **Ask further**: "Why?", "Show me the list", "Write that message for me".
 
 An admin's questions and answers are seen by admins only. **Regular work** reads one department's files, and that department sees the result.

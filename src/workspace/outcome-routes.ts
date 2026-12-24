@@ -160,7 +160,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
     site.redirect(c.res, "/outcome#asked");
   });
   on("POST", `/d/(${SLUG})/regular`, async (c) => {
-    const when = /^(week|month):(\d{1,2})$/.exec(field(c, "when"));
+    const when = /^(day|week|month):(\d{1,2})$/.exec(field(c, "when"));
     if (!when) throw new BadRequest("choose a day");
     await store.scheduleSet(c.session, c.params[0]!, field(c, "question"), when[1]!, Number(when[2]));
     site.redirect(c.res, `/d/${c.params[0]}/ask`);

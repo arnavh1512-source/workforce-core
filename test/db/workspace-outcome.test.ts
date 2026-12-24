@@ -538,7 +538,7 @@ describe("ask for work and regular work", () => {
 
   it("an admin sets a day; each period asks once, whatever runs when; stop holds it back", async () => {
     expect(await code(m("ws_schedule_set", sam, "sales", "weekly list", "week", 1))).toBe("WF152");
-    for (const [every, day] of [["week", 8], ["week", 0], ["month", 29], ["day", 1]] as const) expect(await code(m("ws_schedule_set", boss, "sales", "x", every, day)), `${every} ${day}`).toBe("WF153");
+    for (const [every, day] of [["week", 8], ["week", 0], ["month", 29], ["day", 2], ["day", 0], ["year", 1]] as const) expect(await code(m("ws_schedule_set", boss, "sales", "x", every, day)), `${every} ${day}`).toBe("WF153");
     const id = await m("ws_schedule_set", boss, "sales", "Weekly call list", "week", 3);
     await db.pool.query(`UPDATE wf.ws_schedules SET created_at = '2027-01-01'`);
     expect(await mk.dash.schedules("2027-01-05T10:00:00+05:30")).toBe(0); // Tuesday, before the day

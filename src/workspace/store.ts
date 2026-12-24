@@ -46,6 +46,8 @@ export type CompanyFeedback = { id: number; date: string; rating: number; topic:
 
 export type AiKeyState = { set: boolean; last4?: string; setAt?: string; status?: "untested" | "working" | "not_working"; testedAt?: string | null; testing?: boolean };
 
+export type ToolState = { id: string; tool: string; settings: Record<string, string>; status: "new" | "working" | "not_working"; reason: "refused" | "no_access" | "not_found" | "unreachable" | "changed" | "too_big" | "settings" | "no_space" | "crashed" | null; syncedAt: string | null; reading: boolean; setAt: string; setBy: string };
+
 export type HelpStatus = { unread: number; outage: string | null };
 export type HelpRow = { id: string; severity: string; state: "open" | "closed"; date: string; mine: boolean; by: string | null; first: string; unread: boolean };
 export type HelpThreadView = {
@@ -149,6 +151,14 @@ export class WorkspaceStore {
   aiKeySet = (session: string, keyVersion: number, nonce: Buffer, sealed: Buffer, last4: string) => this.call<void>("ws_ai_key_set", tokenHash(session), keyVersion, nonce, sealed, last4);
   aiKeyRemove = (session: string) => this.call<void>("ws_ai_key_remove", tokenHash(session));
   aiKeyTest = (session: string) => this.call<void>("ws_ai_key_test", tokenHash(session));
+  // ---- connected tools (ADR-0069). The key arrives sealed; no function gives it back. ----
+  tools = (session: string, department: string) => this.call<ToolState[]>("ws_links", tokenHash(session), department);
+  toolOpen = (session: string, department: string, tool: string) => this.call<void>("ws_link_open", tokenHash(session), department, tool);
+  toolSet = (session: string, department: string, tool: string, settings: Record<string, string>, keyVersion: number, nonce: Buffer, sealed: Buffer) =>
+    this.call<string>("ws_link_set", tokenHash(session), department, tool, JSON.stringify(settings), keyVersion, nonce, sealed);
+  /** Both give back the department the tool belongs to. */
+  toolRemove = (session: string, id: string) => this.call<string>("ws_link_remove", tokenHash(session), id);
+  toolRead = (session: string, id: string) => this.call<string>("ws_link_read", tokenHash(session), id);
   spendCapEnforced = () => this.call<boolean>("ws_spend_cap_enforced");
 
   money = (session: string, month: string | null = null) => this.call<Money>("ws_money", tokenHash(session), month ? `${month}-01` : null);
@@ -271,7 +281,7 @@ export type OutcomePage = { results: ResultRow[]; more: boolean; departments: Ar
 export type ResultChange = { id: number; at: string; action: "accepted" | "changed" | "not_right" | "asked" | "saved" | "sent" | "undo"; note: string | null; by: string | null; undoes: number | null; undoneBy: number | null };
 export type Result = ResultRow & ResultData & { history: ResultChange[]; receipt: number };
 export type Evidence = { title: string; label: string; detail?: string; figures?: Array<{ label: string; value: unknown; unit: string | null; tool: string | null; calc: unknown; records: Array<{ file: string; row: number; data: unknown }> }> };
-export type Schedule = { id: string; department: string; departmentName: string; question: string; every: "week" | "month"; day: number };
+export type Schedule = { id: string; department: string; departmentName: string; question: string; every: "day" | "week" | "month"; day: number };
 
 export type AgentRequestRow = { id: string; name: string; stage: string; date: string };
 type Access = { permissions: string[]; proposes: string[] };

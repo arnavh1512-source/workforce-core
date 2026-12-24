@@ -257,6 +257,12 @@ describe("every signed-in page and action, against other companies and other peo
     ai_key_set: { path: "/ai-key/set", adminOnly: true },
     ai_key_remove: { path: "/ai-key/remove", adminOnly: true },
     ai_key_test: { path: "/ai-key/test", adminOnly: true },
+    // Connected tools (ADR-0069); their own rules are in workspace-tools-http.test.ts.
+    "GET tools": { path: "/d/hr/tools" },
+    tool_open: { path: "/d/hr/tools/keka/open", adminOnly: true },
+    tool_set: { path: "/d/hr/tools/keka/set", adminOnly: true },
+    tool_read: { path: `/tools/${NONE}/read` },
+    tool_remove: { path: `/tools/${NONE}/remove`, adminOnly: true },
     // The AI money page (ADR-0059); who sees what is tried in workspace-money-http.test.ts.
     "GET ^/ai-money$": { path: "/ai-money" },
     "GET money excel": { path: "/ai-money/excel" },

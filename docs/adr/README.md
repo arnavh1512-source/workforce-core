@@ -71,5 +71,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0066](0066-old-engines-removed.md) | The old Sales, Front Desk and Finance engines and their console pages are gone, kept in a pull request that is never merged; their tables and rules stay | Done |
 | [0067](0067-the-model-that-fits.md) | Each request runs on the model that fits it: a small agent judges quick, normal or hard, code picks Haiku, Sonnet or Opus; a weak quick answer is done again, a hard one always gets an answer | Built, tested with a scripted model |
 | [0068](0068-ambrose-and-asking-further.md) | Ambrose: one question box for the whole company, for its admins; asking further under every answer; an admin's words are for admins; regular work is the department's | On the company site with stand-ins |
+| [0069](0069-connected-tools.md) | Connected tools: a company connects its own Shopify, Razorpay, Keka, Meta Ads or Google Drive to the one department it belongs to; read only, and only when somebody wants the data | Built, tested with made-up accounts |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.
