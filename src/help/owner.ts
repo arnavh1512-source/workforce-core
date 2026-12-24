@@ -25,7 +25,7 @@ export const ALERTS: Record<string, string> = {
   agent_errors: "Agent jobs failing",
   agent_stopped: "An agent process seems to have stopped",
   spend_cap: "A monthly AI spending cap was reached",
-  backup_failed: "A backup failed",
+  backup_failed: "Backups need you (see the Backups page)",
   stop_pressed: "The stop button was pressed",
   payment_small: "A payment for a quote is too small",
   payment_refunded: "A payment for a quote was refunded",

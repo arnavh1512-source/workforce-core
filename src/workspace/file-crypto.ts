@@ -69,19 +69,24 @@ export function readKeyRing(path: string): KeyRing {
     if (st.mode & 0o077) throw new KeyFileError(`others can read or change the master key file ${path}; its permissions must be 0600 (chmod 600)`);
     if (process.getuid && st.uid !== process.getuid()) throw new KeyFileError(`the master key file ${path} belongs to another user`);
     if (st.size === 0 || st.size % RECORD !== 0 || st.size > 1000 * RECORD) throw new KeyFileError(`the master key file ${path} has the wrong size`);
-    const bytes = readFileSync(fd);
-    const keys = new Map<number, Buffer>();
-    let current = 0;
-    for (let i = 0; i + RECORD <= bytes.length; i += RECORD) {
-      const version = bytes.readUInt32BE(i);
-      if (version <= current || version > 0x7fffffff) throw new KeyFileError(`the master key file ${path} is damaged`);
-      current = version;
-      keys.set(version, Buffer.from(bytes.subarray(i + 4, i + RECORD)));
-    }
-    return { current, keys };
+    return keyRingFrom(readFileSync(fd), path);
   } finally {
     closeSync(fd);
   }
+}
+
+/** The records of a key file, already read (the backup drill holds one in memory only, ADR-0058). */
+export function keyRingFrom(bytes: Buffer, path: string): KeyRing {
+  if (bytes.length === 0 || bytes.length % RECORD !== 0) throw new KeyFileError(`the master key file ${path} has the wrong size`);
+  const keys = new Map<number, Buffer>();
+  let current = 0;
+  for (let i = 0; i + RECORD <= bytes.length; i += RECORD) {
+    const version = bytes.readUInt32BE(i);
+    if (version <= current || version > 0x7fffffff) throw new KeyFileError(`the master key file ${path} is damaged`);
+    current = version;
+    keys.set(version, Buffer.from(bytes.subarray(i + 4, i + RECORD)));
+  }
+  return { current, keys };
 }
 
 function writeNew(path: string, bytes: Buffer): void {
