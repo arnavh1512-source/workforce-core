@@ -461,7 +461,7 @@ describe("a check-up that mixes departments", () => {
     await mk.dash.run();
     await m("ws_result_ask", sam, await resultOf(sam, /Draft/), "Why Erase Me Cafe?");
     const job = (await mk.askClaim())!;
-    await mk.askFinish(job.ask, job.fence, { ...WORK, answer: "Erase Me Cafe has no booking button." });
+    await mk.askFinish(job.ask, job.fence, { ...WORK, scope: "sales", answer: "Erase Me Cafe has no booking button." });
     await mk.dash.run();
     expect(await titles(sam)).toHaveLength(2);
     await db.pool.query(`SELECT wf.sales_lead_erase('acme', $1, (wf.sales_lead_erase_preview('acme', $1))->>'fingerprint', 'owner', 'asked')`, [d.lead]);
@@ -526,13 +526,14 @@ describe("ask for work and regular work", () => {
     expect(await code(m("ws_ask", sam, "sales", "one more"))).toBe("WF254");
   });
 
-  it("a question about a result goes to its department; none about an admin-only one", async () => {
+  it("a question about a result goes to the agent of its department; an admin may ask about an admin-only one, and only admins see it", async () => {
     await mk.draft("acme");
     await mk.diagnosis("acme", { domains: ["hr"], title: "Pay check" });
     await mk.dash.run();
     await m("ws_result_ask", sam, await resultOf(sam, /Draft/), "Why this cafe?");
     expect((await line(sam)).department).toBe("sales");
-    expect(await code(m("ws_result_ask", boss, await resultOf(boss, "Pay check"), "why"))).toBe("WF252");
+    await m("ws_result_ask", boss, await resultOf(boss, "Pay check"), "why this pay?");
+    expect(JSON.stringify(await rows(`SELECT department, admins_only FROM wf.ws_asks WHERE question = 'why this pay?'`))).toBe('[{"department":"finance","admins_only":true}]');
   });
 
   it("an admin sets a day; each period asks once, whatever runs when; stop holds it back", async () => {

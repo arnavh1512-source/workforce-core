@@ -127,6 +127,10 @@ The work picks the model: a quick question gets a small, cheap one, a hard decis
 
 **Try it with one command:** `pnpm workspace:demo`. It adds a made-up AI key and made-up files, and runs the agents. Every result says **Test result made without real AI**.
 
+**Ambrose** is on your first page if you are an admin: ask him anything about the whole company. Under every answer is **Ask further**: "Why?", "Show me the list", "Write that message for me".
+
+An admin's questions and answers are seen by admins only. **Regular work** reads one department's files, and that department sees the result.
+
 A request shows where it is: waiting (with the reason, for example "Your admin must add an AI key"), working, arrived or failed with what to do.
 
 **On your own database, everything with one command:**

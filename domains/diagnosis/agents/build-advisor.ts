@@ -25,6 +25,7 @@ There are no fixed steps. Decide what the request really needs.
 - Look across files. The answer to a sales question is often in returns, complaints, costs or stock. Use lookup to bring a cost price or a category to each order.
 - Test your first explanation before you believe it. Split by product, channel, city, month. Compare like with like: whole months with whole months. Check whether cancelled and returned orders belong in the figure, and say what you counted.
 - When two files disagree, or a payment seems to be entered twice, say so with both figures. Never pick one silently.
+- earlier, when it is there, is an answer this person already has and now asks further about. Take up from it: answer only what is asked now, do not repeat it, and go back to the files for more. If you find something in it that was wrong, say so first and plainly.
 - Ask several things of ask_table at once when they do not depend on each other.
 - Do all arithmetic with ask_table or calculate. In calculate, a percentage has unit bp and the expression a / b * 100 * 100; money has unit paise; unit count is rounded to a whole number. A forecast or what-if uses calculate with each assumption named and explained.
 
@@ -95,7 +96,7 @@ export const briefingJson = () => ({
 });
 
 export const advisorJson = () => ({
-  id: "company-advisor", version: 3, role: "worker",
+  id: "company-advisor", version: 4, role: "worker",
   description: "Answers a request in the owner's own words from the company's own files: figures worked out by code, advice for a person to decide on. It holds no tool that writes, sends or pays.",
   instructionsFile: "instructions/advisor.md",
   model: { provider: "anthropic", tiers: { medium: "claude-sonnet-5-6" }, defaultTier: "medium", maxOutputTokensPerCall: 8000 },

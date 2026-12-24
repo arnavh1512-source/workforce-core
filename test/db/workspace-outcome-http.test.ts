@@ -128,7 +128,7 @@ describe("the result page and what leaves it", () => {
 
   it("shows the parts, escaped and masked, and downloads that real readers open", async () => {
     const p = await get(W.sam, sales());
-    for (const part of ["Answer", "What this can save", "Next step", "Evidence", "Accept", "Not right", "Change it", "Ask about it", "Take it with you", "Outreach writer", "Receipt"]) expect(p.text, part).toContain(part);
+    for (const part of ["Answer", "What this can save", "Next step", "Evidence", "Accept", "Not right", "Change it", "Ask further", "Take it with you", "Outreach writer", "Receipt"]) expect(p.text, part).toContain(part);
     expect(p.text).not.toContain(ACCOUNT);
     expect(p.text).not.toContain("<script>x");
     for (const path of ["/copy", "/evidence/0"]) expect((await get(W.sam, sales() + path)).text, path).not.toContain(ACCOUNT);

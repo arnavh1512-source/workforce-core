@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { uploadForm } from "./agent-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, askForm } from "./key-agents.ts";
+import { ASK } from "./guide-words.ts";
 import { TOWN_ORDER } from "./look/art.ts";
 import { csrfField, html, postForm, Safe } from "../console/html.ts";
 import { avatar, building, face, fileIcon, icon, key, sign, table, tag, when } from "./ui.ts";
@@ -150,7 +151,11 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
       ? html`<ul class="list rows">${r.files.map((f) => html`<li>${fileIcon(f.kind)}<div class="grow"><a class="name" href="/files/${f.id}"><bdi>${f.name}</bdi></a><span class="meta"><span><bdi>${f.addedBy}</bdi></span>${when(f.addedAt)}</span></div></li>`)}</ul>`
       : html`<p>No files here yet. Drop the first one above, or open ${r.name} to add it.</p>`}</section>`;
   // With a "Getting started" list, a wide screen shows it beside the desk (ADR-0061).
-  return html`<div class="desk${start ? " with-side" : ""}">${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
+  // A company admin may read every file, so Ambrose answers from all of them (ADR-0068).
+  const ambrose = me.isAdmin && me.departments.length ? html`<section class="ambrose">${face("ambrose", true)}<form method="post" action="/ask">${csrfField(me.csrf)}
+      <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
+      <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form></section>` : "";
+  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>You are not in a department yet. Ask a company admin to add you.</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
       : html`<h2 class="only-phone">Your departments</h2>

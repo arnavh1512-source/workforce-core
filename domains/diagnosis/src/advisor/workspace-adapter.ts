@@ -1,8 +1,9 @@
 import { ANTHROPIC_PRICES, PriceTable } from "../../../../src/providers/pricing.ts";
 import type { FakeBehavior } from "../../../../src/testing/fake-agents.ts";
+import { IN_THE_ANSWER } from "../../../../src/workspace/export/document.ts";
 import type { Adapter, Reason } from "../../../../src/workspace/runner.ts";
 import { isStale, type Briefing } from "./briefing.ts";
-import { ROLE_CARDS, roleCard } from "./roles.ts";
+import { ADVISOR, ROLE_CARDS, roleCard } from "./roles.ts";
 import { advise, makeBriefing, type AdvisorDeps, type AdvisorOutcome } from "./run.ts";
 import { LEVEL_FOR } from "./size.ts";
 import { safeFileName } from "../ingest/common.ts";
@@ -28,6 +29,7 @@ export const standInAdvisor = (): FakeBehavior => {
   };
 };
 
+const action1 = (short: string): string | undefined => /^1\. (.*)$/m.exec(short)?.[1];
 type Section = { heading: string; text: string };
 /** The finished answer in Outcome's shape. Nothing is left out: what does not fit the short lines is in the sections. */
 export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { title: string; scope: string; files: string[] }): Record<string, unknown> {
@@ -41,20 +43,28 @@ export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { t
   }
   // The short answer stands first; if it has a heading of its own, that one is it.
   const short = (sections.find((s) => s.text.trim())?.text ?? "").trim(), first = short.split("\n")[0]!.replace(/^- /, "");
-  const action = /^1\. (.*)$/m.exec(short)?.[1];
+  // The page shows the first line large: it is not said twice, unless it had to be cut there.
+  const lead = sections.find((s) => s.text.trim());
+  if (lead && first.length <= 300) {
+    lead.text = short.split("\n").slice(1).filter((l) => l !== "Do first:").join("\n");
+    if (lead.heading === "Answer") lead.heading = action1(short) ? "Do first" : "More";
+  }
+  // A result with nothing under its answer would be sent back as empty.
+  if (!sections.some((s) => s.text.trim())) sections[0] = { heading: "Answer", text: short };
+  const action = action1(short);
   return {
     kind: "report", scope: o.scope, title: title!.slice(0, 200), answer: first.length <= 300 ? first : `${first.slice(0, 280).replace(/ [^ ]*$/, "")}… (all of it is below)`,
-    saving: "See the answer: amounts are named where the files show them.",
+    saving: IN_THE_ANSWER,
     nextStep: (action ?? (out.status === "question" ? "Answer the question below, then ask again." : "Read the answer. Ask again if you want more.")).slice(0, 500),
     sources: o.files.length ? o.files.map((f) => ({ label: f, detail: "The agent could open this file for your request. The answer says what it took from which file." })) : [{ label: "Your request. No files were there to read." }],
     sections: sections.map((s) => ({ heading: s.heading, text: s.text.trim() })).filter((s) => s.text),
-    agent: `${o.title} agent`, level: LEVEL_FOR[out.size],
+    agent: o.title === ADVISOR.title ? "Ambrose, the adviser" : `${o.title} agent`, level: LEVEL_FOR[out.size],
   };
 }
 
 export const roleAdapter: Adapter = async (c) => {
   const department = c.job.department ?? "", scope = c.job.scope ?? department, all = scope === "*";
-  const card = roleCard(department);
+  const card = c.job.advisor ? ADVISOR : roleCard(department);
   const files = (await c.files()).map((f) => ({ name: f.name, data: f.data }));
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const standIn = standInAdvisor();
@@ -70,7 +80,7 @@ export const roleAdapter: Adapter = async (c) => {
     // An old briefing is still used, and its age is said on the answer; without one, that is said.
   }
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
-  const out = await advise(d, { request: c.job.question ?? "", today, files, role: card.role, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
+  const out = await advise(d, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   if (out.status === "failed") return { status: "failed", reason: reasonOf(out.reason) };
   return { status: "answer", work: toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) }) };

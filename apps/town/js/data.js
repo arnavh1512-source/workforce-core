@@ -114,7 +114,7 @@ export const AGENTS = [
   // ---- newer townsfolk. None of them is built yet, so each is `planned`. `gear` is the outfit (people.js). --------
   W('fern', 'Fern', 'townhall', 'File Sorter', 'Reads each new file and suggests the right building. Asks you when unsure.', 'run',
     { skin: skins[1], hair: 'bob', hairColor: '#8a3f22', shirt: '#1a46e0', tie: '#ffffff', pants: '#16256b', extra: 'roundglasses', gear: ['sortcap', 'satchel'], scale: 1.62 }, 'sort file folder document inbox'),
-  P('ambrose', 'Ambrose', 'townhall', 'Advisor', 'Will offer one idea at a time from his stall in the park. You decide.', 'run',
+  A('ambrose', 'Ambrose', 'townhall', 'Advisor', 'Answers the owner about the whole company, on the first page of the site. Here he plays examples.', 'company-advisor', 'run',
     { skin: skins[2], hair: 'short', hairColor: '#e9e6df', shirt: '#7a1fd6', tie: '#ffe23a', pants: '#35146b', extra: 'moustache', gear: ['strawhat', 'apron', 'bulb'], scale: 1.62 }, 'advice idea suggest improve'),
   W('gigi', 'Gigi', 'frontdesk', 'Guide', 'Walks you to the place you ask about and explains it. Waits near the entrance.', 'run',
     { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#ff1a8c', tie: '#ffffff', pants: '#7a0b45', extra: null, gear: ['guideflag', 'badge'], scale: 1.62 }, 'where how guide help show'),

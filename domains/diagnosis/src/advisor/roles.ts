@@ -18,6 +18,6 @@ export const ROLE_CARDS: Readonly<Record<string, RoleCard>> = {
   it: { title: "IT", role: "You are the head of IT: access, backups, systems and their safety." },
   legal: { title: "Legal", role: "You look after legal and compliance matters: contracts, dates, duties and risks. You are not a lawyer and say when one is needed." },
 };
-/** The advisor to the whole company: Ambrose in the town. Also any department that is not on the list. */
+/** The adviser to the whole company: Ambrose, on the first page and in the town. Also any department that is not on the list. */
 export const ADVISOR: RoleCard = { title: "Advisor", role: "You are the adviser to the owner, across the whole company." };
 export const roleCard = (department: string): RoleCard => ROLE_CARDS[department] ?? ADVISOR;

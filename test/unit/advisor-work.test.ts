@@ -10,7 +10,9 @@ describe("an answer on its way to Outcome", () => {
     expect(work("Why sales fell\n\n**Returns.** Fix sizing.\n1. Call Amazon.\n\n## Detail\n- a").answer).toBe("Returns. Fix sizing.");
     const w = work("Why sales fell\n\n## The answer\n- Returns.\n1. Call Amazon.");
     expect(w).toMatchObject({ title: "Why sales fell", answer: "Returns.", nextStep: "Call Amazon." });
-    expect(w.sections.map((s) => s.heading)).toEqual(["The answer"]);
+    expect(w.sections).toEqual([{ heading: "The answer", text: "1. Call Amazon." }]);
+    expect(work("T\n\nYes.\n\n1. Call Amazon.\n2. Rest.").sections).toEqual([{ heading: "Do first", text: "1. Call Amazon.\n2. Rest." }]);
+    expect(work("T\n\nYes.").sections).toEqual([{ heading: "Answer", text: "Yes." }]);
   });
   it("loses nothing of a long first sentence, and says a question is one", () => {
     const long = `${"word ".repeat(90)}end.`;

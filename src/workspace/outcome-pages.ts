@@ -1,6 +1,6 @@
 import { csrfField, html, type Safe } from "../console/html.ts";
 import { table } from "./ui.ts";
-import { draftText, masked, toDocument, toText } from "./export/document.ts";
+import { IN_THE_ANSWER, draftText, masked, toDocument, toText } from "./export/document.ts";
 import { pdfCan } from "./export/pdf.ts";
 import type { AskLine, Evidence, Me, OutcomeFilter, OutcomePage, Result, ResultRow, Schedule } from "./store.ts";
 import { ownerName } from "../console/owner-name.ts";
@@ -21,7 +21,6 @@ const STATE: Record<AskLine["state"], string> = { asked: "Asked", working: "Work
 /** Why a request waits or failed, and what to do (ADR-0057). */
 export const why = (): Record<string, string> => ({
   no_key: "Your admin must add an AI key.",
-  no_answerer: "No agent answers questions about a result yet. Cancel it, or wait.",
   stopped: "Agents are stopped. It runs after they are started again.",
   queued: `Waiting for its turn. ${ownerName()} runs the agents.`,
   bad_file: "None of the files could be read. Add one in Excel, CSV, PDF, Word or text, then ask again.",
@@ -70,7 +69,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
       ${keep.length ? html`<p><a href="/outcome">Show all</a></p>` : ""}</form>
     ${page.results.length ? html`<ul class="list rows results">${page.results.map(row)}</ul>` : html`<div class="empty-room">${building("outcome")}<p>Nothing here yet. Finished work of your departments arrives by itself.</p></div>`}
     ${page.more && last ? html`<p><a href="/outcome?${new URLSearchParams([...keep, ["before", last.id]]).toString()}">Older results</a></p>` : ""}
-    <h2>What was asked for</h2>${askLines(me, page.asks)}`;
+    <h2 id="asked">What was asked for</h2>${askLines(me, page.asks)}`;
 }
 
 const HISTORY = { accepted: "accepted it", changed: "changed it", not_right: "said it is not right", asked: "asked about it", saved: "saved a copy into the files", sent: "sent a copy", undo: "undid a step" } as const;
@@ -107,7 +106,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
       <li class="now">${avatar(me.name)}<b>Your decision</b>${r.status === "new" ? "waiting" : STATUS[r.status].toLowerCase()}</li></ol>
     <div class="cols"><article class="sheet">
     <h2>Answer</h2><p class="answer">${t(answer)}</p>${original("Answer", r.answer, r.edited?.answer !== undefined)}
-    <h2>What this can save</h2><p>${t(r.saving)}</p>
+    ${r.saving === IN_THE_ANSWER ? "" : html`<h2>What this can save</h2><p>${t(r.saving)}</p>`}
     <h2>Next step</h2><p>${t(next)}</p>${original("Next step", r.nextStep, r.edited?.nextStep !== undefined)}
     <div class="decide"><h2>Your decision</h2><p><small>Accept records that you checked it. It never sends anything: no email, message or payment channel is connected.</small></p><p class="links">
       ${r.status === "new" ? post(me, `${at}/accept`, html`<button class="go">Accept</button>`) : ""}
@@ -117,10 +116,11 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
       <label>Next step <textarea name="nextStep" rows="3" maxlength="1000">${masked(next)}</textarea></label>
       ${text !== null ? html`<label>Text <textarea name="text" rows="10" maxlength="50000">${masked(text)}</textarea></label>` : ""}<button>Save my version</button></form></details>
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
-    ${r.adminsOnly || r.practice ? "" : html`<details><summary>Ask about it</summary><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <input type="text" name="question" required maxlength="2000"></label><button>Ask</button></form></details>`}</div>
+    </div>
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
     ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
+    ${r.practice ? "" : html`<section class="further"><h2>Ask further</h2><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <textarea name="question" rows="2" required maxlength="2000" placeholder="Why? Show me the list. Write that message for me."></textarea></label><button>Ask further</button></form></section>`}
     </article><aside>
     <h2>Take it with you</h2><p class="links">${formats.map(([ext, label]) => html`<a class="btn" href="${at}/${ext}">${label}</a>`)}<a class="btn" href="${at}/copy">Copy the text</a>${formats[0]![0] === "pdf" ? "" : " (no PDF: it holds letters the PDF font cannot write)"}</p>
     ${canKeep && !r.adminsOnly && !r.practice ? post(me, `${at}/keep`, html`<label>As <select name="format">${formats.map(([ext, label]) => html`<option value="${ext}">${label}</option>`)}</select></label><button name="then" value="save">Save to ${r.departmentName} files</button><button name="then" value="send">Send with the Courier</button>`) : ""}

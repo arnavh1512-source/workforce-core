@@ -6,6 +6,8 @@ import { maskAll } from "../extract.ts";
  * advice, who made it, when, and who checked it. PDF, Word, Excel and the text
  * to copy are all made from this and nothing else.
  */
+/** What a result says it can save when that stands in the answer itself: then no page repeats it. */
+export const IN_THE_ANSWER = "It is in the answer, where the files show it.";
 export type ResultData = {
   kind: "report" | "list" | "text";
   title: string;
@@ -47,7 +49,7 @@ export function toDocument(r: ResultData): Document {
   const own = r.edited?.text;
   const sections = [
     { heading: "Answer", text: r.edited?.answer ?? r.answer },
-    { heading: "What this can save", text: r.saving },
+    ...(r.saving === IN_THE_ANSWER ? [] : [{ heading: "What this can save", text: r.saving }]),
     { heading: "Next step", text: r.edited?.nextStep ?? r.nextStep },
     ...(own !== undefined ? [{ heading: "Text (changed by a person)", text: own }] : r.sections),
     { heading: "Evidence", text: r.sources.map((s) => `- ${s.label}`).join("\n") },

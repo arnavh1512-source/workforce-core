@@ -421,6 +421,15 @@ main .tour .links > form > button, main .tour .links > form.inline { margin: 0; 
 .start .is-done .mark { color: var(--ok); transform: none; }
 .start .is-done a { color: var(--soft); text-decoration: line-through; }
 .start h2 { margin-bottom: .5rem; }
+.ambrose { display: flex; gap: 1rem; padding: 1.25rem; margin-bottom: 1.75rem; border-radius: var(--r); background: var(--well); }
+.ambrose form { flex: 1; min-width: 0; margin: 0; }
+.ambrose label { display: block; font-family: var(--display, inherit); font-size: 1.25rem; font-weight: 700; margin-bottom: .5rem; }
+.ambrose textarea { width: 100%; }
+.ambrose .row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem; }
+.ambrose .quiet-line { margin: 0; }
+.further { margin-top: 2rem; padding: 1rem 1.25rem 1.25rem; border-radius: var(--r-s); background: var(--well); }
+.further h2 { margin-top: 0; }
+@media (max-width: 40rem) { .ambrose { padding: 1rem; } .ambrose > .face { display: none; } }
 .desk > .start { margin-bottom: 1.75rem; }
 .desk > section:not(.start) > h2 { margin: 2rem 0 .75rem; }
 .desk > p, .desk > div, .desk > ul { margin-bottom: 1rem; }

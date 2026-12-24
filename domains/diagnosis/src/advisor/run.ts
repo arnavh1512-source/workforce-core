@@ -111,7 +111,7 @@ function urgentBlock(b: Briefing | null, who: Audience, today: string, files: re
   return `${old}${alerts.length ? `\n## Urgent, whatever you asked\n${alerts.map((a) => `- ${a}`).join("\n")}\n` : ""}`;
 }
 
-type Question = { request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string };
+type Question = { /** What was answered before, when the person asks further. */ earlier?: { asked: string; title: string; answer: string } | null; request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string };
 
 /**
  * One request, on the model that fits it. A quick question that the small model
@@ -152,13 +152,13 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
       def.tools, def.outputSchema, { services: { stopped } as TaskServices, honeytokens: d.honeytokens },
     );
     const run = await runAgent({
-      definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], problems, previous }, provider: d.provider(def.id), session, stopped,
+      definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier: q.earlier ?? null, problems, previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
     if (run.status !== "submitted") return { status: "failed", reason: `${run.status}${"detail" in run ? `: ${run.detail}` : ""}` };
     const answer = Answer.parse(run.output);
-    const r = renderAnswer(answer, state, lib, q.request, { rules, known: [...cash, ...alerts] });
+    const r = renderAnswer(answer, state, lib, q.request, { rules, known: [...cash, ...alerts, ...(q.earlier ? [q.earlier.answer] : [])] });
     // Every draft is read, the last one too: a slip can come in while another is put right.
     const doubts = /⟦/.test(r.audited) ? await review(d, q, r.audited, stopped) : [];
     reviewed.push(...doubts);

@@ -26,7 +26,7 @@ import { PRACTICE, type PracticeDepartment } from "./practice.ts";
  */
 /** "role": any request, answered by the department's agent from the files (ADR-0065). */
 export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role";
-export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; /** The department asked. */ department?: string | null; /** Whose files: '*' is the whole company, for an admin's request. */ scope?: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
+export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; /** The department asked. */ department?: string | null; /** For Ambrose, about the whole company. */ advisor?: boolean; /** The answer this request is about (ADR-0068). */ about?: { title: string; asked: string | null; text: string } | null; /** Whose files: '*' is the whole company, for an admin's request. */ scope?: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
 export type JobFile = { name: string; kind: string; data: Buffer };
 
 /** Why a job failed, as a code the pages put into words. */

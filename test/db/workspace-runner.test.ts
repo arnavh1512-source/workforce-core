@@ -37,7 +37,7 @@ describe("a request, from asking to Outcome", () => {
     expect(await count("wf.ws_results WHERE company = $1", ["fin-a"])).toBe(1);
   });
 
-  it("a question about a result does not run the job again", async () => {
+  it("a question about a result is a request of its own", async () => {
     const boss = await w.company("asker");
     await w.setKey(boss);
     await w.finance(boss);
@@ -47,8 +47,8 @@ describe("a request, from asking to Outcome", () => {
     const [r] = await w.results(boss);
     await w.rows(`UPDATE wf.ws_results SET admins_only = false WHERE company = 'asker'`);
     const question = await w.store.resultAsk(boss.token, r!.id, "why this figure?");
-    expect(await w.line(boss, question)).toMatchObject({ state: "asked", why: "no_answerer" });
-    expect(await w.runner().runOnce()).toBe(0);
+    expect(await w.line(boss, question)).toMatchObject({ state: "asked", why: "queued" });
+    expect(await w.runner().runOnce()).toBe(1);
   });
 
   it("regular work starts it too", async () => {

@@ -124,7 +124,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   });
   act("ask", async (c, id) => {
     await store.resultAsk(c.session, id, field(c, "question"));
-    return `/d/${(await store.result(c.session, id)).department}/ask`;
+    return "/outcome#asked";
   });
   act("keep", async (c, id) => {
     const r = await store.result(c.session, id);
@@ -154,6 +154,10 @@ export function outcomeRoutes(site: OutcomeSite): void {
   on("POST", `/d/(${SLUG})/ask`, async (c) => {
     await store.askRole(c.session, c.params[0]!, field(c, "question"));
     site.redirect(c.res, `/d/${c.params[0]}/ask`);
+  });
+  on("POST", "/ask", async (c) => {
+    await store.askAdvisor(c.session, field(c, "question"));
+    site.redirect(c.res, "/outcome#asked");
   });
   on("POST", `/d/(${SLUG})/regular`, async (c) => {
     const when = /^(week|month):(\d{1,2})$/.exec(field(c, "when"));

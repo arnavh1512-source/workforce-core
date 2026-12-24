@@ -241,6 +241,8 @@ export class WorkspaceStore {
   resultUndo = (session: string, change: number) => this.call<string>("ws_result_undo", tokenHash(session), change);
   resultTaken = (session: string, id: string, how: "saved" | "sent") => this.call<void>("ws_result_taken", tokenHash(session), id, how);
   resultAsk = (session: string, id: string, question: string) => this.call<string>("ws_result_ask", tokenHash(session), id, question);
+  /** A question about the whole company, for Ambrose; admins only (ADR-0068). */
+  askAdvisor = (session: string, question: string) => this.call<string>("ws_ask_advisor", tokenHash(session), question);
   /** Any request, for the department's agent (ADR-0065). */
   askRole = (session: string, department: string, question: string) => this.call<string>("ws_ask_role", tokenHash(session), department, question);
   askCancel = (session: string, id: string) => this.call<void>("ws_ask_cancel", tokenHash(session), id);

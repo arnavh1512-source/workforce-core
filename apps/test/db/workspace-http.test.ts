@@ -261,6 +261,7 @@ describe("every signed-in page and action, against other companies and other peo
     "GET ^/ai-money$": { path: "/ai-money" },
     "GET money excel": { path: "/ai-money/excel" },
     money_set: { path: "/ai-money/set", fields: [["what", "limit"], ["amount", "5"]], adminOnly: true },
+    ask_advisor: { path: "/ask", fields: [["question", "what next?"]], adminOnly: true },
     money_undo: { path: "/ai-money/undo", fields: [["what", "limit"]], adminOnly: true },
     "POST ^\\/logout$": { path: "/logout" },
     "POST ^\\/account\\/sign-out-everywhere$": { path: "/account/sign-out-everywhere" },

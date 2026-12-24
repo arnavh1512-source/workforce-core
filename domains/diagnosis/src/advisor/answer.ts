@@ -41,6 +41,8 @@ export const AdvisorInput = z.strictObject({
   urgent: z.array(z.string().max(140)).max(10),
   /** What the one bank account already has to pay. */
   cash: z.array(z.string().max(1200)).max(10),
+  /** The answer this request goes deeper into, as the person saw it; null for a new matter. */
+  earlier: z.strictObject({ asked: z.string().max(2000), title: z.string().max(200), answer: z.string().max(20_000) }).nullable(),
   /** Second round: what was refused, and the answer it was in. */
   problems: z.array(z.string().max(500)).max(30),
   previous: z.string().max(40_000).nullable(),

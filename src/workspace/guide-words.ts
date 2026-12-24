@@ -93,6 +93,13 @@ export const DEPARTMENTS: Readonly<Record<string, DepartmentTruth>> = {
     never: ["Mark a check as done that no one did."],
   },
 };
+/** Ambrose, on the first page (ADR-0068). */
+export const ASK = {
+  title: "Ask Ambrose anything about your company",
+  button: "Ask Ambrose",
+  what: "He goes through all of your files. The answer arrives in Outcome.",
+  examples: ["What are the three biggest problems in my business right now?", "Which payments are pending, and who do I call first?", "What should we do next month?"],
+} as const;
 export const NEEDS = ["Your files: Excel, CSV, PDF, Word or text", "Your company's AI key (an admin adds it)"];
 export const BACK = "The finished answer, in Outcome. It arrives there by itself.";
 

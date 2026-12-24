@@ -9,11 +9,11 @@
 |---|---|---|
 | 1 | Ask any department anything, answered from the files | Built. Real AI: in the exam only |
 | 2 | The model that fits each request | Built. Not yet with real AI |
-| 3 | **Ambrose:** one place to ask about the whole company | Next |
+| 3 | **Ambrose:** one place to ask about the whole company, and asking further under every answer ([ADR-0068](adr/0068-ambrose-and-asking-further.md)) | Built. Not yet with real AI |
 | 4 | Real AI on the company site, and the rest of the exam | Waits for the owner's yes to the cost |
 | 5 | **Connectors,** read only first: Google Drive and Sheets, then shop, adverts, payments, social media | Planned |
 | 6 | Reading scans and photos | Planned |
-| 7 | A conversation: asking back and going deeper | Planned |
+| 7 | A live chat, with the whole conversation in mind | Planned |
 | 8 | A pilot with one friendly company | After [before-launch.md](before-launch.md) |
 
 Also decided and still to be built: made agents doing real work (19), late payments (22), the monthly savings summary (26), automations (28, 30), a key for open models (35).

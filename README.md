@@ -16,11 +16,11 @@ No waiting for a colleague, no emails back and forth. Every file is in one place
 There is nothing to set up for an agent. Add your files (Excel, CSV, PDF, Word or text), add your AI key, and ask.
 
 ## How it works
-1. **You ask a department** in its **Ask for work** box.
+1. **You ask.** Ambrose, on the first page, answers the owner about the whole company. Each department also has its own **Ask for work** box.
 2. **The right model is chosen for the work.** A quick question gets a small, cheap model; a hard decision gets the strongest one.
 3. **The agent goes through the files,** from one to the next, as the work needs. It is told its role, not a list of steps.
 4. **The answer is checked.** Code works out every figure from your rows, and a second agent reads each answer that has figures before you do.
-5. **It arrives in Outcome,** with anything urgent the agent found on the way. Take it with you as PDF or Word.
+5. **It arrives in Outcome,** with anything urgent the agent found on the way. Ask further under it, or take it with you as PDF or Word.
 
 **You decide.** Agents read and advise. They cannot send, pay, delete or change anything.
 
@@ -64,7 +64,7 @@ If the small model's answer does not pass the checks, the work is done again on 
 | **Tested with real AI** | 26 questions about made-up companies and Microsoft's real accounts. On the latest run of each, 24 passed. [Read the answers](docs/advisor-answers.md) |
 | **Not tested yet** | Real AI on the company site itself, choosing the model by the work, 28 more questions, and a real company's messy files |
 | **Who uses it** | No company yet. It runs on made-up data |
-| **What it cannot do yet** | Read scans and photos, connect to your other tools, or hold a conversation back and forth |
+| **What it cannot do yet** | Read scans and photos, connect to your other tools, or chat live: each answer takes a minute or two |
 
 A person should read an answer before acting on it. What must be true before a company pays: [docs/before-launch.md](docs/before-launch.md).
 
