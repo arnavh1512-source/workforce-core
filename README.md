@@ -38,22 +38,24 @@ The File Sorter, Guide and Courier work by fixed rules, so they cost nothing in 
 These are estimates, not measurements: no real model has run yet. Each company will use its own Anthropic key and pay for its own AI use. How the estimates were made: [docs/costs.md](docs/costs.md).
 
 ## The departments and what they can do
-Every department has encrypted files with undo, the File Sorter, the Guide, a Courier and notifications of new files.
+Every department has encrypted files with undo, the File Sorter, the Guide, a Courier and notifications of new files. On the company site, "Meet your departments" says the same for each department, with three example tasks. This table, that page and the town follow one table in the code (`src/workspace/guide-words.ts`), and a test keeps them together.
 
-| Department | What its agents do | Agents |
+| Department | What its agents do, or will do | Agents |
 |---|---|---|
-| **Finance** | Read a business's records, find where money leaks, challenge and verify each finding, write a short report | Connected, not tried with a real model |
-| **Sales** | Research leads, check their websites, score them, draft first messages, plan follow-ups. Never send | Connected, not tried with a real model |
-| **Reports** | Weekly and monthly shop reports, alerts when a number jumps, monthly ideas | Connected, not tried with a real model |
-| **Front Desk** | Answer customers from the business's own information, take bookings, pass urgent matters to a person | Connected, not tried with a real model |
-| **Invoices** | Prepare invoices, chase late payments politely | Planned |
-| **Customer Support** | Sort requests by urgency, draft an apology and a fix | Planned |
-| **HR** | Write job posts, screen fairly, prepare the first week | Planned |
-| **Marketing** | Plan offers with an owner and a result, check that claims are honest | Planned |
-| **Legal/Compliance** | Pull out the key points of a contract, check care of personal data. Not legal advice | Planned |
-| **IT** | Handle access requests, passwords and backup checks | Planned |
-| **Procurement** | Compare three quotes, check suppliers | Planned |
-| **Inventory** | Find differences in stock counts, say when to reorder | Planned |
-| **Operations** | Write clear procedures, run daily checklists | Planned |
+| **Finance** | Checks your business records for money that leaks and writes a short report. | Connected, not tried with a real model |
+| **Sales** | Drafts a first message to each lead in your list, for you to check and send. | Connected, not tried with a real model |
+| **Reports** | Makes your shop's weekly numbers from an orders export. | Connected, not tried with a real model |
+| **Front desk** | Drafts a reply to a customer's message from your own business information. | Connected, not tried with a real model |
+| **Invoices** | Will prepare invoices and chase late payments politely. | Planned |
+| **Customer support** | Will sort requests by urgency and draft an apology and a fix. | Planned |
+| **HR** | Will write job posts, screen fairly and prepare a new person's first week. | Planned |
+| **Marketing** | Will plan offers and check that claims are honest. | Planned |
+| **Legal/Compliance** | Will pull out the key points of a contract and check care of personal data. Not legal advice. | Planned |
+| **IT** | Will handle access requests, passwords and backup checks. | Planned |
+| **Procurement** | Will compare three quotes and check suppliers. | Planned |
+| **Inventory** | Will find differences in stock counts and say when to reorder. | Planned |
+| **Operations** | Will write clear procedures and run daily checklists. | Planned |
 
-"Connected, not tried with a real model": it can be started from the company site, and has run only with stand-ins for the AI. Not all of the row is connected: Sales reads no website and plans no follow-up there; Reports makes the weekly numbers from an uploaded export only (no alerts, monthly ideas or live shop); Front Desk drafts a reply to a pasted message and books nothing. "Planned": the department and its know-how exist, but not its agents.
+"Connected, not tried with a real model": it can be started from the company site, and has run only with stand-ins for the AI. Sales reads no website and plans no follow-up there; Reports makes the weekly numbers from an uploaded export only (no alerts, monthly ideas or live shop); Front desk drafts a reply to a pasted message and books nothing. "Planned": the department and its files work, but it has no agent.
+
+A new person can do a practice task in each connected department: a small made-up file, run by a stand-in, at no cost and with no AI key, marked "Practice" and removable with one press.

@@ -6,6 +6,9 @@ import type { AskLine, Evidence, Me, OutcomeFilter, OutcomePage, Result, ResultR
 import { AGENT_DEPARTMENTS, type AgentDepartment } from "./runner-pages.ts";
 import { ownerName } from "../console/owner-name.ts";
 import { avatar, building, face, fileIcon, icon, key, tag, when } from "./ui.ts";
+import { WORDS } from "./guide-words.ts";
+
+const practiceTag = html`<span class="state new">${WORDS.practiceTag}</span> `;
 
 /**
  * The Outcome pages (ADR-0055). Everything from a result is people's or an
@@ -47,7 +50,7 @@ const post = (me: Me, action: string, inner: Safe) => html`<form class="inline" 
 function askLines(me: Me, asks: AskLine[]): Safe {
   if (!asks.length) return html`<p class="empty">Nothing has been asked.</p>`;
   return table(["Asked", "Department", "What", "By", "Where it is", ""], asks.map((a) => [
-    day(a.at), a.departmentName, html`${t(a.question)}${a.regular ? html` <small>(regular)</small>` : ""}`, a.by,
+    day(a.at), a.departmentName, html`${a.practice ? practiceTag : ""}${t(a.question)}${a.regular ? html` <small>(regular)</small>` : ""}`, a.by,
     html`${a.result ? html`<a href="/outcome/results/${a.result}">${STATE[a.state]}</a>` : STATE[a.state]}${a.why && Object.hasOwn(why(), a.why) ? html`<br><small>${why()[a.why]}</small>` : ""}`,
     a.state === "asked" && (me.isAdmin || a.by === me.name) ? post(me, `/outcome/asks/${a.id}/cancel`, html`<button>Cancel</button>`) : "",
   ]));
@@ -60,7 +63,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
   const last = page.results.at(-1);
   const keep = Object.entries(f).filter(([k, v]) => v && k !== "before") as Array<[string, string]>;
   const filtered = !!(f.department || f.kind || f.from || f.to);
-  const row = (r: ResultRow) => html`<li class="d-${r.department}">${key(r.department)}<div class="grow">${r.standIn ? html`<strong class="warn">${STAND_IN}</strong> ` : ""}<a class="name" href="/outcome/results/${r.id}">${t(r.title)}</a>
+  const row = (r: ResultRow) => html`<li class="d-${r.department}">${key(r.department)}<div class="grow">${r.practice ? practiceTag : ""}${r.standIn ? html`<strong class="warn">${STAND_IN}</strong> ` : ""}<a class="name" href="/outcome/results/${r.id}">${t(r.title)}</a>
     <span class="meta">${t(r.answer)}</span><span class="meta"><span>${KIND[r.kind]}</span>${day(r.arrivedAt)}${r.adminsOnly ? html`<span>Company admins only</span>` : ""}</span></div>
     <span class="side">${tag(r.department, r.departmentName)}<span class="state ${STATE_TAG[r.status]}">${STATUS[r.status]}${r.changed ? ", changed" : ""}</span></span></li>`;
   return html`${page.testCompany ? html`<p class="note">This is a test company of ${ownerName()}: ${ownerName()} can see its work.</p>` : ""}
@@ -88,7 +91,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): 
   const standing = r.history.find((h) => (h.action === "accepted" || h.action === "changed" || h.action === "not_right") && h.undoneBy === null);
   const formats: Array<[string, string]> = [...(pdfCan(toDocument(r)) ? ([["pdf", "PDF"]] as Array<[string, string]>) : []), ["docx", "Word"], ...(r.table ? ([["xlsx", "Excel"]] as Array<[string, string]>) : [])];
   const original = (label: string, was: string, changed: boolean) => (changed ? html`<details><summary>${label}, as the agent wrote it</summary><pre>${masked(was)}</pre></details>` : "");
-  return html`${notice ?? ""}${r.standIn ? html`<h2 class="warn">${STAND_IN}</h2>` : ""}
+  return html`${notice ?? ""}${r.standIn ? html`<h2 class="warn">${STAND_IN}</h2>` : ""}${r.practice ? html`<div class="note"><p>${practiceTag}${WORDS.practiceResult}</p>${post(me, `/practice/${r.department}/remove`, html`<button>${WORDS.practiceRemove}</button>`)}</div>` : ""}
     <p class="row">${tag(r.department, r.departmentName)}<span class="state ${STATE_TAG[r.status]}">${STATUS[r.status]}</span></p>
     <p class="quiet-line">${KIND[r.kind]} · made by ${r.agent} (${r.level}-level job), ${day(r.madeAt)}${r.decidedBy ? html` · ${STATUS[r.status]} by ${r.decidedBy}` : ""}. Advice: you decide.${r.adminsOnly ? " Company admins only." : ""}</p>
     <ol class="route" aria-label="Where this result has been"><li>${face("worker")}<b>Worked</b>${when(r.madeAt)}</li><li>${face("dash")}<b>Carried here</b>${when(r.arrivedAt)}</li>
@@ -105,13 +108,13 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): 
       <label>Next step <textarea name="nextStep" rows="3" maxlength="1000">${masked(next)}</textarea></label>
       ${text !== null ? html`<label>Text <textarea name="text" rows="10" maxlength="50000">${masked(text)}</textarea></label>` : ""}<button>Save my version</button></form></details>
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
-    ${r.adminsOnly ? "" : html`<details><summary>Ask about it</summary><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <input type="text" name="question" required maxlength="2000"></label><button>Ask</button></form></details>`}</div>
+    ${r.adminsOnly || r.practice ? "" : html`<details><summary>Ask about it</summary><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <input type="text" name="question" required maxlength="2000"></label><button>Ask</button></form></details>`}</div>
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
     ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections).map((s) => html`<h2>${masked(s.heading)}</h2><pre>${masked(s.text)}</pre>`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
     </article><aside>
     <h2>Take it with you</h2><p class="links">${formats.map(([ext, label]) => html`<a class="btn" href="${at}/${ext}">${label}</a>`)}<a class="btn" href="${at}/copy">Copy the text</a>${formats[0]![0] === "pdf" ? "" : " (no PDF: it holds letters the PDF font cannot write)"}</p>
-    ${canKeep && !r.adminsOnly ? post(me, `${at}/keep`, html`<label>As <select name="format">${formats.map(([ext, label]) => html`<option value="${ext}">${label}</option>`)}</select></label><button name="then" value="save">Save to ${r.departmentName} files</button><button name="then" value="send">Send with the Courier</button>`) : ""}
+    ${canKeep && !r.adminsOnly && !r.practice ? post(me, `${at}/keep`, html`<label>As <select name="format">${formats.map(([ext, label]) => html`<option value="${ext}">${label}</option>`)}</select></label><button name="then" value="save">Save to ${r.departmentName} files</button><button name="then" value="send">Send with the Courier</button>`) : ""}
     <h2>Evidence</h2><ul class="list rows">${r.sources.map((s, i) => html`<li>${fileIcon("file")}<a class="name grow" href="${at}/evidence/${i}">${t(s.label)}</a></li>`)}</ul>
     <h2>History</h2>${table(["When", "Who", "What", "Note"], r.history.map((h) => [day(h.at), h.by ?? "-", `${HISTORY[h.action]}${h.undoneBy ? " (undone)" : ""}`, h.note ? t(h.note) : ""]))}
     <p><small>Receipt ${r.receipt}: delivered once by Dash.</small></p><p><a href="/outcome">Back to Outcome</a></p></aside></div>`;
@@ -134,12 +137,12 @@ export function evidencePage(id: string, e: Evidence): Safe {
     <p><a href="/outcome/results/${id}">Back to the result</a></p>`;
 }
 
-export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe): Safe {
+export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, filled = ""): Safe {
   const connected = Object.hasOwn(AGENT_DEPARTMENTS, department.slug) ? AGENT_DEPARTMENTS[department.slug as AgentDepartment] : null;
   return html`${notice ?? ""}<p>Say what you want done. It shows below as asked, working, being carried and arrived, and arrives in Outcome.</p>
     ${connected ? html`<p>${connected.does} <a href="/d/${department.slug}/agent">What it works from</a></p>`
       : html`<p class="warn">No agent is connected for ${department.name} yet. A request stays "Asked".</p>`}
-    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000"></textarea></label><button>Ask for work</button></form>
+    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>
     <h2>Asked for</h2>${askLines(me, asks)}
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}
@@ -149,4 +152,4 @@ export function askPage(me: Me, department: { slug: string; name: string }, asks
 }
 
 /** On each department's page. */
-export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a>${Object.hasOwn(AGENT_DEPARTMENTS, slug) ? html`<a class="btn" href="/d/${slug}/agent">The agent</a>` : ""}</p>`;
+export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a>${Object.hasOwn(AGENT_DEPARTMENTS, slug) ? html`<a class="btn" href="/d/${slug}/agent">The agent</a>` : ""}<a class="btn" href="/meet/${slug}">What it can do</a></p>`;

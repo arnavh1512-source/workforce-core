@@ -8,6 +8,7 @@ import { xlsx } from "./export/xlsx.ts";
 import { attachment, SLUG, UUID, uuidOr } from "./file-routes.ts";
 import type { WorkspaceFiles } from "./files.ts";
 import * as view from "./outcome-pages.ts";
+import { DEPARTMENTS, WORDS } from "./guide-words.ts";
 import type { Me, Result, WorkspaceStore } from "./store.ts";
 
 /** The Outcome pages (ADR-0055). Sign-in, origin and the form token are checked before these run; the database decides who sees what. */
@@ -124,7 +125,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   act("keep", async (c, id) => {
     const r = await store.result(c.session, id);
     // Department files are read by the whole department; an admins-only result stays out of them.
-    if (!site.files || r.adminsOnly) throw Object.assign(new Error("not kept"), { code: "WF252" });
+    if (!site.files || r.adminsOnly || r.practice) throw Object.assign(new Error("not kept"), { code: "WF252" });
     const file = made(r, field(c, "format"));
     if (!file) throw new BadRequest("choose a format");
     const kept = await site.files.add(c.session, r.department, file.name, file.data);
@@ -139,7 +140,11 @@ export function outcomeRoutes(site: OutcomeSite): void {
     const slug = c.params[0]!;
     const department = await store.department(c.session, slug);
     const [page, regular] = [await store.outcome(c.session, { department: slug }), await store.schedules(c.session)];
-    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug)));
+    // "Try this" (ADR-0061): a number picks one of our own examples; nothing from the address is put into the box.
+    const truth = DEPARTMENTS[slug];
+    const n = c.url.searchParams.get("try");
+    const filled = truth?.status === "works" && n && /^[123]$/.test(n) ? truth.examples[Number(n) - 1]! : "";
+    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), filled ? html`<p class="note">${WORDS.tried}</p>` : undefined, filled));
   };
   on("GET", `/d/(${SLUG})/ask`, askPage);
   on("POST", `/d/(${SLUG})/ask`, async (c) => {

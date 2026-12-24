@@ -239,6 +239,8 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     resultReady: { check: (e) => e.id && house(e.from) && !world.outcome.find(e.id), run: (e) => { world.outcome.add({ id: String(e.id), from: e.from, title: txt(e.title, 60) || 'Finished work', state: 'ready', live: true }); } },
     resultDelivered: { check: (e) => e.id && (!!world.outcome.find(e.id) ? world.outcome.find(e.id).state === 'ready' : !!house(e.from)), run: (e) => { const it = world.outcome.find(e.id); if (it) world.outcome.set(it, 'delivered'); else { world.outcome.add({ id: String(e.id), from: e.from, title: txt(e.title, 60) || 'Finished work', state: 'delivered', live: true, fetched: true, picked: true, carried: true }); world.outcome.ring(); } } },
     resultAccepted: { check: (e) => !live || world.outcome.find(e.id)?.state === 'delivered', run: (e) => { world.outcome.set(world.outcome.find(e.id), 'accepted'); burst(world.outcome.x, 6, world.outcome.z, 'sparkle'); } },
+    // The company site's tour (ADR-0061): the Guide walks to the house being explained.
+    tourStop: { check: (e) => !!house(e.building), run: (e) => { roles.guide('', e.building); } },
     busy: { check: (e) => !!house(e.building), run: (e) => { lit[e.building] = e.busy === false ? 0 : clamp(Math.round(Number(e.count) || 1), 0, 4); } },
   };
   function goLive() { // the made-up day ends here: everyone drops the pretend work and plays until real news comes in

@@ -12,6 +12,8 @@ import { makerRoutes } from "./maker-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
 import { guidePage } from "./guide-pages.ts";
+import { tourRoutes } from "./tour-routes.ts";
+import { checklist, tourCard } from "./tour-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
@@ -87,6 +89,11 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF270: [409, "No AI key", "There is no AI key. Nothing was done."],
   WF271: [409, "Nothing to undo", "There is nothing to undo."],
   WF273: [404, "Not found", "No such page."],
+  WF290: [404, "Not found", "No such page."],
+  WF291: [409, "Already there", "The practice task is already there. Remove it before starting it again."],
+  WF292: [409, "Nothing to remove", "There is no practice to remove."],
+  WF293: [400, "Check what you entered", "That is not a place in the tour."],
+  WF294: [409, "Practice only", "A practice result is not saved, sent or asked about."],
   WF247: [409, "Shared computer", "This is a shared computer: no passkey is saved here."],
   WF249: [503, "Busy", "Too many sign-ins at once. Try again in a moment."],
   WF159: [409, "Not done", "The history cannot be changed."],
@@ -165,6 +172,13 @@ export class WorkspaceServer {
     this.outcomePages(files); // before the department pages: /d/outcome is its own
     if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
+    tourRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
+    });
     runnerRoutes({
       store: this.store,
       files,
@@ -266,7 +280,7 @@ export class WorkspaceServer {
       waiting: await this.store.parcelCounts(c.session),
       results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
     };
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail));
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname)));
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
@@ -591,7 +605,7 @@ export class WorkspaceServer {
     const gone = () => this.cookie("wfw_session", "", 0);
 
     on("GET", /^\/$/, async (c) =>
-      this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c))));
+      this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), checklist(c.me, await this.store.tour(c.session)))));
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
       const words = searchWords(q);
