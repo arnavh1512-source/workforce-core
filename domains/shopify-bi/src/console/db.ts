@@ -164,7 +164,8 @@ export async function approve(pool: Pool, id: string, contentHash: string, opera
 }
 
 // ---- batch 6: the self-improvement loop ------------------------------------------
-export async function improvements(pool: Pool) {
+/** `closed`: companies whose quality and cost are their own; the weekly trends leave them out. */
+export async function improvements(pool: Pool, closed: ReadonlySet<string> = new Set()) {
   return read(pool, async (c) => {
     const changes = (await c.query(`SELECT ch.*, a.sunset_at, a.rejustifications FROM wf.improvement_changes ch LEFT JOIN wf.improvement_artifacts a ON a.id = ch.artifact_id ORDER BY ch.id DESC`)).rows as Array<Record<string, any>>;
     // Add-on C: the notices (failure records) rules rest on; a person can withdraw one.
@@ -181,11 +182,12 @@ export async function improvements(pool: Pool) {
                 EXISTS (SELECT 1 FROM wf.messages m WHERE m.task_id = t.id AND m.type = 'escalation') AS escalated,
                 COALESCE((SELECT sum(u.cost_usd) FROM wf.usage_records u WHERE u.objective_id = o.id), 0)::float8 AS cost
            FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id
-          WHERE t.idempotency_key = 'plan:draft' AND o.statement NOT LIKE 'TEST RUN%')
+          WHERE t.idempotency_key = 'plan:draft' AND o.statement NOT LIKE 'TEST RUN%'
+            AND NOT EXISTS (SELECT 1 FROM unnest($1::text[]) x WHERE x = o.project_id))
        SELECT wk, count(*)::int AS runs, count(*) FILTER (WHERE first = 'pass')::int AS first_pass, count(*) FILTER (WHERE rejected)::int AS rejected,
               count(*) FILTER (WHERE escalated)::int AS escalated, avg(cost)::float8 AS cost,
               (SELECT count(*)::int FROM wf.improvement_failures f WHERE f.source = 'operator_edit' AND date_trunc('week', f.recorded_at) = d.wk) AS edits
-         FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`,
+         FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`, [[...closed]],
     )).rows;
     return { changes, failures, heldout, cases, trends, notices };
   });

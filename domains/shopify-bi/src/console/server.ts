@@ -512,8 +512,8 @@ export class ConsoleServer {
     });
     // ---- batch 6: the self-improvement loop ----
     this.route("GET", /^\/improvements$/, async (c) => {
-      const all = await db.improvements(this.o.pool);
       const { closed } = await companySight(this.o.pool);
+      const all = await db.improvements(this.o.pool, closed);
       const open = <T extends Record<string, any>>(rows: T[]) => rows.filter((x) => !x.project_id || !closed.has(x.project_id));
       const d = { ...all, changes: open(all.changes), notices: open(all.notices) };
       const notShown = all.changes.length - d.changes.length;
@@ -761,9 +761,10 @@ export class ConsoleServer {
 
     // ---- 5. costs ----
     this.route("GET", /^\/costs$/, async (c) => {
-      const sum = costSummary(await db.costRows(this.o.pool), (id) => this.o.clients.get(id)?.billing?.monthlyFeeUsd);
+      // ADR-0059: of a company he only sees the limit and how much of it is used. Amounts are for his own test companies.
       const { closed } = await companySight(this.o.pool);
-      const line = (r: (typeof sum.reports)[number]) => [r.project_id, r.run ?? (closed.has(r.project_id) ? NOT_SHOWN : untrusted(r.statement.slice(0, 80))), formatUsd(r.model), formatUsd(r.tool), formatUsd(r.total)];
+      const sum = costSummary((await db.costRows(this.o.pool)).filter((r) => !closed.has(r.project_id)), (id) => this.o.clients.get(id)?.billing?.monthlyFeeUsd);
+      const line = (r: (typeof sum.reports)[number]) => [r.project_id, r.run ?? untrusted(r.statement.slice(0, 80)), formatUsd(r.model), formatUsd(r.tool), formatUsd(r.total)];
       const spend = await db.spendMonth(this.o.pool, this.o.clients.all().map((cl) => cl.id));
       const usd = (x: string) => "$" + Number(x).toFixed(2);
       const capForm = (project: string | null) => html`<form method="post" action="/costs/cap">${csrfField(c.session!.csrf)}${project === null ? html`<input type="text" name="project" placeholder="company id" required>` : html`<input type="hidden" name="project" value="${project}">`}<input type="text" name="cap" placeholder="USD per month" required><input type="text" name="reason" placeholder="why (required)" maxlength="500" required><button>Set cap</button></form>`;
@@ -771,15 +772,17 @@ export class ConsoleServer {
       const spendRows = spend.rows.map((r) => {
         const part = Number(r.cap_usd) > 0 ? (Number(r.used_usd) + Number(r.reserved_usd)) / Number(r.cap_usd) : 1;
         const percent = (part * 100).toFixed(0) + "%";
-        return [r.project_id, usd(r.used_usd), usd(r.reserved_usd), usd(r.cap_usd), part >= 0.8 ? html`<span class="warn">${percent}</span>` : percent,
+        const own = closed.has(r.project_id);
+        return [r.project_id, own ? NOT_SHOWN : usd(r.used_usd), own ? NOT_SHOWN : usd(r.reserved_usd), usd(r.cap_usd), part >= 0.8 ? html`<span class="warn">${percent}</span>` : percent,
           r.set_by === null ? "default (a proposal)" : untrusted(r.set_by + ": " + (r.reason ?? "")), capForm(r.project_id)];
       });
       this.page(c, "Costs", html`<h2>AI spend this month against each company's cap</h2>
         <p>Every model call counts (calendar month, UTC). The spending limit <strong>${spend.mode === "enforce" ? "blocks" : "only warns"}</strong>: ${spend.mode === "enforce" ? "a call that would pass the cap is refused and the work waits for you." : "nothing is stopped; what would have been is recorded."}</p>
         ${table(["Company", "Used (USD)", "Held for calls in progress", "Cap (USD)", "Used of cap", "Set by", "Change the cap"], spendRows)}
         <p>Another company:</p>${capForm(null)}
-        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [new Date(e.at).toISOString(), e.project_id, what[e.action] ?? e.action, e.detail.agent ?? "-", String(e.detail.usedUsd ?? "-") + " / " + String(e.detail.capUsd ?? "-")]))}
+        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [new Date(e.at).toISOString(), e.project_id, what[e.action] ?? e.action, closed.has(e.project_id) ? NOT_SHOWN : e.detail.agent ?? "-", (closed.has(e.project_id) ? "not shown" : String(e.detail.usedUsd ?? "-")) + " / " + String(e.detail.capUsd ?? "-")]))}
         <p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per company on the Company settings page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
+        <p>The tables below hold your own test companies and work without a company site. What a company's agents spend on its own key is the company's own.</p>
         <h2>Per report</h2>${table(["Company", "Report", "Model", "Tools", "Total"], sum.reports.map(line))}
         <h2>Per week (reports)</h2>${table(["Company", "Week", "Cost"], sum.weeks.map(([client, week, v]) => [client, week, formatUsd(v)]))}
         <h2>Test runs</h2>${table(["Company", "Test run", "Model", "Tools", "Total"], sum.testRuns.map(line))}
@@ -819,7 +822,7 @@ export class ConsoleServer {
         <h2>Retrying</h2>${table(["Task", "Company", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
         <h2>Spend caps (per task and per company)</h2>${table(["Task", "When", "Mode", "Company", "Agent", "Task spend / cap (USD)", "Company month / cap (USD)", "Stopped"], a.capAlerts.map((r) => {
           const x = r.detail as { mode: string; project: string; agent: string; taskUsd: number; taskCapUsd: number | null; projectMonthUsd: number; projectMonthCapUsd: number | null; stopped: boolean };
-          return [link(r.task_id), new Date(r.at).toISOString(), x.mode, x.project, x.agent, `${x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
+          return [link(r.task_id), new Date(r.at).toISOString(), x.mode, x.project, closed.has(x.project) ? NOT_SHOWN : x.agent, `${closed.has(x.project) ? "not shown" : x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${closed.has(x.project) ? "not shown" : x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
         }))}
         <h2>Cache hit rate</h2>${table(["Agent", "Today", "Previous 7 days", "Flag"], a.cache.map((r) => {
           const today = cacheHitRate({ inputTokens: (r.total_today ?? 0) - (r.read_today ?? 0), cacheReadTokens: r.read_today ?? 0, cacheWriteTokens: 0 });
@@ -827,7 +830,7 @@ export class ConsoleServer {
           const fmt = (x: number | null) => (x === null ? "-" : `${(x * 100).toFixed(1)}%`);
           return [r.agent, fmt(today), fmt(before), cacheDrop(today, before) ? html`<span class="warn">dropped by 20 points or more</span>` : ""];
         }))}
-        <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Company", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, r.spent, r.cap]))}`);
+        <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Company", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, closed.has(r.project_id) ? NOT_SHOWN : r.spent, r.cap]))}`);
     });
 
     this.route("POST", /^\/alerts\/(\d+)\/acknowledge$/, async (c) => {

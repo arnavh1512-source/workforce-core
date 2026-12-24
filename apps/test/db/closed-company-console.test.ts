@@ -24,6 +24,8 @@ import { domainPages } from "../../pages.ts";
 const SECRET = "zarzuela";
 const s = (what: string) => `${SECRET} ${what}`;
 const PW = "correct horse battery staple";
+/** What the company's agents spent: he sees a limit and a percentage of it, never the amount (ADR-0059). */
+const SPENT = "83.7137", SPENT_SHOWN = "83.71";
 const DEMO = JSON.parse(await readFile(join(import.meta.dirname, "../../../domains/shopify-bi/clients/demo.json"), "utf8"));
 let db: TestDb, dir: string, runner: TestRunner, server: ConsoleServer, c: ConsoleClient;
 const typed: string[] = [];
@@ -70,6 +72,11 @@ beforeAll(async () => {
   await x.query(`SET session_replication_role = replica`);
   await x.query(`UPDATE wf.tasks SET status = 'BLOCKED', blocked_reason = 'escalated', idempotency_key = 'plan:draft' WHERE id = $1`, [stuck]);
   await x.query(`INSERT INTO wf.verdicts (task_id, output_version, method, passed, reasons, decision, gate, enforced) VALUES ($1, 1, 'schema', false, $2, 'fail', 'schema', true)`, [stuck, JSON.stringify([s("rejection reason")])]);
+  await x.query(`INSERT INTO wf.usage_records (objective_id, project_id, agent, model, input_tokens, output_tokens, cost_usd) VALUES ($1, 'acme', 'worker', 'claude-sonnet-5-6', 1, 1, $2)`, [objective, SPENT]);
+  await x.query(`INSERT INTO wf.audit_log (actor, action, subject, detail) VALUES ('test', 'month_cap_warning', 'acme', $1), ('test', 'spend_cap_alert', $2, $3)`, [
+    JSON.stringify({ usedUsd: Number(SPENT), capUsd: 100, agent: "worker" }), stuck,
+    JSON.stringify({ mode: "enforce", project: "acme", agent: "worker", taskUsd: Number(SPENT), taskCapUsd: 90, projectMonthUsd: Number(SPENT), projectMonthCapUsd: 100, stopped: false }),
+  ]);
   await x.query(`SET session_replication_role = DEFAULT`);
   x.release();
 
@@ -111,6 +118,9 @@ describe("a closed company in the owner's console", () => {
   it("the planted rejection and stuck task are on the pages that would show them", async () => {
     expect((await c.get("/verifier")).text).toContain(`/tasks/`);
     expect((await c.get("/")).text).toMatch(/Escalated tasks[\s\S]*acme/);
+    // The rows with an amount are there, without it.
+    expect((await c.get("/costs")).text).toMatch(/acme[\s\S]*84%[\s\S]*80% of the cap reached/);
+    expect((await c.get("/alerts")).text).toMatch(/Spend caps[\s\S]*acme[\s\S]*Spend at 80%[\s\S]*acme/);
   });
 
   it("no page holds a word the company wrote", async () => {
@@ -119,6 +129,7 @@ describe("a closed company in the owner's console", () => {
     for (const [path, page] of pages) {
       expect(page.status, path).toBeLessThan(500);
       expect(page.text.toLowerCase(), path).not.toContain(SECRET);
+      expect.soft(page.text.includes(SPENT_SHOWN), `${path} shows what the company spent`).toBe(false);
     }
     // A page added later must be visited here, or named below with why it holds nothing of theirs.
     const gets = (server as unknown as { routes: Array<{ method: string; path: RegExp }> }).routes.filter((r) => r.method === "GET");

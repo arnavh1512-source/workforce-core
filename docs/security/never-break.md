@@ -326,6 +326,7 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | Every dollar belongs to a job or is shown as not matched | `wf.ws_money` | `test/db/workspace-money.test.ts`: "not matched", "another company's job id" |
 | A call whose usage is unknown is counted at its worst case and marked | `runAgent`, the runner's meter | `test/db/workspace-money.test.ts`: "times out", "usage is unknown" |
 | Another company's money never appears; staff see their departments' jobs and no totals | `wf.ws_money` | `test/db/workspace-money.test.ts`: "who sees what"; `apps/test/db/workspace-money-http.test.ts` |
+| No console page shows what a company's agents spent | Costs, Alerts, Rule changes in `domains/shopify-bi/src/console/server.ts` | `apps/test/db/closed-company-console.test.ts` |
 | The owner gets the limit and the percent used, nothing else | `wf.ws_owner_ai_money` | `test/db/workspace-money.test.ts`: "the owner gets"; `workspace-operator.test.ts` |
 | A company cannot set a limit above the owner's | `wf._spend_cap`, `wf.ws_money_set` | `test/db/workspace-money.test.ts`: "at or below what the owner allows" |
 | No figure of credit without an entry by an admin | `wf.ws_money` | `test/db/workspace-money.test.ts`: "no guess without an entry" |
