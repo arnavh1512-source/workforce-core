@@ -178,6 +178,8 @@ describe("the AI money page", () => {
     expect(ask).not.toContain("This is our estimate");
     const [r] = await w.results(boss);
     expect((await admin.get(`/outcome/results/${r!.id}`)).text).toContain("AI cost: <strong>$0.20</strong>");
-    expect((await admin.get("/d/hr/ask")).text).not.toContain("costs");
+    const hr = (await admin.get("/d/hr/ask")).text;
+    expect(hr).toContain("A request costs about $0.25");
+    expect(hr).not.toContain("The usual job");
   });
 });

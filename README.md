@@ -42,20 +42,20 @@ Every department has encrypted files with undo, the File Sorter, the Guide, a Co
 
 | Department | What its agents do, or will do | Agents |
 |---|---|---|
-| **Finance** | Checks your business records for money that leaks and writes a short report. | Connected, not tried with a real model |
-| **Sales** | Drafts a first message to each lead in your list, for you to check and send. | Connected, not tried with a real model |
-| **Reports** | Makes your shop's weekly numbers from an orders export. | Connected, not tried with a real model |
-| **Front desk** | Drafts a reply to a customer's message from your own business information. | Connected, not tried with a real model |
-| **Invoices** | Will prepare invoices and chase late payments politely. | Planned |
-| **Customer support** | Will sort requests by urgency and draft an apology and a fix. | Planned |
-| **HR** | Will write job posts, screen fairly and prepare a new person's first week. | Planned |
-| **Marketing** | Will plan offers and check that claims are honest. | Planned |
-| **Legal/Compliance** | Will pull out the key points of a contract and check care of personal data. Not legal advice. | Planned |
-| **IT** | Will handle access requests, passwords and backup checks. | Planned |
-| **Procurement** | Will compare three quotes and check suppliers. | Planned |
-| **Inventory** | Will find differences in stock counts and say when to reorder. | Planned |
-| **Operations** | Will write clear procedures and run daily checklists. | Planned |
+| **Finance** | Checks your business records for money that leaks and writes a short report. | Answers any request from your files; also has a job of its own |
+| **Sales** | Drafts a first message to each lead in your list, for you to check and send. | Answers any request from your files; also has a job of its own |
+| **Reports** | Makes your shop's weekly numbers from an orders export. | Answers any request from your files; also has a job of its own |
+| **Front desk** | Drafts a reply to a customer's message from your own business information. | Answers any request from your files; also has a job of its own |
+| **Invoices** | Will prepare invoices and chase late payments politely. | Answers any request from your files; jobs of its own are planned |
+| **Customer support** | Will sort requests by urgency and draft an apology and a fix. | Answers any request from your files; jobs of its own are planned |
+| **HR** | Will write job posts, screen fairly and prepare a new person's first week. | Answers any request from your files; jobs of its own are planned |
+| **Marketing** | Will plan offers and check that claims are honest. | Answers any request from your files; jobs of its own are planned |
+| **Legal/Compliance** | Will pull out the key points of a contract and check care of personal data. Not legal advice. | Answers any request from your files; jobs of its own are planned |
+| **IT** | Will handle access requests, passwords and backup checks. | Answers any request from your files; jobs of its own are planned |
+| **Procurement** | Will compare three quotes and check suppliers. | Answers any request from your files; jobs of its own are planned |
+| **Inventory** | Will find differences in stock counts and say when to reorder. | Answers any request from your files; jobs of its own are planned |
+| **Operations** | Will write clear procedures and run daily checklists. | Answers any request from your files; jobs of its own are planned |
 
-"Connected, not tried with a real model": it can be started from the company site, and has run only with stand-ins for the AI. Sales reads no website and plans no follow-up there; Reports makes the weekly numbers from an uploaded export only (no alerts, monthly ideas or live shop); Front desk drafts a reply to a pasted message and books nothing. "Planned": the department and its files work, but it has no agent.
+Each department has an agent that knows its role. A person asks for what they want in their own words; the agent goes through the files and brings the finished answer to Outcome ([ADR-0065](docs/adr/0065-ai-employees.md)). An admin's request can use every file of the company, and its answer is for admins; anyone else's uses the files of the department asked. This has run on a real AI model in our own tests only ([results](docs/first-runs.md)), and on the company site only with a stand-in.
 
-A new person can do a practice task in each connected department: a small made-up file, run by a stand-in, at no cost and with no AI key, marked "Practice" and removable with one press.
+A job of its own runs the same way each time: Finance checks the books, Sales drafts first messages and reads no website, Reports makes the weekly numbers from an uploaded export, Front desk drafts a reply to a pasted message and books nothing.

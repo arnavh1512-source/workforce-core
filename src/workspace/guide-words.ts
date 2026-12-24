@@ -6,7 +6,10 @@
  */
 export type DepartmentTruth = {
   name: string;
-  /** "works": an agent can be started from the site. Anything else is planned. */
+  /**
+   * Every department's agent answers any request from the files (ADR-0065). "works": it also has a
+   * job of its own that runs the same way each time; "planned": that job is still to come.
+   */
   status: "works" | "planned";
   /** One sentence: what the department does (works) or will do (planned). README says the same. */
   does: string;
@@ -21,12 +24,12 @@ export type DepartmentTruth = {
   result?: "report" | "text";
 };
 
+const KEY = "Your company's AI key (an admin adds it)";
 const planned = (name: string, does: string, examples: DepartmentTruth["examples"], never: readonly string[], will: readonly string[]): DepartmentTruth => ({
   name, status: "planned", does, examples, never, planned: will, today: [],
-  needs: ["Nothing yet: there is no agent to use it."],
-  back: "Nothing yet. A request here stays \"Asked\".",
+  needs: ["Your files", KEY],
+  back: "The finished answer, in Outcome.",
 });
-const KEY = "Your company's AI key (an admin adds it)";
 
 export const DEPARTMENTS: Readonly<Record<string, DepartmentTruth>> = {
   finance: {
@@ -101,20 +104,20 @@ export const DEPARTMENTS: Readonly<Record<string, DepartmentTruth>> = {
 /** What every department has, whether an agent works there or not. */
 export const EVERY_DEPARTMENT = ["Keeps your files, encrypted, with undo.", "The File Sorter suggests where a dropped file belongs.", "The Courier takes a file or a request to another department."];
 
-export const README_STATE = { works: "Connected, not tried with a real model", planned: "Planned" } as const;
+export const README_STATE = { works: "Answers any request from your files; also has a job of its own", planned: "Answers any request from your files; jobs of its own are planned" } as const;
 
 export const WORDS = {
   meet: "Meet your departments",
   meetIntro: "Only the departments you may open are here. An admin can add you to more.",
   meetNone: "You are not in a department yet. Ask a company admin to add you.",
-  works: "Its agent works",
-  planned: "Planned, no agent yet",
-  notReal: "No real AI model has run here yet: results say so.",
-  today: "What its agents can do today",
-  todayNone: "No agent works here yet. You can already use its files.",
+  works: "Ask it anything, or start its usual job",
+  planned: "Ask it anything",
+  notReal: "A result made without real AI says so.",
+  today: "What it does for you",
+  todayAny: "Ask it anything in your own words: a report, a reason, a plan, a message, or what to do next. It goes through the files and brings back the finished answer.",
+  todayUsual: "Its usual job",
   always: "In every department",
   examples: "Example tasks",
-  examplesPlanned: "Examples of what is planned",
   tryThis: "Try this",
   tryNote: "Fills in Ask for work. Nothing is asked until you press the button there.",
   tried: "An example is filled in below. Change it if you like, then press Ask for work. Nothing has been asked yet.",

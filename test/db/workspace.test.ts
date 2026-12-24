@@ -104,6 +104,8 @@ const SIGNED: Record<string, Signed> = {
   ws_checklist_dismiss: { args: () => [], adminOnly: true },
   ws_practice_start: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_practice_remove: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  // 0053: any request, for the department's agent; its own rules are in workspace-roles.test.ts.
+  ws_ask_role: { args: () => ["sales", "what next?"], cross: () => ["secret_lab", "what next?"] },
   // 0042: feedback; its own rules are in workspace-feedback.test.ts.
   ws_feedback_send: { args: () => [3, "files", "text"] },
   ws_feedback_mine: { args: () => [] },

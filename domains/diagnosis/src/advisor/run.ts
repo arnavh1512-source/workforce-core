@@ -13,6 +13,7 @@ import { ToolRegistry } from "../../../../src/tools/registry.ts";
 import type { GatewayEventSink, TaskServices } from "../../../../src/tools/types.ts";
 import { Answer, renderAnswer, renderLines, Review, URGENT_HERE } from "./answer.ts";
 import { alertsFor, BriefingDraft, fingerprint, isStale, keepAgreed, ruleProblems, type Audience, type Briefing, type Rule } from "./briefing.ts";
+import { ADVISOR } from "./roles.ts";
 import { readLibrary, type Upload } from "./tables.ts";
 import { advisorState, advisorTools, knowHow } from "./tools.ts";
 
@@ -106,7 +107,7 @@ function urgentBlock(b: Briefing | null, who: Audience, today: string, files: re
   return `${old}${alerts.length ? `\n## Urgent, whatever you asked\n${alerts.map((a) => `- ${a}`).join("\n")}\n` : ""}`;
 }
 
-export async function advise(d: AdvisorDeps, q: { request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience }): Promise<AdvisorOutcome> {
+export async function advise(d: AdvisorDeps, q: { request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string }): Promise<AdvisorOutcome> {
   const b = q.briefing ?? null, who = q.who ?? "owner", rules = b?.rules ?? [];
   const alerts = b ? alertsFor(b, who, q.today) : [];
   // Cash is the owner's and Finance's to see.
@@ -129,7 +130,7 @@ export async function advise(d: AdvisorDeps, q: { request: string; today: string
       def.tools, def.outputSchema, { services: { stopped } as TaskServices, honeytokens: d.honeytokens },
     );
     const run = await runAgent({
-      definition: def, input: { request: q.request, today: q.today, company: d.company, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], problems, previous }, provider: d.provider(def.id), session, stopped,
+      definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], problems, previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, d.model), ...(d.model?.effort ? { effort: d.model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });

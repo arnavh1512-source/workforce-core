@@ -147,12 +147,13 @@ export function outcomeRoutes(site: OutcomeSite): void {
     // "Try this" (ADR-0061): a number picks one of our own examples; nothing from the address is put into the box.
     const truth = DEPARTMENTS[slug];
     const n = c.url.searchParams.get("try");
-    const filled = truth?.status === "works" && n && /^[123]$/.test(n) ? truth.examples[Number(n) - 1]! : "";
+    const filled = truth && n && /^[123]$/.test(n) ? truth.examples[Number(n) - 1]! : "";
     await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), filled ? html`<p class="note">${WORDS.tried}</p>` : undefined, await site.before(c.session, slug), filled));
   };
   on("GET", `/d/(${SLUG})/ask`, askPage);
   on("POST", `/d/(${SLUG})/ask`, async (c) => {
-    await store.ask(c.session, c.params[0]!, field(c, "question"));
+    // "usual" is the older fixed job of the four departments that have one; everything else goes to the agent.
+    await (first(c.form, "usual") === "1" ? store.ask : store.askRole)(c.session, c.params[0]!, field(c, "question"));
     site.redirect(c.res, `/d/${c.params[0]}/ask`);
   });
   on("POST", `/d/(${SLUG})/regular`, async (c) => {

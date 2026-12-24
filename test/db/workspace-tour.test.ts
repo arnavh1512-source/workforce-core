@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { DEPARTMENTS } from "../../src/workspace/guide-words.ts";
 import { PRACTICE } from "../../src/workspace/practice.ts";
-import { freshDb, MIGRATIONS } from "./helpers.ts";
+import { freshDb, MIGRATIONS, migrateDownThrough } from "./helpers.ts";
 import { runnerWorld, type RunnerWorld } from "./runner-helpers.ts";
 import { calls, sha } from "./workspace-helpers.ts";
 
@@ -183,7 +183,7 @@ describe("the migration", () => {
       const fresh = await api.person(old, "nia", ["sales"]);
       expect(await api.member("ws_tour", fresh.token)).toMatchObject({ state: "active" });
       await api.member("ws_practice_start", old.token, "sales");
-      await migrateDown(d.pool, MIGRATIONS, 1);
+      await migrateDownThrough(d.pool, "tour");
       expect((await d.pool.query(`SELECT count(*)::int AS n FROM wf.ws_asks`)).rows[0].n).toBe(0);
       expect((await d.pool.query(`SELECT count(*)::int AS n FROM pg_proc WHERE proname ~ '^(_tr_|ws_tour|ws_practice_|ws_checklist_|workspace_practice_)'`)).rows[0].n).toBe(0);
       await migrateUp(d.pool, MIGRATIONS);

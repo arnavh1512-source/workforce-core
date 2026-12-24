@@ -140,7 +140,8 @@ describe("the pages", () => {
     const { boss, sam } = await world("web-two");
     expect((await sam.get("/d/finance/ask")).text).toContain("A business check-up on these files");
     await boss.act("/d/hr/ask", [["question", "a job post"]]);
-    expect((await boss.get("/d/hr/ask")).text).toContain("No agent is connected for HR yet");
+    expect((await boss.get("/d/hr/ask")).text).toContain("Ask your HR agent anything");
+    expect((await boss.get("/d/hr/ask")).text).toContain("Your admin must add an AI key");
     await sam.act("/d/front_desk/ask", [["question", "How much is chai?"]]);
     expect((await sam.get("/d/front_desk/ask")).text).toContain("Your admin must add an AI key");
     expect((await sam.act("/d/front_desk/agent", [["info", "Business: x"]])).status).toBe(403);

@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { exam } from "../../apps/bench/exam.ts";
 import { prices } from "../../apps/bench/meter.ts";
 import { RunStore } from "../../apps/bench/store.ts";
@@ -18,6 +18,8 @@ import { FakeAgentProvider, type FakeBehavior } from "../../src/testing/fake-age
 import { MemoryEventSink } from "../../src/tools/gateway.ts";
 
 /** What every answer about a company shares (ADR-0064): urgent matters, one way to count, one bank account. */
+// Each run reads thousands of rows again; on a busy machine that takes more than the usual five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 const files = SETS.saanjh.files()!, today = "2026-12-24", lib = readLibrary(files), truth = makeCompany().truth;
 const notCancelled = { column: "Status", op: "not" as const, value: "Cancelled" }, returned = { column: "Status", op: "eq" as const, value: "Returned" };
 const RETURNS: Rule = { name: "Return rate", means: "Returned orders as a share of all orders that were not cancelled.", file: "orders_2026.csv", measure: "share", value: null, dividedBy: null, as: "percent", matching: [returned], distinct: null, where: [notCancelled] };

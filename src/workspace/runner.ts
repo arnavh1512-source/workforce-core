@@ -24,8 +24,9 @@ import { PRACTICE, type PracticeDepartment } from "./practice.ts";
  * the job in the transaction that stores it, so a restart does not make it again.
  * Nothing here logs a key, a file name or a word of content: ids and codes only.
  */
-export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test";
-export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
+/** "role": any request, answered by the department's agent from the files (ADR-0065). */
+export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role";
+export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; /** The department asked. */ department?: string | null; /** Whose files: '*' is the whole company, for an admin's request. */ scope?: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
 export type JobFile = { name: string; kind: string; data: Buffer };
 
 /** Why a job failed, as a code the pages put into words. */
@@ -58,6 +59,8 @@ export type JobContext = {
   /** The model for one agent run: the company's own key, or the scripted stand-in. */
   provider(standIn: () => FakeBehavior): ModelProvider;
   files(): Promise<JobFile[]>;
+  /** What answers from the same files share, kept between jobs (ADR-0064). */
+  briefing: { get(): Promise<unknown>; set(body: object): Promise<void> };
   /** Did a company admin remove this lead at its request? Then it is not stored again. */
   erasedLead(dedupeKey: string): Promise<boolean>;
   /** A new objective of this job, for a pipeline that plans its own tasks. */
@@ -312,6 +315,7 @@ export class Runner {
           },
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
+          briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },
           erasedLead: (key) => this.call<boolean>("wr_sales_erased", job.job, job.fence, key),
           objective: newObjective,
           task: async () => {

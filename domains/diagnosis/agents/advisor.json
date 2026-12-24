@@ -1,6 +1,6 @@
 {
   "id": "company-advisor",
-  "version": 2,
+  "version": 3,
   "role": "worker",
   "description": "Answers a request in the owner's own words from the company's own files: figures worked out by code, advice for a person to decide on. It holds no tool that writes, sends or pays.",
   "instructionsFile": "instructions/advisor.md",
@@ -47,6 +47,10 @@
       "company": {
         "type": "string",
         "maxLength": 200
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 400
       },
       "expertise": {
         "maxItems": 80,
@@ -132,6 +136,7 @@
       "request",
       "today",
       "company",
+      "role",
       "expertise",
       "agreed",
       "urgent",

@@ -164,14 +164,14 @@ describe("the tour", () => {
 });
 
 describe("Meet your departments", () => {
-  it("says for each department what is true, and offers Try this and practice only where an agent works", async () => {
+  it("says for each department what is true, offers Try this everywhere, and practice only where there is a usual job", async () => {
     const boss = await company("meet");
     for (const [slug, d] of Object.entries(DEPARTMENTS)) {
       const text = (await boss.get(`/meet/${slug}`)).text;
       expect(text).toContain(d.does.replaceAll("'", "&#39;").replaceAll('"', "&quot;"));
-      for (const h of ["What its agents can do today", "What it needs", "What comes back, and where", "What it will never do", "Planned, not built yet"]) expect(text, `${slug}: ${h}`).toContain(h);
-      expect([slug, text.includes(">Try this<"), text.includes("Do the practice task")]).toEqual([slug, d.status === "works", d.status === "works"]);
-      if (d.status === "planned") expect(text).toContain("No agent works here yet.");
+      for (const h of ["What it does for you", "Ask it anything in your own words", "What it needs", "What comes back, and where", "What it will never do", "Planned, not built yet"]) expect(text, `${slug}: ${h}`).toContain(h);
+      expect([slug, text.includes(">Try this<"), text.includes("Do the practice task")]).toEqual([slug, true, d.status === "works"]);
+      expect([slug, text.includes("Its usual job")]).toEqual([slug, d.status === "works"]);
     }
     // Looking at them is not opening them: nothing is written in Changes.
     expect(await w.rows(`SELECT action FROM wf.ws_changes WHERE company = 'meet' AND action = 'viewed_department'`)).toEqual([]);
@@ -182,8 +182,11 @@ describe("Meet your departments", () => {
     const page = (await boss.get("/d/sales/ask?try=1")).text;
     expect(page).toContain(`maxlength="2000">${DEPARTMENTS.sales!.examples[0]}</textarea>`);
     expect(page).toContain("Nothing has been asked yet.");
-    for (const q of ["try=4", "try=0", "try=<b>", "question=hello"]) expect((await boss.get(`/d/sales/ask?${q}`)).text, q).toContain('maxlength="2000"></textarea>');
-    expect((await boss.get("/d/hr/ask?try=1")).text).toContain('maxlength="2000"></textarea>');
+    // The big box, and the one of the usual job below it.
+    const boxes = (text: string) => [...text.matchAll(/<textarea name="question"[^>]*>([^<]*)<\/textarea>/g)].map((m) => m[1]);
+    for (const q of ["try=4", "try=0", "try=<b>", "question=hello"]) expect((await boss.get(`/d/sales/ask?${q}`)).text, q).not.toContain("hello");
+    for (const q of ["try=4", "try=0", "try=<b>", "question=hello"]) expect(boxes((await boss.get(`/d/sales/ask?${q}`)).text), q).toEqual(["", ""]);
+    expect(boxes((await boss.get("/d/hr/ask?try=1")).text)).toEqual([DEPARTMENTS.hr!.examples[0]]);
     expect(await w.rows(`SELECT 1 FROM wf.ws_asks WHERE company = 'try'`)).toEqual([]);
   });
 

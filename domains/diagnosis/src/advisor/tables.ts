@@ -1,3 +1,4 @@
+import { extractMasked } from "../../../../src/workspace/extract.ts";
 import { checkCsvFile, parseCsv } from "../../../../src/ingest/csv.ts";
 import { parseAmount, parseDate, type DateOrder } from "../../../../src/ingest/values.ts";
 import { ids, type ComputeResult, type Figure, type Unit } from "../compute/result.ts";
@@ -118,6 +119,14 @@ export function readLibrary(files: readonly Upload[]): Library {
         lib.docs.push({ file, text: text.slice(0, MAX_DOC_CHARS).split("\n").map(cleanText).join("\n") });
         continue;
       }
+      const paper = /\.(pdf|docx)$/i.exec(f.name)?.[1]!.toLowerCase() as "pdf" | "docx" | undefined;
+      if (paper) {
+        const x = extractMasked(paper, f.data);
+        if (x.text === null) lib.unread.push({ file, why: x.unreadable === "scan" ? "a scan: a picture of text, which cannot be read yet" : `it could not be read (${x.unreadable})` });
+        else lib.docs.push({ file, text: x.text.slice(0, MAX_DOC_CHARS) });
+        continue;
+      }
+      if (/\.(png|jpe?g)$/i.test(f.name)) throw new Error("a picture, which cannot be read yet");
       const t = readTable(f, () => ++id);
       for (const r of t.rows) lib.where.set(r.id, { file, row: r.row });
       lib.tables.push(t);

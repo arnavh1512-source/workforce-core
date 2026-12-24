@@ -72,6 +72,11 @@ const rate = (me: Me, m: Money): Safe => html`<details class="fold"><summary>${m
 const STATE: Record<MoneyJob["state"], string> = { waiting: "waiting", working: "working", done: "", failed: "did not finish" };
 const asked = (j: MoneyJob): Safe => html`${j.hidden ? html`<span class="muted">Only company admins may see what this was</span>` : j.question ? html`<bdi>${masked(j.question)}</bdi>` : html`<span class="muted">-</span>`}${j.regular ? html` <small>(regular)</small>` : ""}${STATE[j.state] ? html` <span class="state ${j.state === "failed" ? "bad" : "wait"}">${STATE[j.state]}</span>` : ""}`;
 const agentOf = (j: MoneyJob) => `${j.results[0]?.agent ?? JOB_WORDS[j.department]?.agent ?? "Agent"}, ${levelOf(j.results[0]?.level, j.models)} level`;
+/** A department's own agent signs "Finance agent" and answers requests; the usual jobs sign with other names. */
+const kindOf = (j: MoneyJob) => {
+  const usual = JOB_WORDS[j.department], by = j.results[0]?.agent ?? "";
+  return !usual || (by !== usual.agent && by.endsWith(" agent")) ? "Request" : usual.kind;
+};
 const cost = (j: MoneyJob, m: Money): Safe => (j.test ? html`<span class="state">test, no cost</span>` : html`<span class="num">${both(j.micro, m)}</span>${j.unknown ? html` <small>(at most)</small>` : ""}`);
 const link = (j: MoneyJob): Safe | string => (j.results.length ? html`<a href="/outcome/results/${j.results[0]!.id}">Open</a>${j.results.length > 1 ? html` <small>(1 of ${j.results.length})</small>` : ""}` : "");
 
@@ -112,7 +117,7 @@ export function moneyDocument(m: Money, company: string): Document {
       columns: ["Date", "Department", "Kind of job", "What was asked", "Agent", "Model", "Note", "Cost in dollars", ...rupees],
       rows: [
         ...m.jobs.map((j) => row([
-          new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(j.at)), j.departmentName, JOB_WORDS[j.department]?.kind ?? "",
+          new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(j.at)), j.departmentName, kindOf(j),
           masked(j.hidden ? "Only company admins may see this" : (j.question ?? "")), agentOf(j), j.models.map(modelWords).join("; "),
           [j.test ? "test, no cost" : "", j.unknown ? "at most: usage not known" : "", STATE[j.state]].filter(Boolean).join("; "),
         ], j.micro)),
@@ -124,12 +129,11 @@ export function moneyDocument(m: Money, company: string): Document {
 
 /** Under "Ask for work": what a job like this has cost, or our own guess, said as one. */
 export function beforeLine(department: string, e: { jobs: number; averageMicro: number | null }, real: boolean): Safe {
-  const words = JOB_WORDS[department];
-  if (!words) return html``;
+  const usual = JOB_WORDS[department] ? ` The usual job costs ${JOB_WORDS[department].estimate}.` : "";
   const free = real ? "" : " Real AI is switched off now, so it costs nothing.";
   return e.averageMicro !== null
     ? html`<p class="quiet-line">A job like this costs about <strong>${usd(e.averageMicro)}</strong>, the average of your last ${e.jobs} here.${free} <a href="/ai-money">AI money</a></p>`
-    : html`<p class="quiet-line">A job like this costs ${words.estimate}. This is our estimate of ${ESTIMATED_ON}: you have ${e.jobs} finished job${e.jobs === 1 ? "" : "s"} here, and your own average is shown from 5.${free} <a href="/ai-money">AI money</a></p>`;
+    : html`<p class="quiet-line">A request costs about $0.25, and more the first time and after files change, when the files are gone through first. This is our estimate of ${ESTIMATED_ON}, from our own test questions.${usual} No average of yours yet: you have ${e.jobs} finished job${e.jobs === 1 ? "" : "s"} here, and your own average is shown from 5.${free} <a href="/ai-money">AI money</a></p>`;
 }
 
 /** On a result's page: what the job that made it cost. */

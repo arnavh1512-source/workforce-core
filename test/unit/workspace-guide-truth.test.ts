@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ROLE_CARDS } from "../../domains/diagnosis/src/advisor/roles.ts";
 import { departmentAdapters } from "../../apps/agent-adapters.ts";
 import { DEPARTMENTS, README_STATE, TOUR, TOUR_HELP } from "../../src/workspace/guide-words.ts";
 import { PRACTICE } from "../../src/workspace/practice.ts";
@@ -19,12 +20,13 @@ describe("the one table of what the departments can do", () => {
   it("has each of the thirteen departments", () => {
     expect(Object.keys(DEPARTMENTS).sort()).toEqual([...TOWN_ORDER].sort());
   });
-  it("says a department works only if it has an adapter, and every adapter is said", () => {
-    expect(works).toEqual(Object.keys(departmentAdapters()).sort());
+  it("every department has an agent with a role; those with a job of their own have an adapter for it, and every adapter is said", () => {
+    expect(Object.keys(ROLE_CARDS).sort()).toEqual(Object.keys(DEPARTMENTS).sort());
+    expect([...works, "role"].sort()).toEqual(Object.keys(departmentAdapters()).sort());
     expect(works).toEqual(Object.keys(AGENT_DEPARTMENTS).sort());
     expect(works).toEqual(Object.keys(PRACTICE).sort());
   });
-  it("promises nothing for a department without an agent", () => {
+  it("names no job of its own where none is built", () => {
     for (const [slug, d] of Object.entries(DEPARTMENTS)) {
       if (d.status === "works") expect([slug, d.today.length > 0, d.result !== undefined]).toEqual([slug, true, true]);
       else expect([slug, d.today, d.result, /^Will /.test(d.does), d.planned.length > 0]).toEqual([slug, [], undefined, true, true]);

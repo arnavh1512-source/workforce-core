@@ -83,6 +83,23 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
 
 const HISTORY = { accepted: "accepted it", changed: "changed it", not_right: "said it is not right", asked: "asked about it", saved: "saved a copy into the files", sent: "sent a copy", undo: "undid a step" } as const;
 
+/** A report's words as a page: paragraphs, lists and tables. Only the shapes agents write; everything else is a paragraph. */
+export function prose(text: string): Safe {
+  const shape = (l: string) => (/^- /.test(l) ? "ul" : /^\d{1,2}\. /.test(l) ? "ol" : /^\|.*\|$/.test(l) ? "table" : "p");
+  const groups: { as: string; lines: string[] }[] = [];
+  for (const l of masked(text).split("\n").map((x) => x.trim())) {
+    const as = l ? shape(l) : "gap";
+    if (as !== "p" && groups.at(-1)?.as === as) groups.at(-1)!.lines.push(l);
+    else groups.push({ as, lines: [l] });
+  }
+  const cells = (l: string) => l.slice(1, -1).split("|").map((c) => c.trim());
+  return html`${groups.map(({ as, lines }) =>
+    as === "gap" ? "" : as === "ul" ? html`<ul>${lines.map((l) => html`<li>${l.slice(2)}</li>`)}</ul>`
+    : as === "ol" ? html`<ol start="${parseInt(lines[0]!, 10)}">${lines.map((l) => html`<li>${l.replace(/^\d+\. /, "")}</li>`)}</ol>`
+    : as === "table" && lines.length > 1 ? table(cells(lines[0]!), lines.slice(1).map(cells))
+    : lines.map((l) => html`<p>${l}</p>`))}`;
+}
+
 export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe): Safe {
   const answer = r.edited?.answer ?? r.answer;
   const next = r.edited?.nextStep ?? r.nextStep;
@@ -110,7 +127,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
     ${r.adminsOnly || r.practice ? "" : html`<details><summary>Ask about it</summary><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <input type="text" name="question" required maxlength="2000"></label><button>Ask</button></form></details>`}</div>
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
-    ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections).map((s) => html`<h2>${masked(s.heading)}</h2><pre>${masked(s.text)}</pre>`)}
+    ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
     </article><aside>
     <h2>Take it with you</h2><p class="links">${formats.map(([ext, label]) => html`<a class="btn" href="${at}/${ext}">${label}</a>`)}<a class="btn" href="${at}/copy">Copy the text</a>${formats[0]![0] === "pdf" ? "" : " (no PDF: it holds letters the PDF font cannot write)"}</p>
@@ -139,10 +156,10 @@ export function evidencePage(id: string, e: Evidence): Safe {
 
 export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe, filled = ""): Safe {
   const connected = Object.hasOwn(AGENT_DEPARTMENTS, department.slug) ? AGENT_DEPARTMENTS[department.slug as AgentDepartment] : null;
-  return html`${notice ?? ""}<p>Say what you want done. It shows below as asked, working, being carried and arrived, and arrives in Outcome.</p>
-    ${connected ? html`<p>${connected.does} <a href="/d/${department.slug}/agent">What it works from</a></p>`
-      : html`<p class="warn">No agent is connected for ${department.name} yet. A request stays "Asked".</p>`}
-    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>${connected ? (money ?? "") : ""}
+  return html`${notice ?? ""}<p>Ask your ${department.name} agent anything, in your own words: a report, a reason, a plan, a message, or what to do next. It goes through ${me.isAdmin ? "all of the company's files" : `${department.name}'s files`} and the answer arrives in Outcome.</p>
+    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>${money ?? ""}
+    ${connected ? html`<details><summary>Or the usual job</summary><p>${connected.does} <a href="/d/${department.slug}/agent">What it works from</a></p>
+      <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<input type="hidden" name="usual" value="1"><label>${department.slug === "front_desk" ? "The customer's message" : "A note for it"} <textarea name="question" rows="2" required maxlength="2000"></textarea></label><button>Start the usual job</button></form></details>` : ""}
     <h2>Asked for</h2>${askLines(me, asks)}
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}
