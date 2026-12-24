@@ -407,7 +407,7 @@ describe("keeping, copying, telling", () => {
     await backup({ env, now: new Date(Date.UTC(2028, 5, 1)) });
     expect((await readdir(usb)).filter((f) => f.endsWith(".wfb"))).toHaveLength(1);
     expect((await listBackups(dir())).length).toBe(1);
-  });
+  }, 90_000); // 31 real backups: 8 seconds alone, more than 30 when the whole suite runs beside it
   it("the timer backs up once a day", async () => {
     await fresh();
     const lines: string[] = [];
