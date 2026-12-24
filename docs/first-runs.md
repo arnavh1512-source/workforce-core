@@ -10,6 +10,7 @@ What happened when the four department agents first ran on a real model ([ADR-00
 | 2, third try | 2026-12-24 | Reports | 1 | 1 | $0.0022 |
 | 3 | 2026-12-24 | Sales | 2 | 2 | $0.0473 |
 | 4 | 2026-12-24 | Finance | 1 | 0 | $0.4391 |
+| 4, again | 2026-12-24 | Finance | 1 | 0 | $1.1904 |
 
 One run of each case is too few to call a pass rate.
 
@@ -73,7 +74,7 @@ $0.4391, 33 seconds, 23 model calls, **no report**. The estimate for a whole che
 
 **What went wrong:** each turn sends the whole conversation again and all of it counts against the input allowance. 150,000 tokens lasted about 7 of the 12 turns. The operations analyst ran out ("the next request needs 28561 input tokens; 16573 left"), and one failed analyst ends the whole check-up, so the work of the other three was lost.
 
-**Fixed, not yet tried on the real model:** the five Finance agents may read 400,000 tokens. Their money caps are unchanged. `allowance.test.ts` keeps the allowance and the turns in step.
+**Fixed:** the five Finance agents may read 400,000 tokens. Their money caps are unchanged. `allowance.test.ts` keeps the allowance and the turns in step.
 
 **What the analysts found before it stopped:**
 
@@ -84,3 +85,20 @@ $0.4391, 33 seconds, 23 model calls, **no report**. The estimate for a whole che
 
 - One failed analyst throws away paid work. Better: finish with the other areas and say which one was not checked.
 - Make the made-up companies fit together before the larger Finance steps. The generator is in a protected fixtures folder, so new files would go into the cases in `evals/first-runs/` instead.
+
+### Step 4, again
+
+**$1.1904 for a whole check-up**, 1 minute 56 seconds, 30 model calls (estimate: $1.4477). Analysts (Sonnet) $0.42, verifier (Opus) $0.31, report writer (Opus) $0.46 for two drafts, of which the first cost $0.22. No finding was large enough for the challenger and nothing needed consolidating, so a business with larger problems will cost more.
+
+A full report, with the electricity jump first and the right figures. Three of the five checks passed on it. The other two both complained about one sentence: "the bank total rests on just 4 entries, which is thin".
+
+- `numbers_recompute`: the "4" had no citation. Right by the rule.
+- `states_confidence`: it wants plain doubt wording it knows, and "which is thin" is not among it. The sentence was honest; the check is narrow. The check file is the owner's to change and was left alone.
+
+**Causes, ours:**
+
+1. The calculator called every sum of recorded figures "high" confidence, also when a figure in it was "low". The check treats such a sum as low. So the writer was told the opposite of what it was judged on.
+2. The writer was never told that a line under "uncertain" needs a cited figure too. That cost the first draft.
+3. It was not told which words count as saying how sure it is.
+
+**Fixed, not yet tried on the real model:** all three (`writer-told.test.ts` puts the instructions' own phrases through the checks).

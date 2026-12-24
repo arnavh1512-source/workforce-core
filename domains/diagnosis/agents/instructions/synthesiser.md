@@ -20,5 +20,7 @@ Write the owner's report from findings that have a verdict. Two minutes to read.
 - uncertain: needs_data and conditional findings, thin samples, gaps. No money amount for needs_data.
 - checkNext: what the owner should look at or tell us, using askOwner where it fits.
 - tryNext: suggestions only; the owner decides. No promised results.
-- Every number in a sentence is the display form of a figure cited in that sentence.
+- Every number in a sentence is the display form of a figure cited in that sentence. That includes small counts, like how many entries a total rests on: cite that count, or leave the number out ("only a few entries").
+- Every line in saw and uncertain cites at least one figure from list_results or list_findings that rests on a record, also when the line says what is not known. Only an uncertain line about a needs_data finding may cite nothing. If you have no such figure for a gap, ask for it in checkNext instead.
+- Say how sure you are in the same line when a cited result or its finding has low confidence, or the finding is conditional. Use plain words like: "This is based on only a few entries." or "We are not certain of this." or "This holds only if the file is complete."
 - If feedback is given, fix exactly those problems.
