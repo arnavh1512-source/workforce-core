@@ -405,6 +405,9 @@ main .tour .links > form > button, main .tour .links > form.inline { margin: 0; 
 .start .is-done a { color: var(--soft); text-decoration: line-through; }
 .start h2 { margin-bottom: .5rem; }
 .desk > .start { margin-bottom: 1.75rem; }
+.desk > section > h2 { margin: 2rem 0 .75rem; }
+.desk > p, .desk > div, .desk > ul { margin-bottom: 1rem; }
+.state.ok, .state.wait { padding: .0625rem .625rem; border-radius: 999px; }
 .meet { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: .75rem; }
 .meet-card { min-width: 0; padding: 0 1rem .75rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); box-shadow: inset 0 .25rem 0 var(--d); }
 .meet-card > .top { display: flex; align-items: center; gap: .625rem; padding-top: .875rem; margin-bottom: .5rem; }

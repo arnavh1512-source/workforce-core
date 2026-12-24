@@ -93,7 +93,7 @@ async function staff(admin: Browser, id: string, name: string, departments: stri
   await b.signIn(id, `${name}@${id}.test`);
   return b;
 }
-const card = (text: string) => /<aside class="tour".*?<\/aside>/s.exec(text)?.[0] ?? "";
+const card = (text: string) => /<div class="tour".*?<\/div><\/div>/s.exec(text)?.[0] ?? "";
 const heading = (text: string) => /<h2>(.*?)<\/h2>/.exec(card(text))?.[1];
 const from = (text: string) => /name="from" value="([a-z]+)"/.exec(card(text))![1]!;
 const work = async () => {
