@@ -1,6 +1,6 @@
 {
   "id": "diagnosis-verifier",
-  "version": 3,
+  "version": 4,
   "role": "worker",
   "description": "Diagnosis verifier: reads one client's records and results and submits; it holds no tool that writes, sends or pays.",
   "instructionsFile": "instructions/verifier.md",
@@ -137,7 +137,7 @@
   "limits": {
     "maxTurns": 12,
     "maxToolCalls": 20,
-    "maxInputTokens": 150000,
+    "maxInputTokens": 400000,
     "maxOutputTokens": 32000,
     "maxCostUsd": 1
   },
