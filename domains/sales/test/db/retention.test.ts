@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { compileSchema } from "../../../../src/agents/schema.ts";
 import { loadMigrations, migrateDown, migrateUp } from "../../../../src/db/migrate.ts";
+import { MemoryEventSink, ToolGateway } from "../../../../src/tools/gateway.ts";
+import { ToolRegistry } from "../../../../src/tools/registry.ts";
 import type { TaskServices } from "../../../../src/tools/types.ts";
 import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/domain-helpers.ts";
 import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
-import { contactKey, contactSecret, dedupeKey, leadContact, SECRET } from "./contact.ts";
+import { contactKey, contactSecret, dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET, fakeWeb } from "../../src/fakes.ts";
+import { salesReadTools } from "../../src/tools.ts";
 
 /** Sales retention (ADR-0040): periods a person chose, preview, run, one lead on request. Synthetic data only. */
 let db: TestDb;
@@ -41,7 +46,9 @@ const TABLES = ["sales_leads", "sales_lead_facts", "sales_drafts", "sales_pipeli
 const everything = async (p: string) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, (await one(`SELECT count(*)::int AS n, coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') AS h FROM wf.${t} x WHERE project_id = $1`, [p]))])));
 const exists = async (id: string) => (await one(`SELECT count(*)::int AS n FROM wf.sales_leads WHERE id = $1`, [id])).n === 1;
 
-/** The client's store as a worker sees it, and an import into it: the file is kept and each row becomes a lead. */
+const registry = new ToolRegistry();
+for (const t of salesReadTools(fakeWeb(() => new Date("2026-12-10T10:00:00Z")))) registry.register(t);
+/** The client's store as a worker sees it, and the real import tool over it. */
 async function clientOf(project: string): Promise<{ svc: TaskServices; importCsv: (key: string, csv: string) => Promise<string[]> }> {
   const q = queueFor(db);
   await objectiveFor(q, project, chainPlan([{ key: "t1" }]));
@@ -50,13 +57,12 @@ async function clientOf(project: string): Promise<{ svc: TaskServices; importCsv
     svc,
     importCsv: async (key, csv) => {
       await svc.documents!.put("sales_import", key, 0, { fileName: "leads.csv", text: csv, mapping: ["name", "city", "phone", "website"] });
-      const ids: string[] = [];
-      for (const row of csv.split("\n").slice(1)) {
-        const [name = "", city = "", phone = "", website = ""] = row.split(",");
-        const c = leadContact({ phone, website }, SECRET);
-        ids.push(await svc.domain!.call<string>("d_sales_lead_add", [{ dedupe_key: dedupeKey(name, city, c.domain), business_name: name, category: "other", city, source: "import", ...c }], { untrusted: true }));
-      }
-      return ids;
+      const s = new ToolGateway(registry, new MemoryEventSink()).openSession(
+        { agentId: "researcher", projectId: project, objectiveId: "o", taskId: "t", grantedPermissions: new Set(["leads:write"]), quarantined: false },
+        ["import_leads_csv"], compileSchema({ type: "object", additionalProperties: false, properties: {} }, "t"), { services: svc });
+      const r = (await s.invoke("import_leads_csv", { key })) as { status: string; data: { leads: Array<{ leadId: string }> } };
+      expect(r.status).toBe("ok");
+      return r.data.leads.map((l) => l.leadId);
     },
   };
 }

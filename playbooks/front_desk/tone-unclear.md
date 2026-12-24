@@ -3,7 +3,7 @@ id: front-desk-tone-unclear
 title: Friendly replies and unclear requests
 department: front_desk
 kind: general
-for: [front-desk-agent]
+for: [inbound-responder, front-desk-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

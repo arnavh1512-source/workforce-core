@@ -56,7 +56,7 @@ beforeAll(async () => {
   }
   const host = await buildHost(db.pool, clients);
   runner = new TestRunner({ pool: db.pool, host, clients });
-  server = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, operator: { username: "owner", passwordHash: await hashPassword(PW) }, host, testRunner: runner, pages: domainPages(db.pool) });
+  server = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, operator: { username: "owner", passwordHash: await hashPassword(PW) }, host, testRunner: runner, pages: domainPages(db.pool, { clients: () => ["acme", "mine"] }) });
   c = new ConsoleClient(`http://127.0.0.1:${await server.listen(0)}`);
   expect(await c.login("owner", PW)).toBe(303);
 });
@@ -67,11 +67,14 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies"];
+const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales"];
 const about = (company: "acme" | "mine") => {
   const s = seeded[company];
   return [
     `/approvals/${s.approval}`, `/tasks/${s.task}`,
+    `/diagnosis?client=${company}`, `/diagnosis/reports/${s.report}`, `/diagnosis/runs/${company}/${s.run}`, `/diagnosis/evidence/${company}/${s.result}?key=twice`,
+    `/diagnosis/deletion/${company}`, `/diagnosis/consent/${company}`,
+    `/sales?client=${company}`, `/sales/leads/${s.lead}`, `/sales/drafts/${s.draft}`, `/sales/digest/${company}`, `/sales/leads/${s.lead}/erase`, `/sales/retention/${company}`, `/sales/settings/${company}`,
     `/companies/${company}`,
   ];
 };
@@ -88,9 +91,9 @@ describe("what the owner sees of a company", () => {
   it("his own test company is shown, and marked", async () => {
     let seen = "";
     for (const path of [...lists, ...about("mine")]) seen += (await c.get(path)).text;
-    for (const part of ["task", "approval"]) expect(seen, part).toContain(`${word("mine")} ${part}`);
-    for (const path of ["/companies", "/companies/mine", "/"]) {
-      expect((await c.get(path)).text, path).toMatch(/test compan/i);
+    for (const part of ["title", "summary", "claim", "task", "body", "approval", " Cafe"]) expect(seen, part).toContain(`${word("mine")}${part === " Cafe" ? part : ` ${part}`}`);
+    for (const path of ["/diagnosis", "/sales", "/companies", "/companies/mine", "/"]) {
+      expect((await c.get(path === "/diagnosis" || path === "/sales" ? `${path}?client=mine` : path)).text, path).toMatch(/test compan/i);
     }
   });
 
@@ -101,16 +104,17 @@ describe("what the owner sees of a company", () => {
     expect((await c.get(`/tasks/${seeded.acme.task}`)).text).toContain("CANCELLED");
   });
 
-  it("the pages of the old Sales and Finance engines are gone", async () => {
-    for (const path of ["/sales", "/diagnosis", `/sales/drafts/${seeded.mine.draft}`, `/diagnosis/reports/${seeded.mine.report}`]) expect((await c.get(path)).status, path).toBe(404);
-  });
-
   it("nothing of a company is decided from the console", async () => {
     await c.get("/companies/acme");
     const s = seeded.acme;
+    // The real hash: only the refusal for a company stands between this and an approval.
+    const hash = (await db.pool.query(`SELECT content_hash FROM wf.sales_drafts WHERE id = $1`, [s.draft])).rows[0].content_hash as string;
     const posts: Array<[string, Record<string, string>]> = [
       [`/approvals/${s.approval}/decide`, { note: "n" }], [`/approvals/${s.approval}/approve`, { content_hash: "a".repeat(64) }],
       [`/approvals/${s.approval}/reject`, { reason: "r" }], [`/approvals/${s.approval}/edit`, {}],
+      [`/sales/drafts/${s.draft}/decide`, { decision: "approve", hash }], [`/sales/drafts/${s.draft}/sent`, {}],
+      [`/sales/leads/${s.lead}/outcome`, { outcome: "won" }], [`/sales/leads/${s.lead}/dnc`, { kind: "phone", reason: "r" }],
+      [`/sales/leads/${s.lead}/erase`, { fingerprint: "f", reason: "r" }],
       ["/test-runs", { client: "acme", weekStart: "2026-12-14" }],
     ];
     for (const [path, fields] of posts) expect((await c.post(path, fields)).status, path).toBe(403);

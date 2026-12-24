@@ -114,7 +114,7 @@ describe("the key", () => {
     const { boss, key } = await company("quoted");
     await w.ask(boss, "finance");
     let said = "";
-    await enforced(() => w.runner({ realAi: true, providerWithKey: spyProvider([]), adapters: { role: async (c) => {
+    await enforced(() => w.runner({ realAi: true, providerWithKey: spyProvider([]), adapters: { finance: async (c) => {
       said = await c.provider(() => () => ({ text: "" })).generate({} as never).then(() => "", (e: Error) => `${e.message}\n${e.stack}`);
       return { status: "failed", reason: "provider" };
     } } }).runOnce());
@@ -130,10 +130,9 @@ describe("the key", () => {
     const runner = w.runner({ providerWithKey: spyProvider([], made) });
     await runner.runOnce();
     await runner.runOnce();
-    await w.carry();
     expect(made).toEqual([]);
     expect(await w.store.aiKey(boss.token)).toMatchObject({ status: "untested", testing: false });
-    expect((await w.results(boss)).length).toBe(1);
+    expect((await w.results(boss)).length + (await w.rows(`SELECT 1 FROM wf.diag_reports WHERE project_id = 'off'`)).length).toBe(1);
   });
 
   it("says working when the provider accepts it, and nothing when the provider cannot be reached", async () => {

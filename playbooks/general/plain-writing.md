@@ -3,7 +3,7 @@ id: general-plain-writing
 title: Writing that sounds human
 department: general
 kind: general
-for: [worker, writer]
+for: [worker, sales-drafter, writer]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

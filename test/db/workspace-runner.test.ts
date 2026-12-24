@@ -1,6 +1,6 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runnerLoginProblems, tokenHash } from "../../src/workspace/store.ts";
+import { runnerLoginProblems } from "../../src/workspace/store.ts";
 import { Crash, type CrashPoint } from "../../src/workspace/runner.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { baseConfig, freshDb, MIGRATIONS, migrateDownThrough, pgCode } from "./helpers.ts";
@@ -16,13 +16,15 @@ const code = (p: Promise<unknown>) => pgCode(p);
 const count = async (sql: string, args: unknown[]) => (await w.rows<{ n: number }>(`SELECT count(*)::int AS n FROM ${sql}`, args))[0]!.n;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-describe("a request, from asking to Outcome", () => {
-  it("waits for a key, runs once, and arrives marked as a test", async () => {
+describe("Finance, from asking to Outcome", () => {
+  it("waits for a key and for files, runs once, and arrives marked as a test", async () => {
     const boss = await w.company("fin-a");
     const ask = await w.ask(boss, "finance");
     expect(await w.line(boss, ask)).toMatchObject({ state: "asked", why: "no_key" });
     expect(await w.runner().runOnce()).toBe(0);
     await w.setKey(boss);
+    expect(await w.line(boss, ask)).toMatchObject({ why: "no_files" });
+    expect(await w.runner().runOnce()).toBe(0);
     await w.finance(boss);
     expect(await w.line(boss, ask)).toMatchObject({ why: "queued" });
     expect(await w.runner().runOnce()).toBe(1);
@@ -34,7 +36,7 @@ describe("a request, from asking to Outcome", () => {
     expect(result).toMatchObject({ department: "finance", standIn: true, id: line.result });
     expect(await w.store.result(boss.token, result!.id)).toMatchObject({ standIn: true });
     expect(await w.runner().runOnce()).toBe(0);
-    expect(await count("wf.ws_results WHERE company = $1", ["fin-a"])).toBe(1);
+    expect([await count("wf.diag_reports WHERE project_id = $1", ["fin-a"]), await count("wf.ws_results WHERE company = $1", ["fin-a"])]).toEqual([1, 1]);
   });
 
   it("a question about a result does not run the job again", async () => {
@@ -76,7 +78,7 @@ describe("a request, from asking to Outcome", () => {
     expect(await w.runner().runOnce()).toBe(1);
     await w.carry();
     expect(await w.line(boss, ask)).toMatchObject({ state: "arrived" });
-    expect(await count("wf.ws_results WHERE company = $1", [boss.company])).toBe(1);
+    expect([await count("wf.diag_reports WHERE project_id = $1", [boss.company]), await count("wf.ws_results WHERE company = $1", [boss.company])]).toEqual([1, 1]);
     expect((await w.results(boss))[0]).toMatchObject({ standIn: true });
   });
 
@@ -145,7 +147,7 @@ describe("a request, from asking to Outcome", () => {
     expect(await w.runner().runOnce()).toBe(0);
     await w.store.startAgents(boss.token, "");
     // Stopped after it was claimed: put back, no try used.
-    expect(await w.runner({ adapters: { role: async (c) => {
+    expect(await w.runner({ adapters: { finance: async (c) => {
       await w.store.stopAgents(boss.token, "now");
       await c.task();
       return { status: "done" };
@@ -160,7 +162,7 @@ describe("a request, from asking to Outcome", () => {
     await w.setKey(boss);
     await w.finance(boss);
     await w.ask(boss, "finance");
-    await w.runner({ adapters: { role: async () => {
+    await w.runner({ adapters: { finance: async () => {
       await w.store.stopAgents(boss.token, "now");
       return { status: "answer", work: { title: "x" } };
     } } }).runOnce();
@@ -182,15 +184,16 @@ describe("a request, from asking to Outcome", () => {
     expect(await w.runner().runOnce()).toBe(0);
   });
 
-  it("reads only the files that are still there: not one that was removed", async () => {
+  it("reads only the chosen files that are still in the department", async () => {
     const boss = await w.company("chosen");
     await w.setKey(boss);
-    await w.files.add(boss.token, "finance", "kept.csv", Buffer.from("a,b\n1,2\n"));
-    await w.files.remove(boss.token, await w.files.add(boss.token, "finance", "removed.csv", Buffer.from("a,b\n3,4\n")));
+    const [kept, moved] = await w.choose(boss, "finance", [["kept.csv", "a,b\n1,2\n"], ["moved.csv", "a,b\n3,4\n"]], "", "cafe");
+    await w.files.add(boss.token, "finance", "not chosen.csv", Buffer.from("a,b\n5,6\n"));
+    await w.files.move(boss.token, moved!, "hr");
     await w.ask(boss, "finance");
     const read: string[] = [];
-    await w.runner({ adapters: { role: async (c) => (read.push(...(await c.files()).map((f) => f.name)), { status: "failed", reason: "no_data" }) } }).runOnce();
-    expect(read).toEqual(["kept.csv"]);
+    await w.runner({ adapters: { finance: async (c) => (read.push(...(await c.files()).map((f) => f.name)), { status: "failed", reason: "no_data" }) } }).runOnce();
+    expect([read, !!kept]).toEqual([["kept.csv"], true]);
   });
 
   it("a lock left by a runner that died does not outlast its lease", async () => {
@@ -198,7 +201,7 @@ describe("a request, from asking to Outcome", () => {
     await w.setKey(boss);
     await w.finance(boss);
     await w.ask(boss, "finance");
-    await expect(w.runner({ leaseSeconds: 1, adapters: { role: async (c) => {
+    await expect(w.runner({ leaseSeconds: 1, adapters: { finance: async (c) => {
       expect(await c.ownership.ownClaim("diag_run", c.company, "run", c.owner, 2700)).not.toBeNull();
       throw new Crash();
     } } }).runOnce()).rejects.toBeInstanceOf(Crash);
@@ -220,7 +223,7 @@ describe("a request, from asking to Outcome", () => {
       await w.rows(`SELECT wf.set_gate_mode('spend_caps', 'observe', 'test')`);
     }
     expect(await w.line(boss, ask)).toMatchObject({ state: "failed", why: "spend_cap" });
-    expect(await count("wf.ws_results WHERE company = $1", ["capped"])).toBe(0);
+    expect(await count("wf.diag_reports WHERE project_id = $1", ["capped"])).toBe(0);
   });
 });
 
@@ -248,22 +251,20 @@ describe("who may do what", () => {
 
   it("another company's or department's file cannot be chosen", async () => {
     const [a, b] = [await w.company("own-a"), await w.company("own-b")];
-    const set = (token: string, department: string, files: string[], sector = "cafe") => code(w.api.member("ws_runner_setup_set", tokenHash(token), department, files, "", sector));
-    const theirs = await w.files.add(b.token, "finance", "x.csv", Buffer.from("Date,Amount\n2026-12-01,5\n"));
-    expect(await set(a.token, "finance", [theirs])).toBe("WF151");
+    const [theirs] = await w.choose(b, "finance", [["x.csv", "Date,Amount\n2026-12-01,5\n"]], "", "cafe");
+    expect(await code(w.store.runnerSetupSet(a.token, "finance", [theirs!], "", "cafe"))).toBe("WF151");
     const sales = await w.files.add(a.token, "sales", "l.csv", Buffer.from("Name,City\nx,y\n"));
-    expect(await set(a.token, "finance", [sales])).toBe("WF151");
-    expect(await set(a.token, "hr", [], "")).toBe("WF273");
+    expect(await code(w.store.runnerSetupSet(a.token, "finance", [sales], "", "cafe"))).toBe("WF151");
+    expect(await code(w.store.runnerSetupSet(a.token, "hr", [], "", ""))).toBe("WF273");
   });
 
   it("a change to the setup can be undone", async () => {
-    const boss = await w.company("undoer"), t = tokenHash(boss.token);
-    expect(await code(w.api.member("ws_runner_setup_undo", t, "finance"))).toBe("WF271");
+    const boss = await w.company("undoer");
+    expect(await code(w.store.runnerSetupUndo(boss.token, "finance"))).toBe("WF271");
     const ids = await w.finance(boss);
-    await w.api.member("ws_runner_setup_set", t, "finance", ids, "", "cafe");
-    await w.api.member("ws_runner_setup_set", t, "finance", [], "", "retail");
-    await w.api.member("ws_runner_setup_undo", t, "finance");
-    const s = await w.api.member("ws_runner_setup", t, "finance") as { sector: string; files: { id: string; chosen: boolean }[] };
+    await w.store.runnerSetupSet(boss.token, "finance", [], "", "retail");
+    await w.store.runnerSetupUndo(boss.token, "finance");
+    const s = await w.store.runnerSetup(boss.token, "finance");
     expect([s.sector, s.files.filter((f) => f.chosen).map((f) => f.id).sort()]).toEqual(["cafe", [...ids].sort()]);
   });
 });

@@ -1,5 +1,8 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { handOverSummary } from "../../domains/inbound/src/outcome.ts";
+import type { ClientView } from "../../domains/inbound/src/host.ts";
+import { weeklyHandoffSummary } from "../../domains/inbound/src/summary.ts";
 import { carryOnce, makeRegular } from "../../src/workspace/carrier.ts";
 import { carrierLoginProblems } from "../../src/workspace/store.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
@@ -642,9 +645,10 @@ describe("the carrier as a program", () => {
   });
 
   it("the front desk's own summary is handed over and arrives", async () => {
-    const summary = { clientId: "acme", weekStart: "2026-12-14", total: 1, byReason: { complaint: 1 }, examples: [{ reason: "complaint", note: "call me" }], feedback: ["1 complaint went to a person."] };
-    expect((await rows(`SELECT wf.frontdesk_hand('acme', '2026-12-14', $1) AS v`, [JSON.stringify(summary)]))[0]!.v).toBe("waiting");
+    const view = { kb: { clientId: "acme" }, handoffs: () => [{ at: "2026-12-15T10:00:00Z", reason: "complaint", note: "call me on 9876543210" }] } as unknown as ClientView;
+    expect(await handOverSummary(db.pool, "acme", weeklyHandoffSummary(view, "2026-12-14"))).toBe("waiting");
     await mk.dash.run();
     expect(await titles(fred)).toEqual(["Front desk: week of 2026-12-14"]);
+    expect(JSON.stringify(await rows(`SELECT sources FROM wf.ws_results`))).not.toContain("9876543210");
   });
 });

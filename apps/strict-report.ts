@@ -10,6 +10,9 @@ import { WORKSPACE_TOOLS } from "../src/tools/workspace.ts";
 import { readLibrary } from "../domains/diagnosis/src/advisor/tables.ts";
 import { advisorState, advisorTools } from "../domains/diagnosis/src/advisor/tools.ts";
 import { RunState, teamTools } from "../domains/diagnosis/src/team/run-state.ts";
+import { InboundHost } from "../domains/inbound/src/host.ts";
+import { inboundTools } from "../domains/inbound/src/tools.ts";
+import { salesRegistry } from "../domains/sales/src/pipeline.ts";
 import { BiHost } from "../domains/shopify-bi/src/host.ts";
 import { biTools } from "../domains/shopify-bi/src/runtime.ts";
 
@@ -32,6 +35,8 @@ const REGISTRIES: Record<string, () => ToolRegistry> = {
     const files = readLibrary([]);
     return registryOf([...team, ...advisorTools(advisorState("report", files), files).filter((t) => !team.some((x) => x.name === t.name))]);
   },
+  "domains/inbound/agents": () => registryOf(inboundTools(new InboundHost())),
+  "domains/sales/agents": () => salesRegistry({ fetcher: null as never, directory: null as never, contacts: null as never }),
   "domains/shopify-bi/agents": () => registryOf([...biTools(new BiHost()), ...(WORKSPACE_TOOLS as unknown as ToolAdapter[])]),
 };
 

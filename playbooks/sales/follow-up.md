@@ -3,7 +3,7 @@ id: sales-follow-up
 title: Following up without pestering
 department: sales
 kind: general
-for: [sales-agent]
+for: [sales-followup-planner, sales-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

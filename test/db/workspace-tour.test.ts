@@ -81,7 +81,8 @@ describe("practice", () => {
     await w.setKey(boss);
     const sam = await person(boss, "sam", ["front_desk"]);
     const tia = await person(boss, "tia", ["front_desk"]);
-    const real = await w.ask(sam, "front_desk", "made-up question");
+    const real = await w.ask(boss, "front_desk", "made-up question");
+    await w.choose(boss, "front_desk", [], "Business: Made Cafe\nKind: cafe\nAddress: 1 Made Road\nOpen: mon 09:00-18:00\nService: Tea | 20\nA person answers: Monday\nEmergency: call 112");
     await w.store.practiceStart(sam.token, "front_desk");
     while (await w.runner().runOnce());
     await w.carry();
@@ -96,7 +97,7 @@ describe("practice", () => {
     expect(await code(w.store.result(sam.token, practice.id))).toBe("WF151");
     expect((await w.store.outcome(sam.token, {})).asks.map((a) => a.id)).toEqual([real]);
     expect(await count("wf.ws_results WHERE company = 'rem' AND removed_at IS NOT NULL AND title = '' AND answer = ''")).toBe(1);
-    expect(await count("wf.ws_jobs WHERE company = 'rem'")).toBe(1);
+    expect(await count("wf.ws_jobs WHERE company = 'rem' AND kind = 'front_desk'")).toBe(1);
     expect(await count("wf.ws_result_changes WHERE company = 'rem' AND note IS NOT NULL")).toBe(0);
     expect(await count("wf.ws_result_lessons WHERE company = 'rem'")).toBe(0);
     expect(await code(w.store.practiceRemove(sam.token, "front_desk"))).toBe("WF292");

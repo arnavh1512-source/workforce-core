@@ -94,7 +94,7 @@ beforeAll(async () => {
   await writeFile(join(dir, "acme.json"), JSON.stringify(clients.get("acme")));
   const host = await buildHost(db.pool, clients);
   runner = new TestRunner({ pool: db.pool, host, clients });
-  server = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, operator: { username: "owner", passwordHash: await hashPassword(PW) }, host, testRunner: runner, pages: domainPages(db.pool) });
+  server = new ConsoleServer({ pool: db.pool, clients, clientsDir: dir, operator: { username: "owner", passwordHash: await hashPassword(PW) }, host, testRunner: runner, pages: domainPages(db.pool, { clients: () => ["acme"] }) });
   c = new ConsoleClient(`http://127.0.0.1:${await server.listen(0)}`);
   expect(await c.login("owner", PW)).toBe(303);
 });

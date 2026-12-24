@@ -1,0 +1,217 @@
+{
+  "id": "sales-drafter",
+  "version": 4,
+  "role": "worker",
+  "description": "Writes one short outreach draft for a lead, from its audit, its facts and the owner's offer. Draft only: a person approves and sends it themselves.",
+  "instructionsFile": "instructions/sales-drafter.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "medium": "claude-sonnet-5-6"
+    },
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 4000
+  },
+  "playbooks": ["sales-first-message", "general-plain-writing"],
+  "tools": [
+    "read_lead"
+  ],
+  "permissions": [
+    "leads:read"
+  ],
+  "stepType": "client_text",
+  "effort": "medium",
+  "normalRunUsd": 0.08,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "leadId",
+      "channel",
+      "offer",
+      "feedback"
+    ],
+    "properties": {
+      "leadId": {
+        "type": "string",
+        "pattern": "^[0-9a-f-]{36}$"
+      },
+      "channel": {
+        "enum": [
+          "email",
+          "whatsapp",
+          "call_script"
+        ]
+      },
+      "offer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "note",
+          "sender",
+          "services"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "sender": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "business",
+              "city"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "business": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "city": {
+                "type": "string",
+                "maxLength": 60
+              }
+            }
+          },
+          "services": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "text",
+                "priceInr",
+                "fixes"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "priceInr": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "fixes": {
+                  "type": "array",
+                  "maxItems": 12,
+                  "items": {
+                    "enum": [
+                      "https",
+                      "mobile_viewport",
+                      "page_title",
+                      "meta_description",
+                      "online_booking",
+                      "whatsapp_link",
+                      "hours_listed",
+                      "prices_listed",
+                      "contact_visible",
+                      "copyright_current",
+                      "structured_data",
+                      "own_ordering"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "feedback": {
+        "type": "array",
+        "maxItems": 10,
+        "items": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "channel",
+      "body",
+      "claims"
+    ],
+    "properties": {
+      "channel": {
+        "enum": [
+          "email",
+          "whatsapp",
+          "call_script"
+        ]
+      },
+      "body": {
+        "type": "string",
+        "minLength": 20,
+        "maxLength": 3000
+      },
+      "claims": {
+        "type": "array",
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 300
+            },
+            "basis": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "check": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "fact": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "offer": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "limits": {
+    "maxTurns": 4,
+    "maxToolCalls": 3,
+    "maxInputTokens": 40000,
+    "maxOutputTokens": 16000,
+    "maxCostUsd": 0.3
+  },
+  "timeoutMs": 300000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

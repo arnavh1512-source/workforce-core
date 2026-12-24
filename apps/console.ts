@@ -57,7 +57,7 @@ const clients = await ClientRegistry.load(clientsDir);
 const host = await buildHost(pool, clients);
 const testRunner = new TestRunner({ pool, host, clients });
 const allowedHosts = (process.env.WF_CONSOLE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1", customerKey: customerKeyFromEnv(), ...(process.env.WF_CONSOLE_URL ? { publicUrl: process.env.WF_CONSOLE_URL } : {}), ...(process.env.WF_CONSOLE_RP_ID ? { rpId: process.env.WF_CONSOLE_RP_ID } : {}), pages: domainPages(pool, { ...(process.env.WF_WORKSPACE_URL ? { workspaceUrl: process.env.WF_WORKSPACE_URL } : {}), ...(process.env.WF_BACKUP_DIR ? { backupDir: process.env.WF_BACKUP_DIR } : {}) }) });
+const server = new ConsoleServer({ pool, clients, clientsDir, operator, host, testRunner, allowedHosts, secureCookies: process.env.WF_CONSOLE_SECURE_COOKIES === "1", customerKey: customerKeyFromEnv(), ...(process.env.WF_CONSOLE_URL ? { publicUrl: process.env.WF_CONSOLE_URL } : {}), ...(process.env.WF_CONSOLE_RP_ID ? { rpId: process.env.WF_CONSOLE_RP_ID } : {}), pages: domainPages(pool, { clients: () => clients.all().map((c) => c.id), ...(process.env.WF_WORKSPACE_URL ? { workspaceUrl: process.env.WF_WORKSPACE_URL } : {}), ...(process.env.WF_BACKUP_DIR ? { backupDir: process.env.WF_BACKUP_DIR } : {}) }) });
 const defaultHost = platform() === "linux" ? "127.77.0.1" : "127.0.0.1";
 if (!process.env.WF_CONSOLE_HOST && defaultHost === "127.0.0.1") {
   console.warn("warning: on this system the console shares 127.0.0.1 with other local programs, which can set cookies for it. See ADR-0025 (residual risks).");

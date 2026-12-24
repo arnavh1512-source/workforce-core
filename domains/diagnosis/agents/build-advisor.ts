@@ -2,10 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AdvisorInput, Answer, Review, ReviewInput } from "../src/advisor/answer.ts";
 import { BriefingDraft, BriefingInput } from "../src/advisor/briefing.ts";
-import { z } from "zod";
-
-const strip = (x: unknown): unknown => Array.isArray(x) ? x.map(strip) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "$schema" && k !== "format").map(([k, v]) => [k, strip(v)])) : x;
-const jsonSchema = (s: z.ZodType) => strip(z.toJSONSchema(s, { target: "draft-2020-12" }));
+import { jsonSchema } from "./build.ts";
 
 /**
  * Writes the company advisor's definition (ADR-0063).

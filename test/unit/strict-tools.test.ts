@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -328,7 +328,7 @@ const report = await strictReport();
 
 describe("the repo's own agents", () => {
   it("the report covers every definition file and every tool it lists", () => {
-    const dirs = ["definitions/agents", ...readdirSync(join(REPO, "domains")).map((d) => `domains/${d}/agents`).filter((d) => existsSync(join(REPO, d)))];
+    const dirs = ["definitions/agents", ...readdirSync(join(REPO, "domains")).map((d) => `domains/${d}/agents`)];
     const want = dirs.flatMap((d) => readdirSync(join(REPO, d)).filter((f) => f.endsWith(".json")).map((f) => {
       const raw = JSON.parse(readFileSync(join(REPO, d, f), "utf8")) as { id: string; tools: string[] };
       return [`${d}/${f}`, raw.id, ...raw.tools, SUBMIT_RESULT].join(" ");
