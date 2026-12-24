@@ -1,5 +1,6 @@
 // A self-test of the running app, used on Linux: CRAWLER_SMOKE=<folder> electron . (never part of the Windows folder)
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
 import { BrowserWindow, screen } from 'electron';
 
 export async function run(t) {
@@ -9,6 +10,10 @@ export async function run(t) {
   const js = (w, code) => w.webContents.executeJavaScript(code);
   try {
     listen(t.pet, 'pet');
+    if (process.env.CRAWLER_SMOKE_ACTS !== undefined) {
+      await activities(t, out, { dir, wait, shot });
+      console.log(`SMOKE ${JSON.stringify(out, null, 1)}`); t.app.quit(); return;
+    }
     await wait(2500); await shot(t.pet, 'pet');
     out.bounds = t.pet.getBounds(); out.box = t.box; out.work = screen.getPrimaryDisplay().workArea; out.visible = t.pet.isVisible(); out.onTop = t.pet.isAlwaysOnTop(); out.focusable = t.pet.isFocusable();
     out.node = await js(t.pet, '[typeof require, typeof process, Object.keys(window.desk).join()]');
@@ -49,4 +54,37 @@ export async function run(t) {
   } catch (e) { out.failed = e.stack; }
   console.log(`SMOKE ${JSON.stringify(out, null, 1)}`);
   t.app.quit();
+}
+
+/** Processor time of every process of the app, from Linux itself: percent of ONE core. */
+async function ticks(app) {
+  const all = await Promise.all(app.getAppMetrics().map((m) => readFile(`/proc/${m.pid}/stat`, 'utf8').then((s) => { const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return { type: m.type, t: (Number(f[11]) + Number(f[12])) / 100 }; }, () => ({ type: m.type, t: 0 }))));
+  return all;
+}
+/**
+ * CRAWLER_SMOKE_ACTS="kite:8,beam:10,all-four:60": each is started from the menu, watched for that many seconds, with a
+ * picture half way, how many windows there are (a light has its own) and what it costs. "rest" is doing nothing.
+ */
+async function activities(t, out, { dir, wait, shot }) {
+  if (process.env.CRAWLER_WHO) t.act('character', process.env.CRAWLER_WHO);
+  t.act('size', Number(process.env.CRAWLER_SIZE) || 55);
+  await wait(4000);
+  out.cores = cpus().length; out.acts = [];
+  for (const item of process.env.CRAWLER_SMOKE_ACTS.split(',')) {
+    const [name, secs = '10'] = item.split(':'), seconds = Number(secs);
+    if (name === 'beam') t.act('beam'); else if (name !== 'rest') t.act('do', name);
+    const before = await ticks(t.app), from = Date.now(); let windows = 1, peak = 0, size = [0, 0];
+    for (let i = 0; i < seconds * 2; i++) {
+      await wait(500); windows = Math.max(windows, BrowserWindow.getAllWindows().length);
+      const b = t.pet.getBounds(); size = [Math.max(size[0], b.width), Math.max(size[1], b.height)];
+      peak = Math.max(peak, t.app.getAppMetrics().reduce((a, m) => a + m.memory.workingSetSize, 0));
+      if (i === seconds) await shot(t.pet, `act-${name}`);
+      const light = BrowserWindow.getAllWindows().find((w) => w !== t.pet);
+      if (light && i % 4 === 0) await shot(light, `light-${name}`);
+    }
+    const after = await ticks(t.app), took = (Date.now() - from) / 1000;
+    const cpu = after.map((a, i) => [a.type, Math.max(0, (a.t - (before[i]?.t ?? a.t)) / took * 100)]);
+    out.acts.push({ name, seconds, windows, window: size, cpuPercentOfOneCore: Math.round(cpu.reduce((a, c) => a + c[1], 0) * 10) / 10, by: cpu.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '), memoryMB: Math.round(peak / 1024) });
+  }
+  out.windowsAtEnd = BrowserWindow.getAllWindows().length;
 }

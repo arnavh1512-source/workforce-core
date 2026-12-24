@@ -16,7 +16,7 @@ export function ending(s, from, how = 'bow') {
   else for (const a of pair(s)) goodEnd(a, span(k, 0.45, 1), how);
 }
 export const SCENES = [];
-export const scene = (id, name, len, opts, frame) => { const a = activity(id, name, len, { two: true, gap: 1.6, fps: 18, ...opts }, frame); a.room ||= { side: a.gap + 1, up: 0.4 }; a.places ||= [-a.gap, a.gap]; SCENES.push(a); return a; };
+export const scene = (id, name, len, opts, frame) => { const a = activity(id, name, len, { two: true, gap: 1.6, fps: 16, ...opts }, frame); a.room ||= { side: a.gap + 1, up: 0.4 }; a.places ||= [-a.gap, a.gap]; SCENES.push(a); return a; };
 
 scene('highfive', 'High five', [4, 5], { gap: 1.8, fps: 20 }, (s) => {
   const g = s.data.gap, hit = span(s.u, 0.42, 0.5), k = bell(s.u, 0.2, 0.75);
@@ -24,7 +24,7 @@ scene('highfive', 'High five', [4, 5], { gap: 1.8, fps: 20 }, (s) => {
   for (const a of pair(s)) { const inward = a.toward > 0; a.move({ x: a.toward * k * (g - 0.95), y: bell(s.u, 0.32, 0.62) * 0.7 }); a.arms(inward ? [0.5 + k * 0.45, 0.8 + k * 1.3, 0.2] : undefined, !inward ? [-0.5 - k * 0.45, 0.8 + k * 1.3, 0.2] : undefined); a.set({ mouth: k * 0.6, happy: s.u > 0.45 ? 1 : 0, eyes: s.u > 0.45 ? 0 : 1 }); if (s.u > 0.75) a.pose('cheer'); }
   if (hit > 0 && hit < 1 || (s.u > 0.5 && s.u < 0.68)) stars(s, g, 3.2, span(s.u, 0.45, 0.68), 7);
 });
-scene('spar', 'Sparring', [13, 17], { gap: 1.9, fps: 20, fight: true }, (s) => {
+scene('spar', 'Sparring', [13, 17], { gap: 1.9, fps: 18, fight: true }, (s) => {
   if (walkIn(s, 0.08)) return;
   if (s.u > 0.78) return ending(s, 0.78);
   const g = s.data.gap, round = floor(s.t / 1.4), a = loop(s.t, 1.4), who = round % 2 ? 1 : 0;
