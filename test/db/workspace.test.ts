@@ -98,6 +98,12 @@ const SIGNED: Record<string, Signed> = {
   ws_question_limit_set: { args: () => ["sales", 5], adminOnly: true, cross: () => ["secret_lab", 5] },
   ws_agent_counts: { args: () => [] },
   ws_guide_search: { args: () => [["beta"]] },
+  // 0052: the tour and practice tasks; their own rules are in workspace-tour.test.ts.
+  ws_tour: { args: () => [] },
+  ws_tour_set: { args: () => ["active", "home"] },
+  ws_checklist_dismiss: { args: () => [], adminOnly: true },
+  ws_practice_start: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_practice_remove: { args: () => ["sales"], cross: () => ["secret_lab"] },
   // 0042: feedback; its own rules are in workspace-feedback.test.ts.
   ws_feedback_send: { args: () => [3, "files", "text"] },
   ws_feedback_mine: { args: () => [] },

@@ -329,3 +329,14 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | The owner gets the limit and the percent used, nothing else | `wf.ws_owner_ai_money` | `test/db/workspace-money.test.ts`: "the owner gets"; `workspace-operator.test.ts` |
 | A company cannot set a limit above the owner's | `wf._spend_cap`, `wf.ws_money_set` | `test/db/workspace-money.test.ts`: "at or below what the owner allows" |
 | No figure of credit without an entry by an admin | `wf.ws_money` | `test/db/workspace-money.test.ts`: "no guess without an entry" |
+
+## The Guide's tour and practice (ADR-0061)
+
+| Rule | Where | Test |
+|---|---|---|
+| A department is said to work only if it has an adapter; README and the town agree | `src/workspace/guide-words.ts` | `test/unit/workspace-guide-truth.test.ts` |
+| A person hears only about departments they may open | `wf.ws_tour`, `wf.ws_practice_*`, the `/meet` routes | `test/db/workspace-tour.test.ts`, `apps/test/db/workspace-tour-http.test.ts` |
+| Practice opens no AI key, records no usage and writes nothing into a department's records | `wf.wr_claim`, `src/workspace/runner.ts` | `test/db/workspace-tour.test.ts` |
+| Removing practice never touches real work, and only who started it or an admin may | `wf.ws_practice_remove`, `wf._tr_remove` | same file |
+| A practice result is not saved, sent or asked about | trigger `workspace_practice_kept` | same file |
+| "Try this" asks for nothing, and only our own examples can be put in the box | `src/workspace/outcome-routes.ts` | `apps/test/db/workspace-tour-http.test.ts` |

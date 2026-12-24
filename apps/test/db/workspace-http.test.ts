@@ -241,6 +241,15 @@ describe("every signed-in page and action, against other companies and other peo
     ask_cancel: { path: `/outcome/asks/${NONE}/cancel` },
     regular_end: { path: `/outcome/regular/${NONE}/end`, adminOnly: true },
     "GET ^\\/guide$": { path: "/guide" },
+    // The tour and "Meet your departments" (ADR-0061); their own rules are in workspace-tour-http.test.ts.
+    "GET ^/meet$": { path: "/meet" },
+    "GET meet department": { path: "/meet/sales" },
+    practice_start: { path: "/meet/sales/practice" },
+    practice_remove: { path: "/practice/sales/remove" },
+    tour_next: { path: "/tour/next" },
+    tour_skip: { path: "/tour/skip" },
+    tour_restart: { path: "/tour/restart" },
+    checklist_hide: { path: "/checklist/hide", adminOnly: true },
     "GET ^\\/account$": { path: "/account" },
     // The company's AI key and the department agents (ADR-0057); their own rules are in workspace-runner-http.test.ts.
     "GET ^/ai-key$": { path: "/ai-key", adminOnly: true },

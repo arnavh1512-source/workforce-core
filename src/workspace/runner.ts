@@ -12,6 +12,7 @@ import { AuditSink } from "../tools/audit-sink.ts";
 import type { GatewayEventSink, TaskServices } from "../tools/types.ts";
 import { buildTaskServices } from "../workers/engine.ts";
 import { openAiKey, openBlob, readKeyRing, unwrapDataKey } from "./file-crypto.ts";
+import { PRACTICE, type PracticeDepartment } from "./practice.ts";
 
 /**
  * The department agents' runner (ADR-0057). One program for every company:
@@ -24,7 +25,7 @@ import { openAiKey, openBlob, readKeyRing, unwrapDataKey } from "./file-crypto.t
  * Nothing here logs a key, a file name or a word of content: ids and codes only.
  */
 export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test";
-export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; info: string; sector: string; previousObjective: string | null; made: number };
+export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
 export type JobFile = { name: string; kind: string; data: Buffer };
 
 /** Why a job failed, as a code the pages put into words. */
@@ -278,7 +279,10 @@ export class Runner {
       }
       // Finished work of this job is already stored (a restart): it is not made a second time. Sales goes on with the leads left.
       let result: AdapterResult = { status: "done" };
-      if (!job.made || job.kind === "sales") {
+      if (job.practice) {
+        // A made-up file, no model and no key (ADR-0061): nothing of the company's is read.
+        result = { status: "answer", work: PRACTICE[job.kind as PracticeDepartment].work() };
+      } else if (!job.made || job.kind === "sales") {
         const adapter = this.o.adapters[job.kind];
         if (!adapter) throw new Error(`no adapter for ${job.kind}`);
         const queue = this.meteredQueue(job, real !== null);

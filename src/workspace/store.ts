@@ -71,6 +71,14 @@ export type Money = {
   jobs: MoneyJob[];
 };
 export type MoneyCost = { micro: number; test: boolean; unknown: boolean; shared: number };
+/** Where this person is in the tour, what of the first things is done, and the practice tasks (ADR-0061). */
+export type Tour = {
+  state: "active" | "skipped" | "done"; step: string; dismissed: boolean;
+  /** A company admin's list; null for everyone else. */
+  checklist: { people: boolean; key: boolean; files: boolean; task: boolean; decision: boolean } | null;
+  practice: Array<{ department: string; mine: boolean }>;
+};
+
 export class WorkspaceStore {
   private readonly pool: Pool;
   constructor(pool: Pool) {
@@ -186,6 +194,13 @@ export class WorkspaceStore {
   withdrawParcel = (session: string, parcel: string) => this.call<void>("ws_parcel_withdraw", tokenHash(session), parcel);
   undoParcel = (session: string, change: number) => this.call<string>("ws_parcel_undo", tokenHash(session), change);
 
+  // ---- the tour and practice tasks (ADR-0061) ----
+  tour = (session: string) => this.call<Tour>("ws_tour", tokenHash(session));
+  tourSet = (session: string, state: Tour["state"], step: string) => this.call<void>("ws_tour_set", tokenHash(session), state, step);
+  checklistDismiss = (session: string) => this.call<void>("ws_checklist_dismiss", tokenHash(session));
+  practiceStart = (session: string, department: string) => this.call<string>("ws_practice_start", tokenHash(session), department);
+  practiceRemove = (session: string, department: string) => this.call<void>("ws_practice_remove", tokenHash(session), department);
+
   // ---- the Inbox, suggestions, questions and the Guide (ADR-0048) ----
   inbox = (session: string, department: string | null = null) => this.call<Inbox>("ws_inbox", tokenHash(session), department);
   inboxItem = (session: string, item: string) => this.call<InboxItem>("ws_inbox_item", tokenHash(session), item);
@@ -254,8 +269,8 @@ export class WorkspaceStore {
 }
 
 export type OutcomeFilter = { department?: string | null; kind?: string | null; q?: string | null; from?: string | null; to?: string | null; before?: string | null };
-export type ResultRow = { id: string; department: string; departmentName: string; kind: "report" | "list" | "text"; title: string; answer: string; agent: string; level: string; madeAt: string; arrivedAt: string; status: "new" | "accepted" | "not_right"; adminsOnly: boolean; changed: boolean; /** made without real AI (ADR-0057) */ standIn: boolean };
-export type AskLine = { id: string; department: string; departmentName: string; question: string; by: string; at: string; regular: boolean; state: "asked" | "working" | "being_carried" | "arrived" | "sent_back" | "cancelled" | "failed" | "nothing_new"; /** why it waits or failed (ADR-0057) */ why: string | null; result: string | null };
+export type ResultRow = { practice: boolean; id: string; department: string; departmentName: string; kind: "report" | "list" | "text"; title: string; answer: string; agent: string; level: string; madeAt: string; arrivedAt: string; status: "new" | "accepted" | "not_right"; adminsOnly: boolean; changed: boolean; /** made without real AI (ADR-0057) */ standIn: boolean };
+export type AskLine = { practice: boolean; id: string; department: string; departmentName: string; question: string; by: string; at: string; regular: boolean; state: "asked" | "working" | "being_carried" | "arrived" | "sent_back" | "cancelled" | "failed" | "nothing_new"; /** why it waits or failed (ADR-0057) */ why: string | null; result: string | null };
 export type OutcomePage = { results: ResultRow[]; more: boolean; departments: Array<{ slug: string; name: string; count: number; new: number }>; asks: AskLine[]; testCompany: boolean };
 export type ResultChange = { id: number; at: string; action: "accepted" | "changed" | "not_right" | "asked" | "saved" | "sent" | "undo"; note: string | null; by: string | null; undoes: number | null; undoneBy: number | null };
 export type Result = ResultRow & ResultData & { history: ResultChange[]; receipt: number };

@@ -1,4 +1,5 @@
-import { html, type Safe } from "../console/html.ts";
+import { csrfField, html, type Safe } from "../console/html.ts";
+import { CARD, WORDS } from "./guide-words.ts";
 import { searchWords, TOPICS, topicsFor, type Topic } from "./guide-topics.ts";
 import type { GuideFound, GuideHit, Me } from "./store.ts";
 
@@ -19,6 +20,7 @@ export function guidePage(me: Me, q: string, found: GuideFound | null): Safe {
   const topics = topicsFor(q, me.isAdmin);
   const nothing = found && !Object.values(found).some((l) => l.length);
   return html`<form method="get" action="/guide"><label>Ask me: "Where is ..." or "How do I ..." <input type="text" name="q" value="${q}" maxlength="200"></label><button>Ask</button></form>
+    ${asked ? "" : html`<div class="links"><a class="btn" href="/meet">${WORDS.meet}</a><form class="inline" method="post" action="/tour/restart">${csrfField(me.csrf)}<button>${CARD.again}</button></form></div>`}
     ${!asked
       ? html`<h2>Common questions</h2>${TOPICS.filter((t) => me.isAdmin || !t.admin).map((t) => topic(me, t))}`
       : html`${topics.length ? html`<h2>How to</h2>${topics.map((t) => topic(me, t))}` : ""}
