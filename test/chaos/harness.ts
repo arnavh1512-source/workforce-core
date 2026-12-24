@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
+import type { Socket } from "node:net";
 import pg from "pg";
 import { loadDefinitions } from "../../src/agents/loader.ts";
 import { dropLogin, provisionLogin } from "../../src/db/logins.ts";
@@ -10,6 +11,7 @@ import { Orchestrator } from "../../src/orchestrator/orchestrator.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../src/providers/pricing.ts";
 import { Queue } from "../../src/queue/queue.ts";
 import { FakeAgentProvider } from "../../src/testing/fake-agents.ts";
+import { TcpFaultProxy } from "../../src/testing/tcp-proxy.ts";
 import { ToolRegistry } from "../../src/tools/registry.ts";
 import { adminConfig, freshDb, MIGRATIONS, tcpTarget, type TestDb } from "../db/helpers.ts";
 import { ROLES } from "../db/queue-helpers.ts";
@@ -37,6 +39,38 @@ export async function chaosDb(): Promise<{ db: TestDb; worker: PgSettings; clean
       await admin.end();
     },
   };
+}
+
+/**
+ * The fault proxy, able to start a black hole on a chosen claim query: that
+ * query's own bytes are the first ones lost. So a query is certainly hung on an
+ * open connection, and it is one whose failure the worker always reports (the
+ * claim loop). A black hole started at an arbitrary moment may instead hit only
+ * a handshake, or the "stopped" check, which fails closed without a message.
+ */
+export class ClaimTrapProxy extends TcpFaultProxy {
+  private claimsLeft = 0;
+  swallowedClaim = false;
+
+  override async start(): Promise<number> {
+    const port = await super.start();
+    // Prepended, so this sees each chunk before the proxy's forwarder does.
+    this["server"]!.prependListener("connection", (client: Socket) => {
+      client.on("data", (chunk: Buffer) => {
+        if (this.claimsLeft > 0 && chunk.includes("wf.claim_task") && --this.claimsLeft === 0) {
+          this.blackhole(true);
+          this.swallowedClaim = true;
+        }
+      });
+    });
+    return port;
+  }
+
+  /** Black-hole everything from the nth claim query sent from now on; 0 disarms. */
+  blackholeAtClaim(nth: number): void {
+    this.claimsLeft = nth;
+    this.swallowedClaim = false;
+  }
 }
 
 export type WorkerConfig = {
