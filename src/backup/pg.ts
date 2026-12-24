@@ -20,7 +20,7 @@ export function targetFromEnv(env: Env = process.env): Target {
 /** For pg_dump and pg_restore: everything, the password too, goes by environment, never as an argument. */
 export function childEnv(t: Target, env: Env = process.env): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { PATH: env.PATH, HOME: env.HOME, LANG: "C" };
-  if (env.PGPASSFILE) out.PGPASSFILE = env.PGPASSFILE;
+  for (const name of ["PGPASSFILE", "PGSSLMODE", "PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY"]) if (env[name]) out[name] = env[name];
   if (t.host) out.PGHOST = t.host;
   if (t.port) out.PGPORT = String(t.port);
   if (t.user) out.PGUSER = t.user;

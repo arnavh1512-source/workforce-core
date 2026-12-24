@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import pg from "pg";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createPool } from "../db/pool.ts";
@@ -9,7 +10,9 @@ import { BackupError } from "../backup/format.ts";
 import { sealKeys, writeKeysBack } from "../backup/keys.ts";
 import { provisionBackupLogin } from "../backup/login.ts";
 import { makeBackup } from "../backup/make.ts";
-import { backupDir, inside, listBackups, writeAtomic } from "../backup/places.ts";
+import { targetFromEnv } from "../backup/pg.ts";
+import { backupDir, listBackups, secondPlace, writeAtomic } from "../backup/places.ts";
+import { syncRemovals } from "../backup/removals.ts";
 import { ask, askHidden } from "../backup/prompt.ts";
 import { restoreBackup, restoreReport } from "../backup/restore.ts";
 import { timerRound } from "../backup/timer.ts";
@@ -35,6 +38,20 @@ const usage = (line: string): never => {
   console.error(line);
   process.exit(2);
 };
+
+/** If the database in use can still be read, what was deleted since the last backup is noted too. */
+async function lastRemovals(dir: string): Promise<void> {
+  const c = new pg.Client({ ...targetFromEnv(), connectionTimeoutMillis: 5000 });
+  c.on("error", () => {});
+  try {
+    await c.connect();
+    await syncRemovals(c, dir, secondPlace());
+  } catch (err) {
+    console.log(`note: the current database could not be read for the newest deletions (${(err as Error).message.slice(0, 200)}). The list kept beside the backups is used.`);
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
 
 async function main(): Promise<void> {
   if (what === "run") {
@@ -82,6 +99,8 @@ ${r.newBackupKey ? "  This envelope has a NEW backup key. Older backups need the
       file = join(backupDir(), all[0]!.file);
     }
     const keys = openEnvelope(await askHidden("Passphrase of the keys envelope: "), await readFile(envelope!, "utf8"));
+    const dir = process.env.WF_BACKUP_DIR ?? dirname(resolve(file!));
+    await lastRemovals(dir);
     const r = await restoreBackup({
       file: resolve(file!), privateKey: keys.backupKeys.privateKey, into: into!, by: process.env.USER ?? "owner",
       confirm: async (p) => {
@@ -99,8 +118,7 @@ No existing database is changed.`);
     const back = await writeKeysBack(keys, clients);
     for (const f of back.written) console.log(`written: ${f}`);
     for (const f of back.kept) console.log(`already there, not replaced: ${f}`);
-    const dir = process.env.WF_BACKUP_DIR ?? dirname(resolve(file!));
-    if (inside(dir, dir)) await writeAtomic(join(dir, `restore-report-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}.txt`), report);
+    await writeAtomic(join(dir, `restore-report-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "")}.txt`), report);
     console.log(`\nNext: start the programs with PGDATABASE=${into}, after making their logins again (pnpm workspace:login, console:login, backup:login).`);
   } else if (what === "timer") {
     let ending = false;
@@ -119,6 +137,7 @@ No existing database is changed.`);
       await provisionBackupLogin(admin, name, password);
       const db = (await admin.query<{ d: string }>(`SELECT current_database() AS d`)).rows[0]!.d;
       const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/:/g, "\\:");
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
       await writeAtomic(file, `*:*:${esc(db)}:${esc(name)}:${esc(password)}\n`);
       console.log(`backup login ${name} is ready (it can only read). Start the timer with PGUSER=${name} PGPASSFILE=${file} pnpm backup:timer`);
     } finally {

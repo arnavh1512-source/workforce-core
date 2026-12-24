@@ -1,8 +1,7 @@
 import { html, table, type Safe } from "../console/html.ts";
 import type { DomainPages } from "../console/pages.ts";
-import type { Pool } from "pg";
 import { readStatus, type Status } from "./places.ts";
-import { dueAlerts, watchBackups } from "./watch.ts";
+import { dueAlerts } from "./watch.ts";
 
 /** The owner's Backups page (ADR-0058): last backup, last drill, where, size, next. Nothing else. */
 const when = (iso: string | undefined) => (iso ? `${iso.slice(0, 16).replace("T", " ")} UTC` : "never");
@@ -22,7 +21,8 @@ export function backupsBody(dir: string | undefined, s: Status | null, now = new
     ])}`;
 }
 
-export function backupPages(pool: Pool, o: { dir?: string } = {}): DomainPages {
+/** Read only: the console's own round (apps/console.ts) puts alerts in the message box. */
+export function backupPages(o: { dir?: string } = {}): DomainPages {
   const dir = o.dir;
   return {
     domain: "backups",
@@ -31,7 +31,6 @@ export function backupPages(pool: Pool, o: { dir?: string } = {}): DomainPages {
       method: "GET",
       path: /^\/backups$/,
       handler: async (c) => {
-        if (dir) await watchBackups(pool, c.operator, dir);
         c.page("Backups", backupsBody(dir, dir ? await readStatus(dir).catch(() => null) : null));
       },
     }],

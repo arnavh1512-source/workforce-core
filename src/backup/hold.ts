@@ -94,6 +94,9 @@ export async function applyRemovals(c: pg.ClientBase, removals: Removal[], backu
   for (const r of removals.filter((x) => x.at > since)) {
     if (r.kind === "diag_client" && !done.has(r.project)) {
       done.add(r.project);
+      // A backup taken after the erasure, or before the data arrived, holds nothing to erase.
+      const holds = await c.query(`SELECT 1 FROM jsonb_each_text(wf._diag_counts($1, NULL, NULL)) e WHERE e.value <> '0'`, [r.project]);
+      if (!holds.rowCount) continue;
       await c.query(`SELECT wf.diag_erase_client($1, 'restore', 'erased before the restore; applied again', $1)`, [r.project]);
       out.diagnosisClients++;
     }

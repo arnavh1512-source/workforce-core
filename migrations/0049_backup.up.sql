@@ -1,7 +1,7 @@
 -- 0049: backups (ADR-0058). One thing only: a small list of removals, so that
 -- what was deleted for good does not come back when an older backup is restored.
--- The backup tools copy it to a file outside the backup. It holds ids and keyed
--- hashes, never a name, number or address.
+-- The backup tools copy it to a file outside the backup. It holds ids and hashes,
+-- never a person's name, number or email (a "no" to a whole web domain keeps the domain).
 --   lead            a Sales lead that was deleted (ref: its id)
 --   dnc             a do-not-contact entry (ref: kind:value, the value as stored)
 --   diag_client     all Diagnosis data of a client erased

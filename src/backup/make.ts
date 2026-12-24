@@ -9,7 +9,7 @@ import pg from "pg";
 import { digest } from "./envelope.ts";
 import { BackupError, encrypt, fingerprint } from "./format.ts";
 import { childEnv, pgProgram, targetFromEnv, type Target } from "./pg.ts";
-import { backupDir, clientsPath, keyFiles, listBackups, NAME, recipientPath, secondPlace, sha256File, toRemove, updateStatus, writeAtomic, type Env, type Label, type SecondPlace } from "./places.ts";
+import { backupDir, clientsPath, keyFiles, listBackups, NAME, recipientPath, secondPlace, SETTINGS, sha256File, toRemove, updateStatus, writeAtomic, type Env, type Label, type SecondPlace } from "./places.ts";
 import { syncRemovals } from "./removals.ts";
 
 /** One backup (`pnpm backup`, ADR-0058): a consistent copy of the database, compressed and encrypted on its way to disk. */
@@ -32,12 +32,15 @@ export async function readRecipient(env: Env = process.env): Promise<Recipient> 
 export async function changedKeys(env: Env, r: Recipient): Promise<string | null> {
   const now: string[] = [];
   let changed = false;
-  for (const [name, path] of Object.entries(keyFiles(env))) {
-    if (!existsSync(path)) continue;
-    const d = digest(await readFile(path));
+  const look = (name: string, d: string) => {
     now.push(d);
     if (r.keyFiles[name] !== d) changed = true;
+  };
+  for (const [name, path] of Object.entries(keyFiles(env))) {
+    if (existsSync(path)) look(name, digest(await readFile(path)));
   }
+  // A setting that this process does not have says nothing: the timer's shell may not hold it.
+  for (const name of SETTINGS) if (env[name]) look(name, digest(Buffer.from(env[name]!)));
   return changed ? digest(Buffer.from(now.join())).slice(0, 16) : null;
 }
 
@@ -68,7 +71,7 @@ async function describe(c: pg.ClientBase, env: Env, made: string): Promise<Insid
   const who = (await c.query<{ owner: string; temp: boolean }>(
     `SELECT pg_get_userbyid(n.nspowner) AS owner, NOT has_database_privilege('public', current_database(), 'TEMPORARY') AS temp FROM pg_namespace n WHERE n.nspname = 'wf'`)).rows[0];
   if (!who) throw new BackupError("this database has no wf schema: it is not the product's database");
-  const roles = (await c.query<{ r: string }>(`SELECT rolname AS r FROM pg_roles WHERE rolname ~ '^wf_(worker|orchestrator|verifier|human|member|agent|carrier|runner)$' ORDER BY 1`)).rows.map((x) => x.r);
+  const roles = (await c.query<{ r: string }>(`SELECT rolname AS r FROM pg_roles WHERE rolname ~ '^wf_' AND NOT rolcanlogin ORDER BY 1`)).rows.map((x) => x.r);
   const roleSettings = (await c.query<{ role: string; setting: string }>(
     `SELECT r.rolname AS role, unnest(s.setconfig) AS setting FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole
       WHERE r.rolname = ANY ($1) AND s.setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())`, [roles])).rows;
@@ -147,10 +150,17 @@ export async function makeBackup(o: MakeOptions = {}): Promise<Made> {
     if (status.lastGoodDrill) spare.add(status.lastGoodDrill.file);
     const removed = toRemove(all, now, spare);
     for (const file of removed) {
-      for (const f of [file, file.replace(/wfb$/, "json")]) {
-        await rm(join(dir, f), { force: true });
-        await copy?.remove(f).catch(() => {});
-      }
+      for (const f of [file, file.replace(/wfb$/, "json")]) await rm(join(dir, f), { force: true });
+    }
+    // The second place is pruned by what it holds itself: a disk that was away when a file
+    // here got old still loses it later, so nothing deleted stays there for good.
+    if (copy && copied) {
+      await copy.list().then(async (there) => {
+        for (const file of toRemove(there, now, spare)) {
+          await copy.remove(file);
+          await copy.remove(file.replace(/wfb$/, "json"));
+        }
+      }).catch(() => {});
     }
     return { label: made, removed, copied, keysChanged: changed !== null };
   } catch (err) {

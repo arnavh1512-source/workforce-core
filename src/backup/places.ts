@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, existsSync, realpathSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -34,11 +34,31 @@ export function real(path: string): string {
 }
 export const inside = (path: string, dir: string) => real(path) === real(dir) || real(path).startsWith(real(dir) + sep);
 
+function isEnvelope(path: string): boolean {
+  const start = Buffer.alloc(40);
+  try {
+    const fd = openSync(path, "r");
+    try {
+      readSync(fd, start, 0, start.length, 0);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+  return start.toString("utf8").startsWith('{"kind":"wf-keys-envelope"');
+}
+
 /** A folder for backups: outside the repository, and with no key or envelope in it. */
 export function checkBackupDir(dir: string, env: Env = process.env): string {
   if (inside(dir, REPO)) throw new BackupError(`backups must be kept outside the repository, not at ${real(dir)}`);
   for (const [name, path] of Object.entries(keyFiles(env))) {
     if (existsSync(path) && inside(path, dir)) throw new BackupError(`${name} is inside the backup folder ${dir}; keys must never be kept with the backups. Move one of them`);
+  }
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      if (f.isFile() && isEnvelope(join(dir, f.name))) throw new BackupError(`${join(dir, f.name)} is a keys envelope; it must never be kept with the backups. Move it away`);
+    }
   }
   return real(dir);
 }
@@ -132,6 +152,8 @@ export interface SecondPlace {
   readonly name: string;
   put(path: string, as: string): Promise<void>;
   remove(as: string): Promise<void>;
+  /** The whole backups held there. */
+  list(): Promise<Label[]>;
   read(as: string): Promise<Buffer | null>;
 }
 export class FolderPlace implements SecondPlace {
@@ -153,6 +175,11 @@ export class FolderPlace implements SecondPlace {
       throw err;
     }
   }
+  async list(): Promise<Label[]> {
+    // Half copies left by a run that was killed.
+    for (const f of await readdir(this.dir)) if (f.startsWith("wf-backup-") && f.endsWith(".partial")) await rm(join(this.dir, f), { force: true });
+    return listBackups(this.dir);
+  }
   async remove(as: string): Promise<void> {
     await rm(join(this.dir, as), { force: true });
   }
@@ -164,7 +191,9 @@ export class FolderPlace implements SecondPlace {
   }
 }
 export function secondPlace(env: Env = process.env): SecondPlace | null {
-  return env.WF_BACKUP_COPY_DIR ? new FolderPlace(checkBackupDir(env.WF_BACKUP_COPY_DIR, env)) : null;
+  if (!env.WF_BACKUP_COPY_DIR) return null;
+  if (env.WF_BACKUP_DIR && real(env.WF_BACKUP_DIR) === real(env.WF_BACKUP_COPY_DIR)) throw new BackupError("WF_BACKUP_COPY_DIR must be another folder than WF_BACKUP_DIR, best on another disk");
+  return new FolderPlace(checkBackupDir(env.WF_BACKUP_COPY_DIR, env));
 }
 
 // ---- status ----

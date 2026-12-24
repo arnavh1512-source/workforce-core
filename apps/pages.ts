@@ -18,5 +18,5 @@ export const DEFAULT_WORKSPACE_URL = `http://${platform() === "linux" ? "127.78.
  * clients: the ids of the console's clients. Without it, Diagnosis lists only clients that already have files.
  */
 export function domainPages(pool: Pool, opts: DiagnosisPagesOptions & { workspaceUrl?: string; helpKeyFile?: string; backupDir?: string } = {}): DomainPages[] {
-  return [salesPages(pool), diagnosisPages(pool, opts), companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), ownerPages(pool), makerPages(pool), helpPages(pool, opts.helpKeyFile ? { keyFile: opts.helpKeyFile } : {}), backupPages(pool, opts.backupDir ? { dir: opts.backupDir } : {})];
+  return [salesPages(pool), diagnosisPages(pool, opts), companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), ownerPages(pool), makerPages(pool), helpPages(pool, opts.helpKeyFile ? { keyFile: opts.helpKeyFile } : {}), backupPages(opts.backupDir ? { dir: opts.backupDir } : {})];
 }
