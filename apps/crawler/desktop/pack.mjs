@@ -44,7 +44,7 @@ await mkdir(native, { recursive: true }); run('tar', ['-xzf', tgz, '-C', native,
 // --own=Name,Name,...: a copy for the owner alone, with their own characters from the ignored folder. Never for customers.
 const ownNames = process.argv.find((a) => a.startsWith('--own='))?.slice(6).split(',').filter(Boolean) ?? [];
 if (ownNames.length) {
-  await put(join(apps, 'owner-town/private-skins/index.js'), 'apps/owner-town/private-skins/index.js');
+  for (const f of ['index.js', 'screen.js']) await put(join(apps, 'owner-town/private-skins', f), `apps/owner-town/private-skins/${f}`).catch((e) => { if (f === 'index.js' || e.code !== 'ENOENT') throw e; });
   const roles = ['owner', 'trainer', 'feedback', 'companion'];
   await writeFile(join(staging, desk, 'config.json'), JSON.stringify({ ...await json(join(here, 'config.json')), startWithComputer: true, own: ownNames.slice(0, roles.length).map((n, i) => [`own-${roles[i]}`, n]) }));
 }

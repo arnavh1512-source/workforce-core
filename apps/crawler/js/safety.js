@@ -11,7 +11,9 @@ export function countsFrom(payload) {
   const c = payload?.help?.counts;
   if (!c || typeof c !== 'object' || !Number.isInteger(c.waiting)) return null;
   const count = whole(c.waiting);
-  return { count, urgent: Math.min(whole(c.urgent), count) };
+  // results ready in Outcome: only when the server says so; it is never made up here
+  const ready = whole(payload.outcome?.counts?.ready);
+  return { count, urgent: Math.min(whole(c.urgent), count), ...(ready ? { results: ready } : {}) };
 }
 
 /** What the sign says. Never anything but a number. */
@@ -51,7 +53,10 @@ export function addCharacters(own) {
   return fresh.length;
 }
 export const SIZES = { min: 40, max: 180, normal: 55 };
-export const DEFAULTS = Object.freeze({ on: true, size: SIZES.normal, character: 'mochi', startWithComputer: false, quietUntil: 0 });
+export const MODES = ['lively', 'calm'];
+/** A day of the year as MM-DD, or ''. */
+export const dayOf = (v) => (typeof v === 'string' && /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : '');
+export const DEFAULTS = Object.freeze({ on: true, size: SIZES.normal, character: 'mochi', startWithComputer: false, quietUntil: 0, mode: 'lively', specialDay: '', restInCalls: true });
 
 /** Saved settings can be old, broken or edited by hand: keep only what makes sense. */
 export function cleanSettings(raw) {
@@ -63,12 +68,17 @@ export function cleanSettings(raw) {
     character: CHARACTERS.some(([id]) => id === o.character) ? o.character : DEFAULTS.character,
     startWithComputer: o.startWithComputer === true,
     quietUntil: Number.isFinite(o.quietUntil) ? o.quietUntil : 0,
+    mode: MODES.includes(o.mode) ? o.mode : DEFAULTS.mode,
+    specialDay: dayOf(o.specialDay),
+    restInCalls: o.restInCalls !== false,
   };
 }
 
 /** The words of the settings page, in one place so every system says the same. */
 export const PROMISES = [
   'It does not read your screen, your keyboard, your files or other apps.',
+  'It asks your computer only how long the mouse and keyboard have been still, never what was typed.',
+  'So that it can rest during calls, it asks Windows only whether the microphone is in use. It hears nothing.',
   'It records nothing.',
   'It only talks to our own address, over a secure connection.',
   'Your sign-in is kept in your computer’s own secure store.',

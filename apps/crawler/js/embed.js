@@ -2,6 +2,7 @@
 //   <script type="module" src="../crawler/js/embed.js"></script>
 // It is on by default, one click turns it off, and that is remembered in this browser.
 import { createCrawler } from './crawler.js';
+import { drawLight, lightBounds } from './light.js';
 import { buildPanel } from './panel.js';
 import { menuItems } from './menu.js';
 import { cleanSettings, countsFrom, FEED_PATH } from './safety.js';
@@ -24,7 +25,20 @@ export function mountCrawler(opts = {}) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   navigator.getBattery?.().then((b) => { const see = () => { lowBattery = !b.charging && b.level <= 0.2; }; b.addEventListener('levelchange', see); b.addEventListener('chargingchange', see); see(); });
   const closePop = () => { pop?.remove(); pop = null; };
-  const onMove = (e) => { pointer = { x: e.clientX, y: e.clientY }; };
+  let lastInput = performance.now();
+  const touched = () => { lastInput = performance.now(); };
+  const onMove = (e) => { pointer = { x: e.clientX, y: e.clientY }; touched(); };
+  for (const ev of ['keydown', 'pointerdown', 'wheel', 'scroll']) addEventListener(ev, touched, { passive: true, capture: true });
+  // a beam or a dome reaches past the character: its own sheet over the page, which lets every click through
+  let sheet = null;
+  function light(spec) {
+    sheet?.remove(); sheet = null;
+    if (!spec || !layer) return;
+    const b = lightBounds(spec, { w: innerWidth, h: innerHeight }), c = el('canvas', { ariaHidden: 'true', width: b.w, height: b.h }), g = c.getContext('2d'), start = performance.now();
+    c.style.cssText = `position:absolute;pointer-events:none;left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; sheet = c; layer.prepend(c);
+    const frame = () => { const t = (performance.now() - start) / 1000; if (sheet !== c) return; if (t >= spec.seconds) { light(null); return; } g.clearRect(0, 0, b.w, b.h); drawLight(g, spec, t, b.x, b.y); requestAnimationFrame(frame); };
+    frame();
+  }
   const onOut = (e) => { if (!e.relatedTarget) pointer = null; };
   const onDown = (e) => { if (pop && !pop.contains(e.target)) closePop(); };
   addEventListener('pointermove', onMove, { passive: true }); addEventListener('pointerdown', onDown, true); document.addEventListener('pointerout', onOut);
@@ -57,16 +71,17 @@ export function mountCrawler(opts = {}) {
     const host = {
       dpr: () => devicePixelRatio || 1,
       world: () => ({ w: document.documentElement.clientWidth || innerWidth, h: floorY() }),
+      light,
       place(left, top, w, h, b) { canvas.style.transform = `translate(${left}px, ${top}px)`; wrap.style.transform = `translate(${left + b.x}px, ${top + b.y}px)`; hit.style.width = wrap.style.width = `${b.w}px`; hit.style.height = wrap.style.height = `${b.h}px`; },
       show(v) { layer.style.display = v ? '' : 'none'; },
       hit() {},
       env() {
         const f = document.activeElement, typing = f && f !== document.body && f.matches?.('input, textarea, select, [contenteditable]');
         const perches = [...document.querySelectorAll('[data-crawler-perch]')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 80 && r.top > settings.size && r.top < innerHeight - 40).map((r) => ({ x: r.right - settings.size * 0.6, y: r.top }));
-        return { pointer, avoid: typing ? [rectOf(f)] : [], perches, signedIn: data.signedIn, count: data.count, urgent: data.urgent, fullscreen: !!document.fullscreenElement, hiddenPage: document.hidden, reducedMotion: calm.matches, batterySaver: lowBattery };
+        return { pointer, idle: (performance.now() - lastInput) / 1000, avoid: typing ? [rectOf(f)] : [], perches, signedIn: data.signedIn, count: data.count, urgent: data.urgent, fullscreen: !!document.fullscreenElement, hiddenPage: document.hidden, reducedMotion: calm.matches, batterySaver: lowBattery };
       },
       toWorld: (e) => ({ x: e.clientX, y: e.clientY }),
-      menu: (at) => showPop(menuNode(menuItems(settings, { web: true }), at), at),
+      menu: (at) => showPop(menuNode(menuItems(settings, { web: true, extra: crawler.menuExtra() }), at), at),
       panel: (kind) => showPop(buildPanel(kind, ctx), { x: crawler.state.x, y: crawler.state.y - settings.size }),
       open, save, quit: () => save({ on: false }),
       hidden: () => offerBack(),

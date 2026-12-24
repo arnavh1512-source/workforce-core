@@ -17,8 +17,15 @@ export function catches(cursor, bounds, box, held = false) {
   if (held) return true;
   if (!cursor || !bounds || !box) return false;
   const x = cursor.x - bounds.x, y = cursor.y - bounds.y;
-  return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+  // one box, or one for each character on the stage
+  return [].concat(box).some((b) => !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
 }
+
+/** Windows keeps, for each program, when it last let go of the microphone; 0 means it is using it now. Nothing else is read. */
+export const MIC_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone';
+export const micInUse = (answer) => /LastUsedTimeStop\s+REG_QWORD\s+0x0(?![0-9a-f])/i.test(String(answer));
+/** How long the person has been away from mouse and keyboard, in coarse steps: all the helper needs to know. */
+export const idleStep = (seconds) => (seconds >= 300 ? 300 : seconds >= 5 ? 5 : 0);
 
 export const boundsFor = (origin, left, top, w, h) => ({ x: Math.round(origin.x + left), y: Math.round(origin.y + top), width: Math.round(w), height: Math.round(h) });
 
@@ -35,7 +42,7 @@ export function bringForward(win) {
 }
 
 export const HOST = 'crawler';
-const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/(town\.css|js\/[\w-]+\.js)$/, /^apps\/owner-town\/(index\.html|owner\.css|js\/[\w-]+\.js|private-skins\/index\.js)$/];
+const ALLOWED = [/^vendor\/three\.(module|core)\.min\.js$/, /^apps\/crawler\/(js\/[\w-]+\.js|crawler\.css|desktop\/pages\/[\w-]+\.(html|js|css))$/, /^apps\/town\/(town\.css|js\/[\w-]+\.js)$/, /^apps\/owner-town\/(index\.html|owner\.css|js\/[\w-]+\.js|private-skins\/(index|screen)\.js)$/];
 /** What is copied out of apps/ into the Windows folder: named one by one, so nothing else in those folders comes along. */
 export const PACKED = ['crawler/js', 'crawler/crawler.css', 'town/js', 'town/town.css', 'owner-town/index.html', 'owner-town/owner.css', 'owner-town/js'];
 /** The file an app:// address may read, or null. Only the files the pages need. */

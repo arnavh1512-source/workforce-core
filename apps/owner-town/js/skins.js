@@ -7,5 +7,11 @@ export async function loadPack(path = PACK_PATH, load = (p) => import(p)) {
   try { const m = await load(path); return typeof m.pack === 'function' ? m : null; }
   catch { return null; }
 }
+/** An optional second file of a pack: more for the screen helper (forms, moves, scenes). Only the helper asks for it. */
+export const SCREEN_PATH = '../private-skins/screen.js';
+export async function loadScreen(path = SCREEN_PATH, load = (p) => import(p)) {
+  try { const m = await load(path); return typeof m.screen === 'function' ? m : null; }
+  catch { return null; }
+}
 /** The roles a pack leaves out keep their usual character. */
 export function withPack(base, extra) { const out = { ...base }; for (const k in base) if (extra?.[k]) out[k] = { ...base[k], ...extra[k] }; return out; }
