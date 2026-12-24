@@ -15,14 +15,17 @@ export function readFile(f: JobFile): IngestResult | null {
     return r.records.length ? r : null;
   }
   if (f.kind !== "csv" && f.kind !== "xlsx") return null;
-  // The narrower kinds first: the one that reads the most rows with the fewest problems is taken.
+  // The one that reads the most rows with the fewest problems is taken; of equals, the one that
+  // understands more columns (a bank statement keeps its narration), then the narrower kind.
   const readers = [readAppointments, readReviews, readPaymentSettlements, readPosExport, ...(f.kind === "csv" ? [readBankStatement] : []),
     (x: typeof u) => readSpreadsheet(x, { as: "invoices" }), (x: typeof u) => readSpreadsheet(x, { as: "transactions" })];
   let best: IngestResult | null = null;
   const score = (r: IngestResult) => r.records.length - r.errors.length;
   for (const read of readers) {
     const r = read(u);
-    if (r.records.length && (!best || score(r) > score(best))) best = r;
+    if (!r.records.length) continue;
+    const ahead = best ? score(r) - score(best) || (r.columnsUsed ?? 0) - (best.columnsUsed ?? 0) : 1;
+    if (ahead > 0) best = r;
   }
   return best;
 }

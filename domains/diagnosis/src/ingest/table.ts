@@ -44,6 +44,7 @@ export function readTable(result: IngestResult, src: Rows, k: Kind, opts: ReadOp
   }
   const mapping = opts.mapping ?? suggestMapping(headers, { variants: k.variants });
   const has = (f: string) => mapping.includes(f);
+  result.columnsUsed = mapping.filter((f) => f !== "ignore").length;
   const missing = k.missing(has);
   if (missing.length) {
     result.needsMapping = { headers, suggested: [...mapping] };

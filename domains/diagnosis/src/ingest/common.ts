@@ -29,6 +29,8 @@ export type IngestResult = {
   rowsRead: number;
   truncated: boolean;
   needsMapping?: { headers: string[]; suggested: string[] };
+  /** How many of a table's columns this reader understood. */
+  columnsUsed?: number;
   notes: string[];
 };
 

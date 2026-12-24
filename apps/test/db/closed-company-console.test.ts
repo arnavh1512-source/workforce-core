@@ -104,13 +104,15 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json"];
+const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/bench"];
 
 // Sign-in and its files hold nothing of a company; a request and a help message are written to the owner;
-// no practice run can exist for a closed company (starting one is refused).
+// no practice run can exist for a closed company (starting one is refused); an AI trial run is read from the
+// bench's own files, made-up companies only, and no company's work is ever written there (ADR-0062).
 const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
 const NOT_VISITED = [
   `^\\/help\\/t\\/${UUID}$`, "^\\/login$", "^\\/login\\/code$", `^\\/maker\\/r\\/${UUID}$`,
+  "^\\/bench\\/run\\/([a-z0-9-]{1,80})$",
   "^\\/static\\/console\\.css$", "^\\/static\\/passkey\\.js$", "^\\/test-runs\\/([0-9a-f-]{36})$",
 ];
 

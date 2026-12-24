@@ -341,3 +341,13 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | Removing practice never touches real work, and only who started it or an admin may | `wf.ws_practice_remove`, `wf._tr_remove` | same file |
 | A practice result is not saved, sent or asked about | trigger `workspace_practice_kept` | same file |
 | "Try this" asks for nothing, and only our own examples can be put in the box | `src/workspace/outcome-routes.ts` | `apps/test/db/workspace-tour-http.test.ts` |
+
+## The bench for trial runs (ADR-0062)
+
+| Rule | Where | Test |
+|---|---|---|
+| No call to a real model is sent that could pass the session limit of 8 dollars; the limit cannot be raised; a spending file that cannot be read refuses | `apps/bench/meter.ts` | `test/unit/bench.test.ts`: "the session's spending limit" |
+| A bench run never offers a model a tool that sends | `BENCH_TOOLS` in `apps/bench/meter.ts` | same file: "is offered to a model, whatever a pipeline asks for" |
+| Real AI only with the owner's switch, and never without the spending file | `apps/bench/run.ts` | same file: "real AI only with the owner's switch" |
+| The run reader needs the owner signed in and a token to label, and reads bench files only | `apps/bench/pages.ts` | `apps/test/db/bench-console.test.ts`; `test/unit/bench-pages.test.ts` |
+
