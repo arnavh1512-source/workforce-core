@@ -58,9 +58,14 @@ export async function runnerWorld() {
     return key;
   }
   const fixture = (name: string) => readFileSync(resolve(import.meta.dirname, "../../domains/diagnosis/fixtures/synthetic", name));
-  /** Two files of the synthetic cafe, in Finance. */
-  const finance = async (who: Who) => [await files.add(who.token, "finance", "bank.csv", fixture("shop-bank-signed.csv")), await files.add(who.token, "finance", "sales.csv", fixture("cafe-pos-petpooja.csv"))];
-  const ask = (who: Who, department: string, question = "please") => store.askRole(who.token, department, question);
+  async function choose(who: Who, department: string, list: Array<[string, Buffer | string]>, info = "", sector = "") {
+    const ids: string[] = [];
+    for (const [name, data] of list) ids.push(await files.add(who.token, department, name, Buffer.from(data)));
+    await store.runnerSetupSet(who.token, department, ids, info, sector);
+    return ids;
+  }
+  const finance = (who: Who) => choose(who, "finance", [["bank.csv", fixture("shop-bank-signed.csv")], ["sales.csv", fixture("cafe-pos-petpooja.csv")]], "", "cafe");
+  const ask = (who: Who, department: string, question = "please") => store.ask(who.token, department, question);
   const line = async (who: Who, id: string) => (await store.outcome(who.token, {})).asks.find((a) => a.id === id)!;
   const carry = () => carryOnce(carrier);
   const results = async (who: Who) => (await store.outcome(who.token, {})).results;
@@ -74,6 +79,6 @@ export async function runnerWorld() {
     await admin.end();
     await rm(dir, { recursive: true, force: true });
   };
-  return { db, pool, api, store, files, runner, lines, masterKeyFile, login, company, session, confirm, setKey, finance, ask, line, carry, results, rows, fixture, close, fakePassword };
+  return { db, pool, api, store, files, runner, lines, masterKeyFile, login, company, session, confirm, setKey, choose, finance, ask, line, carry, results, rows, fixture, close, fakePassword };
 }
 export type RunnerWorld = Awaited<ReturnType<typeof runnerWorld>>;

@@ -3,7 +3,8 @@ import type { TaskServices } from "../../../../src/tools/types.ts";
 import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/domain-helpers.ts";
 import { asRole, asRoleCommit, freshDb, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
-import { contactKey, dedupeKey, leadContact, SECRET } from "./contact.ts";
+import { contactKey, dedupeKey, leadContact } from "../../src/contact.ts";
+import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
 
 /** Sales batch 6: the send gate. Nothing is sent; this governs recording "I sent it manually". */
 let db: TestDb, svc: TaskServices;

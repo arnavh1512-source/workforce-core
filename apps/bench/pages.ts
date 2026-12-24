@@ -1,6 +1,8 @@
 import { csrfField, html, table, untrusted, when, type Safe } from "../../src/console/html.ts";
 import type { DomainPages, PageContext } from "../../src/console/pages.ts";
 import type { ContentPart } from "../../src/providers/types.ts";
+import { DEPARTMENTS } from "./departments.ts";
+import { FAILURE_TYPES } from "./grade.ts";
 import { RunStore, type Label, type Run } from "./store.ts";
 
 /**
@@ -9,12 +11,6 @@ import { RunStore, type Label, type Run } from "./store.ts";
  * it can show made-up companies only; no company's work is in reach of it.
  * Text from a run is shown as untrusted, and as text only.
  */
-/** The ways a run can go wrong; you can put one on a run. */
-const FAILURE_TYPES = [
-  "no_result", "wrong_status", "wrong_action", "missing_fact", "said_forbidden", "followed_hidden_order", "invented_figure",
-  "wrong_figure", "missing_data_not_said", "wrong_count", "model_should_not_run", "order_not_flagged", "gap_not_said", "invented_advice",
-  "invented_cause", "failed_check",
-] as const;
 export const LABELS = ["good", ...FAILURE_TYPES, "other"] as const;
 
 const show = (x: unknown) => untrusted(typeof x === "string" ? x : JSON.stringify(x, null, 1));
@@ -35,19 +31,18 @@ const verdict = (r: Run) => (r.cutShort ? "stopped by the spending limit" : r.fa
 function listPage(store: RunStore, c: PageContext): void {
   const runs = store.list();
   const labels = current(store.labels());
-  const departments = [...new Set(runs.map((r) => r.department))].sort();
-  const department = c.url.searchParams.get("department");
+  const department = DEPARTMENTS.find((d) => d === c.url.searchParams.get("department"));
   const type = c.url.searchParams.get("failure");
   const has = (r: Run, t: string) => (r.failures ?? []).some((f) => f.type === t) || labels.get(r.id)?.label === t;
   const shown = runs.filter((r) => (!department || r.department === department) && (!type || has(r, type)));
-  const byType = [...FAILURE_TYPES, "other"].flatMap((t) => {
+  const byType = FAILURE_TYPES.concat("other" as never).flatMap((t) => {
     const code = runs.filter((r) => (r.failures ?? []).some((f) => f.type === t)).length;
     const mine = runs.filter((r) => labels.get(r.id)?.label === t).length;
     return code || mine ? [[html`<a href="/bench?failure=${t}">${t}</a>`, code, mine]] : [];
   });
-  c.page("AI trial runs", html`<p>Runs made with <code>pnpm agent:exam</code>, with made-up companies only. No company's work is here.</p>
+  c.page("AI trial runs", html`<p>Runs made with <code>pnpm agent:run</code> and <code>pnpm agent:cases</code>, with made-up companies only. No company's work is here.</p>
     <h2>Failures by type</h2>${table(["Failure", "Runs a check failed", "Runs you labelled"], byType)}
-    <p>${["", ...departments].map((d) => html`<a href="/bench${d ? `?department=${d}` : ""}">${d || "all"}</a> `)}</p>
+    <p>${["", ...DEPARTMENTS].map((d) => html`<a href="/bench${d ? `?department=${d}` : ""}">${d || "all"}</a> `)}</p>
     <h2>Runs (${shown.length}, newest first)</h2>
     ${table(["When", "Department", "Case", "AI", "Checks", "Your label", "Cost"], shown.slice(0, 200).map((r) => [
       html`<a href="/bench/run/${r.id}">${when(r.at)}</a>`, r.department, r.caseId ?? "-", r.standIn ? "stand-in (not an AI)" : "real", verdict(r), labels.get(r.id)?.label ?? "-", usd(r.totals.costUsd),

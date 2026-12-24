@@ -3,7 +3,7 @@ id: sales-honest-research
 title: Honest research about a lead
 department: sales
 kind: general
-for: [sales-agent]
+for: [sales-researcher, sales-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

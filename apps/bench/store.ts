@@ -1,5 +1,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { Answer, Check, Department, Mode } from "./departments.ts";
+import type { Failure } from "./grade.ts";
 import type { Meter, Step } from "./meter.ts";
 
 /**
@@ -8,19 +10,15 @@ import type { Meter, Step } from "./meter.ts";
  * the run reader cannot show one. A trace service could stand behind the same
  * few functions later.
  */
-export type Check = { check: string; ok: boolean; problems: string[] };
-export type Answer = { status: string; action?: string; text: string; data: Record<string, unknown> };
-export type Failure = { type: string; detail: string };
 export type Run = {
   id: string;
   /** The same case, settings and repeat: what "already done" means. */
   key: string;
   at: string;
-  /** "advisor" is the exam; runs of the older jobs carry their department. */
-  department: string;
+  department: Department | "advisor";
   caseId: string | null;
   attempt: number;
-  mode: "split" | "one-writer";
+  mode: Mode;
   /** A draft Front Desk wording that was tried; absent: the one in use. */
   wording?: string;
   standIn: boolean;

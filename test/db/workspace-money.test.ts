@@ -33,12 +33,14 @@ const call = async (c: Parameters<Adapter>[0], usd: number, how: "settle" | "rel
   return true;
 };
 const costing = (usd: number, title?: string): Adapter => async (c) => ((await call(c, usd)) ? { status: "answer", work: work(title) } : { status: "failed", reason: "spend_cap" });
-const all = (a: Adapter): RunnerOptions["adapters"] => ({ role: a });
+const all = (a: Adapter): RunnerOptions["adapters"] => ({ finance: a, sales: a, reports: a, front_desk: a });
 const run = (a: Adapter, o: Partial<RunnerOptions> = {}) => w.runner({ realAi: true, providerWithKey: never, adapters: all(a), ...o }).runOnce();
 
 async function company(id: string) {
   const boss = await w.company(id);
   await w.setKey(boss);
+  await w.store.runnerSetupSet(boss.token, "front_desk", [], "Open 9 to 5.", "");
+  await w.choose(boss, "sales", [["leads.csv", "Name,City\nx,y\n"]], "made-up", "");
   return boss;
 }
 async function join(boss: Who, name: string, departments: string[]) {

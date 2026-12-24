@@ -12,8 +12,7 @@ import { TestRunner } from "../../../domains/shopify-bi/src/console/test-runs.ts
 import { ConsoleClient } from "../../../domains/shopify-bi/test/db/console-helpers.ts";
 import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../../../src/db/logins.ts";
 import { adminConfig, freshDb, tcpTarget, type TestDb } from "../../../test/db/helpers.ts";
-import { exam } from "../../bench/exam.ts";
-import { CASES } from "../../../evals/company/cases.ts";
+import { loadCases, runJob } from "../../bench/run.ts";
 import { RunStore } from "../../bench/store.ts";
 import { domainPages } from "../../pages.ts";
 
@@ -31,7 +30,8 @@ beforeAll(async () => {
   pool.on("error", () => {});
   dir = await mkdtemp(join(tmpdir(), "wf-bench-console-"));
   process.env.WF_BENCH_DIR = join(dir, "bench");
-  runId = (await exam(new RunStore(), { real: null, ledger: null }, { only: [CASES[0]!.id] })).lines[0]!.run;
+  const c = loadCases("front-desk")[0]!;
+  runId = (await runJob(new RunStore(), { real: null, ledger: null }, { department: "front-desk", input: c.input, expect: c.expect, caseId: c.id })).id;
   const clients = new ClientRegistry();
   const host = await buildHost(pool, clients);
   runner = new TestRunner({ pool, host, clients });

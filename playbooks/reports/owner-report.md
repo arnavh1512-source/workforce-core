@@ -3,7 +3,7 @@ id: reports-owner-report
 title: A report the owner can act on
 department: reports
 kind: general
-for: [bi-review-pack-agent, reports-agent, boss]
+for: [diagnosis-synthesiser, bi-review-pack-agent, reports-agent, boss]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

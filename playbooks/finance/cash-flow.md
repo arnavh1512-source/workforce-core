@@ -3,7 +3,7 @@ id: finance-cash-flow
 title: Seeing where the cash goes
 department: finance
 kind: general
-for: [finance-agent]
+for: [diagnosis-analyst, finance-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

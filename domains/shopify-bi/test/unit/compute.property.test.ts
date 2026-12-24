@@ -7,6 +7,7 @@ import { sourcesFromImports } from "../../src/console/imports.ts";
 import { addDays, type Order } from "../../src/model.ts";
 import { isoWeek, weekdayOf } from "../../src/scheduler.ts";
 import { localizeSources, toZonedIso } from "../../src/timezone.ts";
+import { weekOf } from "../../src/workspace-adapter.ts";
 
 /**
  * The shop reports' arithmetic over made-up orders: totals, refunds, the sum of
@@ -104,6 +105,16 @@ describe("time zone borders", () => {
       const read = importOrders("made-up", file, z);
       expect(read.range).toEqual({ from: day, to: day });
       expect(read.orders[0]!.total).toBe(amount);
+    }), opts);
+  });
+  it("the week reported is a Monday's week that the export reaches, whole where it has one", () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 400 }), fc.integer({ min: 0, max: 60 }), (start, length) => {
+      const from = addDays("2026-01-01", start), to = addDays(from, length);
+      const w = weekOf(from, to);
+      expect(weekdayOf(w)).toBe("MON");
+      expect(w <= to && addDays(w, 6) >= from).toBe(true);
+      // Never past the last day when an earlier whole week is in the file.
+      if (addDays(w, 6) > to) expect(addDays(isoWeek(to).monday, -1) < from).toBe(true);
     }), opts);
   });
 });
