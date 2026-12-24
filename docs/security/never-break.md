@@ -317,3 +317,13 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | No page of the owner's console shows a word a closed company wrote or its agents made | `companySight` and each console page | `apps/test/db/closed-company-console.test.ts` |
 | No company page shows a person of one department anything of another's | the database's functions and the pages | `test/db/workspace-department-privacy.test.ts` |
 | A notice about an admins-only result is for admins only, also after 0050 is applied or rolled back | `wf.ws_my_notices` | `test/db/workspace-basics.test.ts` |
+
+## The bench for trial runs (ADR-0062)
+
+| Rule | Where | Test |
+|---|---|---|
+| No call to a real model is sent that could pass the session limit of 8 dollars; the limit cannot be raised; a spending file that cannot be read refuses | `apps/bench/meter.ts` | `test/unit/bench.test.ts`: "the session's spending limit" |
+| A bench run never offers a model a tool that sends | `BENCH_TOOLS` in `apps/bench/meter.ts` | same file: "is offered to a model, whatever a pipeline asks for" |
+| Real AI only with the owner's switch, and never without the spending file | `apps/bench/run.ts` | same file: "real AI only with the owner's switch" |
+| The run reader needs the owner signed in and a token to label, and reads bench files only | `apps/bench/pages.ts` | `apps/test/db/bench-console.test.ts`; `test/unit/bench-pages.test.ts` |
+
