@@ -1,6 +1,6 @@
 # What the AI costs
 
-**Every cost on this page is an estimate.** No real model has been called yet and there is no API key. Only the prices are facts (read from Anthropic on 2026-12-22). Measure the first real runs and replace the guesses.
+**Every cost on this page is an estimate.** The first real runs have started and are recorded in [first-runs.md](first-runs.md); their measured costs are not worked in here yet. Only the prices are facts (read from Anthropic on 2026-12-22). Replace the guesses once the runs are done.
 
 ## Who pays (decided, not built yet)
 - **Each company uses its own Anthropic API key and pays Anthropic directly** for what its own agents do.
