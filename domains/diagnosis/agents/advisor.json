@@ -1,6 +1,6 @@
 {
   "id": "company-advisor",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Answers a request in the owner's own words from the company's own files: figures worked out by code, advice for a person to decide on. It holds no tool that writes, sends or pays.",
   "instructionsFile": "instructions/advisor.md",
@@ -17,6 +17,7 @@
     "read_rows",
     "read_document",
     "know_how",
+    "agreed_figure",
     "ask_table",
     "calculate"
   ],
@@ -69,6 +70,44 @@
           "additionalProperties": false
         }
       },
+      "agreed": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "means": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "name",
+            "means"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "urgent": {
+        "maxItems": 10,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 140
+        }
+      },
+      "cash": {
+        "maxItems": 10,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 1200
+        }
+      },
       "problems": {
         "maxItems": 30,
         "type": "array",
@@ -94,6 +133,9 @@
       "today",
       "company",
       "expertise",
+      "agreed",
+      "urgent",
+      "cash",
       "problems",
       "previous"
     ],
@@ -115,8 +157,118 @@
         "minLength": 2,
         "maxLength": 150
       },
+      "short": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 900
+              },
+              "cites": {
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,30}$"
+                    },
+                    "resultId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "resultId",
+                    "key"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "suggestion": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "text",
+              "cites",
+              "suggestion"
+            ],
+            "additionalProperties": false
+          },
+          "actions": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 900
+                },
+                "cites": {
+                  "maxItems": 12,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,30}$"
+                      },
+                      "resultId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "resultId",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "suggestion": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text",
+                "cites",
+                "suggestion"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "answer",
+          "actions"
+        ],
+        "additionalProperties": false
+      },
       "sections": {
-        "maxItems": 10,
+        "maxItems": 6,
         "type": "array",
         "items": {
           "type": "object",
@@ -127,7 +279,7 @@
               "maxLength": 120
             },
             "lines": {
-              "maxItems": 15,
+              "maxItems": 8,
               "type": "array",
               "items": {
                 "type": "object",
@@ -289,6 +441,7 @@
     "required": [
       "kind",
       "title",
+      "short",
       "sections",
       "question",
       "missing"

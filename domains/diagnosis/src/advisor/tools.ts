@@ -4,7 +4,8 @@ import type { ToolAdapter, ToolContext } from "../../../../src/tools/types.ts";
 import { RunState, teamTools } from "../team/run-state.ts";
 import type { StoredResult } from "../team/results.ts";
 import { display } from "../team/types.ts";
-import { askTable, OPS, type Ask, type Library } from "./tables.ts";
+import { askOf, RowValueSchema, WhereSchema, type Rule } from "./briefing.ts";
+import { askTable, type Ask, type Library } from "./tables.ts";
 
 /** One request's own state: the company's files and every figure worked out from them. */
 export function advisorState(project: string, lib: Library): RunState {
@@ -13,8 +14,6 @@ export function advisorState(project: string, lib: Library): RunState {
 
 const base = { sideEffects: "none" as const, outputTrust: "untrusted" as const, idempotency: "not_applicable" as const, interruptible: true, timeoutMs: 20_000, requiredPermissions: ["diagnosis:read"] };
 const Name = z.string().min(1).max(100);
-const WhereSchema = z.array(z.strictObject({ column: Name, op: z.enum(OPS), value: z.string().max(200).nullable() })).max(8);
-const RowValueSchema = z.strictObject({ expression: z.string().min(1).max(200), names: z.array(z.strictObject({ name: z.string().max(31), column: Name })).min(1).max(8) }).nullable();
 
 /** Every department's know-how that is switched on (ADR-0046): one engine, the expertise of the department the request is about. */
 export function knowHow(): Map<string, Playbook> {
@@ -23,7 +22,7 @@ export function knowHow(): Map<string, Playbook> {
 }
 
 /** Read and compute only: nothing here sends, pays, changes a file or contacts anyone. */
-export function advisorTools(s: RunState, lib: Library): ToolAdapter[] {
+export function advisorTools(s: RunState, lib: Library, rules: readonly Rule[] = []): ToolAdapter[] {
   const mine = (ctx: ToolContext) => {
     if (ctx.identity.projectId !== s.project) throw new Error("this run belongs to another client");
   };
@@ -71,6 +70,23 @@ export function advisorTools(s: RunState, lib: Library): ToolAdapter[] {
     inputSchema: z.strictObject({ ids: z.array(Name).min(1).max(4) }),
     execute: async (i, ctx) => (mine(ctx), i.ids.map((id) => { const p = notes.get(id); return p ? { id, title: p.title, text: p.body } : { id, refused: "no such note" }; })),
   });
+  const compute = (q: Ask) => {
+    try {
+      const id = s.compute("ask_table", { query: JSON.stringify(q) });
+      return show(id, s.results.get(id)!);
+    } catch (e) {
+      return { refused: (e as Error).message };
+    }
+  };
+  add<{ name: string } & Pick<Ask, "where" | "groupBy" | "order" | "limit">>({
+    ...base, name: "agreed_figure", intent: "compute", description: "A number this company has agreed how to count (names are in your input under agreed), for the slice you ask: which month, product or channel. Always use this for those numbers. Returns a resultId; cite a figure by resultId and key.",
+    inputSchema: z.strictObject({ name: Name, where: WhereSchema, groupBy: z.array(Name).max(2), order: z.enum(["largest", "smallest", "name"]), limit: z.number().int().min(1).max(60) }),
+    execute: async (i, ctx) => {
+      mine(ctx);
+      const rule = rules.find((r) => r.name.toLowerCase() === i.name.trim().toLowerCase());
+      return rule ? compute(askOf(rule, i)) : { refused: `nothing agreed under that name (agreed: ${rules.map((r) => r.name).join(", ") || "none"})` };
+    },
+  });
   add<Ask>({
     ...base, name: "ask_table", intent: "compute",
     description: [
@@ -88,15 +104,7 @@ export function advisorTools(s: RunState, lib: Library): ToolAdapter[] {
       lookup: z.strictObject({ file: Name, column: Name, matches: Name, take: z.array(Name).min(1).max(4) }).nullable(),
       groupBy: z.array(Name).max(2), order: z.enum(["largest", "smallest", "name"]), limit: z.number().int().min(1).max(60),
     }),
-    execute: async (i, ctx) => {
-      mine(ctx);
-      try {
-        const id = s.compute("ask_table", { query: JSON.stringify(i) });
-        return show(id, s.results.get(id)!);
-      } catch (e) {
-        return { refused: (e as Error).message };
-      }
-    },
+    execute: async (i, ctx) => (mine(ctx), compute(i)),
   });
   return tools;
 }

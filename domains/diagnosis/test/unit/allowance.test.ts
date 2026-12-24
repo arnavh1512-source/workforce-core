@@ -12,11 +12,11 @@ const dir = new URL("../../agents/", import.meta.url);
 const defs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
 
 describe("the Finance team's reading allowance", () => {
-  it("covers the five team roles the advisor and the reviewer", () => expect(defs).toHaveLength(7));
+  it("covers the five team roles the advisor, its briefing and the reviewer", () => expect(defs).toHaveLength(8));
   it.each(defs.map((d) => [d.id, d.limits]))("%s can read its conversation on every turn it is given", (_id, limits) => {
     expect(limits.maxInputTokens).toBeGreaterThanOrEqual(limits.maxTurns * LARGEST_REQUEST);
   });
   it.each(defs.map((d) => [d.id, d.limits.maxCostUsd]))("%s keeps its money cap", (id, cap) => {
-    expect(cap).toBeLessThanOrEqual(/analyst|consolidator/.test(id) ? 0.6 : id === "company-advisor" ? 1.5 : 1);
+    expect(cap).toBeLessThanOrEqual(/analyst|consolidator/.test(id) ? 0.6 : /company-(?:advisor|briefing)/.test(id) ? 1.5 : 1);
   });
 });

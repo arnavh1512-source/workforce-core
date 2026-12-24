@@ -1,6 +1,6 @@
 {
   "id": "company-reviewer",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Reads a finished answer beside what each of its figures really is, and says where the words and the figures do not match. It holds no tool.",
   "instructionsFile": "instructions/reviewer.md",

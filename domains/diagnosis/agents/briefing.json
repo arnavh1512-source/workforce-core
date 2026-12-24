@@ -1,0 +1,783 @@
+{
+  "id": "company-briefing",
+  "version": 1,
+  "role": "worker",
+  "description": "Reads all of a company's files once and writes what every answer shares: urgent matters, one agreed way to count each number, and what the bank account has to pay. It holds no tool that writes, sends or pays.",
+  "instructionsFile": "instructions/briefing.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "medium": "claude-sonnet-5-6"
+    },
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 8000
+  },
+  "tools": [
+    "list_files",
+    "read_rows",
+    "read_document",
+    "ask_table",
+    "calculate"
+  ],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "judgment",
+  "effort": "medium",
+  "normalRunUsd": 0.35,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "today": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "company": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "agreed": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 60
+            },
+            "means": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 300
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "measure": {
+              "type": "string",
+              "enum": [
+                "count",
+                "count_distinct",
+                "sum",
+                "average",
+                "share"
+              ]
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "expression": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "names": {
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 31
+                          },
+                          "column": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "column"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "expression",
+                    "names"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dividedBy": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "expression": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "names": {
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 31
+                          },
+                          "column": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "column"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "expression",
+                    "names"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "as": {
+              "type": "string",
+              "enum": [
+                "money",
+                "number",
+                "percent"
+              ]
+            },
+            "matching": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "eq",
+                      "not",
+                      "contains",
+                      "from",
+                      "to",
+                      "missing",
+                      "present"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "column",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "distinct": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "where": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "eq",
+                      "not",
+                      "contains",
+                      "from",
+                      "to",
+                      "missing",
+                      "present"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "column",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "means",
+            "file",
+            "measure",
+            "value",
+            "dividedBy",
+            "as",
+            "matching",
+            "distinct",
+            "where"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "problems": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "previous": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 40000
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "today",
+      "company",
+      "agreed",
+      "problems",
+      "previous"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "rules": {
+        "maxItems": 12,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 60
+            },
+            "means": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 300
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "measure": {
+              "type": "string",
+              "enum": [
+                "count",
+                "count_distinct",
+                "sum",
+                "average",
+                "share"
+              ]
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "expression": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "names": {
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 31
+                          },
+                          "column": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "column"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "expression",
+                    "names"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dividedBy": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "expression": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "names": {
+                      "minItems": 1,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 31
+                          },
+                          "column": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "column"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "expression",
+                    "names"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "as": {
+              "type": "string",
+              "enum": [
+                "money",
+                "number",
+                "percent"
+              ]
+            },
+            "matching": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "eq",
+                      "not",
+                      "contains",
+                      "from",
+                      "to",
+                      "missing",
+                      "present"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "column",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "distinct": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "where": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "eq",
+                      "not",
+                      "contains",
+                      "from",
+                      "to",
+                      "missing",
+                      "present"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "column",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "means",
+            "file",
+            "measure",
+            "value",
+            "dividedBy",
+            "as",
+            "matching",
+            "distinct",
+            "where"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "alerts": {
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 140
+            },
+            "department": {
+              "type": "string",
+              "enum": [
+                "finance",
+                "sales",
+                "marketing",
+                "invoices",
+                "inventory",
+                "reports",
+                "customer_support",
+                "hr",
+                "procurement",
+                "operations",
+                "it",
+                "legal",
+                "front_desk"
+              ]
+            },
+            "deadline": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "why": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 900
+                },
+                "cites": {
+                  "maxItems": 12,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,30}$"
+                      },
+                      "resultId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "resultId",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "suggestion": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text",
+                "cites",
+                "suggestion"
+              ],
+              "additionalProperties": false
+            },
+            "act": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 900
+                },
+                "cites": {
+                  "maxItems": 12,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,30}$"
+                      },
+                      "resultId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "resultId",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "suggestion": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "text",
+                "cites",
+                "suggestion"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "title",
+            "department",
+            "deadline",
+            "why",
+            "act"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "cash": {
+        "maxItems": 10,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 900
+            },
+            "cites": {
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,30}$"
+                  },
+                  "resultId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "name",
+                  "resultId",
+                  "key"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "suggestion": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "text",
+            "cites",
+            "suggestion"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "rules",
+      "alerts",
+      "cash"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 24,
+    "maxToolCalls": 80,
+    "maxInputTokens": 1200000,
+    "maxOutputTokens": 48000,
+    "maxCostUsd": 1.5
+  },
+  "timeoutMs": 900000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

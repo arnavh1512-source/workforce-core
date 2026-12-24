@@ -17,5 +17,5 @@ The departments did fixed jobs: one check-up, one weekly report. Nobody could ty
 `pnpm agent:exam` (`evals/company/`). Questions as owners ask them, at entry, mid and senior level, on: a made-up company with eight files that fit together and problems spread across them; its back office; Apple's and Microsoft's published accounts (SEC EDGAR, public domain); 138,236 payments from DABstep (Adyen and Hugging Face, CC BY 4.0, not kept here; set `WF_EXAM_PUBLIC` to its folder). The truth is worked out by separate code. Code judges facts only; a person has to read whether advice is good.
 
 ## Known limits
-- The reviewer sees the first draft only. A slip made in the second round is not seen.
+- What every answer shares, and the reviewer reading every draft, came with [ADR-0064](0064-company-briefing.md).
 - Results are in [first-runs.md](../first-runs.md). One run a question is not an accuracy rate.

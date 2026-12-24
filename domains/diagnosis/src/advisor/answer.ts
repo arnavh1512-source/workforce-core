@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { RunState } from "../team/run-state.ts";
 import { display, type Report } from "../team/types.ts";
 import { noInventedBenchmark, numbersRecompute, type CheckContext } from "../verification/checks.ts";
+import { heldToRules, type Rule } from "./briefing.ts";
+import { Cite, Line } from "./line.ts";
 import type { Ask, Library } from "./tables.ts";
 
 /**
@@ -9,22 +11,17 @@ import type { Ask, Library } from "./tables.ts";
  * says {name} and code puts in the figure that name cites, so a figure cannot be
  * mistyped, rounded or attached to the wrong source without being seen.
  */
-const Cite = z.strictObject({ name: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/), resultId: z.string().min(1).max(40), key: z.string().min(1).max(120) });
-export const Line = z.strictObject({
-  text: z.string().min(2).max(900),
-  cites: z.array(Cite).max(12),
-  /** Advice for the owner to decide on: it may name a time span or a percentage to try. */
-  suggestion: z.boolean(),
-});
 const Cell = z.strictObject({ text: z.string().max(120).nullable(), resultId: z.string().max(40).nullable(), key: z.string().max(120).nullable() });
 export const Answer = z.strictObject({
   kind: z.enum(["delivered", "question", "cannot"]),
   title: z.string().min(2).max(150),
+  /** What a busy owner reads: the answer, and at most three things to do. The rest is below for whoever wants it. */
+  short: z.strictObject({ answer: Line, actions: z.array(Line).max(3) }),
   sections: z.array(z.strictObject({
     heading: z.string().min(1).max(120),
-    lines: z.array(Line).max(15),
+    lines: z.array(Line).max(8),
     table: z.strictObject({ columns: z.array(z.string().max(60)).min(1).max(8), rows: z.array(z.array(Cell).min(1).max(8)).max(40) }).nullable(),
-  })).max(10),
+  })).max(6),
   question: z.string().max(600).nullable(),
   /** What the files do not hold, that the answer needed. */
   missing: z.array(z.string().max(300)).max(10),
@@ -36,6 +33,12 @@ export const AdvisorInput = z.strictObject({
   company: z.string().max(200),
   /** Know-how the agent may open, by department. */
   expertise: z.array(z.strictObject({ id: z.string().max(80), title: z.string().max(200) })).max(80),
+  /** The one agreed way to count each number: ask for it by name. */
+  agreed: z.array(z.strictObject({ name: z.string().max(60), means: z.string().max(300) })).max(30),
+  /** Urgent matters that code puts on this answer by itself. */
+  urgent: z.array(z.string().max(140)).max(10),
+  /** What the one bank account already has to pay. */
+  cash: z.array(z.string().max(1200)).max(10),
   /** Second round: what was refused, and the answer it was in. */
   problems: z.array(z.string().max(500)).max(30),
   previous: z.string().max(40_000).nullable(),
@@ -73,16 +76,30 @@ function whatIs(s: RunState, resultId: string, key: string): string {
   return `${q.measure} ${v(q.value)}${q.distinct ?? ""}${q.dividedBy ? ` / ${v(q.dividedBy)}` : ""} in ${q.file}${q.matching.length ? ` matching ${q.matching.map((w) => `${w.column} ${w.op} ${w.value ?? ""}`).join(" and ")}` : ""}${q.where.length ? ` where ${q.where.map((w) => `${w.column} ${w.op} ${w.value ?? ""}`).join(" and ")}` : ""}${key === "all" ? "" : `, for ${key}`}`.slice(0, 400);
 }
 
-export type Rendered = { text: string; problems: string[]; /** The same, each figure followed by what it is. */ audited: string };
-export function renderAnswer(a: Answer, s: RunState, lib: Library, request: string): Rendered {
-  return { ...render(a, s, lib, request, false), audited: render(a, s, lib, request, true).text };
+export type Rendered = { text: string; problems: string[]; /** The same, each figure followed by what it is. */ audited: string; /** Agreed ways to count that this answer used. */ counted: Rule[] };
+export type Shared = { rules: readonly Rule[]; /** What the briefing says: its figures were put in by code, so they may be repeated. */ known: readonly string[] };
+const NONE: Shared = { rules: [], known: [] };
+/** Where code puts the urgent matters: under the short answer, above the detail. */
+export const URGENT_HERE = "\u0000urgent\u0000";
+export function renderAnswer(a: Answer, s: RunState, lib: Library, request: string, shared: Shared = NONE): Rendered {
+  return { ...render(a, s, lib, request, false, shared), audited: render(a, s, lib, request, true, shared).text.replace(URGENT_HERE, "") };
 }
-function render(a: Answer, s: RunState, lib: Library, request: string, auditing: boolean): Omit<Rendered, "audited"> {
+/** One sentence on its own, for the briefing. */
+export function renderLines(ls: readonly z.infer<typeof Line>[], s: RunState, lib: Library): { texts: string[]; problems: string[] } {
+  const texts: string[] = [], problems: string[] = [];
+  for (const l of ls) {
+    const r = render({ kind: "delivered", title: "Briefing", short: { answer: l, actions: [] }, sections: [], question: null, missing: [] }, s, lib, "", false, NONE);
+    texts.push(r.text.split("\n")[2]!);
+    problems.push(...r.problems);
+  }
+  return { texts, problems };
+}
+function render(a: Answer, s: RunState, lib: Library, request: string, auditing: boolean, shared: Shared): Omit<Rendered, "audited"> {
   const problems: string[] = [];
   const saw: Report["saw"] = [], plain: Report["checkNext"] = [];
   // A message or a note in a table is words too: what it says may be quoted. Short cells (a name, an amount) are not.
   const notes = lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.flatMap((r) => ((r.cells[c.name]?.length ?? 0) > 25 && /\d/.test(r.cells[c.name]!) ? [r.cells[c.name]!] : []))));
-  const said = [request, ...lib.docs.map((d) => d.text), ...notes].join("\n");
+  const said = [request, ...shared.known, ...lib.docs.map((d) => d.text), ...notes].join("\n");
   /** A table can be in millions; saying so beside its figure is its unit, not a figure in words. */
   const scale = ["million", "billion", "lakh", "crore", "thousand"].filter((w) => lib.tables.some((t) => t.columns.some((c) => c.name.toLowerCase().includes(w))));
   /** Accounts in another currency are written as that country writes them. */
@@ -90,7 +107,7 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
   // A number the person wrote, or a document holds, may be repeated.
   const given = new Set([...said.matchAll(/₹? ?\d[\d,]*(?:\.\d+)?%?/g)].map((m) => m[0].trim()));
   // An order, invoice or person number that stands in the files is a name, not a figure.
-  const codes = new Set([request, ...lib.docs.map((d) => d.text), ...lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.map((r) => r.cells[c.name] ?? "")))].flatMap((x) => x.match(CODE) ?? []));
+  const codes = new Set([request, ...shared.known, ...lib.docs.map((d) => d.text), ...lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.map((r) => r.cells[c.name] ?? "")))].flatMap((x) => x.match(CODE) ?? []));
   const names = lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name)]).concat(lib.docs.map((d) => d.file)).filter((n) => /\d/.test(n)).sort((x, y) => y.length - x.length);
   const bare = (text: string, suggestion: boolean) => {
     let t = text;
@@ -111,32 +128,35 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
     const shown = foreign && f.unit === "count" && f.value !== null ? f.value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : display(f);
     return auditing ? `${shown} ⟦${whatIs(s, resultId, f.key)}⟧` : shown;
   };
-  const out: string[] = [a.title];
+  /** Puts the figures into one sentence, and notes what it typed and what it cites. */
+  const line = (l: z.infer<typeof Line>, at: string): string => {
+    const by = new Map(l.cites.map((c) => [c.name, c]));
+    const used = new Set<string>();
+    const fill = (text: string, put: (c: z.infer<typeof Cite>) => string) => text.replace(/\{([a-z][a-z0-9_]*)\}/g, (_m, n: string) => {
+      const c = by.get(n);
+      if (!c) {
+        problems.push(`${at}: {${n}} names no figure in cites`);
+        return "[no figure]";
+      }
+      used.add(n);
+      return put(c);
+    });
+    const text = fill(l.text, (c) => figure(at, c.resultId, c.key));
+    // The typed words alone are searched for numbers; what code put in is right by construction.
+    const typed = l.text.replace(/\{[a-z][a-z0-9_]*\}/g, "it");
+    plain.push({ text: bare(typed, l.suggestion), cites: [], findingId: null });
+    const cites = l.cites.filter((c) => used.has(c.name)).flatMap((c) => (s.results.get(c.resultId)?.figures.some((f) => f.key === c.key) ? [{ resultId: c.resultId, key: c.key }] : []));
+    if (cites.length) saw.push({ text: "Seen.", cites, findingId: null });
+    return text;
+  };
+  const out: string[] = [a.title, "", line(a.short.answer, "the short answer")];
   plain.push({ text: bare(a.title, false), cites: [], findingId: null });
+  if (a.short.actions.length) out.push("", "Do first:", ...a.short.actions.map((l, i) => `${i + 1}. ${line({ ...l, text: l.text.replace(/^\d{1,2}[.)] /, "") }, `action ${i + 1}`)}`));
+  out.push(URGENT_HERE);
   a.sections.forEach((sec, i) => {
     out.push("", `## ${sec.heading}`);
     plain.push({ text: bare(`${sec.heading} .`, false), cites: [], findingId: null });
-    sec.lines.forEach((l, j) => {
-      const at = `section ${i + 1} line ${j + 1}`;
-      const by = new Map(l.cites.map((c) => [c.name, c]));
-      const used = new Set<string>();
-      const fill = (text: string, put: (c: z.infer<typeof Cite>) => string) => text.replace(/\{([a-z][a-z0-9_]*)\}/g, (_m, n: string) => {
-        const c = by.get(n);
-        if (!c) {
-          problems.push(`${at}: {${n}} names no figure in cites`);
-          return "[no figure]";
-        }
-        used.add(n);
-        return put(c);
-      });
-      const text = fill(l.text, (c) => figure(at, c.resultId, c.key));
-      out.push(`- ${text}`);
-      // The typed words alone are searched for numbers; what code put in is right by construction.
-      const typed = l.text.replace(/\{[a-z][a-z0-9_]*\}/g, "it");
-      plain.push({ text: bare(typed, l.suggestion), cites: [], findingId: null });
-      const cites = l.cites.filter((c) => used.has(c.name)).flatMap((c) => (s.results.get(c.resultId)?.figures.some((f) => f.key === c.key) ? [{ resultId: c.resultId, key: c.key }] : []));
-      if (cites.length) saw.push({ text: "Seen.", cites, findingId: null });
-    });
+    sec.lines.forEach((l, j) => out.push(`- ${line(l, `section ${i + 1} line ${j + 1}`)}`));
     if (sec.table) {
       const { columns, rows } = sec.table;
       out.push("", `| ${columns.join(" | ")} |`, `|${columns.map(() => "---").join("|")}|`);
@@ -160,7 +180,9 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
   if (a.question) out.push("", `Question: ${a.question}`);
   if (a.missing.length) out.push("", "What the files do not show:", ...a.missing.map((m) => `- ${m}`));
   if (a.kind === "question" && !a.question) problems.push("kind is question, but there is no question");
-  if (a.kind === "delivered" && !a.sections.some((x) => x.lines.length || x.table?.rows.length)) problems.push("nothing is delivered");
+  // One number, one way to count it, in every answer about this company.
+  const uses = [...new Set(saw.flatMap((x) => x.cites.map((c) => c.resultId)))].map((id) => heldToRules(shared.rules, s, id));
+  problems.push(...uses.flatMap((u) => u.problems));
   // The Finance checks do the judging: every cited figure is worked out again, and typed numbers and outside averages are refused.
   const ctx: CheckContext = { results: new Map(s.results.entries()), recompute: s.recompute, records: lib.where, findings: new Map() };
   const report: Report = { kind: "one_off", title: "Answer", asOf: "2026-01-01", saw, uncertain: [], checkNext: plain, tryNext: [] };
@@ -174,5 +196,5 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
       return n ? `in "${plain[Number(n[1]) - 1]!.text.slice(0, 160)}"${p.slice(n[0].length)}` : p;
     }));
   }
-  return { text: out.join("\n"), problems: [...new Set(problems)] };
+  return { text: out.join("\n"), problems: [...new Set(problems)], counted: shared.rules.filter((r) => uses.some((u) => u.used.includes(r))) };
 }

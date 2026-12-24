@@ -20,6 +20,7 @@ try {
       console.log(`${l.passed ? "PASS" : "FAIL"} ${l.level.padEnd(7)}${l.id.padEnd(20)}$${l.costUsd.toFixed(3)} ${(l.ms / 1000).toFixed(0)}s rounds ${l.rounds}${l.why.length ? `\n     ${l.why.join("\n     ")}` : ""}`);
       if (v.show) console.log(`\n${store.get(l.run)!.answer.text}\n`);
     }
+    if (r.briefing) console.log(r.briefing);
     const total = r.lines.reduce((n, l) => n + l.costUsd, 0);
     console.log(`\n${r.lines.filter((l) => l.passed).length} of ${r.lines.length} passed, $${total.toFixed(3)}${r.skipped.length ? `, skipped (no files): ${r.skipped.join(", ")}` : ""}${r.stopped ? `, STOPPED: ${r.stopped}` : ""}`);
   }

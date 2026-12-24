@@ -15,7 +15,7 @@ import { MIXES } from "../../domains/diagnosis/src/evals/mixes.ts";
  */
 const MAPPING: Record<Tier, { model: string; agents: string[] }> = {
   small: { model: "claude-haiku-5-5", agents: ["sales-auditor", "sales-scorer", "sales-researcher", "inbound-responder", "bi-alert-agent", "bi-quality-agent", "bi-publish-agent", "bi-test-report-agent"] },
-  medium: { model: "claude-sonnet-5-6", agents: ["worker", "diagnosis-analyst", "diagnosis-consolidator", "company-advisor", "company-reviewer", "sales-drafter", "sales-reviewer", "sales-followup-planner", "bi-report-agent", "bi-review-pack-agent"] },
+  medium: { model: "claude-sonnet-5-6", agents: ["worker", "diagnosis-analyst", "diagnosis-consolidator", "company-advisor", "company-briefing", "company-reviewer", "sales-drafter", "sales-reviewer", "sales-followup-planner", "bi-report-agent", "bi-review-pack-agent"] },
   large: { model: "claude-opus-5-6", agents: ["planner", "diagnosis-challenger", "diagnosis-verifier", "diagnosis-synthesiser", "verifier"] },
 };
 const WANTED = new Map(Object.entries(MAPPING).flatMap(([tier, t]) => t.agents.map((id) => [id, { tier: tier as Tier, model: t.model }] as const)));

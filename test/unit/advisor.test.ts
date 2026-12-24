@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { exam } from "../../apps/bench/exam.ts";
 import { RunStore } from "../../apps/bench/store.ts";
-import { advisorJson, ADVISOR_INSTRUCTIONS, reviewerJson, REVIEWER_INSTRUCTIONS } from "../../domains/diagnosis/agents/build-advisor.ts";
+import { advisorJson, ADVISOR_INSTRUCTIONS, briefingJson, BRIEFING_INSTRUCTIONS, reviewerJson, REVIEWER_INSTRUCTIONS } from "../../domains/diagnosis/agents/build-advisor.ts";
 import { renderAnswer, type Answer } from "../../domains/diagnosis/src/advisor/answer.ts";
 import { askTable, readLibrary, type Ask } from "../../domains/diagnosis/src/advisor/tables.ts";
 import { advisorState } from "../../domains/diagnosis/src/advisor/tools.ts";
@@ -27,7 +27,7 @@ describe("reading any table", () => {
     expect(types("orders_2026.csv")).toMatchObject({ "Order Date": "date", Qty: "number", "Net Amount": "money", City: "text" });
     expect(types("wholesale_invoices.csv")).toMatchObject({ "Due Date": "date", Amount: "money", "Paid On": "date" });
     expect(types("products.csv")).toMatchObject({ "Stock in Hand": "number", "Cost Price": "money" });
-    expect(lib.docs.map((d) => d.file)).toEqual(["amazon_notice.txt", "owner_notes_2027.txt"]);
+    expect(lib.docs.map((d) => d.file)).toEqual(["amazon_notice.txt", "owner_notes_2027.txt", "mehta_contract.txt", "support_job_criteria.txt"]);
     expect(lib.unread).toEqual([]);
   });
   it("finds a header below a title, tells same names apart, masks numbers of people, keeps what it cannot read as unknown", () => {
@@ -86,7 +86,7 @@ describe("the answer: words by the agent, figures by code", () => {
   const state = advisorState("p", lib);
   const id = state.compute("ask_table", { query: JSON.stringify(ask({ measure: "sum", value: col("Net Amount"), as: "money", where: [{ column: "Order Date:month", op: "eq", value: "2026-11" }] })) });
   const cites = [{ name: "a", resultId: id, key: "all" }];
-  const line = (text: string, o: { cites?: typeof cites; suggestion?: boolean } = {}): Answer => ({ kind: "delivered", title: "November", sections: [{ heading: "Sales", lines: [{ text, cites: o.cites ?? cites, suggestion: o.suggestion ?? false }], table: null }], question: null, missing: [] });
+  const line = (text: string, o: { cites?: typeof cites; suggestion?: boolean } = {}): Answer => ({ kind: "delivered", title: "November", short: { answer: { text: "See below.", cites: [], suggestion: false }, actions: [] }, sections: [{ heading: "Sales", lines: [{ text, cites: o.cites ?? cites, suggestion: o.suggestion ?? false }], table: null }], question: null, missing: [] });
   const render = (a: Answer, request = "What were my sales?") => renderAnswer(a, state, lib, request);
   it("puts the figure in, and it is the true one", () => {
     const r = render(line("Sales in November 2026 were {a}."));
@@ -103,7 +103,7 @@ describe("the answer: words by the agent, figures by code", () => {
   });
   it("advice may name a time or a percentage to try, never an amount of its own, and no industry average", () => {
     expect(render(line("Cut the budget by 20% for 30 days, then look at {a} again.", { suggestion: true })).problems).toEqual([]);
-    expect(render(line("Cut the budget by 20%.", { cites: [] })).problems).not.toEqual([]);
+    expect(render(line("Cut the budget by 37%.", { cites: [] })).problems).not.toEqual([]);
     expect(render(line("Save ₹50,000 a month.", { cites: [], suggestion: true })).problems).not.toEqual([]);
     expect(render(line("Your margin is below the industry average.", { cites: [] })).problems.join()).toMatch(/average/i);
   });
@@ -130,7 +130,7 @@ describe("the whole run, with a stand-in", () => {
       if (t.turn === 0) return { call: [{ name: "ask_table", input: ask({ measure: "sum", value: col("Net Amount"), as: "money", where: [{ column: "Order Date:month", op: "eq", value: "2026-11" }] }) as never }] };
       told = problems;
       const r = (JSON.parse(t.lastResults[0]!.content) as { data: { resultId: string } }).data;
-      return { submit: { kind: "delivered", title: "November sales", sections: [{ heading: "Answer", lines: [{ text: problems.length ? "Sales were {a}." : "Sales were {a}, from 999 orders.", cites: [{ name: "a", resultId: r.resultId, key: "all" }], suggestion: false }], table: null }], question: null, missing: [] } };
+      return { submit: { kind: "delivered", title: "November sales", short: { answer: { text: "See below.", cites: [], suggestion: false }, actions: [] }, sections: [{ heading: "Answer", lines: [{ text: problems.length ? "Sales were {a}." : "Sales were {a}, from 999 orders.", cites: [{ name: "a", resultId: r.resultId, key: "all" }], suggestion: false }], table: null }], question: null, missing: [] } };
     };
     const store = new RunStore(mkdtempSync(join(tmpdir(), "exam-")));
     const r = await exam(store, { real: null, ledger: null }, { only: ["sales-november"], standIn: scripted });
@@ -144,16 +144,17 @@ describe("the reviewer: a right figure under a wrong label", () => {
   it("sees what each figure is, sends it back once, and its notes never reach the owner", async () => {
     let seen = "", rounds = 0;
     const scripted: FakeBehavior = (t) => {
+      if (!("request" in t.input)) return { submit: { rules: [], alerts: [], cash: [] } };
       if ("answer" in t.input) {
         seen = String(t.input.answer);
-        return { submit: { mistakes: [{ quote: "Courier cost", why: "the figure is the sum of all expenses, not of courier" }] } };
+        return { submit: { mistakes: !seen.includes("Courier cost") ? [] : [{ quote: "Courier cost", why: "the figure is the sum of all expenses, not of courier" }] } };
       }
       if (t.turn === 0) return { call: [{ name: "ask_table", input: ask({ file: "expenses_2026.csv", measure: "sum", value: col("Amount"), as: "money", where: [{ column: "Date:month", op: "eq", value: "2026-11" }] }) as never }] };
       rounds++;
       const told = (t.input.problems as string[]).join();
       if (rounds === 2) expect(told).toContain('the reviewer: "Courier cost": the figure is the sum of all expenses');
       const { resultId } = (JSON.parse(t.lastResults[0]!.content) as { data: { resultId: string } }).data;
-      return { submit: { kind: "delivered", title: "Costs", sections: [{ heading: "Answer", lines: [{ text: `${told ? "All costs were" : "Courier cost was"} {a}.`, cites: [{ name: "a", resultId, key: "all" }], suggestion: false }], table: null }], question: null, missing: [] } };
+      return { submit: { kind: "delivered", title: "Costs", short: { answer: { text: "See below.", cites: [], suggestion: false }, actions: [] }, sections: [{ heading: "Answer", lines: [{ text: `${told ? "All costs were" : "Courier cost was"} {a}.`, cites: [{ name: "a", resultId, key: "all" }], suggestion: false }], table: null }], question: null, missing: [] } };
     };
     const store = new RunStore(mkdtempSync(join(tmpdir(), "exam-")));
     await exam(store, { real: null, ledger: null }, { only: ["marketing-spend"], standIn: scripted });
@@ -187,7 +188,11 @@ describe("the exam", () => {
     expect(readFileSync(new URL("instructions/advisor.md", dir), "utf8")).toBe(ADVISOR_INSTRUCTIONS);
     expect(JSON.parse(readFileSync(new URL("reviewer.json", dir), "utf8"))).toEqual(JSON.parse(JSON.stringify(reviewerJson())));
     expect(readFileSync(new URL("instructions/reviewer.md", dir), "utf8")).toBe(REVIEWER_INSTRUCTIONS);
+    expect(JSON.parse(readFileSync(new URL("briefing.json", dir), "utf8"))).toEqual(JSON.parse(JSON.stringify(briefingJson())));
+    expect(readFileSync(new URL("instructions/briefing.md", dir), "utf8")).toBe(BRIEFING_INSTRUCTIONS);
+    expect(briefingJson().tools).toEqual(["list_files", "read_rows", "read_document", "ask_table", "calculate"]);
+    expect(BRIEFING_INSTRUCTIONS).not.toMatch(/anarkali|rangoli|packwell|amazon|mehta/i);
     expect(reviewerJson().tools).toEqual([]);
-    expect(advisorJson().tools).toEqual(["list_files", "read_rows", "read_document", "know_how", "ask_table", "calculate"]);
+    expect(advisorJson().tools).toEqual(["list_files", "read_rows", "read_document", "know_how", "agreed_figure", "ask_table", "calculate"]);
   });
 });

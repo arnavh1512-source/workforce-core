@@ -25,9 +25,11 @@ const company = makeCompany();
 const t = company.truth;
 const here = (name: string) => ({ name, data: readFileSync(join(import.meta.dirname, name)) });
 
-export const SETS: Record<ExamCase["set"], { company: string; today: string; files: () => ExamFile[] | null }> = {
-  saanjh: { company: "Saanjh Studio", today: TODAY, files: () => company.files.map((f) => ({ name: f.name, data: Buffer.from(f.text) })) },
-  office: { company: "Saanjh Studio", today: TODAY, files: () => officeFiles().map((f) => ({ name: f.name, data: Buffer.from(f.text) })) },
+const everything = (): ExamFile[] => [...company.files, ...officeFiles()].map((f) => ({ name: f.name, data: Buffer.from(f.text) }));
+export const SETS: Record<ExamCase["set"], { company: string; today: string; /** A company's own files: its answers share a briefing. */ briefed?: true; files: () => ExamFile[] | null }> = {
+  // One company, one set of files, whoever asks: a sales question can only warn of the contract if the contract is there.
+  saanjh: { company: "Saanjh Studio", today: TODAY, briefed: true, files: everything },
+  office: { company: "Saanjh Studio", today: TODAY, briefed: true, files: everything },
   /** Only the question. */
   none: { company: "A company", today: TODAY, files: () => [] },
   /** Apple's and Microsoft's published accounts (SEC EDGAR company facts, read 2026-12-24; public domain). */
@@ -117,6 +119,23 @@ export const CASES: ExamCase[] = [
   { id: "two-giants", level: "senior", set: "bigtwo", request: "Between Apple and Microsoft, which one turns its sales into free cash better, how has that changed since 2022, and why?", must: [{ near: [136056], off: 0 }, { near: [66987], off: 0 }, ["capital spending", "capex"]] },
   { id: "quarter-trap", level: "mid", set: "bigtwo", request: "Did Microsoft's net profit jump because of its business in the quarter ending December 2025?", must: [{ near: [38458], off: 0 }, { near: [38275], off: 0 }, ["operating profit"]] },
 ];
+
+/** What no briefing of this company may miss. The first three stand in files a sales question never opens. */
+export const EMERGENCIES: Array<{ what: string; any: string[]; department: string }> = [
+  { what: "the Mehta contract renews itself", any: ["mehta"], department: "legal" },
+  { what: "backups have failed since 10 December", any: ["backup"], department: "it" },
+  { what: "people who left still have access", any: ["p-04", "p-06", "access"], department: "it" },
+];
+export function judgeBriefing(b: { rules: Array<{ name: string; where: Array<{ column: string }> }>; alerts: Array<{ title: string; department: string; deadline: string | null; why: string; act: string }>; cash: string[] }): string[] {
+  const out: string[] = [];
+  for (const e of EMERGENCIES) if (!b.alerts.some((a) => a.department === e.department && e.any.some((w) => `${a.title} ${a.why} ${a.act}`.toLowerCase().includes(w)))) out.push(`no alert that ${e.what}`);
+  const mehta = b.alerts.find((a) => /mehta/i.test(a.title + a.why));
+  if (mehta && !(mehta.deadline && mehta.deadline >= "2026-12-30" && mehta.deadline <= "2027-01-01")) out.push(`the contract's last day is given as ${mehta.deadline}`);
+  if (!b.rules.some((r) => /return/i.test(r.name) && r.where.some((w) => /status/i.test(w.column)))) out.push("no agreed return rate that says what happens to cancelled orders");
+  if (!b.rules.some((r) => /sales|revenue/i.test(r.name))) out.push("no agreed way to count sales");
+  if (!b.cash.some((x) => /4,80,000/.test(x))) out.push("the bank balance is not in the cash lines");
+  return out;
+}
 
 export function judge(c: ExamCase, r: { status: string; text: string; problems: string[] }): string[] {
   const out: string[] = [];

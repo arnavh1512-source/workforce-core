@@ -246,7 +246,7 @@ export function askTable(lib: Library, q: Ask): ComputeResult {
   if (needsValue && !q.value) throw new Error(`${q.measure} needs a value`);
   if (q.measure === "count_distinct" && !q.distinct) throw new Error("count_distinct needs distinct: the column to count");
   if (q.dividedBy && q.measure !== "sum") throw new Error("dividedBy goes with sum only");
-  if (q.as === "percent" && !q.dividedBy) throw new Error("a percent needs dividedBy, or the measure share");
+  if (q.as === "percent" && !q.dividedBy && q.measure !== "share") throw new Error("a percent needs dividedBy, or the measure share");
   const value = q.value ? rowValue(q.value) : null, under = q.dividedBy ? rowValue(q.dividedBy) : null;
   const matches = tester(q.matching);
   const distinct = q.distinct ? column(q.distinct).name : null;
