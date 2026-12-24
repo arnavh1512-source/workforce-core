@@ -120,6 +120,19 @@ describe("ask anything, get the finished answer", () => {
     expect(await w.line(boss, usual)).toMatchObject({ why: "no_files" });
   });
 
+  it("regular work goes to the agent too, also where a fixed job stood, and reads what who set it may see", async () => {
+    const boss = await w.company("role-g"), seen: Seen[] = [];
+    await w.setKey(boss);
+    await w.files.add(boss.token, "sales", "products.csv", file("products.csv"));
+    for (const d of ["finance", "hr"]) await w.store.scheduleSet(boss.token, d, "the weekly numbers", "week", 1);
+    await w.rows(`UPDATE wf.ws_schedules SET created_at = '2026-01-01' WHERE company = 'role-g'`);
+    await w.rows(`SELECT wf.wc_schedules()`);
+    expect(await w.rows(`SELECT DISTINCT kind FROM wf.ws_jobs WHERE company = 'role-g'`)).toEqual([{ kind: "role" }]);
+    const runner = w.runner({ realAi: true, providerWithKey: employee(seen) });
+    while (await runner.runOnce());
+    expect(seen.map((s) => [s.request, s.files])).toEqual([["the weekly numbers", ["products.csv"]], ["the weekly numbers", ["products.csv"]]]);
+  });
+
   it("every department on the portal has a role", () => {
     expect(Object.keys(DEPARTMENTS).filter((d) => d !== "outcome").sort()).toEqual(Object.keys(ROLE_CARDS).sort());
   });

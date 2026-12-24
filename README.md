@@ -40,22 +40,20 @@ These are estimates, not measurements: no real model has run yet. Each company w
 ## The departments and what they can do
 Every department has encrypted files with undo, the File Sorter, the Guide, a Courier and notifications of new files. On the company site, "Meet your departments" says the same for each department, with three example tasks. This table, that page and the town follow one table in the code (`src/workspace/guide-words.ts`), and a test keeps them together.
 
-| Department | What its agents do, or will do | Agents |
-|---|---|---|
-| **Finance** | Checks your business records for money that leaks and writes a short report. | Answers any request from your files; also has a job of its own |
-| **Sales** | Drafts a first message to each lead in your list, for you to check and send. | Answers any request from your files; also has a job of its own |
-| **Reports** | Makes your shop's weekly numbers from an orders export. | Answers any request from your files; also has a job of its own |
-| **Front desk** | Drafts a reply to a customer's message from your own business information. | Answers any request from your files; also has a job of its own |
-| **Invoices** | Will prepare invoices and chase late payments politely. | Answers any request from your files; jobs of its own are planned |
-| **Customer support** | Will sort requests by urgency and draft an apology and a fix. | Answers any request from your files; jobs of its own are planned |
-| **HR** | Will write job posts, screen fairly and prepare a new person's first week. | Answers any request from your files; jobs of its own are planned |
-| **Marketing** | Will plan offers and check that claims are honest. | Answers any request from your files; jobs of its own are planned |
-| **Legal/Compliance** | Will pull out the key points of a contract and check care of personal data. Not legal advice. | Answers any request from your files; jobs of its own are planned |
-| **IT** | Will handle access requests, passwords and backup checks. | Answers any request from your files; jobs of its own are planned |
-| **Procurement** | Will compare three quotes and check suppliers. | Answers any request from your files; jobs of its own are planned |
-| **Inventory** | Will find differences in stock counts and say when to reorder. | Answers any request from your files; jobs of its own are planned |
-| **Operations** | Will write clear procedures and run daily checklists. | Answers any request from your files; jobs of its own are planned |
+| Department | What its agent looks after |
+|---|---|
+| **Finance** | Money in and out: profit, costs, cash, what is owed, and where money leaks. |
+| **Sales** | What sells, to whom and why; reports, plans, offers and messages to leads. |
+| **Reports** | Clear reports and tables from any of your files. |
+| **Front desk** | Customers' questions, replies and bookings, for you to send. |
+| **Invoices** | What is billed, paid, pending and late, and polite reminders. |
+| **Customer support** | What customers complain about, why, and the reply that puts it right. |
+| **HR** | Hiring, fair screening, first weeks, leave and people's problems. |
+| **Marketing** | What each advert and channel brings in, and plans, posts and offers with honest claims. |
+| **Legal/Compliance** | The key points, dates and risks in your contracts. Not legal advice. |
+| **IT** | Access, backups and systems, and what is unsafe in them. |
+| **Procurement** | Suppliers and quotes compared by their full cost, and when to buy. |
+| **Inventory** | What is in stock, what runs out, what does not move, and what to order. |
+| **Operations** | How the work flows, where it gets stuck, and the steps and checklists for it. |
 
 Each department has an agent that knows its role. A person asks for what they want in their own words; the agent goes through the files and brings the finished answer to Outcome ([ADR-0065](docs/adr/0065-ai-employees.md)). An admin's request can use every file of the company, and its answer is for admins; anyone else's uses the files of the department asked. This has run on a real AI model in our own tests only ([results](docs/first-runs.md)), and on the company site only with a stand-in.
-
-A job of its own runs the same way each time: Finance checks the books, Sales drafts first messages and reads no website, Reports makes the weekly numbers from an uploaded export, Front desk drafts a reply to a pasted message and books nothing.

@@ -1,10 +1,10 @@
 // Who lives in the town, where they work, and the jobs they do.
 // What is true of each (keep it so):
 //   works    the Guide, File Sorter and Courier work on the company site (Help is the button in the town).
-//   connected `CONNECTED`: the company site runs it when a company asks for work (ADR-0057), so far only with a
-//            stand-in: not tried with a real model.
-//   written  any other `def` (the id of an agent definition here): written, not connected yet. No app starts it.
-//   planned  everyone else (`planned: true`, or a planned building): in the town, not built.
+//   connected `CONNECTED`: the lead of each department is its agent on the company site (ADR-0065): any request, from the
+//            files; there it has run only with a stand-in, not with a real model.
+//   written  any other `def` (the id of an agent definition here): written, not on the company site.
+//   planned  everyone else (`planned: true`): in the town, not built.
 
 /** The helpers the owner wants to find at a glance: their name tag and their one colour. */
 export const STARS = [
@@ -15,25 +15,24 @@ export const STARS = [
   { id: 'dash', title: 'Carrier', color: '#b87d00', action: 'Show the Outcome hall' },
 ];
 
-/** The agent definitions the company site runs (src/workspace/runner-*.ts, ADR-0057). */
-export const CONNECTED = new Set(['diagnosis-analyst', 'diagnosis-consolidator', 'diagnosis-challenger', 'diagnosis-verifier', 'diagnosis-synthesiser',
-  'sales-researcher', 'sales-auditor', 'sales-scorer', 'sales-drafter', 'sales-reviewer', 'sales-followup-planner', 'bi-report-agent', 'inbound-responder']);
+/** The agent the company site runs in every department, each with its own role (ADR-0065). */
+export const CONNECTED = new Set(['company-advisor']);
 
 export const DOMAINS = {
   townhall:  { id: 'townhall',  name: 'Town Hall',  color: '#d9553f', lead: 'maya',  blurb: 'The boss, the manager and the two all-rounders.' },
-  finance:   { id: 'finance',   name: 'Finance',    color: '#2f9e78', lead: 'ana',   blurb: 'Reads a business’s records and finds where money leaks. Its agents are connected, not tried with a real model.' },
-  sales:     { id: 'sales',     name: 'Sales',      color: '#ff7a3d', lead: 'remy',  blurb: 'Looks into leads and drafts a first message. Its agents are connected, not tried with a real model.' },
-  reports:   { id: 'reports',   name: 'Reports',    color: '#2aa3b8', lead: 'reggie', blurb: 'Writes shop reports from checked numbers. Its report writer is connected, not tried with a real model; the others are written, not connected yet.' },
-  frontdesk: { id: 'frontdesk', name: 'Front Desk', color: '#e0a21f', lead: 'ivy',   blurb: 'The Guide and the Courier work. The receptionist, who drafts replies to customers, is connected, not tried with a real model.' },
-  invoice:   { id: 'invoice',   name: 'Invoices',   color: '#3f86e0', lead: 'ines',  planned: true, blurb: 'Will prepare invoices and chase late ones.' },
-  hr:        { id: 'hr',        name: 'HR',         color: '#ef6f91', lead: 'hana',  planned: true, blurb: 'Will help with hiring and first weeks.' },
-  marketing: { id: 'marketing', name: 'Marketing',  color: '#a65fd4', lead: 'milo',  planned: true, blurb: 'Will plan campaigns and draft posts.' },
-  support:   { id: 'support',   name: 'Support',    color: '#4f9d2d', lead: 'suki',  planned: true, blurb: 'Will sort questions from customers and keep track of the open ones.' },
-  legal:     { id: 'legal',     name: 'Legal',      color: '#a23b62', lead: 'lena',  planned: true, blurb: 'Legal and Compliance: will check contracts and rules, for a person to decide.' },
-  it:        { id: 'it',        name: 'IT',         color: '#4f5b93', lead: 'gus',   planned: true, blurb: 'Will connect tools, look after access and build small machines.' },
-  procurement: { id: 'procurement', name: 'Procurement', color: '#a8702c', lead: 'priya', planned: true, blurb: 'Will compare suppliers and prepare orders for a person to approve.' },
-  inventory: { id: 'inventory', name: 'Inventory', color: '#0f8478', lead: 'kofi', planned: true, blurb: 'Will count stock and warn when something runs low.' },
-  operations: { id: 'operations', name: 'Operations', color: '#4d5b6e', lead: 'opal', planned: true, blurb: 'Will keep the daily checklists and handovers in order.' },
+  finance:   { id: 'finance',   name: 'Finance',    color: '#2f9e78', lead: 'ana', blurb: 'Money in and out: profit, costs, cash and where money leaks. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  sales:     { id: 'sales',     name: 'Sales',      color: '#ff7a3d', lead: 'remy', blurb: 'What sells, to whom and why, and first messages to leads. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  reports:   { id: 'reports',   name: 'Reports',    color: '#2aa3b8', lead: 'reggie', blurb: 'Clear reports and tables from any of the files. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  frontdesk: { id: 'frontdesk', name: 'Front Desk', color: '#e0a21f', lead: 'ivy', blurb: 'The Guide and the Courier work here, and the front desk’s agent writes replies to customers. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  invoice:   { id: 'invoice',   name: 'Invoices',   color: '#3f86e0', lead: 'ines', blurb: 'What is billed, paid, pending and late. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  hr:        { id: 'hr',        name: 'HR',         color: '#ef6f91', lead: 'hana', blurb: 'Hiring, first weeks and people’s problems. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  marketing: { id: 'marketing', name: 'Marketing',  color: '#a65fd4', lead: 'milo', blurb: 'What each advert brings in, and plans and posts. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  support:   { id: 'support',   name: 'Support',    color: '#4f9d2d', lead: 'suki', blurb: 'What customers complain about, why, and the reply. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  legal:     { id: 'legal',     name: 'Legal',      color: '#a23b62', lead: 'lena', blurb: 'Key points, dates and risks in contracts, for a person to decide. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  it:        { id: 'it',        name: 'IT',         color: '#4f5b93', lead: 'gus', blurb: 'Access, backups and systems. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  procurement: { id: 'procurement', name: 'Procurement', color: '#a8702c', lead: 'priya', blurb: 'Suppliers and quotes compared by their full cost. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  inventory: { id: 'inventory', name: 'Inventory', color: '#0f8478', lead: 'kofi', blurb: 'What is in stock, what runs out and what to order. Ask it anything: its agent is connected, not tried with a real model there yet.' },
+  operations: { id: 'operations', name: 'Operations', color: '#4d5b6e', lead: 'opal', blurb: 'How the work flows, and the steps and checklists for it. Ask it anything: its agent is connected, not tried with a real model there yet.' },
 };
 export const DOMAIN_ORDER = ['townhall', 'finance', 'sales', 'support', 'legal', 'it', 'procurement', 'inventory', 'operations', 'reports', 'frontdesk', 'hr', 'marketing', 'invoice'];
 
@@ -41,7 +40,7 @@ const skins = ['#ffd9b8', '#f2bd94', '#d99a6c', '#a86b42', '#7a4a2c', '#ffe3cb']
 const A = (id, name, home, title, does, def, taste, look, good = '') =>
   ({ id, name, home, title, does, def, real: !!def, taste, good, role: 'worker', look });
 
-// Planned people who are not in a planned department.
+// Planned people.
 const P = (id, name, home, title, does, taste, look, good) => ({ ...A(id, name, home, title, does, null, taste, look, good), planned: true });
 // Those that work on the company site.
 const W = (id, name, home, title, does, taste, look, good) => A(id, name, home, title, does, null, taste, look, good);
@@ -57,7 +56,7 @@ export const AGENTS = [
   A('vera', 'Vera', 'townhall', 'Checker', 'Checks finished work against what was asked.', 'verifier', 'glider',
     { skin: skins[2], hair: 'bob', hairColor: '#3a2418', shirt: '#b7d968', tie: '#4b7a1f', extra: 'glasses' }, 'check verify proof review'),
 
-  A('ana', 'Ana', 'finance', 'Analyst', 'Finds the strongest problems in a business’s records.', 'diagnosis-analyst', 'jetpack',
+  A('ana', 'Ana', 'finance', 'Finance agent', 'Answers anything about money from the files.', 'company-advisor', 'jetpack',
     { skin: skins[2], hair: 'ponytail', hairColor: '#241712', shirt: '#53c08f', tie: '#14573d', extra: null }, 'cash flow profit margin cost money find'),
   A('connie', 'Connie', 'finance', 'Consolidator', 'Makes sure no money is counted twice.', 'diagnosis-consolidator', 'car',
     { skin: skins[5], hair: 'curly', hairColor: '#b5482a', shirt: '#f4c95d', tie: '#8c5a00', extra: 'bow' }, 'merge double total combine'),
@@ -68,7 +67,7 @@ export const AGENTS = [
   A('sylvie', 'Sylvie', 'finance', 'Report writer', 'Writes the owner a two-minute report in plain words.', 'diagnosis-synthesiser', 'glider',
     { skin: skins[0], hair: 'long', hairColor: '#e2b15b', shirt: '#f09ab5', tie: '#9c2f55', extra: null }, 'write report explain owner'),
 
-  A('remy', 'Remy', 'sales', 'Researcher', 'Reads a lead’s public pages and notes the facts.', 'sales-researcher', 'glider',
+  A('remy', 'Remy', 'sales', 'Sales agent', 'Answers anything about sales and leads from the files.', 'company-advisor', 'glider',
     { skin: skins[3], hair: 'curly', hairColor: '#1f1410', shirt: '#f6a63c', tie: '#8a4b00', extra: null }, 'research find lead look up facts'),
   A('otto', 'Otto', 'sales', 'Site auditor', 'Runs the fixed checks on a lead’s website.', 'sales-auditor', 'jetpack',
     { skin: skins[0], hair: 'side', hairColor: '#4a2f1d', shirt: '#6fc7c2', tie: '#17605c', extra: 'cap' }, 'website site audit speed page'),
@@ -81,7 +80,7 @@ export const AGENTS = [
   A('felix', 'Felix', 'sales', 'Follow-up planner', 'Picks when to follow up once, or not at all.', 'sales-followup-planner', 'jetpack',
     { skin: skins[2], hair: 'quiff', hairColor: '#20201f', shirt: '#8bd17c', tie: '#2c6b1e', extra: null }, 'follow up follow-up remind when date'),
 
-  A('reggie', 'Reggie', 'reports', 'Report writer', 'Drafts the weekly and monthly shop report.', 'bi-report-agent', 'car',
+  A('reggie', 'Reggie', 'reports', 'Reports agent', 'Makes any report from the files.', 'company-advisor', 'car',
     { skin: skins[3], hair: 'afro', hairColor: '#1a1210', shirt: '#5b9bf0', tie: '#163f86', extra: 'beard' }, 'weekly monthly report sales numbers'),
   A('quinn', 'Quinn', 'reports', 'Quality keeper', 'Keeps the log of what was sent back and why.', 'bi-quality-agent', 'run',
     { skin: skins[5], hair: 'bob', hairColor: '#d96b2b', shirt: '#a5dcf5', tie: '#1f6f94', extra: 'glasses' }, 'quality log mistake'),
@@ -94,20 +93,20 @@ export const AGENTS = [
   A('tess', 'Tess', 'reports', 'Test runner', 'Runs practice reports that can never be sent.', 'bi-test-report-agent', 'run',
     { skin: skins[0], hair: 'bun', hairColor: '#8b5a2b', shirt: '#b4e2a8', tie: '#356b28', extra: 'cap' }, 'test practice try'),
 
-  A('ivy', 'Ivy', 'frontdesk', 'Receptionist', 'Answers customers from what the business has written down.', 'inbound-responder', 'run',
+  A('ivy', 'Ivy', 'frontdesk', 'Front desk agent', 'Writes replies to customers from what the business has written down.', 'company-advisor', 'run',
     { skin: skins[2], hair: 'long', hairColor: '#1c1412', shirt: '#f58fb8', tie: '#8f2458', extra: 'headset' }, 'customer reply answer booking book question'),
 
-  A('hana', 'Hana', 'hr', 'Hiring helper', 'Will sort applications and prepare interviews.', null, 'car',
+  A('hana', 'Hana', 'hr', 'HR agent', 'Helps with hiring, first weeks and people’s problems.', 'company-advisor', 'car',
     { skin: skins[0], hair: 'bob', hairColor: '#191414', shirt: '#ff9e9e', tie: '#a12f3f', extra: 'glasses' }, 'hire hiring candidate job interview'),
-  A('omar', 'Omar', 'hr', 'First-week guide', 'Will help new people settle in.', null, 'glider',
+  P('omar', 'Omar', 'hr', 'First-week guide', 'Will help new people settle in.', 'glider',
     { skin: skins[3], hair: 'short', hairColor: '#120d0b', shirt: '#87c9f0', tie: '#1c5682', extra: 'beard' }, 'onboard welcome holiday leave team'),
-  A('milo', 'Milo', 'marketing', 'Campaign planner', 'Will plan campaigns around real numbers.', null, 'jetpack',
+  A('milo', 'Milo', 'marketing', 'Marketing agent', 'Says what each advert brings in, and plans the next.', 'company-advisor', 'jetpack',
     { skin: skins[1], hair: 'spiky', hairColor: '#f0c24b', shirt: '#3fc1c9', tie: '#0f6b72', extra: null, gear: ['ideasboard'] }, 'campaign plan offer launch ad'),
-  A('cleo', 'Cleo', 'marketing', 'Content maker', 'Will draft posts for a person to approve.', null, 'car',
+  P('cleo', 'Cleo', 'marketing', 'Content maker', 'Will draft posts for a person to approve.', 'car',
     { skin: skins[4], hair: 'curly', hairColor: '#20130f', shirt: '#ffcf56', tie: '#c7502b', extra: 'bow' }, 'post social content caption photo'),
-  A('ines', 'Ines', 'invoice', 'Invoice maker', 'Will prepare invoices from finished jobs.', null, 'run',
+  A('ines', 'Ines', 'invoice', 'Invoices agent', 'Says what is billed, paid, pending and late.', 'company-advisor', 'run',
     { skin: skins[5], hair: 'long', hairColor: '#7a3b1d', shirt: '#cbb994', tie: '#5b4422', extra: null }, 'invoice bill create'),
-  A('penn', 'Penn', 'invoice', 'Invoice chasing, junior', 'Will draft kind reminders for late payments.', null, 'car',
+  P('penn', 'Penn', 'invoice', 'Invoice chasing, junior', 'Will draft kind reminders for late payments.', 'car',
     { skin: skins[2], hair: 'short', hairColor: '#6e4a2c', shirt: '#9ad0b5', tie: '#23604a', extra: 'cap', pack: '#a65fd4', junior: true, gear: ['backpack', 'lanyard', 'clock'] }, 'late overdue payment chase reminder'),
   // Dash carries finished work to the Outcome hall (ADR-0055): built, on the company site.
   A('dash', 'Dash', 'townhall', 'Carrier', 'Carries every finished piece of work to the Outcome hall. Moves it only: never changes it.', null, 'run',
@@ -125,21 +124,21 @@ export const AGENTS = [
     { skin: skins[2], hair: 'bun', hairColor: '#4a2b63', shirt: '#22b8c9', tie: '#0d5f6b', pants: '#123f55', extra: 'glasses', accent: '#ffd23f', gear: ['apron'] }, 'new agent make build workshop quote'),
   P('bea', 'Bea', 'frontdesk', 'Feedback Collector', 'Will collect what you think of the town. Feedback is shared with AK, who runs this app.', 'run',
     { skin: skins[3], hair: 'curly', hairColor: '#2a1710', shirt: '#b98cff', tie: '#4f3a8a', extra: 'bow', accent: '#ffd23f', gear: ['sugbox'] }, 'feedback opinion complain idea'),
-  P('suki', 'Suki', 'support', 'Support lead', 'Will share out customers’ questions and watch the open ones.', 'car',
+  A('suki', 'Suki', 'support', 'Support agent', 'Says what customers complain about, and drafts the reply.', 'company-advisor', 'car',
     { skin: skins[5], hair: 'bob', hairColor: '#1b1720', shirt: '#7ed04a', tie: '#2c6b1e', extra: 'headset', gear: ['heartpin'] }, 'support ticket question customer problem'),
   P('tilly', 'Tilly', 'support', 'Support triage, junior', 'Will label each question: now, soon or later.', 'run',
     { skin: skins[2], hair: 'pigtails', hairColor: '#40241a', shirt: '#c9ee8f', tie: '#4b7a1f', extra: null, pack: '#ff7f6b', junior: true, gear: ['backpack', 'lanyard', 'tags'] }, 'triage urgent label'),
-  P('lena', 'Lena', 'legal', 'Legal and Compliance lead', 'Will check contracts and rules, and say what a person must decide.', 'car',
+  A('lena', 'Lena', 'legal', 'Legal agent', 'Reads contracts and says what a person must decide.', 'company-advisor', 'car',
     { skin: skins[3], hair: 'bun', hairColor: '#9b9aa3', shirt: '#e9e4ee', tie: '#a23b62', extra: 'glasses', gear: ['robe', 'gavel'] }, 'contract law legal compliance rule policy'),
   P('noor', 'Noor', 'legal', 'Contract keeper', 'Will keep contracts in order and note their end dates.', 'run',
     { skin: skins[1], hair: 'long', hairColor: '#241410', shirt: '#f2a7c0', tie: '#8f2458', extra: 'scarf', accent: '#6b4fc0', gear: ['lawbook'] }, 'renewal clause signature'),
-  P('gus', 'Gus', 'it', 'IT lead', 'Will look after tools, access and backups.', 'jetpack',
+  A('gus', 'Gus', 'it', 'IT agent', 'Checks access, backups and systems.', 'company-advisor', 'jetpack',
     { skin: skins[0], hair: 'spiky', hairColor: '#3a2620', shirt: '#6b77b8', tie: '#2f3550', extra: 'glasses', gear: ['hood', 'laptop'] }, 'computer password access laptop backup'),
   P('cody', 'Cody', 'it', 'Connector', 'Will plug the team’s tools together, with your permission each time.', 'run',
     { skin: skins[4], hair: 'short', hairColor: '#120d0b', shirt: '#ff9a3d', tie: '#8c4300', extra: 'beard', gear: ['toolbelt', 'plug'], pants: '#4a5a72' }, 'connect plug integration api sync'),
   P('ada', 'Ada', 'it', 'Automation Builder', 'Will build small machines: preview, dry run, your approval, and undo.', 'glider',
     { skin: skins[2], hair: 'curly', hairColor: '#b5482a', shirt: '#ffd84a', tie: '#7d5b00', extra: 'freckles', pants: '#3f6fc4', gear: ['overalls', 'blueprint'] }, 'automate automation workflow machine'),
-  P('priya', 'Priya', 'procurement', 'Procurement lead', 'Will compare suppliers and prepare orders for you to approve.', 'car',
+  A('priya', 'Priya', 'procurement', 'Procurement agent', 'Compares suppliers and quotes by their full cost.', 'company-advisor', 'car',
     { skin: skins[3], hair: 'long', hairColor: '#17100d', shirt: '#c98a4b', tie: '#5c3b17', extra: null, hat: '#f7f3ea', gear: ['hardhat', 'hivis'] }, 'supplier order buy purchase quote price'),
   P('bo', 'Bo', 'procurement', 'Order checker', 'Will check that what arrived is what was ordered.', 'run',
     { skin: skins[5], hair: 'buzz', hairColor: '#6e4a2c', shirt: '#8fb0d6', tie: '#26456f', extra: 'cap', accent: '#a8702c', gear: ['carton'] }, 'delivery stock arrived'),
@@ -153,11 +152,11 @@ export const AGENTS = [
     { skin: skins[4], hair: 'bun', hairColor: '#1a1210', shirt: '#a5dcf5', tie: '#1f6f94', extra: 'glasses', pack: '#ffcf45', junior: true, gear: ['backpack', 'lanyard', 'keyboard'] }, 'enter type data copy'),
   P('robin', 'Robin', 'sales', 'Research, junior', 'Will help Remy by gathering public facts and noting where each came from.', 'run',
     { skin: skins[3], hair: 'quiff', hairColor: '#1f1410', shirt: '#ffc27a', tie: '#b25a00', extra: 'freckles', pack: '#2fae7d', junior: true, gear: ['backpack', 'lanyard', 'magnifier'] }, 'gather source background'),
-  P('kofi', 'Kofi', 'inventory', 'Stock keeper', 'Will scan what comes in and goes out, and say what is running low.', 'car',
+  A('kofi', 'Kofi', 'inventory', 'Inventory agent', 'Says what runs out, what does not sell and what to order.', 'company-advisor', 'car',
     { skin: skins[4], hair: 'afro', hairColor: '#140d0a', shirt: '#35b8a6', tie: '#0f5f56', extra: 'beard', gear: ['scanner'] }, 'stock inventory count scan shelf'),
   P('mina', 'Mina', 'inventory', 'Stock counter, junior', 'Will count the shelves and note any difference.', 'run',
     { skin: skins[5], hair: 'ponytail', hairColor: '#d9a13f', shirt: '#ffd166', tie: '#b25a00', extra: 'bow', accent: '#35b8a6', junior: true, gear: ['lanyard', 'crate'] }, 'count box crate delivery'),
-  P('opal', 'Opal', 'operations', 'Operations coordinator', 'Will keep the day’s checklist and see that handovers are not dropped.', 'glider',
+  A('opal', 'Opal', 'operations', 'Operations agent', 'Says where work gets stuck, and writes the steps.', 'company-advisor', 'glider',
     { skin: skins[2], hair: 'long', hairColor: '#5a2a3a', shirt: '#8d9bb5', tie: '#2f3550', extra: 'headset', gear: ['checkboard'] }, 'operations checklist handover daily process'),
   P('hugo', 'Hugo', 'operations', 'Site helper', 'Will note what needs fixing around the place and who should know.', 'run',
     { skin: skins[0], hair: 'side', hairColor: '#9a5a2a', shirt: '#ff8a3c', tie: '#8c3b00', extra: 'moustache', hat: '#2f9e78', gear: ['beret', 'radio'] }, 'repair fix facility site maintenance'),

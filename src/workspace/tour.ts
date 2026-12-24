@@ -1,4 +1,5 @@
-import { DEPARTMENTS, TOUR, TOUR_HELP, type StopId, type Words } from "./guide-words.ts";
+import { isPractice } from "./practice.ts";
+import { TOUR, TOUR_HELP, type StopId, type Words } from "./guide-words.ts";
 import type { Me } from "./store.ts";
 
 /** The tour's stops for this person (ADR-0061): only pages they can open. */
@@ -6,7 +7,7 @@ export type Stop = Words & { id: StopId; href: string };
 const ORDER: readonly StopId[] = ["home", "departments", "ask", "outcome", "people", "money", "stop"];
 
 export function stopsFor(me: Pick<Me, "isAdmin" | "departments">): Stop[] {
-  const first = me.departments.find((d) => DEPARTMENTS[d.slug]?.status === "works") ?? me.departments[0];
+  const first = me.departments.find((d) => isPractice(d.slug)) ?? me.departments[0];
   const href: Partial<Record<StopId, string>> = {
     home: "/", departments: "/meet",
     ...(first ? { ask: `/d/${first.slug}/ask`, outcome: "/outcome" } : {}),

@@ -1,13 +1,12 @@
 import type { ServerResponse } from "node:http";
 import { BadRequest, first } from "../console/body.ts";
-import { html, type Safe } from "../console/html.ts";
-import { deskInfo, InfoProblem, salesInfo } from "./agent-info.ts";
+import type { Safe } from "../console/html.ts";
 import { UUID } from "./file-routes.ts";
 import type { WorkspaceFiles } from "./files.ts";
-import { AGENT_DEPARTMENTS, aiKeyForm, aiKeyPage, leadsPage, setupPage, type AgentDepartment } from "./runner-pages.ts";
+import { aiKeyForm, aiKeyPage, leadsPage } from "./runner-pages.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
 
-/** The AI key and agent setup pages (ADR-0057). Sign-in, origin and the form token are checked before these run; the database decides who may. */
+/** The AI key page and the kept leads (ADR-0057). Sign-in, origin and the form token are checked before these run; the database decides who may. */
 export type RunnerCtx = { res: ServerResponse; params: string[]; me: Me; session: string; form: Map<string, string[]> };
 export type RunnerSite = {
   store: WorkspaceStore;
@@ -20,7 +19,6 @@ export type RunnerSite = {
 
 /** An API key: printable, no spaces. Its real shape is the provider's business; "Test the key" asks it. */
 const KEY = /^[\x21-\x7e]{20,400}$/;
-const DEPARTMENT = `(${Object.keys(AGENT_DEPARTMENTS).join("|")})`;
 
 export function runnerRoutes(site: RunnerSite): void {
   const { store } = site;
@@ -65,33 +63,5 @@ export function runnerRoutes(site: RunnerSite): void {
     const reason = first(c.form, "reason") ?? "";
     await (c.params[1] === "remove" ? store.salesLeadRemove(c.session, c.params[0]!, reason) : store.salesLeadDnc(c.session, c.params[0]!, reason));
     site.redirect(c.res, "/sales-leads");
-  });
-
-  const setup = async (c: RunnerCtx, notice?: Safe, status = 200) => {
-    const slug = c.params[0] as AgentDepartment;
-    const s = await store.runnerSetup(c.session, slug);
-    await site.show(c, `${c.me.departments.find((d) => d.slug === slug)?.name ?? "Department"}: the agent`, setupPage(c.me, slug, s, notice), status);
-  };
-  on("GET", `/d/${DEPARTMENT}/agent`, (c) => setup(c));
-  on("POST", `/d/${DEPARTMENT}/agent`, async (c) => {
-    const slug = c.params[0] as AgentDepartment;
-    admin(c);
-    const info = (first(c.form, "info") ?? "").replaceAll("\u0000", "").replaceAll("\r\n", "\n").trim();
-    if (info) {
-      try {
-        if (slug === "sales") salesInfo(info);
-        if (slug === "front_desk") deskInfo(c.me.company, info);
-      } catch (err) {
-        if (!(err instanceof InfoProblem)) throw err;
-        return setup(c, html`<p class="warn">Not saved: ${err.message}.</p><pre>${info}</pre>`, 400);
-      }
-    }
-    const files = (c.form.get("file") ?? []).filter((id) => new RegExp(`^${UUID}$`).test(id));
-    await store.runnerSetupSet(c.session, slug, files, info, slug === "finance" ? (first(c.form, "sector") ?? "") : "");
-    site.redirect(c.res, `/d/${slug}/agent`);
-  });
-  on("POST", `/d/${DEPARTMENT}/agent/undo`, async (c) => {
-    await store.runnerSetupUndo(c.session, c.params[0]!);
-    site.redirect(c.res, `/d/${c.params[0]}/agent`);
   });
 }

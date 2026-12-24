@@ -1,8 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
-import { DEPARTMENTS } from "../../src/workspace/guide-words.ts";
-import { PRACTICE } from "../../src/workspace/practice.ts";
+import { PRACTICE, type PracticeDepartment } from "../../src/workspace/practice.ts";
 import { freshDb, MIGRATIONS, migrateDownThrough } from "./helpers.ts";
 import { runnerWorld, type RunnerWorld } from "./runner-helpers.ts";
 import { calls, sha } from "./workspace-helpers.ts";
@@ -37,7 +36,7 @@ describe("practice", () => {
     const results = await w.results(boss);
     expect(results.map((r) => r.department).sort()).toEqual([...WORKS].sort());
     for (const r of results) {
-      expect([r.department, r.practice, r.standIn, r.title.startsWith("Practice: "), r.kind]).toEqual([r.department, true, true, true, DEPARTMENTS[r.department]!.result]);
+      expect([r.department, r.practice, r.standIn, r.title.startsWith("Practice: "), r.kind]).toEqual([r.department, true, true, true, PRACTICE[r.department as PracticeDepartment].work().kind]);
       expect((await w.store.result(boss.token, r.id)).answer).toMatch(/^Made-up data\./);
     }
     for (const table of ["diag_reports", "diag_records", "sales_leads", "sales_drafts", "project_documents"]) expect([table, await count(`wf.${table} WHERE project_id = 'prac'`)]).toEqual([table, 0]);

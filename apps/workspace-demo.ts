@@ -206,8 +206,8 @@ Courier:                    ${parcels} made-up parcels: waiting, accepted, retur
 File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
                             suggestions and questions wait for the admin. It runs every 3 seconds.
 Outcome:                    1 made-up result from the Front desk, carried by Dash, who looks every 3 seconds
-Department agents:          Finance, Sales, Reports and Front desk are set up with made-up files. As admin,
-                            open a department, "Ask for work": the result arrives in Outcome in a few seconds,
+Department agents:          Every department has one. As admin, open a department, "Ask for work",
+                            and type anything: the result arrives in Outcome in a few seconds,
                             marked "Test result made without real AI".
 Feedback and payments:      ${made.feedback} made-up feedback items and ${made.payments} made-up payments
 

@@ -152,8 +152,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   };
   on("GET", `/d/(${SLUG})/ask`, askPage);
   on("POST", `/d/(${SLUG})/ask`, async (c) => {
-    // "usual" is the older fixed job of the four departments that have one; everything else goes to the agent.
-    await (first(c.form, "usual") === "1" ? store.ask : store.askRole)(c.session, c.params[0]!, field(c, "question"));
+    await store.askRole(c.session, c.params[0]!, field(c, "question"));
     site.redirect(c.res, `/d/${c.params[0]}/ask`);
   });
   on("POST", `/d/(${SLUG})/regular`, async (c) => {

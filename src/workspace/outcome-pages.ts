@@ -3,7 +3,6 @@ import { table } from "./ui.ts";
 import { draftText, masked, toDocument, toText } from "./export/document.ts";
 import { pdfCan } from "./export/pdf.ts";
 import type { AskLine, Evidence, Me, OutcomeFilter, OutcomePage, Result, ResultRow, Schedule } from "./store.ts";
-import { AGENT_DEPARTMENTS, type AgentDepartment } from "./runner-pages.ts";
 import { ownerName } from "../console/owner-name.ts";
 import { avatar, building, face, fileIcon, icon, key, tag, when } from "./ui.ts";
 import { WORDS } from "./guide-words.ts";
@@ -155,11 +154,9 @@ export function evidencePage(id: string, e: Evidence): Safe {
 }
 
 export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe, filled = ""): Safe {
-  const connected = Object.hasOwn(AGENT_DEPARTMENTS, department.slug) ? AGENT_DEPARTMENTS[department.slug as AgentDepartment] : null;
   return html`${notice ?? ""}<p>Ask your ${department.name} agent anything, in your own words: a report, a reason, a plan, a message, or what to do next. It goes through ${me.isAdmin ? "all of the company's files" : `${department.name}'s files`} and the answer arrives in Outcome.</p>
     <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>${money ?? ""}
-    ${connected ? html`<details><summary>Or the usual job</summary><p>${connected.does} <a href="/d/${department.slug}/agent">What it works from</a></p>
-      <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<input type="hidden" name="usual" value="1"><label>${department.slug === "front_desk" ? "The customer's message" : "A note for it"} <textarea name="question" rows="2" required maxlength="2000"></textarea></label><button>Start the usual job</button></form></details>` : ""}
+    ${department.slug === "sales" && me.isAdmin ? html`<p class="quiet-line"><a href="/sales-leads">Leads kept from before: do not contact, or remove</a></p>` : ""}
     <h2>Asked for</h2>${askLines(me, asks)}
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}
@@ -169,4 +166,4 @@ export function askPage(me: Me, department: { slug: string; name: string }, asks
 }
 
 /** On each department's page. */
-export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a>${Object.hasOwn(AGENT_DEPARTMENTS, slug) ? html`<a class="btn" href="/d/${slug}/agent">The agent</a>` : ""}<a class="btn" href="/meet/${slug}">What it can do</a></p>`;
+export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a><a class="btn" href="/meet/${slug}">What it can do</a></p>`;

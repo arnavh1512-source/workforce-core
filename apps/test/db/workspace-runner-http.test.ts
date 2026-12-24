@@ -136,20 +136,17 @@ describe("the pages", () => {
     expect((await boss.get("/ai-key")).text).toContain("No key yet");
   });
 
-  it("says what waits and why, what is connected, and marks a test result wherever it goes", async () => {
+  it("says what waits and why, asks the same agent in every department, and marks a test result wherever it goes", async () => {
     const { boss, sam } = await world("web-two");
-    expect((await sam.get("/d/finance/ask")).text).toContain("A business check-up on these files");
     await boss.act("/d/hr/ask", [["question", "a job post"]]);
     expect((await boss.get("/d/hr/ask")).text).toContain("Ask your HR agent anything");
     expect((await boss.get("/d/hr/ask")).text).toContain("Your admin must add an AI key");
     await sam.act("/d/front_desk/ask", [["question", "How much is chai?"]]);
     expect((await sam.get("/d/front_desk/ask")).text).toContain("Your admin must add an AI key");
-    expect((await sam.act("/d/front_desk/agent", [["info", "Business: x"]])).status).toBe(403);
-    expect((await boss.act("/d/front_desk/agent", [["info", "not a line"]])).status).toBe(400);
+    // The setup pages of the older fixed jobs are gone.
+    expect((await boss.get("/d/front_desk/agent")).status).toBe(404);
     await boss.act("/ai-key/open", [["fresh_action", "ai_key"], ["fresh_target", ""], ["fresh_password", PW]]);
     await boss.act("/ai-key/set", [["ai_key", KEY]]);
-    const info = "Business: Made-up Chai\nKind: cafe\nAddress: 1 Made-up Road\nOpen: mon 09:00-18:00\nService: Chai | 40\nA person answers: 10 to 6\nEmergency: call 112";
-    expect((await boss.act("/d/front_desk/agent", [["info", info]])).status).toBe(303);
     await w.runner().runOnce();
     await w.carry();
     const list = (await sam.get("/outcome")).text;

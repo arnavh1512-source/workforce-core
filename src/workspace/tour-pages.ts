@@ -1,5 +1,5 @@
 import { csrfField, html, type Safe } from "../console/html.ts";
-import { CARD, CHECKLIST, DEPARTMENTS, EVERY_DEPARTMENT, WORDS, type DepartmentTruth } from "./guide-words.ts";
+import { BACK, CARD, CHECKLIST, DEPARTMENTS, EVERY_DEPARTMENT, NEEDS, WORDS } from "./guide-words.ts";
 import { isPractice, PRACTICE } from "./practice.ts";
 import type { Department, Me, Tour } from "./store.ts";
 import { at, stopsFor } from "./tour.ts";
@@ -36,17 +36,15 @@ export function checklist(me: Me, tour: Tour): Safe | "" {
   })}</ul>${post(me, "/checklist/hide", CHECKLIST.hide, "quiet")}</section>`;
 }
 
-const state = (t: DepartmentTruth) => html`<span class="state ${t.status === "works" ? "ok" : "wait"}">${t.status === "works" ? WORDS.works : WORDS.planned}</span>`;
 const list = (items: readonly string[]) => html`<ul>${items.map((x) => html`<li>${x}</li>`)}</ul>`;
 
 export function meetPage(me: Me, notice?: Safe): Safe {
   const card = (d: Department) => {
     const t = DEPARTMENTS[d.slug];
     return html`<li class="meet-card d-${d.slug}"><div class="top">${key(d.slug)}<h2><a href="/meet/${d.slug}">${d.name}</a></h2></div>
-      ${t ? html`<p>${t.does}</p><p>${state(t)}</p>` : ""}</li>`;
+      ${t ? html`<p>${t.does}</p>` : ""}</li>`;
   };
-  // Those whose agent works come first, each group in the town's order.
-  const rank = (d: Department) => (DEPARTMENTS[d.slug]?.status === "works" ? 0 : 100) + (TOWN_ORDER.indexOf(d.slug) + 1 || 99);
+  const rank = (d: Department) => TOWN_ORDER.indexOf(d.slug) + 1 || 99;
   const mine = [...me.departments].sort((a, b) => rank(a) - rank(b));
   return html`${notice ?? ""}<p>${WORDS.meetIntro}</p>${mine.length ? html`<ul class="meet">${mine.map(card)}</ul>` : html`<div class="empty-room">${building("outcome")}<p>${WORDS.meetNone}</p></div>`}`;
 }
@@ -55,7 +53,6 @@ export function meetPage(me: Me, notice?: Safe): Safe {
 export function departmentPage(me: Me, d: Department, tour: Tour): Safe {
   const t = DEPARTMENTS[d.slug];
   if (!t) return html`<p><a href="/d/${d.slug}">${d.name}</a></p>`;
-  const works = t.status === "works";
   const open = tour.practice.find((p) => p.department === d.slug);
   const practice = isPractice(d.slug)
     ? html`<section class="panel practice" id="practice"><h2>${WORDS.practiceHead}</h2><p>${WORDS.practiceWhat}</p>
@@ -64,14 +61,13 @@ export function departmentPage(me: Me, d: Department, tour: Tour): Safe {
           ? html`<p>${WORDS.practiceOpen}</p><p class="links"><a class="btn go" href="/d/${d.slug}/ask">${WORDS.practiceSee}</a>${open.mine ? post(me, `/practice/${d.slug}/remove`, WORDS.practiceRemove) : ""}</p>`
           : post(me, `/meet/${d.slug}/practice`, WORDS.practiceGo, "go")}</section>`
     : "";
-  return html`<div class="roof d-${d.slug}"><div><p>${t.does}</p><p>${state(t)}</p><p class="quiet-line">${WORDS.notReal}</p><p class="links"><a class="btn" href="/d/${d.slug}">Open ${d.name}</a><a class="btn" href="/meet">${WORDS.meet}</a>${isPractice(d.slug) ? html`<a class="btn only-phone-link" href="#practice">${WORDS.practiceHead}</a>` : ""}</p></div>${building(d.slug)}</div>
+  return html`<div class="roof d-${d.slug}"><div><p>${t.does}</p><p class="quiet-line">${WORDS.notReal}</p><p class="links"><a class="btn" href="/d/${d.slug}">Open ${d.name}</a><a class="btn" href="/meet">${WORDS.meet}</a>${isPractice(d.slug) ? html`<a class="btn only-phone-link" href="#practice">${WORDS.practiceHead}</a>` : ""}</p></div>${building(d.slug)}</div>
     <div class="cols"><div>
-    <section><h2>${WORDS.today}</h2><p>${WORDS.todayAny}</p>${works ? html`<h3>${WORDS.todayUsual}</h3>${list(t.today)}` : ""}<h3>${WORDS.always}</h3>${list(EVERY_DEPARTMENT)}</section>
+    <section><h2>${WORDS.today}</h2><p>${WORDS.todayAny}</p><h3>${WORDS.always}</h3>${list(EVERY_DEPARTMENT)}</section>
     <section><h2>${WORDS.examples}</h2><p class="quiet-line">${WORDS.tryNote}</p>
       <ul class="list rows">${t.examples.map((e, i) => html`<li><span class="grow">${e}</span><a class="btn" href="/d/${d.slug}/ask?try=${i + 1}">${WORDS.tryThis}</a></li>`)}</ul></section>
     </div><aside>${practice}
-    <section><h2>${WORDS.needs}</h2>${list(t.needs)}</section>
-    <section><h2>${WORDS.back}</h2><p>${t.back}</p></section>
-    <section><h2>${WORDS.never}</h2>${list(t.never)}</section>
-    <section class="not-yet"><h2>${WORDS.plannedHead}</h2>${list(t.planned)}</section></aside></div>`;
+    <section><h2>${WORDS.needs}</h2>${list(NEEDS)}</section>
+    <section><h2>${WORDS.back}</h2><p>${BACK}</p></section>
+    <section><h2>${WORDS.never}</h2>${list(t.never)}</section></aside></div>`;
 }

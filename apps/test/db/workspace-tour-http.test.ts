@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WorkspaceServer } from "../../../src/workspace/server.ts";
 import { tokenHash } from "../../../src/workspace/store.ts";
 import { hashPassword, verifyPassword } from "../../../domains/shopify-bi/src/console/auth.ts";
+import { PRACTICE } from "../../../src/workspace/practice.ts";
 import { DEPARTMENTS, TOUR, TOUR_HELP } from "../../../src/workspace/guide-words.ts";
 import { runnerWorld, type RunnerWorld } from "../../../test/db/runner-helpers.ts";
 import { adminConfig } from "../../../test/db/helpers.ts";
@@ -164,14 +165,14 @@ describe("the tour", () => {
 });
 
 describe("Meet your departments", () => {
-  it("says for each department what is true, offers Try this everywhere, and practice only where there is a usual job", async () => {
+  it("says for each department what is true, offers Try this everywhere, and practice where there is a practice task", async () => {
     const boss = await company("meet");
     for (const [slug, d] of Object.entries(DEPARTMENTS)) {
       const text = (await boss.get(`/meet/${slug}`)).text;
       expect(text).toContain(d.does.replaceAll("'", "&#39;").replaceAll('"', "&quot;"));
-      for (const h of ["What it does for you", "Ask it anything in your own words", "What it needs", "What comes back, and where", "What it will never do", "Planned, not built yet"]) expect(text, `${slug}: ${h}`).toContain(h);
-      expect([slug, text.includes(">Try this<"), text.includes("Do the practice task")]).toEqual([slug, true, d.status === "works"]);
-      expect([slug, text.includes("Its usual job")]).toEqual([slug, d.status === "works"]);
+      for (const h of ["What it does for you", "Ask it anything in your own words", "What it needs", "What comes back, and where", "What it will never do"]) expect(text, `${slug}: ${h}`).toContain(h);
+      expect([slug, text.includes(">Try this<"), text.includes("Do the practice task")]).toEqual([slug, true, Object.hasOwn(PRACTICE, slug)]);
+      expect(text, slug).not.toMatch(/usual job|Planned|no agent/i);
     }
     // Looking at them is not opening them: nothing is written in Changes.
     expect(await w.rows(`SELECT action FROM wf.ws_changes WHERE company = 'meet' AND action = 'viewed_department'`)).toEqual([]);
@@ -180,12 +181,12 @@ describe("Meet your departments", () => {
   it("Try this fills in Ask for work and sends nothing; only our own examples can be put there", async () => {
     const boss = await company("try");
     const page = (await boss.get("/d/sales/ask?try=1")).text;
-    expect(page).toContain(`maxlength="2000">${DEPARTMENTS.sales!.examples[0]}</textarea>`);
+    expect(page).toContain(`maxlength="2000">${DEPARTMENTS.sales!.examples[0]!.replaceAll("'", "&#39;")}</textarea>`);
     expect(page).toContain("Nothing has been asked yet.");
-    // The big box, and the one of the usual job below it.
+    // One box, whatever is in the address.
     const boxes = (text: string) => [...text.matchAll(/<textarea name="question"[^>]*>([^<]*)<\/textarea>/g)].map((m) => m[1]);
     for (const q of ["try=4", "try=0", "try=<b>", "question=hello"]) expect((await boss.get(`/d/sales/ask?${q}`)).text, q).not.toContain("hello");
-    for (const q of ["try=4", "try=0", "try=<b>", "question=hello"]) expect(boxes((await boss.get(`/d/sales/ask?${q}`)).text), q).toEqual(["", ""]);
+    for (const q of ["try=4", "try=0", "try=<b>", "question=hello"]) expect(boxes((await boss.get(`/d/sales/ask?${q}`)).text), q).toEqual([""]);
     expect(boxes((await boss.get("/d/hr/ask?try=1")).text)).toEqual([DEPARTMENTS.hr!.examples[0]]);
     expect(await w.rows(`SELECT 1 FROM wf.ws_asks WHERE company = 'try'`)).toEqual([]);
   });
@@ -219,7 +220,7 @@ describe("Getting started", () => {
   it("is on the admin's Home until done or hidden", async () => {
     const boss = await company("list");
     const home = (await boss.get("/")).text;
-    for (const item of ["Invite your people", "Add your AI key", "Choose what an agent works from", "Ask for your first piece of work", "Decide on your first result"]) expect(home).toContain(item);
+    for (const item of ["Invite your people", "Add your AI key", "Add your files", "Ask for your first piece of work", "Decide on your first result"]) expect(home).toContain(item);
     expect(home.match(/\(to do\)/g)).toHaveLength(5);
     await staff(boss, "list", "sam", ["sales"]);
     expect((await boss.get("/")).text.match(/\(to do\)/g)).toHaveLength(4);

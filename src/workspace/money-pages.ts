@@ -128,12 +128,11 @@ export function moneyDocument(m: Money, company: string): Document {
 }
 
 /** Under "Ask for work": what a job like this has cost, or our own guess, said as one. */
-export function beforeLine(department: string, e: { jobs: number; averageMicro: number | null }, real: boolean): Safe {
-  const usual = JOB_WORDS[department] ? ` The usual job costs ${JOB_WORDS[department].estimate}.` : "";
+export function beforeLine(e: { jobs: number; averageMicro: number | null }, real: boolean): Safe {
   const free = real ? "" : " Real AI is switched off now, so it costs nothing.";
   return e.averageMicro !== null
     ? html`<p class="quiet-line">A job like this costs about <strong>${usd(e.averageMicro)}</strong>, the average of your last ${e.jobs} here.${free} <a href="/ai-money">AI money</a></p>`
-    : html`<p class="quiet-line">A request costs about $0.25, and more the first time and after files change, when the files are gone through first. This is our estimate of ${ESTIMATED_ON}, from our own test questions.${usual} No average of yours yet: you have ${e.jobs} finished job${e.jobs === 1 ? "" : "s"} here, and your own average is shown from 5.${free} <a href="/ai-money">AI money</a></p>`;
+    : html`<p class="quiet-line">A request costs about $0.25, and more the first time and after files change, when the files are gone through first. This is our estimate of ${ESTIMATED_ON}, from our own test questions. No average of yours yet: you have ${e.jobs} finished job${e.jobs === 1 ? "" : "s"} here, and your own average is shown from 5.${free} <a href="/ai-money">AI money</a></p>`;
 }
 
 /** On a result's page: what the job that made it cost. */
