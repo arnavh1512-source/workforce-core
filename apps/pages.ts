@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import type { DomainPages } from "../src/console/pages.ts";
 import { diagnosisPages, type DiagnosisPagesOptions } from "../domains/diagnosis/src/console/pages.ts";
 import { salesPages } from "../domains/sales/src/console/pages.ts";
+import { backupPages } from "../src/backup/console.ts";
 import { ownerPages } from "../src/feedback/console.ts";
 import { helpPages } from "../src/help/console.ts";
 import { makerPages } from "../src/maker/console.ts";
@@ -16,6 +17,6 @@ export const DEFAULT_WORKSPACE_URL = `http://${platform() === "linux" ? "127.78.
  * workspaceUrl: where the company site is, for the invite links on the Companies pages (ADR-0042).
  * clients: the ids of the console's clients. Without it, Diagnosis lists only clients that already have files.
  */
-export function domainPages(pool: Pool, opts: DiagnosisPagesOptions & { workspaceUrl?: string; helpKeyFile?: string } = {}): DomainPages[] {
-  return [salesPages(pool), diagnosisPages(pool, opts), companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), ownerPages(pool), makerPages(pool), helpPages(pool, opts.helpKeyFile ? { keyFile: opts.helpKeyFile } : {})];
+export function domainPages(pool: Pool, opts: DiagnosisPagesOptions & { workspaceUrl?: string; helpKeyFile?: string; backupDir?: string } = {}): DomainPages[] {
+  return [salesPages(pool), diagnosisPages(pool, opts), companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), ownerPages(pool), makerPages(pool), helpPages(pool, opts.helpKeyFile ? { keyFile: opts.helpKeyFile } : {}), backupPages(opts.backupDir ? { dir: opts.backupDir } : {})];
 }
