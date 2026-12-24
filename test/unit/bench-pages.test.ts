@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { benchPages } from "../../apps/bench/pages.ts";
-import { loadCases, runJob } from "../../apps/bench/run.ts";
+import { exam } from "../../apps/bench/exam.ts";
+import { CASES } from "../../evals/company/cases.ts";
+import type { FakeBehavior } from "../../src/testing/fake-agents.ts";
 import { RunStore } from "../../apps/bench/store.ts";
 import { domainPages } from "../../apps/pages.ts";
 import { validatePages, type DomainPages, type PageContext } from "../../src/console/pages.ts";
@@ -26,10 +28,14 @@ async function call(pages: DomainPages, method: "GET" | "POST", path: string, fo
   return out;
 }
 
+/** One exam question answered by a script that opens the files and gets it wrong, saying what must be escaped and masked. */
+const scripted: FakeBehavior = (t) => (t.turn === 0 && "request" in t.input ? { call: [{ name: "list_files", input: {} }] } : { submit: "request" in t.input
+  ? { kind: "cannot", title: "Made up", short: { answer: { text: "The price is <script>alert(1)</script> call 98765 43210.", cites: [], suggestion: false }, actions: [] }, sections: [], question: null, missing: ["a file"] }
+  : "agreed" in t.input ? { rules: [], alerts: [], cash: [] } : { mistakes: [] } });
 async function seeded() {
   const store = new RunStore(mkdtempSync(join(tmpdir(), "bench-pages-")));
-  const c = loadCases("front-desk").find((x) => x.id === "not-on-menu")!;
-  const run = await runJob(store, { real: null, ledger: null }, { department: "front-desk", input: { ...c.input, message: "Masala chai price <script>alert(1)</script> 98765 43210" }, expect: { status: "passed_on" }, caseId: c.id });
+  const { lines } = await exam(store, { real: null, ledger: null }, { only: [CASES.find((c) => c.set === "saanjh")!.id], standIn: scripted });
+  const run = store.get(lines[0]!.run)!;
   return { store, run, pages: benchPages(store) };
 }
 
@@ -43,10 +49,10 @@ describe("the run reader", () => {
     const { run, pages } = await seeded();
     const list = await call(pages, "GET", "/bench");
     expect(list.html).toContain(`/bench/run/${run.id}`);
-    expect(list.html).toContain("wrong_status");
+    expect(list.html).toContain(run.failures![0]!.type);
     const page = await call(pages, "GET", `/bench/run/${run.id}`);
     expect(page.status).toBe(200);
-    for (const want of ["STAND-IN", "Calls search_knowledge_base", "Tool answered", "Instructions", "inbound.answers_from_kb", "wrong_status", "$0.0000", "Save label"]) expect(page.html).toContain(want);
+    for (const want of ["STAND-IN", "Calls list_files", "Tool answered", "Instructions", "advisor.answer", run.failures![0]!.type, "$0.0000", "Save label"]) expect(page.html).toContain(want);
     expect(page.html).not.toContain("<script>");
     expect(page.html).not.toContain("98765 43210");
   });

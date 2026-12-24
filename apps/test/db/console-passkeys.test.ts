@@ -28,7 +28,7 @@ const open: ConsoleServer[] = [];
 async function start(op: Operator = operator) {
   const s = new ConsoleServer({
     pool: db.pool, clients: new ClientRegistry(), clientsDir: dir, operator: op, host, testRunner: runner,
-    pages: domainPages(db.pool, { clients: () => [] }), limiter: new LoginLimiter({ perKey: 50, global: 500 }),
+    pages: domainPages(db.pool), limiter: new LoginLimiter({ perKey: 50, global: 500 }),
   });
   open.push(s);
   const port = await s.listen(0, "localhost");

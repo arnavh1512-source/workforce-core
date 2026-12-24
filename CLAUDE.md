@@ -8,4 +8,4 @@
 - No key, no real send, no spend without the owner's yes to that run.
 - Rules that must never break: [docs/security/never-break.md](docs/security/never-break.md). Threats: [docs/SECURITY.md](docs/SECURITY.md).
 - What is planned: [docs/product-plan.md](docs/product-plan.md). Why things are as they are: [docs/adr/](docs/adr/README.md).
-- Trying agents: `pnpm agent:run`, `pnpm agent:cases` ([ADR-0062](docs/adr/0062-first-runs-bench.md)).
+- Trying the agents: `pnpm agent:exam` ([ADR-0063](docs/adr/0063-company-advisor.md)).

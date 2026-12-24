@@ -10,7 +10,7 @@ The owner: "An agent has to know its role only." A client should get an answer, 
 - "Ask for work" sends whatever is typed to it (`ws_ask_role`, job kind `role`). The answer goes to Outcome like all finished work.
 - **Files.** An admin's request may use every file of the company; its answer is for admins, because others may not see all those files. Anyone else's uses the files of the department asked. The database decides, again when the job runs.
 - CSV, Excel, PDF, Word and text are read. Pictures and scans are not; the answer says which files could not be read.
-- The four older fixed jobs and their setup pages are gone from the company site; regular work goes to the agent too (migration 0054). Their code stays: the owner's console, the bench and practice still use it.
+- The four older fixed jobs and their setup pages are gone from the company site; regular work goes to the agent too (migration 0054). Their code is gone too ([ADR-0066](0066-old-engines-removed.md)).
 
 ## Not yet
 - The town: Ambrose and "Ask the town" still act a demo.

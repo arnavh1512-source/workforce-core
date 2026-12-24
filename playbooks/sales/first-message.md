@@ -3,7 +3,7 @@ id: sales-first-message
 title: A first message worth answering
 department: sales
 kind: general
-for: [sales-drafter, sales-agent]
+for: [sales-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

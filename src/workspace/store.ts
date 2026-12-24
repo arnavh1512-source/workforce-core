@@ -45,7 +45,6 @@ export type MyFeedback = { id: number; date: string; rating: number; topic: stri
 export type CompanyFeedback = { id: number; date: string; rating: number; topic: string; text: string | null; answer: string | null; withdrawn: boolean };
 
 export type AiKeyState = { set: boolean; last4?: string; setAt?: string; status?: "untested" | "working" | "not_working"; testedAt?: string | null; testing?: boolean };
-export type RunnerSetup = { info: string; sector: string; version: number; missing: string | null; files: Array<{ id: string; name: string; chosen: boolean }> };
 
 export type HelpStatus = { unread: number; outage: string | null };
 export type HelpRow = { id: string; severity: string; state: "open" | "closed"; date: string; mine: boolean; by: string | null; first: string; unread: boolean };
@@ -150,12 +149,6 @@ export class WorkspaceStore {
   aiKeySet = (session: string, keyVersion: number, nonce: Buffer, sealed: Buffer, last4: string) => this.call<void>("ws_ai_key_set", tokenHash(session), keyVersion, nonce, sealed, last4);
   aiKeyRemove = (session: string) => this.call<void>("ws_ai_key_remove", tokenHash(session));
   aiKeyTest = (session: string) => this.call<void>("ws_ai_key_test", tokenHash(session));
-  runnerSetup = (session: string, department: string) => this.call<RunnerSetup>("ws_runner_setup", tokenHash(session), department);
-  runnerSetupSet = (session: string, department: string, files: string[], info: string, sector: string) => this.call<void>("ws_runner_setup_set", tokenHash(session), department, files, info, sector);
-  runnerSetupUndo = (session: string, department: string) => this.call<void>("ws_runner_setup_undo", tokenHash(session), department);
-  salesLeads = (session: string) => this.call<Array<{ id: string; name: string; city: string; doNotContact: boolean }>>("ws_sales_leads", tokenHash(session));
-  salesLeadDnc = (session: string, lead: string, reason: string) => this.call<void>("ws_sales_lead_dnc", tokenHash(session), lead, reason);
-  salesLeadRemove = (session: string, lead: string, reason: string) => this.call<void>("ws_sales_lead_remove", tokenHash(session), lead, reason);
   spendCapEnforced = () => this.call<boolean>("ws_spend_cap_enforced");
 
   money = (session: string, month: string | null = null) => this.call<Money>("ws_money", tokenHash(session), month ? `${month}-01` : null);
@@ -250,7 +243,6 @@ export class WorkspaceStore {
   resultAsk = (session: string, id: string, question: string) => this.call<string>("ws_result_ask", tokenHash(session), id, question);
   /** Any request, for the department's agent (ADR-0065). */
   askRole = (session: string, department: string, question: string) => this.call<string>("ws_ask_role", tokenHash(session), department, question);
-  ask = (session: string, department: string, question: string) => this.call<string>("ws_ask", tokenHash(session), department, question);
   askCancel = (session: string, id: string) => this.call<void>("ws_ask_cancel", tokenHash(session), id);
   schedules = (session: string) => this.call<Schedule[]>("ws_schedules", tokenHash(session));
   scheduleSet = (session: string, department: string, question: string, every: string, day: number) => this.call<string>("ws_schedule_set", tokenHash(session), department, question, every, day);

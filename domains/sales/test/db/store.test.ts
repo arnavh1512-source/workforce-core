@@ -3,8 +3,7 @@ import { asRole, asRoleCommit, freshDb, pgCode as rawCode, type TestDb } from ".
 import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/domain-helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
 import type { TaskServices } from "../../../../src/tools/types.ts";
-import { contactKey, dedupeKey, leadContact } from "../../src/contact.ts";
-import { FAKE_CONTACT_SECRET as SECRET } from "../../src/fakes.ts";
+import { contactKey, dedupeKey, leadContact, SECRET } from "./contact.ts";
 
 /** The SQL state, whether the error came straight from pg or through the queue's refusal wrapper. */
 async function pgCode(p: Promise<unknown>): Promise<string> {

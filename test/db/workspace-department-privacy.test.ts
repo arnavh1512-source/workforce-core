@@ -91,7 +91,7 @@ const get = (who: keyof typeof cookie) => async (path: string) => {
 /** Pages nothing links to, and other departments' addresses typed in by hand. */
 const typed = () => [
   "/", "/outcome", "/drop", "/suggestions", "/questions", "/account", "/devices", "/maker", "/feedback", "/help", "/guide", "/guide?q=budget", "/guide?q=where+is+the+request",
-  "/outcome?q=title", "/outcome?kind=list", "/people", "/changes", "/stop", "/ai-key", "/left", "/sales-leads", "/sign-in-rules",
+  "/outcome?q=title", "/outcome?kind=list", "/people", "/changes", "/stop", "/ai-key", "/left", "/sign-in-rules",
   ...["finance", "sales", "reports", "front_desk", "hr"].flatMap((d) => ["", "?q=budget", "/bin", "/inbox", "/courier", "/courier?box=sent", "/courier/send", "/ask"].map((x) => `/d/${d}${x}`)),
   ...["finance", "sales"].map((d) => `/outcome?department=${d}`),
   ...ids,

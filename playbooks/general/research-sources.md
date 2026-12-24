@@ -3,7 +3,7 @@ id: general-research-sources
 title: Research with sources
 department: general
 kind: general
-for: [worker, sales-researcher, researcher]
+for: [worker, researcher]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

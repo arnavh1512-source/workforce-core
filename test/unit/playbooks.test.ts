@@ -253,7 +253,7 @@ describe("comparing with and without", () => {
 describe("the playbooks in this repository", () => {
   const books = loadPlaybooks();
   const root = join(import.meta.dirname, "../..");
-  const definitions = ["definitions/agents", "domains/diagnosis/agents", "domains/inbound/agents", "domains/sales/agents", "domains/shopify-bi/agents"].flatMap((d) =>
+  const definitions = ["definitions/agents", "domains/diagnosis/agents", "domains/shopify-bi/agents"].flatMap((d) =>
     readdirSync(join(root, d)).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(root, d, f), "utf8")) as { id: string; role: string; playbooks?: string[]; model: { defaultTier: string } }),
   );
 

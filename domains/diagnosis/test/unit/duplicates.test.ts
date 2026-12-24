@@ -1,10 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { COMPUTES } from "../../src/compute/index.ts";
 import { computeDuplicateRecords, computePossibleDuplicates, figuresWithout, findDuplicates, intakeDuplicates, type Duplicates } from "../../src/compute/duplicates.ts";
 import type { ComputeResult } from "../../src/compute/result.ts";
-import { plannedComputes } from "../../src/pipeline.ts";
-import { PRESETS } from "../../src/presets.ts";
 import type { RecordData, StoredRecord } from "../../src/records.ts";
 import { readAccountingExport, readBankStatement } from "../../src/ingest/readers.ts";
 
@@ -241,7 +238,12 @@ describe("what would change", () => {
   it("lists each computed figure with and without the extra rows, and changes no record", () => {
     const rows = store([pay("cheque no 12345", "2026-11-02", -50_000, { counterparty: "Shah", category: "Stock" }), pay("cheque no 12345", "2026-11-02", -50_000, { counterparty: "Shah", category: "Stock" }, "b.csv"), pay("Power", "2026-11-05", -10_000, { category: "Power" }), inv("INV-7", "2026-06-01", 100), inv("INV-7", "2026-06-01", 100, {}, "b.csv")]);
     const before = structuredClone(rows);
-    const plan = [{ tool: "compute_expense_anomalies", params: { month: "2026-11" }, compute: COMPUTES.compute_expense_anomalies! }];
+    /** A small total of a month's outgoings, to see what changes in it without the copies. */
+    const outgoing = (rs: StoredRecord[]): ComputeResult => {
+      const out = rs.filter((r) => r.type === "transaction" && (r.data as RecordData["transaction"]).amount < 0);
+      return { tool: "compute_expense_anomalies", params: { month: "2026-11" }, figures: [{ key: "total_outgoing", label: "Total outgoing in 2026-11", unit: "paise", value: out.reduce((n, r) => n - (r.data as RecordData["transaction"]).amount, 0), recordIds: out.map((r) => r.id) }], sampleSize: out.length, confidence: "high", notes: [] } as unknown as ComputeResult;
+    };
+    const plan = [{ tool: "compute_expense_anomalies", params: { month: "2026-11" }, compute: outgoing as never }];
     const all = figuresWithout(rows, [2, 5], plan);
     expect(all).toContainEqual({ tool: "compute_expense_anomalies", key: "total_outgoing", label: "Total outgoing in 2026-11", unit: "paise", now: 110_000, without: 60_000 });
     expect(all).toContainEqual({ tool: "records", key: "total:purchase_invoice", label: "Total of purchase invoices on file", unit: "paise", now: 200, without: 100 });
@@ -251,10 +253,6 @@ describe("what would change", () => {
     const i = intakeDuplicates(rows, plan);
     expect(i.certain.changes).toEqual(all);
     expect(i.possible.changes).toEqual([]);
-  });
-  it("every preset plans both checks, and a run can compute them again", () => {
-    for (const p of Object.values(PRESETS)) expect(plannedComputes(p, { asOf: "2026-12-01", openingBalance: null }).map((c) => c.tool)).toEqual(expect.arrayContaining(["compute_duplicate_records", "compute_possible_duplicates"]));
-    expect(Object.keys(COMPUTES)).toEqual(expect.arrayContaining(["compute_duplicate_records", "compute_possible_duplicates"]));
   });
 });
 

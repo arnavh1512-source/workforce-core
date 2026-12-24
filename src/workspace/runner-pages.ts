@@ -1,10 +1,9 @@
 import { when } from "./ui.ts";
 import { csrfField, html, type Safe } from "../console/html.ts";
-import { table } from "./ui.ts";
 import { ownerName } from "../console/owner-name.ts";
-import type { AiKeyState, Me, WorkspaceStore } from "./store.ts";
+import type { AiKeyState, Me } from "./store.ts";
 
-/** The AI key page (ADR-0057) and the leads kept from the older Sales job. No scripts. A key is never put into a page. */
+/** The AI key page (ADR-0057). No scripts. A key is never put into a page. */
 const day = (at: string) => when(at, false);
 export const realAiNote = (real: boolean): Safe =>
   real ? html`<p class="note">Real AI is switched on: jobs use your company's key, and Anthropic bills your company.</p>`
@@ -28,11 +27,3 @@ export const aiKeyForm = (me: Me, problem?: string): Safe =>
   html`${problem ? html`<p class="warn">${problem}</p>` : ""}<form method="post" action="/ai-key/set" autocomplete="off">${csrfField(me.csrf)}
     <label>Anthropic API key <input type="password" name="ai_key" autocomplete="off" required minlength="20" maxlength="400"></label><button>Save the key</button></form>
     <p>It is shown to nobody afterwards. <a href="/ai-key">Cancel</a></p>`;
-
-export function leadsPage(me: Me, leads: Awaited<ReturnType<WorkspaceStore["salesLeads"]>>): Safe {
-  const post = (id: string, what: string, label: string) => html`<form class="inline" method="post" action="/sales-leads/${id}/${what}">${csrfField(me.csrf)}<input type="text" name="reason" maxlength="300" required placeholder="Why (without the name)"><button>${label}</button></form>`;
-  return html`<p><strong>Do not contact</strong> stops any new draft for a lead. <strong>Remove</strong> deletes the lead, its drafts and their copies in Outcome, and keeps it from being added again. Neither can be undone. Also take it out of your list file.</p>
-    ${leads.length ? table(["Lead", "City", "State", ""], leads.map((l) => [html`<bdi>${l.name}</bdi>`, html`<bdi>${l.city}</bdi>`, l.doNotContact ? "Do not contact" : "",
-      html`${l.doNotContact ? "" : post(l.id, "no-contact", "Do not contact")} ${post(l.id, "remove", "Remove")}`])) : html`<p class="empty">No leads yet.</p>`}
-    <p><a href="/d/sales">Back</a></p>`;
-}

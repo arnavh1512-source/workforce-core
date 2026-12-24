@@ -107,7 +107,7 @@ describe("ask anything, get the finished answer", () => {
     expect(await made()).toBeGreaterThan(first);
   });
 
-  it("what it spends counts for the department asked; the older jobs stay as they were", async () => {
+  it("what it spends counts for the department asked", async () => {
     const boss = await w.company("role-f");
     await w.setKey(boss);
     await w.files.add(boss.token, "hr", "products.csv", file("products.csv"));
@@ -115,9 +115,6 @@ describe("ask anything, get the finished answer", () => {
     await w.runner({ realAi: true, providerWithKey: employee([]) }).runOnce();
     const spent = await w.rows<{ department: string }>(`SELECT DISTINCT department FROM wf.ws_ai_spend WHERE company = 'role-f'`);
     expect(spent.every((s) => s.department === "hr")).toBe(true);
-    const usual = await w.store.ask(boss.token, "finance", "the check-up");
-    expect(await w.rows(`SELECT kind FROM wf.ws_jobs WHERE ask_id = $1`, [usual])).toEqual([{ kind: "finance" }]);
-    expect(await w.line(boss, usual)).toMatchObject({ why: "no_files" });
   });
 
   it("regular work goes to the agent too, also where a fixed job stood, and reads what who set it may see", async () => {

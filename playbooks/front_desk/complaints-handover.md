@@ -3,7 +3,7 @@ id: front-desk-complaints-handover
 title: Complaints and handing over
 department: front_desk
 kind: general
-for: [inbound-responder, front-desk-agent, support-agent]
+for: [front-desk-agent, support-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

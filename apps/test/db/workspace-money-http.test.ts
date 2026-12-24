@@ -73,17 +73,16 @@ async function signIn(company: string, email: string) {
 const lineUp = async (id: string) => {
   const boss = await w.company(id);
   await w.setKey(boss);
-  await w.store.runnerSetupSet(boss.token, "front_desk", [], "Open 9 to 5.", "");
   return boss;
 };
 const work = { kind: "text", title: "Draft reply to <b>", answer: "A reply.", saving: "Cannot be said.", nextStep: "Read it.", sources: [{ label: "Message" }], sections: [{ heading: "Draft", text: "Hello" }], agent: "Front desk responder", level: "entry" };
 /** One real (made-up) job at this cost. */
 async function job(who: Awaited<ReturnType<typeof lineUp>>, usd: number, question: string) {
   await w.ask(who, "front_desk", question);
-  await w.runner({ realAi: true, providerWithKey: () => ({ id: "x", live: false, generate: async () => { throw new Error("no"); } }), adapters: { front_desk: async (c) => {
+  await w.runner({ realAi: true, providerWithKey: () => ({ id: "x", live: false, generate: async () => { throw new Error("no"); } }), adapters: { role: async (c) => {
     const r = await c.spend.spendReserve({ projectId: c.company, agent: "inbound-responder", model: "claude-haiku-5-5", worstUsd: usd, ttlSeconds: 60 });
     await c.spend.spendSettle({ reservationId: r.id!, projectId: c.company, objectiveId: null, taskId: null, fenceToken: null, agent: "inbound-responder", model: "claude-haiku-5-5", usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsd: usd, correlationId: "x:1" });
-    return { status: "answer", work };
+    return { status: "answer", work: { ...work, scope: c.job.scope } };
   } } }).runOnce();
   await w.carry();
 }
@@ -125,7 +124,6 @@ describe("the AI money page", () => {
 
   it("staff see their department's jobs without totals, and another company sees nothing of it", async () => {
     const boss = await lineUp("team");
-    await job(boss, 1.5, "front desk words");
     await w.rows(`INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cost_usd) VALUES ('team', 'a', 'claude-haiku-5-5', 1, 1, 0.25)`);
     await w.store.moneySet(boss.token, "credit_loaded", 50_000_000, "2026-12-01");
     const invite = async (name: string, departments: string[]) => {
@@ -133,6 +131,8 @@ describe("the AI money page", () => {
       return signIn("team", `${name}@team.test`);
     };
     const [fay, sid] = [await invite("fay", ["front_desk"]), await invite("sid", ["sales"])];
+    // Asked by one of the department, so its answer is the department's; what an admin asks is for admins.
+    await job(await w.session("team", "fay@team.test"), 1.5, "front desk words");
     const page = (await fay.get("/ai-money")).text;
     expect(page).toContain("front desk words");
     expect(page).toContain("$1.50");

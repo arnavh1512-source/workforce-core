@@ -18,7 +18,6 @@ import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
 import { Runner } from "../src/workspace/runner.ts";
 import { departmentAdapters } from "./agent-adapters.ts";
 import { carryOnce, makeRegular } from "../src/workspace/carrier.ts";
-import { handOverSummary } from "../domains/inbound/src/outcome.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
 import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
 import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
@@ -144,7 +143,7 @@ async function demo(name: string): Promise<void> {
     const operatorPassword = randomBytes(12).toString("base64url");
     const console_ = new ConsoleServer({
       pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "owner", passwordHash: await hashPassword(operatorPassword) },
-      pages: domainPages(consolePool, { clients: () => [], workspaceUrl, helpKeyFile }),
+      pages: domainPages(consolePool, { workspaceUrl, helpKeyFile }),
     });
     const consoleUrl = `http://${bind.console}:${await listening(console_, () => console_.listen(Number(process.env.WF_DEMO_CONSOLE_PORT ?? 4800), bind.console))}`;
     cleanups.push(() => console_.close());
@@ -179,18 +178,19 @@ async function demo(name: string): Promise<void> {
       await worker.query("SET ROLE wf_worker");
       const week = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
       // Only the reasons that happened are listed.
-      await handOverSummary(worker as unknown as pg.Pool, company, { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: slow service" }], feedback: ["1 complaint went to a person."] } as unknown as Parameters<typeof handOverSummary>[2]);
+      const summary = { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: slow service" }], feedback: ["1 complaint went to a person."] };
+      await worker.query(`SELECT wf.frontdesk_hand($1, $2, $3)`, [company, week, JSON.stringify(summary)]);
     } finally {
       await worker.query("RESET ROLE").catch(() => {});
       worker.release();
     }
     await carryOnce(carrierPool);
-    // The department agents, ready to try: a made-up AI key (never sent anywhere: real AI is off) and what each works from.
+    // The department agents, ready to try: a made-up AI key (never sent anywhere: real AI is off) and files to read.
     const demoKey = `made-up-demo-key-${randomBytes(12).toString("hex")}`;
     await store.passwordConfirmed(session, await store.myPasswordHash(session), "ai_key", "", true);
     const sealed = await demoFiles.sealAiKey(session, demoKey);
     await store.aiKeySet(session, sealed.version, sealed.nonce, sealed.content, demoKey.slice(-4));
-    await seedDemoAgents(store, demoFiles, session);
+    await seedDemoAgents(demoFiles, session);
     const runner = new Runner({ pool: runnerPool, masterKeyFile, adapters: departmentAdapters(), log: (line) => console.error(line) });
     const made = await seedDemoFeedback(store, session, consolePool, company);
     await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});

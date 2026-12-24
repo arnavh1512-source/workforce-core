@@ -7,16 +7,15 @@ import { ANTHROPIC_PRICES, PriceTable } from "../../src/providers/pricing.ts";
 import { STRICT_LIMITS } from "../../src/providers/strict-tools.ts";
 import { ESTIMATE_MARGIN, estimateAgent, PROFILES } from "../../src/quality/cost-estimate.ts";
 import { capFromNormal, routeModel } from "../../src/quality/routing.ts";
-import { MIXES } from "../../domains/diagnosis/src/evals/mixes.ts";
 
 /**
  * The owner's model choice (2026-12-22, docs/costs.md). Every agent in the repo
  * is named here; a new one fails until the owner's choice for it is added.
  */
 const MAPPING: Record<Tier, { model: string; agents: string[] }> = {
-  small: { model: "claude-haiku-5-5", agents: ["sales-auditor", "sales-scorer", "sales-researcher", "inbound-responder", "bi-alert-agent", "bi-quality-agent", "bi-publish-agent", "bi-test-report-agent"] },
-  medium: { model: "claude-sonnet-5-6", agents: ["worker", "diagnosis-analyst", "diagnosis-consolidator", "company-advisor", "company-briefing", "company-reviewer", "sales-drafter", "sales-reviewer", "sales-followup-planner", "bi-report-agent", "bi-review-pack-agent"] },
-  large: { model: "claude-opus-5-6", agents: ["planner", "diagnosis-challenger", "diagnosis-verifier", "diagnosis-synthesiser", "verifier"] },
+  small: { model: "claude-haiku-5-5", agents: ["bi-alert-agent", "bi-quality-agent", "bi-publish-agent", "bi-test-report-agent"] },
+  medium: { model: "claude-sonnet-5-6", agents: ["worker", "company-advisor", "company-briefing", "company-reviewer", "bi-report-agent", "bi-review-pack-agent"] },
+  large: { model: "claude-opus-5-6", agents: ["planner", "verifier"] },
 };
 const WANTED = new Map(Object.entries(MAPPING).flatMap(([tier, t]) => t.agents.map((id) => [id, { tier: tier as Tier, model: t.model }] as const)));
 
@@ -77,7 +76,7 @@ describe("which model each agent uses", () => {
         for (const row of insert[0].matchAll(/\('([a-z0-9-]+)', (\d+),/g)) retention.set(row[1]!, Number(row[2]));
       }
     }
-    const used = new Set([...definitions.flatMap((d) => Object.values(d.model.tiers)), ...Object.values(MAPPING).map((t) => t.model), ...Object.values(MIXES).flatMap((m) => Object.values(m.roles).map((r) => r.model))]);
+    const used = new Set([...definitions.flatMap((d) => Object.values(d.model.tiers)), ...Object.values(MAPPING).map((t) => t.model)]);
     for (const model of used) expect([model, prices.has(model!), STRICT_LIMITS.some((l) => l.model === model), retention.has(model!)]).toEqual([model, true, true, true]);
     // Opus needs the client's consent to 30 days at the provider (ADR-0041).
     expect([retention.get("claude-opus-5-6"), retention.get("claude-sonnet-5-6"), retention.get("claude-haiku-5-5")]).toEqual([30, 0, 0]);

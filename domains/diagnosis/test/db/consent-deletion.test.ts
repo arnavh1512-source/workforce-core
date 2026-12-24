@@ -1,21 +1,14 @@
-import { HoneytokenGuard } from "../../../../src/core/honeytokens.ts";
-import { MemoryEventSink } from "../../../../src/tools/gateway.ts";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../../../src/db/migrate.ts";
-import { ANTHROPIC_PRICES } from "../../../../src/providers/pricing.ts";
-import { FakeAgentProvider } from "../../../../src/testing/fake-agents.ts";
 import type { TaskServices } from "../../../../src/tools/types.ts";
 import type { Claim, Queue } from "../../../../src/queue/queue.ts";
 import { chainPlan, claimServices, objectiveFor } from "../../../../test/db/domain-helpers.ts";
+import { ANTHROPIC_PRICES } from "../../../../src/providers/pricing.ts";
 import { asRole, asRoleCommit, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "../../../../test/db/helpers.ts";
 import { queueFor } from "../../../../test/db/queue-helpers.ts";
-import { carefulTeam } from "../../src/fakes/agents.ts";
-import { AS_OF, syntheticClient } from "../../src/fakes/clients.ts";
-import { DiagnosisPipeline } from "../../src/pipeline.ts";
 import { aiConsentProblems, importFile } from "../../src/store.ts";
-import { ROLES, type Role } from "../../src/team/outputs.ts";
 
 /** ADR-0041: consent, retention and deletion, against Postgres. Synthetic data only. */
 let db: TestDb, q: Queue, n = 0;
@@ -147,46 +140,6 @@ describe("consent", () => {
     expect(known).toEqual(expect.arrayContaining(ANTHROPIC_PRICES.map((x) => x.model)));
   });
 
-  it("a run with a live provider: observed in the intake and the stored report; refused once enforced, before any model call", async () => {
-    let calls = 0;
-    // A fake that says it is live. No real provider is built.
-    const run = async (p: string, services: TaskServices, live: boolean) => new DiagnosisPipeline({ honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), project: p, services, ownership: q, spend: q, owner: "w1", providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live, generate: (x, o) => { calls++; return f.generate(x, o); } }; } })
-      .run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: "cafe", plants: [] }) });
-    const p = project(), { services } = await worker(p);
-    await grant(p, { ai: false });
-    const out = await run(p, services, true);
-    expect(out).toMatchObject({ status: "done", intake: { consent: ["the consent in force does not cover an AI model reading the records"] } });
-    expect((await db.pool.query(`SELECT content->'intake'->'consent' AS c FROM wf.diag_reports WHERE project_id = $1`, [p])).rows[0].c).toHaveLength(1);
-    expect(await audits(p, "diagnosis_consent_observed")).toMatchObject([{ step: "ai_reading" }]); // once per run
-    const none = project(), w = await worker(none);
-    expect(await run(none, w.services, false)).toMatchObject({ status: "done", intake: { consent: ["no consent is recorded for this client"] } });
-    expect((await audits(none, "diagnosis_consent_observed")).every((x) => x.step === "import")).toBe(true); // fakes read nothing out
-    await enforced(async () => {
-      calls = 0;
-      expect(await sqlState(run(p, services, true))).toBe("WF136");
-      expect(calls).toBe(0);
-      await grant(p);
-      expect(await run(p, services, true)).toMatchObject({ status: "done", intake: { consent: [] } });
-    });
-  });
-
-  it("the consent is checked against the models a run really uses, not the definitions' own", async () => {
-    const p = project(), { services } = await worker(p);
-    await grant(p, { days: 0 });
-    const sonnet = { model: "claude-sonnet-5-6", tier: "medium" as const, justification: "comparison" };
-    const run = (models?: Partial<Record<Role, typeof sonnet>>) => new DiagnosisPipeline({
-      honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(),
-      project: p, services, ownership: q, spend: q, owner: "w1",
-      ...(models ? { models } : {}),
-      providerFor: (r) => { const f = new FakeAgentProvider(carefulTeam[r]()); return { id: "fake", live: true, generate: (x, o) => f.generate(x, o) }; },
-    }).run({ sector: "cafe", kind: "one_off", asOf: AS_OF, openingBalance: null, files: syntheticClient({ sector: "cafe", plants: [] }) });
-    // Every judge moved to Sonnet for this run: nothing is kept, so a 0-day consent covers it.
-    expect(await run(Object.fromEntries(ROLES.map((r) => [r, sonnet])))).toMatchObject({ status: "done", intake: { consent: [] } });
-    // The definitions' own judges are on Opus, which a 0-day consent does not cover.
-    const usual = await run();
-    expect(usual).toMatchObject({ status: "done" });
-    expect(usual.status === "done" && usual.intake.consent).toEqual([expect.stringMatching(/claude-opus-5-6: its provider keeps what it is sent for 30 days/)]);
-  });
 });
 
 describe("who may do it", () => {

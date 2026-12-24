@@ -3,7 +3,7 @@ id: finance-cost-leaks
 title: Duplicate and leaking costs
 department: finance
 kind: general
-for: [diagnosis-analyst, finance-agent]
+for: [finance-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

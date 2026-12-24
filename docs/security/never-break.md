@@ -68,55 +68,43 @@ Known limit (pinned, not a rule): a writer that writes exactly what a wrong chec
 | An agent with more than 30 tools does not load | `src/tools/registry.ts` | `test/unit/agents.loader.test.ts` |
 | A rule needs 2+ pieces of evidence and a person to apply it; active rule lines are capped; rules expire unless re-justified | migration 0023 (WF108 to WF110) | `test/db/rule-hygiene.test.ts` |
 | A honeytoken in a prompt or tool result stops the run and cancels the objective; the token is never logged in full; no scanner means no run | `src/core/honeytokens.ts`, gateway, runtime, migration 0025 | `test/unit/honeytokens.test.ts`; `test/db/honeytokens.test.ts` |
-| The Sales, Diagnosis and Inbound pipelines cannot be built without a honeytoken scanner and an audit sink; a trip is written to the audit log by hint. In Sales and Diagnosis it stops the run; in Inbound the conversation goes to a person. It does not cancel an objective or raise a console alert unless the caller does so. The fakes and the golden eval pass an empty scanner and a memory sink, on purpose | the constructors in each `pipeline.ts` and `responder.ts`; `src/tools/audit-sink.ts` | `domains/sales/test/db/pipeline.test.ts`; `domains/diagnosis/test/db/pipeline.test.ts`; `domains/inbound/test/unit/consent.test.ts` |
+| Every run of a department agent has a honeytoken scanner and an audit sink; a trip stops the run and is written to the audit log by hint | `AdvisorDeps` in `domains/diagnosis/src/advisor/run.ts`; `src/workspace/runner.ts` | `test/unit/honeytokens.test.ts`; `test/unit/advisor.test.ts` |
 | Golden sets have 10+ examples and are read-only to agents in memory | `src/quality/golden.ts` | `test/unit/evals.test.ts` |
 
-## Inbound responder (ADR-0032)
+## Domains
 | Rule | Enforced by | Test |
 |---|---|---|
-| A message with urgent symptoms goes to a person with no model call | `domains/inbound/src/responder.ts`, `safety.ts` | `domains/inbound/test/unit/responder.test.ts`; `safety-checks.test.ts` |
-| No reply is sent with a number (in digits or English words), known promise word, payment detail, link, UPI ID, phone number or email that no cited knowledge-base entry states, or with known medical advice. These are patterns: a wrong price that another cited entry states, or a promise in other words, can pass | `domains/inbound/src/checks.ts`, `reply-facts.ts` | `domains/inbound/test/unit/reply-facts.test.ts`; `responder.test.ts` |
-| A customer who said STOP gets one confirmation and nothing more until START, even if another message was being answered. The common phrasings in English, Hindi and Gujarati are fixed lists; one they do not know is not an opt-out | `domains/inbound/src/responder.ts` (recorded before ownership, checked again just before delivery), `safety.ts` | `domains/inbound/test/unit/consent.test.ts`; `responder.test.ts` |
-| One business's data never reaches another's customer: tools are scoped by the task's identity, and replies naming another business are stopped | `domains/inbound/src/host.ts`, `checks.ts` | `domains/inbound/test/unit/responder.test.ts` |
-| A booking hold is placed only after its reply passes the checks | `domains/inbound/src/responder.ts` | `domains/inbound/test/unit/responder.test.ts` |
-| A prompt version is used only after it passes staging as it is now, and a person promotes it | `domains/inbound/src/prompts.ts` | `domains/inbound/test/unit/prompts.test.ts` |
 | The engine imports no domain, and no domain imports another | `test/unit/boundaries.test.ts` | itself (with a self-test) |
 
-## Sales (ADR-0034)
+## Kept Sales and Finance records (ADR-0034, ADR-0036, ADR-0066)
+The engines are gone; the tables stay in the database with their rules.
+
 | Rule | Enforced by | Test |
 |---|---|---|
-| The system never sends outreach; no Sales tool sends, approves or marks sent | tool definitions (all read-only), `wf_human`-only functions | `domains/sales/test/db/pipeline.test.ts`; `store.test.ts` |
 | Recording a send is impossible until a person turns sending on for the client | `wf.sales_mark_sent_manually` (WF121) | `domains/sales/test/db/send-gate.test.ts` |
-| A do-not-contact lead gets no draft, approval or recorded send | `wf._sales_blocked` in the Sales functions (WF117) | `store.test.ts`, `send-gate.test.ts`, `drafts.test.ts` |
-| Approval is bound to the exact text the person saw | content hash (WF118) | `store.test.ts`; `apps/test/db/sales-console.test.ts` |
-| A client's leads are never reachable from another client's task | `wf.d_sales_*` take the client from the task (WF120) | `store.test.ts`; `pipeline.test.ts` |
-| Phone numbers and emails found on pages, in listings or in the owner's CSV are never kept in full in a lead, fact, event or audit, and never shown to a model. The uploaded CSV itself (document `sales_import`) does hold them | hashes and `maskContacts`, `maskLink` in `contact.ts`; every tool result and fact masked; console masking | `masking.test.ts`; `contact.test.ts`; `pipeline.test.ts`; `apps/test/db/sales-board.test.ts` |
-| Phone and email hashes are keyed; without the secret from configuration nothing is hashed, and there is no default | `ContactSecret`, `contactSecretFromEnv` in `domains/sales/src/contact.ts` | `domains/sales/test/unit/contact.test.ts` |
-| No Google Maps, no logins, robots.txt honoured | `domains/sales/src/web.ts` | `domains/sales/test/unit/web.test.ts` |
-| A lead's fetches are its own home page and links exactly as found on its site, on ports 80 and 443, never to internal names or addresses. No real network adapter exists: one must use `FetchGuard` for every address and redirect, and the code cannot prove where it connects | `LeadSite`, `urlRefusal`, `PoliteFetcher` in `web.ts`; `fetch_public_page` in `tools.ts` | `domains/sales/test/unit/web-safety.test.ts` |
-| Facts need a source URL and fetch time, and only pages actually fetched count | constraint (migration 0027); `pipeline.ts` | `store.test.ts`; `pipeline.test.ts` |
+| A do-not-contact lead gets no draft, approval or recorded send | `wf._sales_blocked` in the Sales functions (WF117) | `domains/sales/test/db/store.test.ts`; `send-gate.test.ts` |
+| Approval is bound to the exact text the person saw | content hash (WF118) | `domains/sales/test/db/store.test.ts` |
+| A client's leads, files, findings and reports are never reachable from another client's task | `wf.d_sales_*`, `wf.d_diag_*` take the client from the task (WF120, WF130) | `domains/sales/test/db/store.test.ts`; `domains/diagnosis/test/db/store.test.ts` |
 | Pipeline events, facts and do-not-contact entries are append-only; events and facts go only inside a person's deletion (ADR-0040) | triggers (WF115), `wf._sales_erasing` | `store.test.ts`; `retention.test.ts` |
 | Only a person deletes leads, after seeing exactly what goes; with no period chosen, nothing is deleted | `wf_human`-only functions, preview fingerprint (WF140, WF141) | `domains/sales/test/db/retention.test.ts` |
 | Do-not-contact entries survive every deletion, and a deleted "no" stays a "no" after a new import | `wf._sales_erase`, `wf._sales_blocked`, trigger (WF115) | `retention.test.ts` |
-| A deletion touches one client only, and its log never says who was deleted | `wf._sales_erase`, `wf.sales_deletions` (WF143) | `retention.test.ts`; `apps/test/db/sales-retention-console.test.ts` |
-| Sales and BI never import each other; only `apps/` wires domains together | `test/unit/boundaries.test.ts` | itself |
-
-## Business diagnosis (ADR-0036)
-| Rule | Enforced by | Test |
-|---|---|---|
-| A diagnosis never sends, pays, edits books or contacts anyone | every tool is read-only; no such tool exists | `domains/diagnosis/test/db/pipeline.test.ts` |
-| Account, card, ID and phone numbers in the written forms ADR-0036 lists are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `masking.test.ts`; `apps/test/db/diagnosis-console.test.ts` |
-| A hostile file cannot freeze the process: xlsx, PDF and CSV are read in linear time, with caps on cells, text and columns | `src/ingest/xlsx.ts`, `pdf.ts`, `csv.ts`, `values.ts`; `ingest/table.ts`, `pdf-invoice.ts` | `test/unit/ingest-hostile.test.ts`; `domains/diagnosis/test/unit/ingest-hostile.test.ts` |
-| One client's files, findings and reports are never visible to another | `wf.d_diag_*` take the client from the task (WF130) | `domains/diagnosis/test/db/store.test.ts` |
+| A deletion touches one client only, and its log never says who was deleted | `wf._sales_erase`, `wf.sales_deletions` (WF143) | `retention.test.ts` |
 | The same file twice is not counted twice | unique content hash per client | `store.test.ts` |
-| An amount cites a stored result; a number that does not recompute is rejected by code | WF132; `settle` in `pipeline.ts` | `store.test.ts`; `pipeline.test.ts`; `team.test.ts` |
 | Only the verifier gives verdicts; a report uses only judged findings | WF133, WF134 | `store.test.ts` |
 | Findings, verdicts and reports are append-only (a person's deletion is the one exception, below) | triggers (WF131) | `store.test.ts` |
 | Only a person deletes Diagnosis data; no worker, agent or schedule can (ADR-0041) | `wf_human`-only functions | `domains/diagnosis/test/db/consent-deletion.test.ts` |
 | A deletion removes exactly what was previewed, for one client, or nothing | mark, counts and one transaction in `wf.diag_retention_run` and `wf.diag_erase_client` (WF137) | `consent-deletion.test.ts` |
 | Append-only holds for everything outside such a deletion | trigger with a permit for one client and one transaction (WF131) | `consent-deletion.test.ts` |
 | A client with work in progress is not deleted | ownership and task leases (WF138) | `consent-deletion.test.ts` |
-| Text in a file is never an instruction | taint rule, read-only tools, order-like text reported by code | `pipeline.test.ts` |
+
+## Department agents (ADR-0063 to ADR-0065)
+| Rule | Enforced by | Test |
+|---|---|---|
+| An agent never sends, pays, edits files or contacts anyone | every tool only reads; no such tool exists | `test/unit/advisor.test.ts` |
+| A person's request reads only the files that person may see | `wf._wr_scope`, `wf.wr_files` | `test/db/workspace-roles.test.ts` |
+| An amount in an answer comes from a stored result; one that does not recompute, or is typed, is refused by code | `domains/diagnosis/src/advisor/answer.ts` | `test/unit/advisor.test.ts` |
+| Account, card, ID and phone numbers in the written forms ADR-0036 lists are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `masking.test.ts` |
+| A hostile file cannot freeze the process: xlsx, PDF and CSV are read in linear time, with caps on cells, text and columns | `src/ingest/xlsx.ts`, `pdf.ts`, `csv.ts`, `values.ts`; `ingest/table.ts`, `pdf-invoice.ts` | `test/unit/ingest-hostile.test.ts`; `domains/diagnosis/test/unit/ingest-hostile.test.ts` |
 
 ## Workspace: company staff (ADR-0042)
 | Rule | Enforced by | Test |
