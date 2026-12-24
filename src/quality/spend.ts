@@ -26,6 +26,9 @@ export type SpendStore = {
   spendReserve(call: SpendCall, as?: SpendRole): Promise<SpendReservation>;
   spendSettle(s: SpendSettlement, as?: SpendRole): Promise<void>;
   spendRelease(reservationId: string, as?: SpendRole): Promise<void>;
+  /** The call may have been billed and its usage is not known. A store that keeps such a
+      call at its worst case (ADR-0059) has this; without it the reservation is released. */
+  spendUnknown?(reservationId: string, as?: SpendRole): Promise<void>;
   /** Is this client's work stopped (ADR-0051)? The database store answers; stand-ins may leave it out. */
   stopped?(projectId: string): Promise<boolean>;
 };
@@ -34,6 +37,8 @@ export type SpendHold = {
   ok: true;
   settle(u: { model: string; usage: Usage; costUsd: number; turn: number }): Promise<void>;
   release(): Promise<void>;
+  /** As release, for a call whose usage cannot be known. */
+  unknown?(): Promise<void>;
 };
 export type SpendMeter = { reserve(call: { model: string; worstUsd: number; ttlSeconds: number }): Promise<SpendHold | { ok: false; detail: string; stopped?: true }> };
 
@@ -75,6 +80,10 @@ export function spendMeter(store: SpendStore, who: {
         release: async () => {
           if (who.killed?.()) return;
           await store.spendRelease(id, as);
+        },
+        unknown: async () => {
+          if (who.killed?.()) return;
+          await (store.spendUnknown ? store.spendUnknown(id, as) : store.spendRelease(id, as));
         },
       };
     },

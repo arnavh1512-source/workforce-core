@@ -1,7 +1,7 @@
 import type { HoneytokenGuard } from "../core/honeytokens.ts";
 import { WorkforceError } from "../core/errors.ts";
 import { readStopped } from "../core/stop.ts";
-import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type Effort, type GenerateRequest, type ModelProvider, type StopReason, type ToolCallPart, type ToolSpec } from "../providers/types.ts";
+import { ProviderError, type AssistantPart, type ChatMessage, type ContentPart, type Effort, type GenerateRequest, type ModelProvider, type StopReason, type ToolCallPart, type ToolSpec, type ProviderErrorKind } from "../providers/types.ts";
 import type { PriceTable } from "../providers/pricing.ts";
 import type { SpendHold, SpendMeter } from "../quality/spend.ts";
 import type { ToolSession } from "../tools/gateway.ts";
@@ -12,6 +12,9 @@ import { decideOnInvalidOutput, reaskMessage } from "./output-policy.ts";
 import { validateAgainst } from "./schema.ts";
 
 /** Everything needed to resume a run; written at every checkpoint. */
+/** The provider turned the request down before doing any work. */
+const UNBILLED: ReadonlySet<ProviderErrorKind> = new Set(["rate_limit", "overloaded", "auth", "invalid_request", "billing"]);
+
 export type RuntimeState = {
   messages: ChatMessage[];
   turns: number;
@@ -342,13 +345,18 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
     const release = async () => {
       await hold?.release().catch(() => {});
     };
+    /** A call that may have been billed, with no usage to show for it (ADR-0059). */
+    const unknown = async () => {
+      await (hold?.unknown ? hold.unknown() : hold?.release())?.catch(() => {});
+    };
     let response;
     try {
       response = await opts.provider.generate(request, { signal });
     } catch (err) {
-      await release();
-      if (signal.aborted) return finish(aborted());
       const pe = err instanceof ProviderError ? err : new ProviderError("unknown", (err as Error).message, { cause: err });
+      // Only an explicit refusal says that nothing was billed.
+      await (UNBILLED.has(pe.kind) && !signal.aborted ? release() : unknown());
+      if (signal.aborted) return finish(aborted());
       if (!pe.retryable) return finish({ status: "failed", reason: "provider_error", detail: `${pe.kind}: ${pe.message}`, retryable: false });
       state.providerAttempts++;
       if (state.providerAttempts >= policy.maxProviderAttempts) {
@@ -388,7 +396,7 @@ export async function runAgent(opts: RunOptions): Promise<RunResult> {
       await hold?.settle({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
       await opts.onUsage?.({ model: response.model, usage: { ...response.usage }, costUsd: callCost, turn: state.turns });
     } else {
-      await release();
+      await unknown();
       const { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = response.usage;
       try {
         await opts.onUnpricedUsage?.({

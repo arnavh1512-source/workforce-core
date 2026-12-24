@@ -248,6 +248,11 @@ describe("every signed-in page and action, against other companies and other peo
     ai_key_set: { path: "/ai-key/set", adminOnly: true },
     ai_key_remove: { path: "/ai-key/remove", adminOnly: true },
     ai_key_test: { path: "/ai-key/test", adminOnly: true },
+    // The AI money page (ADR-0059); who sees what is tried in workspace-money-http.test.ts.
+    "GET ^/ai-money$": { path: "/ai-money" },
+    "GET money excel": { path: "/ai-money/excel" },
+    money_set: { path: "/ai-money/set", fields: [["what", "limit"], ["amount", "5"]], adminOnly: true },
+    money_undo: { path: "/ai-money/undo", fields: [["what", "limit"]], adminOnly: true },
     "GET sales leads": { path: "/sales-leads", adminOnly: true },
     lead_act: { path: `/sales-leads/${NONE}/remove`, fields: [["reason", "r"]], adminOnly: true },
     "GET agent setup": { path: "/d/finance/agent" },

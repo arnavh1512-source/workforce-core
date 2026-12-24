@@ -181,6 +181,12 @@ const SIGNED: Record<string, Signed> = {
   ws_sales_leads: { args: () => [], adminOnly: true },
   ws_sales_lead_dnc: { args: () => [noLead, "why"], adminOnly: true, cross: () => [noLead, "why"] },
   ws_sales_lead_remove: { args: () => [noLead, "why"], adminOnly: true, cross: () => [noLead, "why"] },
+  // 0051: the AI money page; its own rules are in workspace-money.test.ts.
+  ws_money: { args: () => [null] },
+  ws_money_result: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_money_estimate: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_money_set: { args: () => ["limit", 1000000, null], adminOnly: true },
+  ws_money_undo: { args: () => ["limit"], adminOnly: true },
 };
 /** A lead id that is not the asker's: "not found", like one that is not there. */
 const noLead = "00000000-0000-4000-8000-000000000000";
@@ -192,7 +198,7 @@ const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.a
 const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept",
   "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing", "ws_spend_cap_enforced"];
-const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals", "ws_owner_ai_keys",
+const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals", "ws_owner_ai_keys", "ws_owner_ai_money",
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
   "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
   "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",

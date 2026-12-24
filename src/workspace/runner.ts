@@ -5,7 +5,7 @@ import { isStoppedError } from "../core/stop.ts";
 import type { ValidatedPlan } from "../orchestrator/plan.ts";
 import { AnthropicProvider } from "../providers/anthropic.ts";
 import { ProviderError, type ModelProvider } from "../providers/types.ts";
-import type { SpendStore } from "../quality/spend.ts";
+import type { SpendCall, SpendStore } from "../quality/spend.ts";
 import { Queue, type Claim } from "../queue/queue.ts";
 import { FakeAgentProvider, type FakeBehavior } from "../testing/fake-agents.ts";
 import { AuditSink } from "../tools/audit-sink.ts";
@@ -145,10 +145,48 @@ export class Runner {
     return r.rows[0]!.v as T;
   }
 
+  /**
+   * The queue as one job uses it: every record says which job it is for, so the money page
+   * can (ADR-0059). The stand-in is no AI and nobody is billed for it: recorded at no cost.
+   * A real call is noted until it is settled, so that a lost one is still counted.
+   */
+  private meteredQueue(job: Job, real: boolean): Queue & SpendStore {
+    const q = this.queue;
+    const open = new Map<string, SpendCall>();
+    const mark = (mode: "r" | "t" | "u", id: string, rest: string) => `wsjob:${job.job}:${mode}:${id}:${rest}`;
+    const metered: Required<Omit<SpendStore, "stopped">> = {
+      spendReserve: async (c, as) => {
+        const r = await q.spendReserve(c, as);
+        if (real && r.allowed && r.id) {
+          open.set(r.id, c);
+          await this.call("wr_call_open", job.job, job.fence, r.id, c.agent, c.model, c.worstUsd.toFixed(8));
+        }
+        return r;
+      },
+      spendSettle: (s, as) => q.spendSettle({ ...s, costUsd: real ? s.costUsd : 0, correlationId: mark(real ? "r" : "t", s.reservationId, s.correlationId) }, as),
+      spendRelease: async (id, as) => {
+        await q.spendRelease(id, as);
+        if (open.delete(id)) await this.call("wr_call_close", id);
+      },
+      spendUnknown: async (id, as) => {
+        const c = open.get(id);
+        if (!c) return q.spendRelease(id, as);
+        await q.spendSettle({
+          reservationId: id, projectId: c.projectId, objectiveId: null, taskId: null, fenceToken: null, agent: c.agent, model: c.model,
+          usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsd: c.worstUsd, correlationId: mark("u", id, "unknown"),
+        }, as);
+        open.delete(id);
+      },
+    };
+    return Object.assign(Object.create(q) as Queue, metered);
+  }
+
   /** Runs everything that can run now. Returns how many jobs ended (done or failed). */
   async runOnce(): Promise<number> {
     const real = this.o.realAi === true;
     if (real && !(await this.call<boolean>("ws_spend_cap_enforced"))) throw new Error("real AI is switched on but the monthly spending cap does not enforce");
+    // Calls a dead runner left open are counted now, at their worst.
+    await this.call("wr_calls_lost");
     const running = new Set<Promise<void>>();
     const released = new Set<string>();
     let ended = 0;
@@ -243,14 +281,14 @@ export class Runner {
       if (!job.made || job.kind === "sales") {
         const adapter = this.o.adapters[job.kind];
         if (!adapter) throw new Error(`no adapter for ${job.kind}`);
-        // The stand-in is no AI and nobody is billed for it: its calls are recorded, at no cost, whichever way a pipeline records them.
-        const queue: Queue = real ? this.queue : Object.assign(Object.create(this.queue) as Queue, { spendSettle: (s: Parameters<Queue["spendSettle"]>[0], as?: Parameters<Queue["spendSettle"]>[1]) => this.queue.spendSettle({ ...s, costUsd: 0 }, as) });
+        const queue = this.meteredQueue(job, real !== null);
         result = await adapter({
           job, company: job.company, pool: this.o.pool, queue,
           spend: {
             spendReserve: (c, as) => queue.spendReserve(c, as),
             spendSettle: (s, as) => queue.spendSettle(s, as),
             spendRelease: (id, as) => queue.spendRelease(id, as),
+            spendUnknown: (id, as) => queue.spendUnknown!(id, as),
             stopped: async (p) => lost || (await queue.stopped(p)),
           },
           audit: new AuditSink(queue, () => say("could not write the audit log")),
@@ -292,6 +330,12 @@ export class Runner {
         return "released";
       }
       this.o.crash?.("finish");
+      // The month's limit: the job waits for a higher one or a new month, unless it alone is too big (ADR-0059).
+      if (result.status === "failed" && result.reason === "spend_cap" && (await this.call<boolean>("wr_cap_wait", job.job, job.fence))) {
+        for (const id of objectives) await dropObjective(this.queue, id);
+        say("waits: the monthly limit is reached");
+        return "released";
+      }
       if (result.status === "failed") {
         await this.call("wr_fail", job.job, job.fence, result.reason);
         for (const id of objectives) await dropObjective(this.queue, id);

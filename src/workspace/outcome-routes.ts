@@ -16,6 +16,9 @@ export type OutcomeSite = {
   store: WorkspaceStore;
   /** Without it (no master key) results can be downloaded but not put into the files. */
   files: WorkspaceFiles | null;
+  /** The money lines (ADR-0059): before asking, and on a result. */
+  before(session: string, department: string): Promise<Safe>;
+  after(session: string, result: string): Promise<Safe>;
   on(method: "GET" | "POST", path: RegExp, handler: (c: OutcomeCtx) => Promise<void>): void;
   show(c: OutcomeCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
@@ -83,7 +86,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   const R = `/outcome/results/(${UUID})`;
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
-    await site.show(c, toDocument(r).title, view.resultPage(c.me, r, !!site.files, notice), status);
+    await site.show(c, toDocument(r).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id)), status);
   };
   on("GET", R, (c) => open(c));
   on("GET", `${R}/evidence/(\\d{1,4})`, async (c) => {
@@ -139,7 +142,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
     const slug = c.params[0]!;
     const department = await store.department(c.session, slug);
     const [page, regular] = [await store.outcome(c.session, { department: slug }), await store.schedules(c.session)];
-    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug)));
+    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), undefined, await site.before(c.session, slug)));
   };
   on("GET", `/d/(${SLUG})/ask`, askPage);
   on("POST", `/d/(${SLUG})/ask`, async (c) => {

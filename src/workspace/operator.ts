@@ -52,12 +52,15 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
   // Set or not, working or not: never the key or any part of it.
   const keys = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_keys() AS v`)).rows[0].v as Record<string, string>);
   const aiKey = keys[id] === undefined ? "not set" : keys[id] === "working" ? "set, working" : keys[id] === "not_working" ? "set, not working" : "set, not tested";
+  // The limit, how much of it is used, and nothing else: never a job or an amount spent (ADR-0059).
+  const money = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_money() AS v`)).rows[0].v as Record<string, { capMicro: number; percent: number }>);
+  const limit = money[id] ? `, monthly limit $${(money[id].capMicro / 1_000_000).toFixed(2)}, ${money[id].percent}% used this month` : "";
   const admins = x.invitedAdmins.map((a) => [a.name, a.email, a.status, a.status === "invited"
     ? html`<form class="inline" method="post" action="/companies/${x.id}/cancel-invite">${csrfField(c.csrf)}<input type="hidden" name="email" value="${a.email}"><button>Cancel invite</button></form>`
     : "-"]);
   c.page(`Company: ${x.name}`, html`${notice ?? ""}
     <p>Company id <code>${x.id}</code> · ${x.disabled ? "DISABLED: nobody can sign in" : "open"} · ${x.departments} departments · ${x.admins} active admin(s), ${x.active} active, ${x.invited} invited, ${x.switchedOff} disabled.</p>
-    <p>Their AI key: ${aiKey}.</p>
+    <p>Their AI key: ${aiKey}${limit}.</p>
     ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p>You see of its work only whether it ran, failed or waits.</p>`}
     <h2>Work carried to Outcome</h2>${table(["Made by", "Waiting", "Arrived", "Sent back as incomplete"], work.map((w) => [MAKERS[w.maker] ?? w.maker, w.waiting, w.arrived, w.sentBack]))}
     <h2>Admins you invited</h2>${table(["Name", "Email", "State", "Undo"], admins)}

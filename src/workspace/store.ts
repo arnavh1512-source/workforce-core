@@ -56,6 +56,21 @@ export type HelpThreadView = {
   messages: Array<{ id: number; author: "person" | "owner"; text: string | null; at: string; read: boolean }>;
 };
 
+/** The AI money page (ADR-0059). Money is whole millionths of a dollar; the rupee rate is paise for one dollar. */
+export type MoneyJob = {
+  job: string; at: string; department: string; departmentName: string; micro: number; test: boolean; unknown: boolean; models: string[];
+  state: "waiting" | "working" | "done" | "failed"; hidden: boolean; regular: boolean; question: string | null;
+  results: Array<{ id: string; title: string; agent: string; level: string }>;
+};
+export type Money = {
+  month: string; months: string[]; rate: { paise: number; day: string } | null;
+  total: { monthMicro: number; allMicro: number; since: string | null; testJobs: number; unmatchedMicro: number } | null;
+  limit: { capMicro: number; ceilingMicro: number; ownMicro: number | null; usedMicro: number; waiting: boolean; enforced: boolean } | null;
+  credit: { how: "credit_loaded" | "credit_left"; amountMicro: number; day: string | null; at: string; usedMicro: number; leftMicro: number } | null;
+  departments: Array<{ department: string; name: string; micro: number; jobs: number }>;
+  jobs: MoneyJob[];
+};
+export type MoneyCost = { micro: number; test: boolean; unknown: boolean; shared: number };
 export class WorkspaceStore {
   private readonly pool: Pool;
   constructor(pool: Pool) {
@@ -134,6 +149,12 @@ export class WorkspaceStore {
   salesLeadDnc = (session: string, lead: string, reason: string) => this.call<void>("ws_sales_lead_dnc", tokenHash(session), lead, reason);
   salesLeadRemove = (session: string, lead: string, reason: string) => this.call<void>("ws_sales_lead_remove", tokenHash(session), lead, reason);
   spendCapEnforced = () => this.call<boolean>("ws_spend_cap_enforced");
+
+  money = (session: string, month: string | null = null) => this.call<Money>("ws_money", tokenHash(session), month ? `${month}-01` : null);
+  moneyResult = (session: string, result: string) => this.call<MoneyCost | null>("ws_money_result", tokenHash(session), result);
+  moneyEstimate = (session: string, department: string) => this.call<{ jobs: number; averageMicro: number | null }>("ws_money_estimate", tokenHash(session), department);
+  moneySet = (session: string, what: string, amount: number | null, day: string | null) => this.call<void>("ws_money_set", tokenHash(session), what, amount, day);
+  moneyUndo = (session: string, what: string) => this.call<void>("ws_money_undo", tokenHash(session), what);
 
   passkeyLeave = (session: string) => this.call<void>("ws_passkey_leave", tokenHash(session));
   passkeysOff = (session: string) => this.call<void>("ws_passkeys_off", tokenHash(session));
