@@ -93,6 +93,19 @@ export type Tour = {
   practice: Array<{ department: string; mine: boolean }>;
 };
 
+/** What a person said one result was worth, as wf._wo_json gives it (ADR-0071). Money is whole paise. */
+export type WorthSaid = { id: string; result: string; minutes: number; moneyPaise: number | null; moneyKind: "saved" | "earned" | null; how: string | null; by: string; at: string; confirmed: boolean };
+export type WorthOf = { ask: boolean; said: (WorthSaid & { mine: boolean }) | null };
+export type WorthMonth = { month: string; answers: number; said: number; minutes: number; savedPaise: number; earnedPaise: number };
+export type WorthItem = WorthSaid & { title: string; department: string; departmentName: string; month: string };
+export type Worth = {
+  months: WorthMonth[];
+  items: WorthItem[];
+  /** Both null for anyone but a company admin. `by` and `at` are missing when nothing was ever chosen. */
+  costs: { ai: Array<{ month: string; micro: number }>; monthlyPaise: number | null } | null;
+  sharing: { totals: boolean; mayName: boolean; quote: string | null; by?: string; at?: string } | null;
+};
+
 export class WorkspaceStore {
   private readonly pool: Pool;
   constructor(pool: Pool) {
@@ -185,6 +198,16 @@ export class WorkspaceStore {
   moneyEstimate = (session: string, department: string) => this.call<{ jobs: number; averageMicro: number | null }>("ws_money_estimate", tokenHash(session), department);
   moneySet = (session: string, what: string, amount: number | null, day: string | null) => this.call<void>("ws_money_set", tokenHash(session), what, amount, day);
   moneyUndo = (session: string, what: string) => this.call<void>("ws_money_undo", tokenHash(session), what);
+
+  // ---- what the work was worth (ADR-0071). Only what people said. ----
+  worthOf = (session: string, result: string) => this.call<WorthOf>("ws_worth_of", tokenHash(session), result);
+  worthSet = (session: string, result: string, minutes: number, paise: number | null, kind: "saved" | "earned" | null, how: string | null) =>
+    this.call<string>("ws_worth_set", tokenHash(session), result, minutes, paise, kind, how);
+  worthRemove = (session: string, result: string) => this.call<void>("ws_worth_remove", tokenHash(session), result);
+  worthConfirm = (session: string, worth: string, yes: boolean) => this.call<void>("ws_worth_confirm", tokenHash(session), worth, yes);
+  worth = (session: string) => this.call<Worth>("ws_worth", tokenHash(session));
+  /** The sentence is masked before it gets here. */
+  worthShare = (session: string, totals: boolean, mayName: boolean, quote: string | null) => this.call<void>("ws_worth_share", tokenHash(session), totals, mayName, quote);
 
   passkeyLeave = (session: string) => this.call<void>("ws_passkey_leave", tokenHash(session));
   passkeysOff = (session: string) => this.call<void>("ws_passkeys_off", tokenHash(session));

@@ -188,6 +188,18 @@ describe("a prepared change", () => {
     expect(await pgCode(yes(b.boss, b.change))).not.toBe("no-error");
   });
 
+  it("loses its reason, or goes, when the answer it came with is deleted for good", async () => {
+    const wipe = (result: string) => w.rows(`SELECT wf._rs_wipe(e.company, e.maker, e.ref) FROM wf.ws_errands e JOIN wf.ws_results x ON x.errand_id = e.id WHERE x.id = $1`, [result]);
+    const a = await world("chg-p"), b = await world("chg-q");
+    price = "100";
+    await yes(a.boss, a.change);
+    await make();
+    await wipe(a.result);
+    await wipe(b.result);
+    expect(await w.rows(`SELECT state, why, target FROM wf.ws_tool_changes WHERE id = $1`, [a.change])).toEqual([{ state: "done", why: "", target: { product: "Shirt" } }]);
+    expect(await state(b.change)).toBeUndefined();
+  });
+
   it("is too old after a week", async () => {
     const a = await world("chg-l");
     await w.rows(`UPDATE wf.ws_tool_changes SET prepared_at = prepared_at - interval '8 days' WHERE id = $1`, [a.change]);

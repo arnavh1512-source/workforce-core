@@ -39,7 +39,7 @@ const notices = async (w: Who) => ((await m("ws_my_notices", w)) as Array<{ kind
 const count = async (table: string) => Number((await rows(`SELECT count(*) AS n FROM wf.${table}`))[0].n);
 /** Empties the Outcome tables between groups of tests. */
 async function clear() {
-  await db.pool.query(`TRUNCATE wf.ws_asks, wf.ws_schedules, wf.ws_result_lessons, wf.ws_result_changes, wf.ws_receipts, wf.ws_results, wf.ws_errands, wf.ws_frontdesk_reports;
+  await db.pool.query(`TRUNCATE wf.ws_worth, wf.ws_asks, wf.ws_schedules, wf.ws_result_lessons, wf.ws_result_changes, wf.ws_receipts, wf.ws_results, wf.ws_errands, wf.ws_frontdesk_reports;
     UPDATE wf.ws_notices SET dismissed_at = now() WHERE dismissed_at IS NULL`);
 }
 const stopOff = () => db.pool.query(`ALTER TABLE wf.stops DISABLE TRIGGER USER; UPDATE wf.stops SET ended_at = now(), ended_by = 'test' WHERE ended_at IS NULL; ALTER TABLE wf.stops ENABLE TRIGGER USER`);
@@ -347,7 +347,7 @@ describe("who sees what", () => {
       }
     }
     const callable = async (role: string) => (await rows(`SELECT proname FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND has_function_privilege($1, oid, 'EXECUTE') ORDER BY 1`, [role])).map((r) => r.proname);
-    expect(await callable("wf_carrier")).toEqual(["wc_check", "wc_claim", "wc_deliver", "wc_return", "wc_schedules"]);
+    expect(await callable("wf_carrier")).toEqual(["wc_check", "wc_claim", "wc_deliver", "wc_return", "wc_schedules", "wc_worth_ask"]);
     expect((await callable("wf_human")).filter((f) => /^_rs_|^wc_|^ws_result|^ws_outcome/.test(f))).toEqual([]);
     expect(await asRole(db.pool, "wf_member", (c) => code(c.query(`SELECT wf._rs_hand('acme', 'ask', 'x', 'hr')`)))).toBe("42501");
     expect(await asRole(db.pool, "wf_member", (c) => code(c.query(`SELECT wf.frontdesk_hand('acme', '2026-01-01', '{}')`)))).toBe("42501");

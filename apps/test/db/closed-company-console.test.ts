@@ -105,7 +105,7 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/bench"];
+const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
 
 // Sign-in and its files hold nothing of a company; a request and a help message are written to the owner;
 // no practice run can exist for a closed company (starting one is refused); an AI trial run is read from the

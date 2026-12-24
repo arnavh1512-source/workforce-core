@@ -21,6 +21,7 @@ export function feedbackPage(me: Me, mine: MyFeedback[], company: CompanyFeedbac
         ${f.inReview ? html`<p>It is part of a review. Withdrawing still removes it from what ${ownerName()} sees.</p>` : ""}
         ${post(`/feedback/${f.id}/withdraw`, html`<button>Withdraw</button>`)}`}</div>`;
   return html`${notice ?? ""}<p class="warn">What you send here is shared with ${ownerWhoRuns()}. They get the text, the rating, the topic, your company's name and the date. Not your name or department. Do not write names or private details: numbers and email addresses are hidden, names cannot be removed for certain.</p>
+    <p>To say what an answer saved you, see <a href="/worth">What it was worth</a>.</p>
     <form method="post" action="/feedback/preview">${csrfField(me.csrf)}
       <fieldset><legend>Rating (1 bad, 5 very good)</legend>${[1, 2, 3, 4, 5].map((n) => html`<label><input type="radio" name="rating" value="${n}" required> ${n}</label>`)}</fieldset>
       <label>About <select name="topic">${Object.entries(TOPICS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></label>

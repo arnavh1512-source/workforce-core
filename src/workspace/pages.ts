@@ -36,7 +36,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
     html`<li${cls ? html` class="${cls}"` : ""}><a href="${href}"${current(rail.path, href)}>${inner}${extra}</a></li>`;
   const item = (href: string, ico: Safe, label: string, extra: Safe | "" = "") => link(href, html`${ico}<span class="label">${label}</span>`, extra);
   const mine = inTownOrder(me.departments);
-  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/ai-money", "AI money"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
+  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
   const open = account.some(([href]) => here(rail.path, href));
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
@@ -50,7 +50,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.kind === "worth_ask" ? html` <a href="/worth">Tell us</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
   const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
@@ -222,6 +222,7 @@ const what = (): Record<string, string> => ({
   ai_money_credit: "Entered the AI credit", ai_money_rate: "Entered the rupee rate", ai_money_limit: "Set the monthly AI limit", ai_money_undone: "Undid an AI money entry",
   tool_connected: "Connected a tool", tool_replaced: "Replaced a tool's key", tool_disconnected: "Disconnected a tool",
   tool_changes_allowed: "Allowed changes in a tool", tool_changes_forbidden: "Set a tool back to only reading", tool_change_approved: "Said yes to a change in a tool", tool_change_declined: "Said no to a change in a tool", tool_change_undone: "Asked to undo a change in a tool",
+  worth_shared: "Changed what is shared about the worth",
   lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
@@ -254,6 +255,13 @@ function words(s: State | null, names: Map<string, string>): string {
   return out.join("; ") || "-";
 }
 
+/** For "worth_shared" the record holds only yes or no for each thing. */
+function sharedWords(s: unknown): string {
+  const v = s as { totals?: boolean; name?: boolean; quote?: boolean } | null;
+  if (!v) return "-";
+  return v.totals ? ["totals shared", v.name ? "may name the company" : "", v.quote ? "with a sentence" : ""].filter(Boolean).join("; ") : "nothing shared";
+}
+
 export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
   const names = new Map(me.departments.map((d) => [d.slug, d.name]));
   const rows = changes.map((c) => [
@@ -265,7 +273,7 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
       : `${what()[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
     c.target ?? me.companyName,
     c.action === "invited" ? "-" : words(c.before, names), // before an invite there was no person
-    words(c.after, names),
+    c.action === "worth_shared" ? sharedWords(c.after) : words(c.after, names),
     c.undoable
       ? html`<form class="inline" method="post" action="/changes/${c.id}/undo">${csrfField(me.csrf)}<button>Undo</button></form>`
       : c.undoneBy ? `Undone by change ${c.undoneBy}` : "No undo",

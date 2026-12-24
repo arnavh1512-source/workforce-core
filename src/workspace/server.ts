@@ -14,6 +14,7 @@ import { runnerRoutes } from "./runner-routes.ts";
 import { toolRoutes } from "./tool-routes.ts";
 import type { Tool } from "../connectors/types.ts";
 import { moneyRoutes } from "./money-routes.ts";
+import { worthRoutes } from "./worth-routes.ts";
 import { afterLine, beforeLine } from "./money-pages.ts";
 import { guidePage } from "./guide-pages.ts";
 import { tourRoutes } from "./tour-routes.ts";
@@ -213,6 +214,12 @@ export class WorkspaceServer {
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
       bytes: (res, headers, data) => this.bytes(res, headers, data),
+    });
+    worthRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
     });
     feedbackRoutes({
       store: this.store,

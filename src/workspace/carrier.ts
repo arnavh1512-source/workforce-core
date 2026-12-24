@@ -53,3 +53,8 @@ export async function carryOnce(pool: Pool, o: CarrierOptions = {}): Promise<Car
 export async function makeRegular(pool: Pool, now: Date | null = null): Promise<number> {
   return (await pool.query(`SELECT wf.wc_schedules($1) AS v`, [now])).rows[0]!.v as number;
 }
+
+/** Once a month the admins of a company with real work are asked what it was worth (ADR-0071). Returns how many companies. */
+export async function askWorth(pool: Pool, now: Date | null = null): Promise<number> {
+  return (await pool.query(`SELECT wf.wc_worth_ask($1) AS v`, [now])).rows[0]!.v as number;
+}

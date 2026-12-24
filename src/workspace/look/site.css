@@ -191,6 +191,8 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: .75re
 .decide { margin-top: 1.5rem; padding: 1rem 1.25rem; border-radius: var(--r-s); background: var(--well); }
 .decide h2 { margin-bottom: .5rem; }
 .decide .row { align-items: flex-start; }
+.worth { margin-top: 1rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: var(--r-s); }
+.worth h2 { margin-bottom: .5rem; }
 .decide .fold { margin: 0; }
 .decide .fold > summary { min-height: 44px; padding-block: .25rem; }
 .decide .fold > summary > .chev { margin-left: .25rem; }

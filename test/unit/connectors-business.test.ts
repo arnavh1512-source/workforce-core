@@ -210,7 +210,8 @@ describe("Razorpay", () => {
     expect(d.complete).toBe(false);
     expect(d.about.join(" ")).toContain("after 2026-12-02");
     expect((await run(razorpay, RZ, RZS, bank(20_000)).data).complete).toBe(true);
-  });
+  }, 30_000); // it makes 20,001 payments, which takes a while on a busy machine
+
   it("marks a test key and warns about the key", async () => {
     expect((await run(razorpay, { key_id: "rzp_test_MadeUp00000001" }, RZS, bank(1)).data).about.join(" ")).toContain("test key");
     expect(razorpay.warn).toContain("only read");

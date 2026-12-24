@@ -1,9 +1,10 @@
 import { helpFeed, type HelpBox } from "../help/owner.ts";
 import type { Overview } from "../maker/owner.ts";
 import type { Dashboard } from "./owner.ts";
+import type { WorthFeed } from "./worth.ts";
 
 /** The owner dashboard's data (docs/owner-dashboard.md). Change the version when a field changes its meaning. */
-export function feed(d: Dashboard, csrf: string, maker: Overview | null = null, help: HelpBox | null = null) {
+export function feed(d: Dashboard, csrf: string, maker: Overview | null = null, help: HelpBox | null = null, worth: WorthFeed | null = null) {
   const sum = (k: "receivedPaise" | "refundedPaise" | "netPaise") => d.received.reduce((n, x) => n + x[k], 0);
   const lessons = d.lessons;
   const quotes = new Set((maker?.requests ?? []).flatMap((r) => r.quotes.map((q) => q.reference)));
@@ -40,5 +41,7 @@ export function feed(d: Dashboard, csrf: string, maker: Overview | null = null, 
     events: (maker?.events ?? []).map((e) => ({ id: e.id, type: e.type, company: e.company, request: e.request, at: e.at })),
     // The Help Agent (ADR-0053). Added to version 1; nothing above changed its meaning.
     help: help ? helpFeed(help) : null,
+    // What companies share of what it was worth (ADR-0071). Added to version 1; nothing above changed its meaning.
+    worth,
   };
 }

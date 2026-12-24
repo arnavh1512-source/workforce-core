@@ -21,5 +21,7 @@ export function propose(topic: string, kind: string): Proposal {
     const agent = AGENT_NAMES[topic as Topic]!;
     return { needsAppChange: false, agent: topic, teach, measure, summary: `Training for ${agent}: ${teach}` };
   }
+  // "Answers" is about an agent, but not about one that can be named from here.
+  if (topic === "answers" && teach) return { needsAppChange: true, agent: null, teach: null, measure, summary: "Feedback does not say which agent answered: read the examples, then change that agent or the app." };
   return { needsAppChange: true, agent: null, teach: null, measure, summary: "Not something training can fix: needs a change to the app." };
 }

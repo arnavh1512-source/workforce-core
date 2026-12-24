@@ -74,6 +74,6 @@ export async function runnerWorld() {
     await admin.end();
     await rm(dir, { recursive: true, force: true });
   };
-  return { db, pool, api, store, files, runner, lines, masterKeyFile, login, company, session, confirm, setKey, finance, ask, line, carry, results, rows, fixture, close, fakePassword };
+  return { db, pool, carrier, api, store, files, runner, lines, masterKeyFile, login, company, session, confirm, setKey, finance, ask, line, carry, results, rows, fixture, close, fakePassword };
 }
 export type RunnerWorld = Awaited<ReturnType<typeof runnerWorld>>;

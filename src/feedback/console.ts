@@ -4,13 +4,15 @@ import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts"
 import { overview } from "../maker/owner.ts";
 import { helpBox, sweepHelp } from "../help/owner.ts";
 import { feed } from "./feed.ts";
-import { checkFeedback, dashboard, decide, makeReview, setPlan, undoDecision, undoPlan, type Dashboard, type Improvement } from "./owner.ts";
+import { checkFeedback, dashboard, decide, makeReview, ownerWorth, setPlan, undoDecision, undoPlan, type Dashboard, type Improvement, type SharingCompany } from "./owner.ts";
 import { KINDS, TOPICS, type Kind, type Topic } from "./topics.ts";
+import { combinedSentence, count, inr, monthsOfUse, monthsText, NOTE, offer, timeText, today, totals, worthCsv, worthFeed, type Sums } from "./worth.ts";
 
 /**
  * The owner's pages in the operator console (ADR-0049), registered as ADR-0033
  * describes: the final review and its decisions, plans and payments, and the
- * JSON feed for the owner's dashboard. Plain pages; the design comes later.
+ * JSON feed for the owner's dashboard. Also "Proof": what companies share of
+ * what it was worth (ADR-0071). Plain pages; the design comes later.
  */
 const WHY: Record<string, [number, string]> = {
   WF151: [404, "Not found."],
@@ -95,6 +97,34 @@ async function paymentsPage(pool: Pool, c: PageContext, notice?: Safe, status = 
       x.undoneBy ? `Undone by change ${x.undoneBy}` : html`<form class="inline" method="post" action="/owner/plan-changes/${x.id}/undo">${csrfField(c.csrf)}<button>Undo</button></form>`]))}`, status);
 }
 
+const copyBox = (text: string) => html`<textarea readonly rows="3" cols="90" aria-label="Sentence to copy">${text}</textarea><p class="empty">${NOTE}</p>`;
+const figures = (s: Sums) => [s.answers, s.said, timeText(s.minutes), inr(s.savedPaise), inr(s.earnedPaise)];
+const FIGURES = ["Answers", "Answers somebody said something about", "Time saved", "Money saved", "Money brought in"];
+
+function proof(x: SharingCompany, on: string): Safe {
+  const o = offer(x, on);
+  return html`<h2>${untrusted(x.name)}</h2>
+    <p>${x.since ? `Using it since ${x.since}: ${monthsText(monthsOfUse(x.since, on))}.` : "No finished work yet."}</p>
+    ${table(["Month", ...FIGURES], x.months.map((m) => [m.month, ...figures(m)]))}
+    ${o.usable ? copyBox(o.text) : html`<p class="empty">${o.text}</p>`}
+    <p>${x.mayName ? "You may name this company." : html`<strong class="warn">Do not name them.</strong>`}</p>
+    ${x.quote ? html`<p>Their own words, not yours:</p><blockquote>${untrusted(x.quote)}</blockquote>${x.mayName ? "" : html`<p class="empty">Check that these words do not say who they are before you use them.</p>`}` : ""}`;
+}
+
+/** Reading only, so nothing is audited. */
+async function proofPage(pool: Pool, c: PageContext): Promise<void> {
+  const w = await ownerWorth(pool), on = today(), several = combinedSentence(w);
+  const others = html`<p>${count(w.notShared, "company does", "companies do")} not share.</p>`;
+  if (!w.companies.length) return c.page("Proof", html`<p class="empty">No company shares its numbers yet. They decide that themselves, on their page What it was worth.</p>${others}`);
+  c.page("Proof", html`<p>What companies say it was worth to them. Only those that share are here.</p>
+    <h2>All companies that share</h2>
+    ${table(["Companies", ...FIGURES], [[w.companies.length, ...figures(totals(w))]])}
+    ${others}
+    ${several ? html`<h3>For several companies together</h3>${copyBox(several)}` : ""}
+    <p><a href="/owner/worth.csv">Take the list with you</a></p>
+    ${w.companies.map((x) => proof(x, on))}`);
+}
+
 export function ownerPages(pool: Pool): DomainPages {
   /** One change; a refusal from the database is shown on `back`, not as an error. */
   const post = (path: string, back: typeof reviewPage, to: string, action: string, work: (c: PageContext, f: Map<string, string[]>) => Promise<unknown>): DomainRoute => ({
@@ -117,12 +147,14 @@ export function ownerPages(pool: Pool): DomainPages {
   });
   return {
     domain: "owner",
-    nav: [["/owner", "Feedback"]],
+    nav: [["/owner", "Feedback"], ["/owner/worth", "Proof"]],
     needsMe: async () => [{ label: "New feedback", count: (await dashboard(pool)).feedback.filter((x) => !x.check).length, href: "/owner" }],
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },
-      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => { await sweepHelp(pool, c.operator); c.json(feed(await dashboard(pool), c.csrf, await overview(pool), await helpBox(pool))); } },
+      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => { await sweepHelp(pool, c.operator); c.json(feed(await dashboard(pool), c.csrf, await overview(pool), await helpBox(pool), worthFeed(await ownerWorth(pool), today()))); } },
+      { method: "GET", path: /^\/owner\/worth$/, handler: (c) => proofPage(pool, c) },
+      { method: "GET", path: /^\/owner\/worth\.csv$/, handler: async (c) => c.download!(`what-it-was-worth-${today()}.csv`, worthCsv(await ownerWorth(pool), today())) },
       post("check", reviewPage, "/owner", "feedback_check", (c) => checkFeedback(pool, c.operator)),
       post("review", reviewPage, "/owner", "feedback_review", (c) => makeReview(pool, c.operator)),
       post("improvements/(\\d{1,15})/decide", reviewPage, "/owner", "feedback_decide", (c, f) => decide(pool, c.operator, Number(c.params[0]), field(f, "decision"), field(f, "reason"))),

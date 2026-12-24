@@ -32,10 +32,18 @@
      "lessons": [{ "decision", "improvement", "agent", "teach", "measure", "at", "status": "queued"|"cancelled" }] },
   "agentRequests": [{ "id", "company", "name", "stage", "date" }],   // confirmed requests to the Agent Maker
   "agentFees": [{ "company", "agents", "monthlyPaise" }],            // agents switched on and not removed
-  "events": [{ "id", "type": "agentRequested"|"quoteSent"|"quotePaid"|"agentReady"|"paymentTakenBack", "company", "request", "at" }]   // newest 200
+  "events": [{ "id", "type": "agentRequested"|"quoteSent"|"quotePaid"|"agentReady"|"paymentTakenBack", "company", "request", "at" }],   // newest 200
+  "worth": {                           // what companies say it was worth; only those that share now
+     "totals": { "companies", "notShared", "answers", "said", "hours", "savedPaise", "earnedPaise" },
+     "companies": [{ "company": "id", "named": false, "monthsOfUse", "answers", "said", "hours", "savedPaise", "earnedPaise" }] }
 }
 ```
-`topic`: home, files, courier, account, file_sorter, guide, competitor_analyst, marketing, other. `kind`: wrong_result, not_working, too_slow, hard_to_understand, missing, praise, other. No lesson has been taught: "queued" is all that happens today.
+`topic`: home, files, courier, account, file_sorter, guide, competitor_analyst, marketing, other, answers, tools. `kind`: wrong_result, not_working, too_slow, hard_to_understand, missing, praise, other. No lesson has been taught: "queued" is all that happens today.
+
+## What it was worth
+`worth` is in version 1 as an addition. `said` is the number of answers somebody said something about, `answers` all that count; `hours` is rounded down (so a company with less than an hour shows 0); amounts are paise and only what a company admin said or confirmed. `notShared` companies are not in any of the sums. `named: false` means: do not show this company's name in anything meant for others. The `companies` list at the top of the feed still has every company's name, because it is the maker's own list. A company that stops sharing is gone from the next answer.
+
+The console's page **Proof** (`/owner/worth`) shows the same with months, a sentence per company to copy, and the company's own sentence if it gave one. `/owner/worth.csv` is the list to take along. Both only read.
 
 ## Actions
 `POST`, form encoded, with `_csrf` and the session cookie. Success is a 303 to the console page; refusals are 400, 403, 404 or 409 pages.

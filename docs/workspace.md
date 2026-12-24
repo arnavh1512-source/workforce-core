@@ -127,6 +127,8 @@ The work picks the model: a quick question gets a small, cheap one, a hard decis
 
 **Try it with one command:** `pnpm workspace:demo`. It adds a made-up AI key and made-up files, and runs the agents. Every result says **Test result made without real AI**.
 
+**What it was worth:** under a finished answer you can say how long it would have taken you, and whether it saved or brought in money. The page *What it was worth* adds it up. Nothing is estimated. The owner of the app sees none of it until a company admin shares the totals there, and may name your company only with a second yes. Once a month the admins are asked.
+
 **Connected tools:** on a department's page, an admin can connect the company's own Shopify (Sales), Razorpay (Finance), Keka (HR), Meta Ads (Marketing) or a Google Drive folder (any department). The page shows how to get the key. After that, ask as always: the agent fetches fresh numbers first. An admin can also allow changes for Shopify and Meta Ads: then an agent may prepare one, such as a new price, and nothing happens until an admin ticks it and says yes on the answer's page. It can be undone on the tools page. Any other tool: export a file there and add it. This works only where the site was started with `WF_TOOLS=1`.
 
 **Ambrose** is on your first page if you are an admin: ask him anything about the whole company. Under every answer is **Ask further**: "Why?", "Show me the list", "Write that message for me".

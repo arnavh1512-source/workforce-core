@@ -9,6 +9,7 @@ import { attachment, SLUG, UUID, uuidOr } from "./file-routes.ts";
 import type { WorkspaceFiles } from "./files.ts";
 import * as view from "./outcome-pages.ts";
 import { changesSection } from "./change-pages.ts";
+import { worthSection } from "./worth-pages.ts";
 import type { Tool } from "../connectors/types.ts";
 import { DEPARTMENTS, WORDS } from "./guide-words.ts";
 import type { Me, Result, WorkspaceStore } from "./store.ts";
@@ -92,7 +93,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
     // The page says "made without real AI" in a banner of its own; copies and downloads carry it in the title.
-    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools)), status);
+    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools), worthSection(c.me, r.id, await store.worthOf(c.session, r.id))), status);
   };
   on("GET", R, (c) => open(c));
   on("GET", `${R}/evidence/(\\d{1,4})`, async (c) => {

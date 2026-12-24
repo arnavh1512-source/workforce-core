@@ -47,6 +47,8 @@ const TOPIC_WORDS: ReadonlyArray<[Topic, RegExp]> = [
   ["courier", /\b(courier|parcels?)\b/],
   ["files", /\b(files?|upload\w*|download\w*|documents?)\b/],
   ["account", /\b(password|sign ?in|log ?in)\b/],
+  ["tools", /\b(integrations?|connect(ed|ing|ion)? (a |an |my |the |our )?tools?)\b/],
+  ["answers", /\banswers?\b/],
 ];
 /** Feedback filed under "something else" goes to the topic its words name, when they name one. */
 export function topicOf(chosen: string, text: string): Topic {

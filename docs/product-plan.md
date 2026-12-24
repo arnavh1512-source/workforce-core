@@ -14,13 +14,13 @@
 | 5 | **Connected tools** ([ADR-0069](adr/0069-connected-tools.md)): the customer connects Shopify, Razorpay, Keka, Meta Ads or a Google Drive folder, each in its own department | Built, reading only. Not yet with a real account |
 | 5a | Changing things in a connected tool, with a person's yes, a log and an undo ([ADR-0070](adr/0070-changes-with-a-yes.md)) | Built for Shopify and Meta Ads. Not yet with a real account |
 | 5b | A Connect button and MCP (Razorpay, Meta Ads, Google Ads have official ones); then Google Ads and Instagram | After the final web address |
-| 5c | **The feedback agent:** what each company says it saved, in time and money, as proof | Planned |
+| 5c | **What it was worth** ([ADR-0071](adr/0071-what-it-was-worth.md)): what each company says it saved, in time and money, as proof for sales | Built. No real company yet |
 | 5d | Suggested open-source projects for each department | Planned |
 | 6 | Reading scans and photos | Planned |
 | 7 | A live chat, with the whole conversation in mind | Planned |
 | 8 | A pilot with one friendly company | After [before-launch.md](before-launch.md) |
 
-Also decided and still to be built: made agents doing real work (19), late payments (22), the monthly savings summary (26), automations (28, 30), a key for open models (35).
+Also decided and still to be built: made agents doing real work (19), late payments (22), automations (28, 30), a key for open models (35).
 
 ## Decisions
 1. **Who makes the agents:** we do. (Changed by 37: there is nothing to choose or switch on; every department has its agent.) Letting companies build their own comes later, so nothing we build now should rule it out.

@@ -209,11 +209,19 @@ const SIGNED: Record<string, Signed> = {
   ws_tool_change_list: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_change_decide: { args: () => [[bTool.change], true], adminOnly: true, cross: () => [[bTool.change], true] },
   ws_change_undo: { args: () => [bTool.change], adminOnly: true, cross: () => [bTool.change] },
+  // 0058: what the work was worth; the rules are in worth.test.ts.
+  ws_worth_of: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_worth_set: { args: () => [bResult.id, 60, null, null, null], cross: () => [bResult.id, 60, null, null, null] },
+  ws_worth_remove: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_worth_confirm: { args: () => [bWorth, true], adminOnly: true, cross: () => [bWorth, true] },
+  ws_worth: { args: () => [] },
+  ws_worth_share: { args: () => [false, false, null], adminOnly: true },
 };
 /** A lead id that is not the asker's: "not found", like one that is not there. */
 const noLead = "00000000-0000-4000-8000-000000000000";
 const bResult = { id: "", change: 0, ask: "", schedule: "" };
 const bTool = { id: "", change: "" };
+let bWorth = "";
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };
@@ -230,7 +238,7 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages",
   "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
   "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
-  "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies"];
+  "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth"];
 let bFeedback: number;
 let bKey: string;
 let bChange: number;
@@ -267,6 +275,7 @@ beforeAll(async () => {
      SELECT company, 'sales', 'shopify', '{}', version, $2, $3, $1 FROM wf.ws_file_keys WHERE company = 'beta' LIMIT 1 RETURNING id`, [b.id, Buffer.alloc(12), Buffer.alloc(20)]))[0].id;
   bTool.change = (await rows(`INSERT INTO wf.ws_tool_changes (company, link_id, department, job_id, position, tool, action, target, from_value, to_value, why, admins_only)
      SELECT company, $1, 'sales', id, 1, 'shopify', 'set_price', '{}', '100', '90', '', false FROM wf.ws_jobs WHERE company = 'beta' LIMIT 1 RETURNING id`, [bTool.id]))[0].id;
+  bWorth = (await rows(`INSERT INTO wf.ws_worth (company, result_id, who, minutes, money_paise, money_kind, how) VALUES ('beta', $1, $2, 60, 100, 'saved', 'made-up') RETURNING id`, [bResult.id, bSales.id]))[0].id;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;

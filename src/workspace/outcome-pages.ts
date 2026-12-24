@@ -91,7 +91,7 @@ export function prose(text: string): Safe {
     : lines.map((l) => html`<p>${l}</p>`))}`;
 }
 
-export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe): Safe {
+export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe, worth?: Safe | ""): Safe {
   const answer = r.edited?.answer ?? r.answer;
   const next = r.edited?.nextStep ?? r.nextStep;
   const text = r.kind === "text" ? (r.edited?.text ?? r.sections.at(-1)?.text ?? "") : null;
@@ -118,6 +118,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
       ${text !== null ? html`<label>Text <textarea name="text" rows="10" maxlength="50000">${masked(text)}</textarea></label>` : ""}<button>Save my version</button></form></details>
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
     </div>
+    ${worth ?? ""}
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
     ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections.filter((s) => s.text !== r.answer)).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}

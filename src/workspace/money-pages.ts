@@ -84,6 +84,7 @@ export function moneyPage(me: Me, m: Money, real: boolean, keySet: boolean, noti
     ${me.isAdmin ? html`${keySet ? "" : html`<p class="warn">No AI key yet. <a href="/ai-key">Add your key</a>.</p>`}
       <div class="sums">${spent(m)}${limit(me, m)}${credit(me, m)}</div>${rate(me, m)}`
       : html`<p>You see the jobs of your departments. Totals, the limit and the credit are for company admins.</p>`}
+    <p><a href="/worth">What it was worth</a></p>
     <h2>What it was spent on</h2>
     <form class="row" method="get" action="/ai-money"><label class="sr" for="month">Month</label>
       <select class="month" id="month" name="month">${options.map((x) => html`<option value="${x}" ${x === m.month ? html`selected` : ""}>${monthName(x)}</option>`)}</select><button>Show</button>

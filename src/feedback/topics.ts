@@ -6,6 +6,8 @@ export const TOPICS = {
   account: "Sign-in and my account",
   file_sorter: "File Sorter (agent)",
   guide: "Guide (agent)",
+  answers: "Answers from the agents",
+  tools: "Connected tools",
   other: "Something else",
 } as const;
 export type Topic = keyof typeof TOPICS;

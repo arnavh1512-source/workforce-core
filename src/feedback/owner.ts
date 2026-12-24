@@ -41,6 +41,18 @@ export const setPlan = (pool: Pool, operator: string, company: string, basePaise
   humanCall<string>(pool, "ws_owner_plan_set", [operator, company, basePaise, perDepartmentPaise, departments, reference]).then(Number);
 export const undoPlan = (pool: Pool, operator: string, change: number) => humanCall<string>(pool, "ws_owner_plan_undo", [operator, change]).then(Number);
 export const dashboard = (pool: Pool) => humanLook<Dashboard>(pool, "ws_owner_dashboard", []);
+/** ADR-0071: only what companies share now. Read every time, so a company that stops sharing is gone at once. */
+export const ownerWorth = (pool: Pool) => humanLook<OwnerWorth>(pool, "ws_owner_worth", []);
+
+/** Sums of one month in which answers arrived. Money is only what a company admin said or confirmed. */
+export type WorthMonth = { month: string; answers: number; said: number; minutes: number; savedPaise: number; earnedPaise: number };
+export type SharingCompany = {
+  id: string;
+  /** The company's own words and name: untrusted text. */
+  name: string; mayName: boolean; quote: string | null;
+  sharedAt: string; since: string | null; months: WorthMonth[];
+};
+export type OwnerWorth = { companies: SharingCompany[]; notShared: number };
 
 export type Plan = { company: string; basePaise: number; perDepartmentPaise: number; departments: number; monthlyPaise: number; reference: string };
 export type Decision = "approve" | "not_now" | "ask";
