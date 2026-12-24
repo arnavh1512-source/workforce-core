@@ -1,6 +1,6 @@
 {
   "id": "bi-test-report-agent",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Test-run copy of the report agent: drafts a report from compute-tool results only. Used only by the operator console's test runs, which can never send.",
   "instructionsFile": "instructions/report-agent.md",

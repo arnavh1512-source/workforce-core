@@ -88,6 +88,7 @@ beforeAll(async () => {
   );
 
   dir = await mkdtemp(join(tmpdir(), "wf-closed-all-"));
+  process.env.WF_BENCH_DIR = join(dir, "bench"); // not this machine's own AI trial runs
   const clients = new ClientRegistry();
   clients.add({ ...DEMO, id: "acme", name: "acme" });
   await writeFile(join(dir, "acme.json"), JSON.stringify(clients.get("acme")));
