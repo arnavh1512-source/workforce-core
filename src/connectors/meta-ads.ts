@@ -49,13 +49,18 @@ function reasonOf(code: number): ToolError {
 /** All pages of one list. False when we stopped before the end. */
 async function list<T>(http: Http, url: string, query: Record<string, string>, item: z.ZodType<T>, into: T[]): Promise<boolean> {
   let after: string | undefined;
+  // What the pages could hold if each were as asked; a server can send more on one page.
+  let room = MAX_PAGES * Number(query.limit);
   for (let n = 0; n < MAX_PAGES; n++) {
     // GET, with the token in the address: Meta documents it only as a parameter, and a POST here would
     // start a background report (or make a campaign). Our http never logs addresses.
     const a = await http(url, { query: { ...query, ...(after ? { after } : {}) }, see: [400, 401, 403] });
     if (a.status >= 300) throw reasonOf(fit(Failure, a.json()).error.code);
     const page = fit(Page, a.json());
-    for (const x of page.data) into.push(fit(item, x));
+    for (const x of page.data) {
+      if (room-- <= 0) return false;
+      into.push(fit(item, x));
+    }
     // `next` is only a sign that there is more: it holds the token and could point anywhere.
     if (!page.paging?.next) return true;
     after = page.paging.cursors?.after;

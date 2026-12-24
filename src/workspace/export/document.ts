@@ -62,10 +62,17 @@ export function toDocument(r: ResultData): Document {
   };
 }
 
+/**
+ * A cell as it may be pasted into a spreadsheet. One that starts like a formula gets an apostrophe, as in
+ * connectors/csv.ts; a tab or line break inside would start another cell, so it becomes a space.
+ */
+const pasted = (s: string) => (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s).replace(/[\t\r\n]+/g, " ");
+
 /** The whole result as plain text, to copy. A draft is given as the draft alone. */
 export function toText(r: ResultData): string {
   const d = toDocument(r);
-  const table = d.table ? [d.table.columns.join("\t"), ...d.table.rows.map((row) => row.join("\t"))].join("\n") : "";
+  const line = (cells: string[]) => cells.map(pasted).join("\t");
+  const table = d.table ? [line(d.table.columns), ...d.table.rows.map(line)].join("\n") : "";
   return [d.title, d.advice, ...d.sections.map((s) => `${s.heading}\n${s.text}`), table].filter(Boolean).join("\n\n");
 }
 /** Just the piece of writing itself, for a text result. */

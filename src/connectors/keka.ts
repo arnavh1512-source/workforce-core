@@ -5,6 +5,8 @@ import { ToolError, type Reading, type Tool, type ToolData } from "./types.ts";
 /** Reads staff, attendance and leave from Keka. After sign-in only GET, never a change. */
 const COMPANY = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const DAYS = 90, SIZE = 200, MAX_PAGES = 500, BUSY_TRIES = 6;
+/** What the pages could hold if each were as asked; a server can send more on one page. */
+const MAX_ROWS = SIZE * MAX_PAGES;
 
 const text = z.string().nullish();
 const code = z.union([z.string(), z.number()]).nullish();
@@ -58,7 +60,8 @@ export function kekaTool(o: { wait?: (ms: number) => Promise<void> } = {}): Tool
         }
         const r = shape.safeParse(a.json());
         if (!r.success) throw new ToolError("changed");
-        rows.push(...r.data.data);
+        for (const x of r.data.data.slice(0, MAX_ROWS - rows.length)) rows.push(x);
+        if (rows.length >= MAX_ROWS && (r.data.data.length > SIZE || n < r.data.totalPages)) return { rows, cut: true };
         if (n >= r.data.totalPages) return { rows, cut: false };
         if (n >= MAX_PAGES) return { rows, cut: true };
       }

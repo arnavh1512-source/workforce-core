@@ -528,6 +528,7 @@ describe("links", () => {
   it("a reset link lasts a day, changes the password, and ends the old sessions", async () => {
     const w = await api.person(a, "reset", ["sales"]);
     const h = newHash();
+    await api.confirmed(a.token, "reset_link", w.id);
     expect(await api.member("ws_new_link", a.token, w.id, h)).toBe("reset");
     expect((await rows(`SELECT round(extract(epoch FROM expires_at - created_at) / 3600) AS h FROM wf.ws_invites WHERE token_hash = $1`, [h]))[0].h).toBe("24");
     await api.member("ws_me", w.token); // nothing changes until it is used
@@ -543,6 +544,7 @@ describe("links", () => {
       const boss2 = await api.person(a, n, [], true);
       const w = await api.person(a, `${n}-victim`, ["sales"]);
       const h = newHash();
+      await api.confirmed(boss2.token, "reset_link", w.id);
       await api.member("ws_new_link", boss2.token, w.id, h);
       await api.member(stop, a.token, boss2.id, ...(stop === "ws_set_admin" ? [false] : []));
       await dead(h);

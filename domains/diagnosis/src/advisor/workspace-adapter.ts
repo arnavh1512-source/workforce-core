@@ -48,12 +48,13 @@ export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { t
   const lead = sections.find((s) => s.text.trim());
   if (lead && first.length <= 300) {
     lead.text = short.split("\n").slice(1).filter((l) => l !== "Do first:").join("\n");
-    if (lead.heading === "Answer") lead.heading = action1(short) ? "Do first" : "More";
+    if (lead.heading === "Answer") lead.heading = out.problems.length ? "What was wrong" : action1(short) ? "Do first" : "More";
   }
   if (lead?.heading === "Do first" && lead.text.trim().split("\n").length === 1) lead.text = "";
   // A result with nothing under its answer would be sent back as empty.
   if (!sections.some((s) => s.text.trim())) sections[0] = { heading: "Answer", text: short };
-  const action = action1(short);
+  // Nothing a refused answer advised is offered as the next step.
+  const action = out.problems.length ? "Do not act on this yet. Have a person check it against your files." : action1(short);
   return {
     kind: "report", scope: o.scope, title: title!.slice(0, 200), answer: first.length <= 300 ? first : `${first.slice(0, 280).replace(/ [^ ]*$/, "")}… (all of it is below)`,
     saving: IN_THE_ANSWER,
@@ -67,14 +68,15 @@ export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { t
 export const roleAdapter: Adapter = async (c) => {
   const department = c.job.department ?? "", scope = c.job.scope ?? department, all = scope === "*";
   const card = c.job.advisor ? ADVISOR : roleCard(department);
-  const files = (await c.files()).map((f) => ({ name: f.name, data: f.data }));
+  const files = (await c.files()).map((f) => ({ name: f.name, data: f.data, ...(f.link ? { link: f.link } : {}) }));
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const standIn = standInAdvisor();
   const d: AdvisorDeps = {
     project: c.company, company: "this company", provider: () => c.provider(() => standIn), prices: new PriceTable(ANTHROPIC_PRICES), honeytokens: c.honeytokens, audit: c.audit, spend: c.spend, fit: true,
     stopped: async () => !!(await c.spend.stopped?.(c.company)),
   };
-  const kept = (await c.briefing.get()) as Briefing | null;
+  // Without files there is nothing a briefing could stand on.
+  const kept = files.length ? ((await c.briefing.get()) as Briefing | null) : null;
   let briefing = kept;
   if (files.length && !c.job.standIn && (!kept || isStale(kept, files, today))) {
     const made = await makeBriefing(d, { today, files, agreed: kept?.rules ?? [] });

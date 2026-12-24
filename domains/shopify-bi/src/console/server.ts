@@ -14,6 +14,8 @@ import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.t
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
 import { RefusalLog } from "../../../../src/console/refusals.ts";
+import { clientAddress, limitKey } from "../../../../src/console/client-address.ts";
+import { cookieName, HSTS, readCookies } from "../../../../src/console/cookies.ts";
 import { OwnerSignin, type SigninCtx } from "../../../../src/console/owner-signin.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../../../../src/passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../../../../src/passkeys/script.ts";
@@ -48,6 +50,8 @@ export type ConsoleOptions = {
   host: BiHost;
   testRunner: TestRunner;
   secureCookies?: boolean;
+  /** A proxy on this computer stands in front: its X-Forwarded-For says whose request it is. */
+  trustProxy?: boolean;
   /** ADR-0045: the key for customer references. Without it an export with customer ids is refused. */
   customerKey?: ContactSecret | null;
   /** Extra host names the console may be reached under (review C3); the bound address and localhost are always allowed. */
@@ -77,15 +81,13 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-function cookies(req: IncomingMessage): Map<string, string> {
+function cookies(req: IncomingMessage, secure: boolean): Map<string, string> {
   const out = new Map<string, string>();
-  for (const part of String(req.headers.cookie ?? "").split(";")) {
-    const i = part.indexOf("=");
-    if (i <= 0) continue;
+  for (const [name, value] of readCookies(req, secure)) {
     // Review C4: cookies are not port-scoped, so any program on this machine can
     // set one for 127.0.0.1. A malformed one is ignored, never an error.
     try {
-      out.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+      out.set(name, decodeURIComponent(value));
     } catch {
       continue;
     }
@@ -130,7 +132,7 @@ export class ConsoleServer {
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
-    this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], publicUrl: "", rpId: "", ...o };
+    this.o = { secureCookies: false, trustProxy: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter({ perNewKey: 1 }), sessions: new Sessions(), now: () => new Date(), pages: [], publicUrl: "", rpId: "", ...o };
     // ADR-0051: the stop switch is part of every console, whichever domains it hosts.
     this.o.pages = [stopPages(this.o.pool, { clients: () => this.o.clients.all().map((c) => c.id) }), ...this.o.pages];
     this.refusals = new RefusalLog((action, address, detail) => db.audit(this.o.pool, "-", action, address, detail), { now: () => this.o.now().getTime() });
@@ -184,8 +186,9 @@ export class ConsoleServer {
       passkeys: () => this.passkeys,
       secure: this.o.secureCookies,
       limiter: this.o.limiter,
+      trustProxy: this.o.trustProxy,
       verifyPassword,
-      cookies,
+      cookies: (req) => cookies(req, this.o.secureCookies),
       route: (method, path, handler, auth) => this.route(method, path, (c) => handler(c as SigninCtx), auth),
       page: (c, title, body, status) => this.page(c as Ctx, title, body, status),
       send: (res, status, body, headers) => this.send(res, status, body, headers),
@@ -197,7 +200,7 @@ export class ConsoleServer {
         return {
           cookie: this.sessionCookie(s.id, 8 * 3600),
           sessionId: s.id,
-          keep: async (c, how) => db.audit(this.o.pool, s.username, "login", c.req.socket.remoteAddress ?? "unknown", { with: how }),
+          keep: async (c, how) => db.audit(this.o.pool, s.username, "login", clientAddress(c.req, this.o.trustProxy), { with: how }),
           drop: () => this.o.sessions.destroy(s.id),
         };
       },
@@ -264,7 +267,12 @@ export class ConsoleServer {
     this.send(res, 500, layout("Error", html`<p class="warn">Something went wrong (reference ${ref}). Nothing was changed by this request unless a page said so. The details are in the console's log.</p>`));
   }
   private sessionCookie(value: string, maxAge: number): string {
-    return `wfc_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+    return `${cookieName("wfc_session", this.o.secureCookies)}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+  }
+  private loginCookie(value: string, maxAge: number): string {
+    const secure = this.o.secureCookies;
+    // A __Host- cookie must have Path=/.
+    return `${cookieName("wfc_login", secure)}=${value}; HttpOnly; SameSite=Strict; Path=${secure ? "/" : "/login"}; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
   }
   private sameOrigin(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
@@ -276,6 +284,7 @@ export class ConsoleServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (this.o.secureCookies) res.setHeader("Strict-Transport-Security", HSTS);
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.send(res, 421, layout("Wrong host", html`<p class="warn">This console is not served under that host name.</p>`));
     let url: URL;
     try {
@@ -283,7 +292,7 @@ export class ConsoleServer {
     } catch {
       return this.send(res, 400, layout("Bad request", html`<p class="warn">That address could not be read.</p>`));
     }
-    const sid = cookies(req).get("wfc_session");
+    const sid = cookies(req, this.o.secureCookies).get("wfc_session");
     const session = this.o.sessions.get(sid);
     for (const r of this.routes) {
       if (r.method !== req.method) continue;
@@ -329,7 +338,11 @@ export class ConsoleServer {
    * the limit is reached the rest are refused without hashing.
    */
   private logins: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
   private checkLogin(key: string, user: string, password: string): Promise<"blocked" | { ok: boolean; usernameMatched: boolean }> {
+    // Refused before joining the line, and the line is bounded: new addresses may still try when the overall cap is reached.
+    if (this.o.limiter.blocked(key) || this.waiting >= 100) return Promise.resolve("blocked");
+    this.waiting++;
     const mine = this.logins.then(async () => {
       if (this.o.limiter.blocked(key)) return "blocked" as const;
       // Review C11: the password check always runs, so timing does not reveal the
@@ -341,7 +354,7 @@ export class ConsoleServer {
       else this.o.limiter.fail(key);
       return { ok, usernameMatched };
     });
-    this.logins = mine.catch(() => {});
+    this.logins = mine.catch(() => {}).finally(() => this.waiting--);
     return mine;
   }
 
@@ -359,13 +372,14 @@ export class ConsoleServer {
       this.send(c.res, 200, layout("Log in", html`${extra.before}<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
         <label>Username <input type="text" name="username" autocomplete="username" required></label>
         <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>${extra.after}`), {
-        "Set-Cookie": `wfc_login=${token}; HttpOnly; SameSite=Strict; Path=/login; Max-Age=600${this.o.secureCookies ? "; Secure" : ""}`,
+        "Set-Cookie": this.loginCookie(token, 600),
       });
     }, false);
     this.route("POST", /^\/login$/, async (c) => {
       const f = await readForm(c.req, 8 * 1024);
-      const key = c.req.socket.remoteAddress ?? "unknown";
-      if (!sameToken(first(f, "login_token"), cookies(c.req).get("wfc_login") ?? "\u0000") || !this.sameOrigin(c.req)) {
+      const address = clientAddress(c.req, this.o.trustProxy);
+      const key = limitKey(address);
+      if (!sameToken(first(f, "login_token"), cookies(c.req, this.o.secureCookies).get("wfc_login") ?? "\u0000") || !this.sameOrigin(c.req)) {
         await this.refusals.record("login_csrf_rejected", key);
         return this.send(c.res, 403, layout("Forbidden", html`<p class="warn">The login form expired. <a href="/login">Try again</a>.</p>`));
       }
@@ -380,12 +394,12 @@ export class ConsoleServer {
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
       }
       if (await this.signin.passkeyRequired()) {
-        await db.audit(this.o.pool, user, "login_needs_passkey", key);
+        await db.audit(this.o.pool, user, "login_needs_passkey", address);
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">A passkey is registered for this console, so the password alone no longer signs in. Use your passkey or a backup code.</p><p><a href="/login">Back</a></p>`));
       }
       const s = this.o.sessions.create(user);
-      await db.audit(this.o.pool, user, "login", key);
-      this.redirect(c.res, "/", { "Set-Cookie": [this.sessionCookie(s.id, 8 * 3600), "wfc_login=; Path=/login; Max-Age=0"] });
+      await db.audit(this.o.pool, user, "login", address);
+      this.redirect(c.res, "/", { "Set-Cookie": [this.sessionCookie(s.id, 8 * 3600), this.loginCookie("", 0)] });
     }, false);
     this.route("POST", /^\/logout$/, async (c) => {
       if (!(await this.form(c))) return;

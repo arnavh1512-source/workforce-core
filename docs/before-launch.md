@@ -9,7 +9,11 @@ What must be true before real files, a pilot, or a paying company. Tick a line o
 - [ ] **Backups:** the keys envelope, a second disk, and one practised restore ([when-it-breaks](when-it-breaks.md)).
 - [ ] **The web address is final.** Passkeys belong to it.
 
+- [ ] **The server is set up as [hosting](hosting.md) says,** and checked line by line.
+
 ## Before the pilot
+- [x] A first security review, and its findings fixed (2026-12-24, [review](security/review-2026-12-24.md)).
+- [ ] The full audit with Cloudflare's tool (about 149 agents), and its findings fixed.
 - [x] **Real AI on the company site:** one full request from asking to Outcome (2026-12-24, [first-runs](first-runs.md)).
 - [ ] **Each connected tool tried once with a real account,** its numbers compared by hand with the tool's own page.
 - [ ] **Each kind of change made and undone once in a real test shop and a real ad account.**

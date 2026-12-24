@@ -97,6 +97,7 @@ No company pays until every line of [before-launch.md](before-launch.md) is true
 
 **Security audits.** The owner approved running the security tools from their starred repositories (2026-12-22), on our own code only.
 - After each step: one security review of that change, with Cloudflare's `security-audit-skill` (MIT).
-- When everything is built: its full audit. On today's code it estimates about 82 agent runs and 1.6 hours. It is repeated after the fixes.
+- Done 2026-12-24: a review of the three riskiest areas with its rules, and the fixes ([review](security/review-2026-12-24.md)).
+- Before going online: its full audit. On today's code it estimates about 149 agent runs and 2.8 hours. It is repeated after the fixes.
 - `pentagi` attacks a running copy with real tools. It needs Docker and a paid model key, so it waits for a separate test server and the owner's go-ahead on cost.
 - None of these replaces an outside security test.

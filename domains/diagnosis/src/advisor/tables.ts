@@ -15,10 +15,12 @@ import { evaluate } from "../team/results.ts";
 export type ColumnType = "money" | "number" | "date" | "text";
 export type Column = { name: string; type: ColumnType; blank: number; unreadable: number };
 export type Row = { id: number; row: number; cells: Record<string, string | null>; values: Record<string, number | string | null> };
-export type Table = { file: string; columns: Column[]; rows: Row[]; notes: string[] };
+export type Table = { /** Which connected tool gave the file; a name proves nothing. */ link?: string; file: string; columns: Column[]; rows: Row[]; notes: string[] };
 export type Doc = { file: string; text: string };
-export type Upload = { name: string; data: Buffer };
-export type Library = { tables: Table[]; docs: Doc[]; unread: Array<{ file: string; why: string }>; where: Map<number, { file: string; row: number }> };
+export type Upload = { name: string; data: Buffer; link?: string };
+export type Library = { tables: Table[]; docs: Doc[]; unread: Array<{ file: string; why: string }>; where: Map<number, { file: string; row: number }>; /** Complete email addresses the files hold. The models never read them. */ mail: Set<string> };
+/** Bounded, so that a long run of letters costs no more than its length. */
+export const EMAIL = /[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}/g;
 
 const MAX_ROWS = 200_000;
 const MAX_CSV_BYTES = 25 * 1024 * 1024;
@@ -39,15 +41,23 @@ function moneyOf(text: string): number | null {
   const v = parseAmount(t.replace(/^\((.*)\)$/, "$1").replace(/^-\s*/, "").replace(/^(₹\s*)-\s*/, "$1"));
   return v === null ? null : minus ? -v : v;
 }
-function dateOf(text: string, order: DateOrder): string | null {
-  const d = parseDate(text, "UTC", order);
-  return "iso" in d ? d.iso.slice(0, 10) : null;
+type Parsed = ReturnType<typeof parseDate>;
+/** Reading a date is the slowest part of a large file, and the same dates repeat: each text is read once per file. */
+function dateReader() {
+  const seen = new Map<string, Parsed>();
+  return (text: string, order?: DateOrder): Parsed => {
+    const key = `${order ?? ""} ${text}`;
+    let d = seen.get(key);
+    if (!d) seen.set(key, (d = parseDate(text, "UTC", order)));
+    return d;
+  };
 }
+const isoDay = (d: Parsed): string | null => ("iso" in d ? d.iso.slice(0, 10) : null);
 /** Day first unless a date in the column can only be month first. */
-function orderOf(cells: string[]): { order: DateOrder; assumed: boolean } {
+function orderOf(cells: string[], parse: ReturnType<typeof dateReader>): { order: DateOrder; assumed: boolean } {
   let unclear = false;
   for (const c of cells) {
-    const d = parseDate(c, "UTC");
+    const d = parse(c);
     if ("ambiguous" in d) unclear = true;
     if ("order" in d && d.order) return { order: d.order, assumed: false };
   }
@@ -87,10 +97,12 @@ function readTable(u: Upload, nextId: () => number): Table {
   const kept = body.slice(0, MAX_ROWS);
   const notes = [...src.notes, ...(body.length > kept.length || src.truncated ? [`only the first ${kept.length} rows were read; the file has more`] : [])];
   const out: Row[] = kept.map(({ r, row }) => ({ id: nextId(), row, cells: Object.fromEntries(names.map((n, i) => [n, isBlank(r[i]) ? null : clean(r[i]!).slice(0, 2000)])), values: {} }));
+  const parse = dateReader();
+  const dateOf = (c: string, order: DateOrder) => isoDay(parse(c, order));
   const columns = names.map((name): Column => {
     const cells = out.flatMap((r) => (r.cells[name] === null ? [] : [r.cells[name]!]));
     const share = (f: (s: string) => unknown) => (cells.length ? cells.filter((c) => f(c) !== null).length / cells.length : 0);
-    const { order, assumed } = orderOf(cells);
+    const { order, assumed } = orderOf(cells, parse);
     const type: ColumnType = share((c) => dateOf(c, order)) >= 0.8 ? "date"
       : cells.some((c) => /₹|^rs\b|^inr/i.test(c)) && share(moneyOf) >= 0.8 ? "money"
       : MONEY_NAME.test(name) && !OTHER_MONEY.test(name.replaceAll("_", " ")) && !COUNT_NAME.test(name) && share(moneyOf) >= 0.8 ? "money"
@@ -105,18 +117,26 @@ function readTable(u: Upload, nextId: () => number): Table {
     }
     return { name, type, blank: out.length - cells.length, unreadable };
   });
-  return { file: safeFileName(u.name), columns, rows: out, notes };
+  return { file: safeFileName(u.name), columns, rows: out, notes, ...(u.link ? { link: u.link } : {}) };
 }
 
+/** Text of several lines, masked as a file is: line by line, so that lists stay lists. */
+export const maskLines = (text: string) => text.split("\n").map((l) => /^\s*/.exec(l)![0].replace(/\r/g, "") + cleanText(l)).join("\n");
+
+/** Reading is slow and one job asks several times for the same list of files: each list is read once. */
+const read = new WeakMap<readonly Upload[], Library>();
 export function readLibrary(files: readonly Upload[]): Library {
-  const lib: Library = { tables: [], docs: [], unread: [], where: new Map() };
+  const had = read.get(files);
+  if (had) return had;
+  const lib: Library = { tables: [], docs: [], unread: [], where: new Map(), mail: new Set() };
   let id = 0;
   for (const f of files) {
     const file = safeFileName(f.name);
     try {
+      if (/\.(txt|md|csv)$/i.test(f.name) && f.data.includes("@")) for (const m of f.data.toString("utf8").matchAll(EMAIL)) lib.mail.add(m[0].toLowerCase());
       if (/\.(txt|md)$/i.test(f.name)) {
         const text = f.data.toString("utf8");
-        lib.docs.push({ file, text: text.slice(0, MAX_DOC_CHARS).split("\n").map(cleanText).join("\n") });
+        lib.docs.push({ file, text: maskLines(text.slice(0, MAX_DOC_CHARS)) });
         continue;
       }
       const paper = /\.(pdf|docx)$/i.exec(f.name)?.[1]!.toLowerCase() as "pdf" | "docx" | undefined;
@@ -134,6 +154,7 @@ export function readLibrary(files: readonly Upload[]): Library {
       lib.unread.push({ file, why: (err as Error).message.slice(0, 200) });
     }
   }
+  read.set(files, lib);
   return lib;
 }
 

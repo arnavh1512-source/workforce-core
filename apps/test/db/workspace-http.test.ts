@@ -543,6 +543,14 @@ describe("signing in", () => {
   });
 });
 
+/** A reset link takes "Confirm it is you" first. */
+async function confirmedLink(admin: Browser, userId: string) {
+  const asked = await admin.act(`/people/${userId}/link`);
+  expect([asked.status, asked.text.includes("Confirm it is you")]).toEqual([403, true]);
+  expect(asked.text).not.toContain("/invite/");
+  return admin.act(`/people/${userId}/link`, [["fresh_action", "reset_link"], ["fresh_target", userId], ["fresh_password", PW]]);
+}
+
 describe("links", () => {
   it("are shown once, work once, and a guessed or used one says only that", async () => {
     const w = await join(a, "once", []);
@@ -579,7 +587,7 @@ describe("links", () => {
 
   it("a reset link replaces the password and signs the person out", async () => {
     const w = await join(a, "forgot", []);
-    const res = await a.browser.act(`/people/${w.id}/link`);
+    const res = await confirmedLink(a.browser, w.id);
     expect(res.text).toContain("Password reset link");
     await new Browser().accept(linkIn(res.text), "another long password");
     expect((await w.browser.get("/")).status).toBe(303);
@@ -760,7 +768,7 @@ describe("hostile text and requests", () => {
 describe("notices on the site", () => {
   const NEW = "another long password";
   const shown = (text: string) => [...text.matchAll(/action="\/notices\/(\d+)\/dismiss"/g)].map((m) => m[1]!);
-  const resetFor = async (admin: { browser: Browser }, userId: string) => linkIn((await admin.browser.act(`/people/${userId}/link`)).text);
+  const resetFor = async (admin: { browser: Browser }, userId: string) => linkIn((await confirmedLink(admin.browser, userId)).text);
   async function signedIn(company: string, email: string, password: string) {
     const x = new Browser();
     expect((await x.signIn(company, email, password)).location).toBe("/");

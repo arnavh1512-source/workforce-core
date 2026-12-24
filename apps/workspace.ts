@@ -18,6 +18,8 @@ import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/
  *   WF_WORKSPACE_URL           the address people use, for invite links (default: the one it listens on)
  *   WF_WORKSPACE_ALLOWED_HOSTS extra host names it may be reached under, comma-separated
  *   WF_WORKSPACE_SECURE_COOKIES=1 behind TLS
+ *   WF_BEHIND_PROXY=1          a proxy on this computer stands in front and OVERWRITES X-Forwarded-For
+ *                              (docs/hosting.md). Off by default
  *   WF_WORKSPACE_RP_ID         passkeys (ADR-0054): default the host name of WF_WORKSPACE_URL. Decide it
  *                              before the first company joins: changing it makes every passkey useless
  *   WF_WORKSPACE_MASTER_KEY    the master key file for company files (default
@@ -73,7 +75,7 @@ try {
 }
 const allowedHosts = (process.env.WF_WORKSPACE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const publicUrl = process.env.WF_WORKSPACE_URL;
-const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, projects, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
+const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, projects, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", trustProxy: process.env.WF_BEHIND_PROXY === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
 const host = process.env.WF_WORKSPACE_HOST ?? (platform() === "linux" ? "127.78.0.1" : "127.0.0.1");
 const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" }).catch(async (err: Error) => {
   console.error(`the workspace will not start: ${err.message}`);

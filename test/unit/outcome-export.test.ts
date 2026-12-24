@@ -44,6 +44,11 @@ describe("what leaves the site", () => {
     expect(d.advice).toBe("Advice, checked by Fay on 2026-12-02. Made by Report writer (mid-level job) on 2026-12-01, Finance.");
     expect(toDocument({ ...result, status: "new" }).advice).toContain("not yet checked by a person");
   });
+  it("copied text holds no cell that a spreadsheet would run as a formula", () => {
+    const table = { columns: ["Who", "=Sum", "Note"], rows: [["=1+1", "+1+1", "@SUM(A1)"], ["-2+3", "\tcmd", "\rcmd"], ["-12.5", "007", "a\t=2+2"]] };
+    const lines = toText({ ...result, table }).split("\n\n").at(-1)!.split("\n");
+    expect(lines).toEqual(["Who\t'=Sum\tNote", "'=1+1\t'+1+1\t'@SUM(A1)", "'-2+3\t' cmd\t' cmd", "-12.5\t007\ta =2+2"]);
+  });
   it("uses the person's words where they changed them, and masks those too", () => {
     const changed = toText({ ...result, edited: { answer: "Mine.", text: `Pay ${ACCOUNT}` } });
     expect(changed).toContain("Mine.");

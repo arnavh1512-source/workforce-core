@@ -5,7 +5,7 @@ import { checkAssertion, checkCreation, creationOptions, readAnswer, requestOpti
 import { codeHash, makeCodes } from "../passkeys/codes.ts";
 import type { Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT } from "../passkeys/script.ts";
-import { ACCOUNT_EVERYWHERE, AttemptLimiter } from "./limits.ts";
+import { AttemptLimiter } from "./limits.ts";
 import * as view from "./passkey-pages.ts";
 import { newToken, tokenHash, type Me, type Passwords, type WorkspaceStore } from "./store.ts";
 
@@ -34,6 +34,12 @@ export type PasskeySite = {
   plain: (res: ServerResponse, status: number, title: string, text: string, headers?: Record<string, string>) => void;
   cookie: (name: string, value: string, maxAge: number | null) => string;
   cookies: (req: IncomingMessage) => Map<string, string>;
+  /** The sender's address as the limits count it. */
+  address: (req: IncomingMessage) => string;
+  /** A sign-in refused by the limit: logged, but not a row each. */
+  refuse: (req: IncomingMessage, company: string) => Promise<void>;
+  /** This account and address signed in. */
+  known: (here: string) => void;
 };
 
 const ADDRESS_LIMIT = 20;
@@ -42,7 +48,9 @@ const KEY_LIMIT = 5;
 const CHALLENGE_LIMIT = 100;
 const UUID = `(${UUID_PATTERN})`;
 const NO = "That passkey was not accepted. Try another device, a backup code, or a password if your company allows it.";
-const address = (req: IncomingMessage) => req.socket.remoteAddress ?? "unknown";
+
+/** An action and a thing from a form. "*" means any thing, which only the database may give (a backup-code sign-in). */
+const named = (action: string, target: string) => /^[a-z_]{1,30}$/.test(action) && target.length <= 100 && target !== "*";
 
 export function passkeyRoutes(site: PasskeySite): void {
   const { store } = site;
@@ -67,7 +75,7 @@ export function passkeyRoutes(site: PasskeySite): void {
     const where = at();
     if (!where) return gone(c.res);
     if (!ours(c.req, where)) return site.plain(c.res, 403, "Forbidden", "Cross-origin request refused.");
-    if (!site.limiter.take([[`passkey challenges ${address(c.req)}`, CHALLENGE_LIMIT]])) return tooMany(c.res);
+    if (!site.limiter.take([[`passkey challenges ${site.address(c.req)}`, CHALLENGE_LIMIT]])) return tooMany(c.res);
     const challenge = newToken();
     // One value per browser, not per tab, so that two open tabs both work.
     const had = site.cookies(c.req).get("wfw_pk") ?? "";
@@ -83,7 +91,7 @@ export function passkeyRoutes(site: PasskeySite): void {
     if (!ours(c.req, where)) return site.plain(c.res, 403, "Forbidden", "Cross-origin request refused.");
     const answer = readAnswer(first(f, "response"));
     const browser = site.cookies(c.req).get("wfw_pk") ?? "";
-    const addr = `address ${address(c.req)}`;
+    const addr = `address ${site.address(c.req)}`;
     const key = `passkey ${tokenHash(answer?.id ?? "")}`;
     const no = (text: string, status = 401) => site.plain(c.res, status, "Not signed in", text);
     if (!site.limiter.take([[addr, ADDRESS_LIMIT], [key, KEY_LIMIT]])) return tooMany(c.res);
@@ -104,7 +112,7 @@ export function passkeyRoutes(site: PasskeySite): void {
     if (outcome !== "ok") return no(NO);
     site.limiter.forget(key);
     site.limiter.giveBack(addr);
-    site.limiter.giveBack(`passkey challenges ${address(c.req)}`);
+    site.limiter.giveBack(`passkey challenges ${site.address(c.req)}`);
     site.redirect(c.res, "/", { "Set-Cookie": signedInCookie(session, shared) });
   });
 
@@ -115,11 +123,11 @@ export function passkeyRoutes(site: PasskeySite): void {
     const clean = (s: string) => s.replaceAll("\u0000", "");
     const company = clean((first(f, "company") ?? "").trim().toLowerCase().slice(0, 64));
     const email = clean((first(f, "email") ?? "").trim().toLowerCase().slice(0, 300));
-    const addr = `address ${address(c.req)}`;
-    const account = `account ${JSON.stringify([company, email])}`;
-    const here = `${account} from ${addr}`;
-    if (!site.limiter.take([[addr, ADDRESS_LIMIT], [here, KEY_LIMIT], [account, ACCOUNT_EVERYWHERE]])) {
-      await store.loginFailed(company, "rate_limited");
+    const addr = `address ${site.address(c.req)}`;
+    const here = `account ${JSON.stringify([company, email])} from ${addr}`;
+    // No cap over all addresses: a backup code cannot be guessed, and others' wrong passwords must not keep it out.
+    if (!site.limiter.take([[addr, ADDRESS_LIMIT], [here, KEY_LIMIT]])) {
+      await site.refuse(c.req, company);
       return tooMany(c.res);
     }
     const shared = first(f, "shared") === "yes";
@@ -129,7 +137,7 @@ export function passkeyRoutes(site: PasskeySite): void {
       return site.formPage(c.res, 401, "Sign in with a backup code", (t) => view.codeLoginPage(t, html`<p class="warn">Wrong company, email or code.</p>`));
     }
     site.limiter.forget(here);
-    site.limiter.giveBack(account);
+    site.known(here);
     site.limiter.giveBack(addr);
     site.redirect(c.res, at() ? "/devices?code=1" : "/", { "Set-Cookie": signedInCookie(session, shared) });
   });
@@ -209,7 +217,7 @@ export function passkeyRoutes(site: PasskeySite): void {
   site.signed("POST", /^\/devices\/confirm\/options$/, (c) => need(c, async (where) => {
     const action = first(c.form, "fresh_action") ?? "";
     const target = first(c.form, "fresh_target") ?? "";
-    if (!/^[a-z_]{1,30}$/.test(action) || target.length > 100) throw new BadRequest("which action?");
+    if (!named(action, target)) throw new BadRequest("which action?");
     const challenge = newToken();
     await store.passkeyChallenge(c.session, "fresh", challenge, action, target);
     json(c.res, await requestOptions(where, challenge, (await store.passkeyMine(c.session)).exclude));
@@ -237,7 +245,7 @@ export async function confirmFresh(site: Pick<PasskeySite, "store" | "limiter" |
   const { store } = site;
   const action = first(c.form, "fresh_action") ?? "";
   const target = first(c.form, "fresh_target") ?? "";
-  if (!/^[a-z_]{1,30}$/.test(action) || target.length > 100) return false;
+  if (!named(action, target)) return false;
   const p = site.passkeys();
   const answerText = first(c.form, "fresh_response");
   try {

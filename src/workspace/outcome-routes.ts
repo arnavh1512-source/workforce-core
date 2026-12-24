@@ -41,6 +41,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF252: [409, "That is not possible for this result as it stands. Reload the page. Nothing was changed."],
   WF253: [409, "This cannot be undone: a later step came after it, or it was undone already."],
   WF254: [409, "Too many requests are open for that department. Cancel one first."],
+  WF304: [429, "You have asked a hundred times in the last 24 hours. Ask again tomorrow. Nothing was asked."],
   WF258: [400, "Choose a department, not Outcome."],
   WF259: [409, "That request is not open any more. Reload the page."],
 };

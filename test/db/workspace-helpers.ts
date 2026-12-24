@@ -41,7 +41,9 @@ export function calls(pool: pg.Pool) {
     await member("ws_invite_user", admin.token, email, name, departments, isAdmin, invite);
     return accept(invite, admin.company, email);
   }
-  return { member, owner, lookup, signIn, accept, company, person };
+  /** "Confirm it is you" with the password, for one action. Takes the session token's hash, as the functions do. */
+  const confirmed = async (token: string, action: string, target = "") => member("ws_password_confirmed", token, await member("ws_my_password_hash", token), action, target, true);
+  return { member, owner, lookup, signIn, accept, company, person, confirmed };
 }
 
 /** A file as the app would hand it over: the database never sees what is inside, so random bytes do. */

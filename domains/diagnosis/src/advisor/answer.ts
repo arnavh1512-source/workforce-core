@@ -4,7 +4,7 @@ import { display, type Report } from "../team/types.ts";
 import { noInventedBenchmark, numbersRecompute, type CheckContext } from "../verification/checks.ts";
 import { heldToRules, type Rule } from "./briefing.ts";
 import { Cite, Line } from "./line.ts";
-import type { Ask, Library } from "./tables.ts";
+import { EMAIL, type Ask, type Library } from "./tables.ts";
 
 /**
  * What the advisor hands over (ADR-0063). It never writes a figure: a sentence
@@ -72,12 +72,10 @@ const COMPARED = /\b(?:(?:above|below|over|under|beat|beats|behind|ahead of|bett
 
 /** Endings that make a word with a dot a web address. Not file endings, so that stock.csv and node.js stay names. */
 const ENDING = new Set("com org net io in co app dev ai info biz xyz online shop store site tech cloud gov edu uk de fr au ca nl eu sg ae nz ch se jp br za pk bd lk np".split(" "));
-/** Clear only with a path after them: they are also ordinary words. */
-const ENDING_WITH_PATH = new Set("it so to me us sh gg tv ly page es".split(" "));
 const STOP = "\\s<>\"'`|“”‘’—";
 const WITH_SCHEME = new RegExp(`\\bhttps?://[^${STOP}]+`, "gi");
 /** example.com/x with nothing in front. Not part of an email address or of a path. */
-const BARE = new RegExp(`(?<![\\w@.\\\\-])(?<![\\w.]/)(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+([a-z]{2,}|[A-Z]{2,})(?![\\w@-]|\\.[a-z0-9])(/[^${STOP}]*)?`, "g");
+const BARE = new RegExp(`(?<![\\w@.\\\\-])(?<![\\w.]/)(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+([A-Za-z]{2,})(?![\\w@-]|\\.[a-z0-9])(?::\\d{2,5})?(/[^${STOP}]*)?`, "g");
 /**
  * A program's name is a name, also when it holds a digit or is a number word ("n8n", "Twenty"): exactly as
  * the checked list writes it. "Twenty orders" stays a number: a number word is a name only where no thing is counted.
@@ -86,13 +84,30 @@ const programName = (name: string): RegExp => {
   const exact = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?<![\\w.-])${exact}(?![\\w-])${/\d|:/.test(name) ? "" : "(?! (?!(?:is|has|can|runs|keeps|lets|needs|and|or|at|from|for|which|that|with|on)\\b)[a-z])"}`, "g");
 };
+/**
+ * A file's or column's name, only where it stands alone: inside a number or a word it would cut a typed figure in two.
+ * A name of digits and punctuation alone is never taken out: a column "5" would hide any amount.
+ */
+const wholeName = (name: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}_]|\\p{N}[.,])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_]|[.,]\\p{N})`, "gu");
 /** Everybody's names, not addresses anyone has to look up: said without a path they claim nothing. */
 const WELL_KNOWN = new Set("amazon.in amazon.com flipkart.com myntra.com meesho.com nykaa.com booking.com google.com gst.gov.in incometax.gov.in epfindia.gov.in esic.gov.in mca.gov.in udyamregistration.gov.in".split(" "));
+/** File endings: "stock.csv/report.pdf" is two files, not a place on the web. */
+const FILE_ENDING = new Set("csv pdf xlsx xls txt md docx doc png jpg jpeg json js ts".split(" "));
+/** As a browser would read it: wide letters and other dots made plain, characters that do not show taken out. */
+const fold = (text: string) => text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[\u3002\uff61]/g, ".");
+/** Complete email addresses. "XXXX@..." is our own mask, not an address. */
+const emails = (text: string) => [...fold(text).matchAll(EMAIL)].map((m) => m[0].toLowerCase()).filter((e) => !e.startsWith("xxxx@"));
 /** The clear web addresses in a text, as written. */
-function addresses(text: string): string[] {
+function addresses(raw: string): string[] {
+  const text = fold(raw);
   const trim = (a: string) => a.replace(/[.,;:!?)\]}*_…]+$/, "");
   const full = [...text.matchAll(WITH_SCHEME)].map((m) => trim(m[0]));
-  const bare = [...text.replace(WITH_SCHEME, " ").matchAll(BARE)].filter((m) => ENDING.has(m[1]!.toLowerCase()) || (m[2] && m[2].length > 1 && ENDING_WITH_PATH.has(m[1]!.toLowerCase()))).map((m) => trim(m[0]));
+  // Any ending with a path after it is an address; without a path only the usual ones, so that "Mr.Rao" stays a person.
+  const bare = [...text.replace(WITH_SCHEME, " ").matchAll(BARE)].filter((m) => {
+    const ending = m[1]!.toLowerCase();
+    // "stop.In short" is two sentences: a capital inside an ending counts only with a path.
+    return (ENDING.has(ending) && (m[2] !== undefined || /^(?:[a-z]+|[A-Z]+)$/.test(m[1]!))) || ((m[2]?.length ?? 0) > 1 && !FILE_ENDING.has(ending));
+  }).map((m) => trim(m[0]));
   return [...full, ...bare];
 }
 /** The same address however it is written: with or without https://, www. or a last slash. */
@@ -105,11 +120,15 @@ function plainAddress(a: string): { host: string; whole: string } {
 /** Every address in the answer's own words must stand in the files, the request or the checked list (ADR-0072). */
 function inventedAddresses(a: Answer, lib: Library, request: string, listed: readonly string[]): string[] {
   const written = [a.title, a.short.answer.text, ...a.short.actions.map((l) => l.text), a.question ?? "", ...a.missing,
-    ...a.sections.flatMap((s) => [s.heading, ...s.lines.map((l) => l.text), ...(s.table ? [...s.table.columns, ...s.table.rows.flatMap((r) => r.map((c) => c.text ?? ""))] : [])])].flatMap(addresses);
-  if (!written.length) return [];
+    ...a.sections.flatMap((s) => [s.heading, ...s.lines.map((l) => l.text), ...(s.table ? [...s.table.columns, ...s.table.rows.flatMap((r) => r.map((c) => c.text ?? ""))] : [])])];
+  // The model reads email addresses masked, so a complete one that neither the person nor a file wrote is made up.
+  const asked = new Set(emails(request));
+  const mail = written.flatMap(emails).filter((e) => !asked.has(e) && !lib.mail.has(e)).map((e) => `the email address ${e} is not from the request or the files`);
+  const found = written.flatMap(addresses);
+  if (!found.length) return mail;
   const held = [request, ...listed, ...lib.docs.flatMap((d) => [d.file, d.text]), ...lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name), ...t.rows.flatMap((r) => Object.values(r.cells))])];
   const known = new Set(held.flatMap((x) => addresses(x ?? "")).flatMap((x) => { const p = plainAddress(x); return [p.host, p.whole]; }));
-  return written.filter((x) => !known.has(plainAddress(x).whole) && !WELL_KNOWN.has(plainAddress(x).whole)).map((x) => `the address ${x} is not from the files or the checked list`);
+  return [...mail, ...found.filter((x) => !known.has(plainAddress(x).whole) && !WELL_KNOWN.has(plainAddress(x).whole)).map((x) => `the address ${x} is not from the files or the checked list`)];
 }
 
 /** What a figure is, in plain terms, from the question that made it: for the reviewer, never for the owner. */
@@ -156,10 +175,10 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
   // An order, invoice or person number that stands in the files is a name, not a figure.
   const codes = new Set([request, ...shared.known, ...lib.docs.map((d) => d.text), ...lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.map((r) => r.cells[c.name] ?? "")))].flatMap((x) => x.match(CODE) ?? []));
   const programs = [...(shared.programs ?? [])].sort((x, y) => y.length - x.length).map(programName);
-  const names = lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name)]).concat(lib.docs.map((d) => d.file)).filter((n) => /\d/.test(n)).sort((x, y) => y.length - x.length);
+  const names = lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name)]).concat(lib.docs.map((d) => d.file)).filter((n) => /\d/.test(n) && /\p{L}/u.test(n)).sort((x, y) => y.length - x.length).map(wholeName);
   const bare = (text: string, suggestion: boolean) => {
     let t = text;
-    for (const n of names) t = t.replaceAll(n, "the file");
+    for (const n of names) t = t.replace(n, "the file");
     t = programs.reduce((x, p) => x.replace(p, "that program"), t).replace(/^\d{1,2}[.)] /, "").replace(CODE, (m) => (codes.has(m) ? "that one" : m)).replace(HAPPENED_TWICE, "again").replace(/\b(every|each|per) (?:hundred|thousand)\b/gi, "$1");
     for (const w of WHEN) t = t.replace(w, "then");
     for (const w of scale) t = t.replace(new RegExp(`\\b(it|USD|EUR|in) ${w}s?\\b`, "gi"), "$1");

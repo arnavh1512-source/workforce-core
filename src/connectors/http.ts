@@ -1,7 +1,7 @@
 import { ToolError, type Http } from "./types.ts";
 
 export type Fetch = typeof fetch;
-export type HttpOptions = { hosts: readonly string[]; fetch?: Fetch; timeoutMs?: number; maxBytes?: number; tries?: number; wait?: (ms: number) => Promise<void>; signal?: AbortSignal };
+export type HttpOptions = { hosts: readonly string[]; fetch?: Fetch; timeoutMs?: number; maxBytes?: number; /** Over all answers of one reading. */ maxTotalBytes?: number; tries?: number; wait?: (ms: number) => Promise<void>; signal?: AbortSignal };
 
 /**
  * The only way out for a tool: https, the tool's own hosts, no redirects, a time limit, a size
@@ -10,6 +10,8 @@ export type HttpOptions = { hosts: readonly string[]; fetch?: Fetch; timeoutMs?:
 export function toolHttp(o: HttpOptions): Http {
   const go = o.fetch ?? fetch, max = o.maxBytes ?? 25 * 1024 * 1024;
   const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  // A server that was taken over could answer for ever in pieces that each fit.
+  let left = o.maxTotalBytes ?? 200 * 1024 * 1024;
   return async (address, r = {}) => {
     let url: URL;
     try {
@@ -24,7 +26,7 @@ export function toolHttp(o: HttpOptions): Http {
       try {
         const limit = AbortSignal.timeout(o.timeoutMs ?? 30_000);
         answer = await go(url, { method: r.method ?? "GET", headers: r.headers ?? {}, ...(r.body === undefined ? {} : { body: r.body }), redirect: "manual", signal: o.signal ? AbortSignal.any([o.signal, limit]) : limit });
-        bytes = await take(answer, max);
+        bytes = await take(answer, Math.min(max, left), (n) => (left -= n));
       } catch (err) {
         if (err instanceof ToolError) throw err;
         answer = null;
@@ -53,16 +55,17 @@ function parse(bytes: Buffer): unknown {
   }
 }
 
-async function take(answer: Response, max: number): Promise<Buffer> {
+async function take(answer: Response, max: number, count: (n: number) => void): Promise<Buffer> {
   const reader = answer.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   const parts: Uint8Array[] = [];
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return Buffer.concat(parts);
+    if (done) return count(size), Buffer.concat(parts);
     size += value.length;
     if (size > max) {
+      count(size);
       // Not waited for: the other side could keep us here.
       void reader.cancel().catch(() => {});
       throw new ToolError("too_big");

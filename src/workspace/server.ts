@@ -3,6 +3,9 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
 import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile, UUID_PATTERN } from "../console/body.ts";
+import { clientAddress, limitKey } from "../console/client-address.ts";
+import { cookieName, HSTS, readCookies } from "../console/cookies.ts";
+import { RefusalLog } from "../console/refusals.ts";
 import { csrfField, html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
 import { helpRoutes } from "./help-routes.ts";
@@ -56,6 +59,8 @@ export type WorkspaceOptions = {
   /** The checked list of free tools (ADR-0072). Without it the pages say there is no list yet. */
   projects?: readonly Project[];
   secureCookies?: boolean;
+  /** A proxy on this computer stands in front: its X-Forwarded-For says whose request it is. */
+  trustProxy?: boolean;
   /** ADR-0054: the passkey RP ID, if not the host name of `publicUrl`. */
   rpId?: string;
   limiter?: AttemptLimiter;
@@ -81,6 +86,9 @@ const ACCOUNT_LIMIT = 5;
 const ADDRESS_LIMIT = 20;
 const MIN_PASSWORD = 12;
 const MAX_PASSWORD = 1024;
+
+/** Places (account from address) that have signed in are remembered, at most this many. */
+const KNOWN_PLACES = 10_000;
 
 /** What the database refused, said to a person. */
 const REFUSED: Record<string, [status: number, title: string, text: string]> = {
@@ -126,15 +134,6 @@ const isLoopback = (host: string) => {
   return !!m && m.slice(1).every((x) => Number(x) <= 255);
 };
 
-function cookies(req: IncomingMessage): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const part of String(req.headers.cookie ?? "").split(";")) {
-    const eq = part.indexOf("=");
-    if (eq > 0) out.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
-  }
-  return out;
-}
-
 const same = (a: string | undefined, b: string | undefined) => {
   if (!a || !b) return false;
   const x = Buffer.from(a);
@@ -167,12 +166,20 @@ export class WorkspaceServer {
   private readonly open: Array<{ method: string; path: RegExp; handler: (c: Ctx) => Promise<void> }> = [];
   private readonly signed: SignedRoute[] = [];
   private uploads = 0;
+  private readonly known = new Set<string>();
+  /** Rate-limited sign-ins need no sign-in, so they are not written one row each (ADR-0045). */
+  private readonly refused: RefusalLog;
   private passkeys: Passkeys = { on: false, why: "the site is not listening yet" };
 
   constructor(o: WorkspaceOptions) {
     this.o = o;
     this.store = new WorkspaceStore(o.pool);
     this.limiter = o.limiter ?? new AttemptLimiter();
+    // The first from an address in a window is a row in the company's log; how many followed goes to this process's log.
+    this.refused = new RefusalLog(async (action, who, detail) => {
+      if (action.endsWith("_summary")) return console.warn(`workspace: ${String(detail.count)} more sign-ins refused by the rate limit`);
+      await this.store.loginFailed(who.slice(who.indexOf("\n") + 1), "rate_limited");
+    });
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err, req));
     });
@@ -275,10 +282,10 @@ export class WorkspaceServer {
   }
 
   close(): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise<void>((resolve) => {
       this.server.close(() => resolve());
       this.server.closeIdleConnections();
-    });
+    }).then(() => this.refused.flush());
   }
 
   // ---- plumbing ------------------------------------------------------------------
@@ -323,7 +330,17 @@ export class WorkspaceServer {
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
-    return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/${maxAge === null ? "" : `; Max-Age=${maxAge}`}${this.o.secureCookies ? "; Secure" : ""}`;
+    return `${cookieName(name, !!this.o.secureCookies)}=${value}; HttpOnly; SameSite=Strict; Path=/${maxAge === null ? "" : `; Max-Age=${maxAge}`}${this.o.secureCookies ? "; Secure" : ""}`;
+  }
+  private cookies(req: IncomingMessage): Map<string, string> {
+    return readCookies(req, !!this.o.secureCookies);
+  }
+  /** The sender's address as the limits count it. */
+  private address(req: IncomingMessage): string {
+    return limitKey(clientAddress(req, !!this.o.trustProxy));
+  }
+  private async refuseSignIn(req: IncomingMessage, company: string): Promise<void> {
+    await this.refused.record("workspace_login_refused", `${this.address(req)}\n${company}`);
   }
   private sameOrigin(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
@@ -347,7 +364,7 @@ export class WorkspaceServer {
     const ref = randomBytes(4).toString("hex");
     console.error(`workspace error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
     // For the owner's alerts: that it happened and its reference, nothing of what was asked for.
-    const session = req ? cookies(req).get("wfw_session") : undefined;
+    const session = req ? this.cookies(req).get("wfw_session") : undefined;
     if (session) this.store.helpSiteError(session, ref).catch(() => {});
     this.send(res, 500, view.signedOut("Error", html`<p class="warn">Something went wrong (reference ${ref}). The details are in the site's log.</p><p><a href="/help?ref=${ref}">Get help</a></p>`));
   }
@@ -357,6 +374,7 @@ export class WorkspaceServer {
     // answer: the timer always runs, and does nothing to a request that has fully arrived.
     const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, this.o.arrivalMs ?? 60_000);
     slow.unref();
+    if (this.o.secureCookies) res.setHeader("Strict-Transport-Security", HSTS);
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.plain(res, 421, "Wrong host", "This site is not served under that host name.");
     let url: URL;
     try {
@@ -371,7 +389,7 @@ export class WorkspaceServer {
     for (const r of this.signed) {
       const m = r.method === req.method ? r.path.exec(url.pathname) : null;
       if (!m) continue;
-      const session = cookies(req).get("wfw_session") ?? "";
+      const session = this.cookies(req).get("wfw_session") ?? "";
       const signIn = () => (req.method === "GET" ? this.redirect(res, "/login") : this.plain(res, 401, "Sign in", "Sign in first."));
       if (!session) return signIn();
       if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
@@ -461,7 +479,10 @@ export class WorkspaceServer {
       redirect: (res, to, headers) => this.redirect(res, to, headers),
       plain: (res, status, title, text, headers) => this.plain(res, status, title, text, headers),
       cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
-      cookies,
+      cookies: (req) => this.cookies(req),
+      address: (req) => this.address(req),
+      refuse: (req, company) => this.refuseSignIn(req, company),
+      known: (here) => this.remember(here),
     };
   }
   /**
@@ -498,7 +519,7 @@ export class WorkspaceServer {
   }
   private async openForm(c: Ctx): Promise<Map<string, string[]> | null> {
     const f = await readForm(c.req, 8 * 1024);
-    if (same(first(f, "form_token"), cookies(c.req).get("wfw_form")) && this.sameOrigin(c.req)) return f;
+    if (same(first(f, "form_token"), this.cookies(c.req).get("wfw_form")) && this.sameOrigin(c.req)) return f;
     this.plain(c.res, 403, "Forbidden", "The form expired. Go back, reload the page and try again.");
     return null;
   }
@@ -568,12 +589,17 @@ export class WorkspaceServer {
     const company = (first(f, "company") ?? "").trim().toLowerCase().slice(0, 64);
     const email = (first(f, "email") ?? "").trim().toLowerCase().slice(0, 300);
     const password = (first(f, "password") ?? "").slice(0, MAX_PASSWORD + 1);
-    const address = `address ${c.req.socket.remoteAddress ?? "unknown"}`;
+    const address = `address ${this.address(c.req)}`;
     const account = `account ${JSON.stringify([company, email])}`;
     const here = `${account} from ${address}`;
     const clean = (s: string) => s.replaceAll("\u0000", "");
-    if (!this.limiter.take([[address, ADDRESS_LIMIT], [here, ACCOUNT_LIMIT], [account, ACCOUNT_EVERYWHERE]])) {
-      await this.store.loginFailed(clean(company), "rate_limited");
+    // Tries from everywhere together end at a high cap, so anyone who knows an email could keep that account
+    // shut. A place that has signed in to it before is not held to that cap, only to its own.
+    const known = this.known.has(here);
+    const keys: Array<[string, number]> = [[address, ADDRESS_LIMIT], [here, ACCOUNT_LIMIT]];
+    if (!known) keys.push([account, ACCOUNT_EVERYWHERE]);
+    if (!this.limiter.take(keys)) {
+      await this.refuseSignIn(c.req, clean(company));
       return this.plain(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
     }
     this.dummy ??= this.o.passwords.hash(newToken());
@@ -602,11 +628,18 @@ export class WorkspaceServer {
       return this.formPage(c.res, 401, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Wrong company, email or password.</p>`));
     }
     this.limiter.forget(here);
-    this.limiter.giveBack(account); // others' wrong tries stay counted
+    if (!known) this.limiter.giveBack(account); // others' wrong tries stay counted
+    this.remember(here);
     this.limiter.giveBack(address);
     if (needsPasskey) return this.formPage(c.res, 403, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Your company signs you in with your fingerprint, face or PIN, not with a password. Use the button, or a backup code.</p>`, this.passkeys.on));
     const offer = this.passkeys.on && !shared && first(f, "new") === "1";
     this.redirect(c.res, offer ? "/devices?offer=1" : "/", { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
+  }
+
+  private remember(here: string): void {
+    this.known.delete(here);
+    this.known.add(here);
+    if (this.known.size > KNOWN_PLACES) this.known.delete(this.known.values().next().value!);
   }
 
   private outcomePages(files: WorkspaceFiles | null): void {

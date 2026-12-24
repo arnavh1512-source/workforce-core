@@ -10,6 +10,7 @@ export type WorthSite = Pick<OutcomeSite, "store" | "on" | "show" | "redirect">;
 
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF153: [400, "Say how long it would have taken. For money, say the amount and how you know."],
+  WF304: [429, "That was changed very often already. Leave it as it is. Nothing was saved."],
   WF158: [409, "Nothing was done: it is not there to change any more. Reload the page."],
   WF252: [409, "Nothing is asked about this result. Nothing was saved."],
 };

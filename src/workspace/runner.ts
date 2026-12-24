@@ -28,7 +28,7 @@ import { PRACTICE, type PracticeDepartment } from "./practice.ts";
 /** "role": any request, answered by the department's agent from the files (ADR-0065). */
 export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role";
 export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; /** The department asked. */ department?: string | null; /** For Ambrose, about the whole company. */ advisor?: boolean; /** The answer this request is about (ADR-0068). */ about?: { title: string; asked: string | null; text: string } | null; /** Whose files: '*' is the whole company, for an admin's request. */ scope?: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
-export type JobFile = { name: string; kind: string; data: Buffer };
+export type JobFile = { name: string; kind: string; data: Buffer; /** The connected tool that gave the file. A name proves nothing: anybody can upload one. */ link?: string };
 
 /** Why a job failed, as a code the pages put into words. */
 export type Reason = "bad_file" | "bad_info" | "no_data" | "no_contact_key" | "no_customer_key" | "dates" | "spend_cap" | "budget" | "provider" | "key" | "failed";
@@ -228,9 +228,9 @@ export class Runner {
   }
 
   private async files(job: Job): Promise<JobFile[]> {
-    const rows = (await this.o.pool.query<Sealed & { name: string; kind: string; blob_id: string; content: Buffer }>(`SELECT * FROM wf.wr_files($1, $2)`, [job.job, job.fence])).rows;
+    const rows = (await this.o.pool.query<Sealed & { name: string; kind: string; blob_id: string; content: Buffer; link?: string | null }>(`SELECT * FROM wf.wr_files($1, $2)`, [job.job, job.fence])).rows;
     const ring = readKeyRing(this.o.masterKeyFile);
-    return rows.map((r) => ({ name: r.name, kind: r.kind, data: openBlob(unwrapDataKey(ring, job.company, r.wrapped, r.master_version), job.company, r.blob_id, r.key_version, r.nonce, r.content) }));
+    return rows.map((r) => ({ name: r.name, kind: r.kind, data: openBlob(unwrapDataKey(ring, job.company, r.wrapped, r.master_version), job.company, r.blob_id, r.key_version, r.nonce, r.content), ...(r.link ? { link: r.link } : {}) }));
   }
 
   private async run(job: Job): Promise<"ended" | "released"> {

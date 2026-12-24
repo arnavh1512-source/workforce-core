@@ -8,6 +8,8 @@ import { OWNER_FRESH, OWNER_WORDS } from "../passkeys/fresh.ts";
 import { PASSKEY_SCRIPT, PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
 import { AttemptLimiter } from "../workspace/limits.ts";
 import { BadRequest, first, readForm, UUID_PATTERN } from "./body.ts";
+import { clientAddress, limitKey } from "./client-address.ts";
+import { cookieName } from "./cookies.ts";
 import { humanAct, humanRead } from "./db.ts";
 import { csrfField, html, layout, Safe, table } from "./html.ts";
 
@@ -24,7 +26,9 @@ export type SigninSite = {
   operator: { username: string; passwordHash: string };
   passkeys: () => Passkeys;
   secure: boolean;
-  limiter: { blocked(key: string): boolean; fail(key: string): void; succeed(key: string): void };
+  limiter: { blocked(key: string, unguessable?: boolean): boolean; fail(key: string, unguessable?: boolean): void; giveBack(key: string, unguessable?: boolean): void; succeed(key: string): void };
+  /** A proxy on this computer stands in front, and says whose request it is. */
+  trustProxy: boolean;
   verifyPassword: (password: string, stored: string) => Promise<boolean>;
   cookies: (req: IncomingMessage) => Map<string, string>;
   route: (method: string, path: RegExp, handler: (c: SigninCtx) => Promise<void>, auth: boolean) => void;
@@ -46,6 +50,9 @@ const token = () => randomBytes(32).toString("base64url");
 const SCRIPT = new Safe(PASSKEY_SCRIPT_TAG);
 const UUID = `(${UUID_PATTERN})`;
 const RECENT: Record<string, string> = { owner_passkey_added: "A device was added", owner_passkey_removed: "A device was removed", owner_code_used: "A backup code was used to sign in", owner_codes_made: "New backup codes were made" };
+
+/** An action and a thing from a form. "*" means any thing, which only the database may give (a backup-code sign-in). */
+const named = (action: string, target: string) => /^[a-z_]{1,30}$/.test(action) && target.length <= 100 && target !== "*";
 
 const button = (kind: "get" | "create", options: string, label: string, field = "response"): Safe =>
   html`<div data-passkey="${kind}" data-options="${options}" hidden><button type="button">${label}</button><input type="hidden" name="${field}"><p role="alert"></p></div><noscript><p>Passkeys need JavaScript.</p></noscript>`;
@@ -74,7 +81,7 @@ export class OwnerSignin {
   }
   private state = () => this.one<State>(false, "ws_owner_passkey_state", [this.operator, this.mark]);
   private cookie(name: string, value: string): string {
-    return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=600${this.site.secure ? "; Secure" : ""}`;
+    return `${cookieName(name, this.site.secure)}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=600${this.site.secure ? "; Secure" : ""}`;
   }
 
   /** Is the password no longer enough to sign in? Never while passkeys cannot work at this address. */
@@ -125,7 +132,7 @@ export class OwnerSignin {
   private async confirm(c: SigninCtx, form: Map<string, string[]>): Promise<boolean> {
     const action = first(form, "fresh_action") ?? "";
     const target = first(form, "fresh_target") ?? "";
-    if (!/^[a-z_]{1,30}$/.test(action) || target.length > 100) return false;
+    if (!named(action, target)) return false;
     const binding = sha(c.session!.id);
     const where = this.where();
     const answerText = first(form, "fresh_response");
@@ -137,12 +144,11 @@ export class OwnerSignin {
         const counter = await checkAssertion(where, answer, stored, false);
         return counter !== null && (await this.one<string>(true, "ws_owner_passkey_used", [this.operator, "fresh", sha(answer.challenge), binding, answer.id, counter, action, target])) === "ok";
       }
-      const key = `confirm ${c.req.socket.remoteAddress ?? "unknown"}`;
+      const key = `confirm ${this.address(c)}`;
       if (this.site.limiter.blocked(key)) return false;
-      if (!(await this.site.verifyPassword((first(form, "fresh_password") ?? "").slice(0, 1024), this.site.operator.passwordHash))) {
-        this.site.limiter.fail(key);
-        return false;
-      }
+      this.site.limiter.fail(key); // counted before the check, so that requests sent together cannot all pass
+      if (!(await this.site.verifyPassword((first(form, "fresh_password") ?? "").slice(0, 1024), this.site.operator.passwordHash))) return false;
+      this.site.limiter.giveBack(key);
       await this.one(true, "ws_owner_password_confirmed", [this.operator, binding, action, target, !where, this.mark]);
       this.site.limiter.succeed(key);
       return true;
@@ -150,6 +156,11 @@ export class OwnerSignin {
       if (["WF240", "WF241", "WF246"].includes((err as { code?: string }).code ?? "")) return false;
       throw err;
     }
+  }
+
+  /** What the limits count this request's sender under. */
+  private address(c: SigninCtx): string {
+    return limitKey(clientAddress(c.req, this.site.trustProxy));
   }
 
   // ---- routes --------------------------------------------------------------------
@@ -160,7 +171,6 @@ export class OwnerSignin {
       res.end(JSON.stringify(body));
     };
     const plain = (res: ServerResponse, status: number, title: string, text: string) => site.send(res, status, layout(title, html`<p class="warn">${text}</p><p><a href="/login">Back to sign in</a></p>`));
-    const address = (c: SigninCtx) => c.req.socket.remoteAddress ?? "unknown";
     const gone = (c: SigninCtx) => site.send(c.res, 404, layout("Not found", html`<p>No such page.</p>`));
 
     site.route("GET", /^\/static\/passkey\.js$/, async (c) => {
@@ -172,7 +182,7 @@ export class OwnerSignin {
       const where = this.where();
       if (!where) return gone(c);
       if (c.req.headers.origin !== where.origin) return plain(c.res, 403, "Forbidden", "Cross-origin request refused.");
-      if (!this.challenges.take([[address(c), 100]])) return plain(c.res, 429, "Too many attempts", "Too many sign-ins were started. Wait 15 minutes.");
+      if (!this.challenges.take([[this.address(c), 100]])) return plain(c.res, 429, "Too many attempts", "Too many sign-ins were started. Wait 15 minutes.");
       const challenge = token();
       const had = site.cookies(c.req).get("wfc_pk") ?? "";
       const browser = /^[A-Za-z0-9_-]{43}$/.test(had) ? had : token();
@@ -185,9 +195,10 @@ export class OwnerSignin {
       if (!where) return gone(c);
       const f = await readForm(c.req, 16 * 1024);
       if (c.req.headers.origin !== where.origin) return plain(c.res, 403, "Forbidden", "Cross-origin request refused.");
-      const key = address(c);
-      if (site.limiter.blocked(key)) return plain(c.res, 429, "Too many attempts", "Too many failed logins. Wait 15 minutes.");
-      site.limiter.fail(key); // counted before the check; a success gives it back
+      // A count of its own: wrong passwords, from anywhere, do not hold up a passkey.
+      const key = `passkey ${this.address(c)}`;
+      if (site.limiter.blocked(key, true)) return plain(c.res, 429, "Too many attempts", "Too many failed logins. Wait 15 minutes.");
+      site.limiter.fail(key, true); // counted before the check; a success gives it back
       const answer = readAnswer(first(f, "response"));
       const browser = site.cookies(c.req).get("wfc_pk") ?? "";
       let ok = false;
@@ -221,9 +232,9 @@ export class OwnerSignin {
       if (!had || first(f, "login_token") !== had || (origin !== undefined && origin !== `${site.secure ? "https" : "http"}://${c.req.headers.host}`)) {
         return plain(c.res, 403, "Forbidden", "The form expired. Try again.");
       }
-      const key = address(c);
-      if (site.limiter.blocked(key)) return plain(c.res, 429, "Too many attempts", "Too many failed logins. Wait 15 minutes.");
-      site.limiter.fail(key);
+      const key = `code ${this.address(c)}`;
+      if (site.limiter.blocked(key, true)) return plain(c.res, 429, "Too many attempts", "Too many failed logins. Wait 15 minutes.");
+      site.limiter.fail(key, true);
       // The session is made first so that the code's "replace a device" confirmation belongs to it.
       const s = site.begin();
       const ok = first(f, "username") === this.operator && (await this.one<boolean>(true, "ws_owner_code_use", [this.operator, codeHash(first(f, "code") ?? ""), sha(s.sessionId)]));
@@ -326,7 +337,7 @@ export class OwnerSignin {
     signed("POST", /^\/devices\/confirm\/options$/, async (c, f) => {
       const action = first(f, "fresh_action") ?? "";
       const target = first(f, "fresh_target") ?? "";
-      if (!/^[a-z_]{1,30}$/.test(action) || target.length > 100) throw new BadRequest("which action?");
+      if (!named(action, target)) throw new BadRequest("which action?");
       const challenge = token();
       await this.one(true, "ws_owner_challenge", ["fresh", sha(challenge), sha(c.session!.id), action, target]);
       json(c.res, await requestOptions(this.where()!, challenge, (await this.state()).exclude));

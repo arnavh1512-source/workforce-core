@@ -110,6 +110,34 @@ describe("operator authentication", () => {
   });
 });
 
+describe("lock-outs with many addresses", () => {
+  it("with a spare try per new address, the overall cap still opens to an address that has not failed, once", () => {
+    const l = new LoginLimiter({ perNewKey: 1 });
+    for (let i = 0; i < 20; i++) l.fail(`10.0.0.${i}`);
+    expect(l.blocked("3.3.3.3")).toBe(false);
+    l.fail("3.3.3.3");
+    expect(l.blocked("3.3.3.3")).toBe(true);
+    expect(l.blocked("10.0.0.1")).toBe(true);
+  });
+
+  it("secrets that cannot be guessed are held only to the address's own limit", () => {
+    const l = new LoginLimiter();
+    for (let i = 0; i < 30; i++) l.fail(`10.0.0.${i}`);
+    expect(l.blocked("passkey 3.3.3.3", true)).toBe(false);
+    for (let i = 0; i < 5; i++) l.fail("passkey 3.3.3.3", true);
+    expect(l.blocked("passkey 3.3.3.3", true)).toBe(true);
+  });
+
+  it("a try given back counts neither for the address nor overall", () => {
+    const l = new LoginLimiter({ perKey: 1, global: 2 });
+    for (let i = 0; i < 10; i++) {
+      l.fail("a");
+      l.giveBack("a");
+    }
+    expect([l.blocked("a"), l.blocked("b")]).toEqual([false, false]);
+  });
+});
+
 describe("console helpers (review C4, C15)", () => {
   it("a verified report whose send was rejected is labelled so, not 'failed'", () => {
     const t = (status: string, cancel: string | null = null) => ({ status, cancel });

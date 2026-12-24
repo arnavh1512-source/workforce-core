@@ -54,8 +54,9 @@ export function changeBook(lib: Library, tools: readonly Tool[], allowed: readon
     const to = i.to.trim();
     if (to.length > 60 || !action.shape.test(to)) return { refused: `\`to\` must be ${action.as}` };
 
-    const tables = lib.tables.filter((t) => t.file.toLowerCase() === safeFileName(action.file).toLowerCase());
-    if (tables.length !== 1) return { refused: tables.length ? `there is more than one file named ${action.file}, so which is the tool's cannot be told` : `the file ${action.file} is not among the files` };
+    // Only the file that this tool gave: anybody can upload one of the same name.
+    const tables = lib.tables.filter((t) => t.link === link && t.file.toLowerCase() === safeFileName(action.file).toLowerCase());
+    if (tables.length !== 1) return { refused: tables.length ? `there is more than one file named ${action.file}, so which is the tool's cannot be told` : `the file ${action.file} from ${tool.name} is not among the files, so nothing can be prepared from here` };
     const table = tables[0]!;
     const column = (name: string) => table.columns.find((c) => c.name.toLowerCase() === name.toLowerCase())?.name;
     const keys = action.target.map((t) => ({ name: t.name, column: column(t.column) }));

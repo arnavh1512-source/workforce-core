@@ -194,6 +194,7 @@ async function demo(name: string): Promise<void> {
     const made = await seedDemoFeedback(store, session, consolePool, company);
     await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});
     const reset = newToken();
+    await store.passwordConfirmed(session, await store.myPasswordHash(session), "reset_link", found.userId!, true);
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
 

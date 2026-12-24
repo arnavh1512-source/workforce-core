@@ -30,7 +30,7 @@ const products = [
   "Bowl,,8901234567892,80.00,10,3,active,INR",
   ...Array.from({ length: 25 }, (_, i) => `Item ${String.fromCharCode(65 + i)},,I-${i},10.00,5,1,active,INR`),
 ].join("\n");
-const files = [{ name: "Shopify products.csv", data: Buffer.from(`${products}\n`) }];
+const files = [{ name: "Shopify products.csv", data: Buffer.from(`${products}\n`), link: LINK }];
 
 type Call = { product?: string; variant?: string; to: string; action?: string; tool?: string; target?: Array<{ name: string; value: string }> };
 const input = (c: Call) => ({

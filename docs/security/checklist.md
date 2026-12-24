@@ -159,4 +159,4 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 
 **Feedback (4).** Feedback text is outside text: escaped, never an instruction. The owner dashboard shows no company's content without consent; pricing figures do not mix companies' data.
 
-**Hosting.** H1 to H8, plus: sandbox gate enforced, spend cap enforced, login limits that work behind a proxy, no test or fake code reachable.
+**Hosting.** H1 to H8, plus: sandbox gate enforced, spend cap enforced, login limits that work behind a proxy (built 2026-12-24: `WF_BEHIND_PROXY`, [hosting](../hosting.md); to be tried on the real server), no test or fake code reachable.

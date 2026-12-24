@@ -18,7 +18,7 @@ import { alertsFor, BriefingDraft, fingerprint, isStale, keepAgreed, ruleProblem
 import { changeBook, type MayChange } from "./changes.ts";
 import { ADVISOR } from "./roles.ts";
 import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
-import { readLibrary, type Upload } from "./tables.ts";
+import { maskLines, readLibrary, type Upload } from "./tables.ts";
 import { advisorState, advisorTools, knowHow } from "./tools.ts";
 
 /**
@@ -112,6 +112,32 @@ export async function makeBriefing(d: AdvisorDeps, q: { today: string; files: re
   }
 }
 
+/** How every warning starts; the page shows that line large. */
+const DOUBT = "Do not rely on this yet:";
+const REFUSED = "## The answer that was refused";
+/** A problem as the person reads it, without the places and ids that are for the agent. */
+function plainly(p: string): string {
+  const mistake = /^the reviewer: ([\s\S]*)$/.exec(p);
+  if (mistake) return mistake[1]!;
+  if (/^the (?:email )?address /.test(p)) return `T${p.slice(1)}.`;
+  const typed = /"([^"]*)" is (?:not a cited figure|a number in words)/.exec(p);
+  if (typed) return `"${typed[1]}" is a number that does not come from your files.`;
+  if (/^the agreed way/.test(p)) return "A number was not counted the agreed way.";
+  if (/average|benchmark|other businesses/i.test(p)) return "It compares you with other businesses, which your files cannot show.";
+  return "It points to a figure that could not be checked against your files.";
+}
+/** The warning first, then what was wrong, then what was refused. The title may hold the very thing refused, so it is not shown. */
+function refused(body: string, problems: readonly string[], byCode: boolean, hadChanges: boolean): string {
+  const found = byCode ? "our check found something here that does not come from your files" : "a second look still found a mistake";
+  return [
+    "Please check this answer", "",
+    `${DOUBT} ${found}. A person should check this answer before it is used.`,
+    ...[...new Set(problems.map(plainly))].slice(0, 8).map((p) => `- ${p}`),
+    ...(hadChanges ? ["No change was prepared from this answer."] : []),
+    "", REFUSED, ...body.split("\n").slice(2),
+  ].join("\n");
+}
+
 /** What code adds under the short answer. A missing or old briefing is said, never passed over in silence. */
 function urgentBlock(b: Briefing | null, who: Audience, today: string, files: readonly Upload[]): string {
   if (!files.length) return "";
@@ -130,7 +156,7 @@ type Question = { /** What was answered before, when the person asks further. */
  */
 export async function advise(d: AdvisorDeps, q: Question): Promise<AdvisorOutcome> {
   if (d.model || !d.fit) return answerOn(d, q, "normal", d.model);
-  const { size, why } = await sizeOf(d, { request: q.request, role: q.role ?? ADVISOR.role, files: q.files.length });
+  const { size, why } = await sizeOf(d, { request: maskLines(q.request), role: q.role ?? ADVISOR.role, files: q.files.length });
   const fits = MODEL_FOR[size];
   if (!fits) return answerOn(d, q, size);
   const first = await answerOn(d, q, size, { ...fits, justification: `the request was taken to be ${size}: ${why}` });
@@ -140,7 +166,8 @@ export async function advise(d: AdvisorDeps, q: Question): Promise<AdvisorOutcom
 }
 
 async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOverride): Promise<AdvisorOutcome> {
-  const b = q.briefing ?? null, who = q.who ?? "owner", rules = b?.rules ?? [];
+  // A briefing is made from files. With none for this job, an old one would tell what was taken away.
+  const b = q.files.length ? (q.briefing ?? null) : null, who = q.who ?? "owner", rules = b?.rules ?? [];
   const alerts = b ? alertsFor(b, who, q.today) : [];
   // Cash is the owner's and Finance's to see.
   const cash = b && (who === "owner" || who.includes("finance")) ? b.cash : [];
@@ -158,6 +185,12 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
   const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
   const stopped = d.stopped ?? (async () => false);
   const expertise = [...knowHow().values()].filter((p) => !base.playbooks?.includes(p.id)).map((p) => ({ id: p.id, title: `${p.department.replaceAll("_", " ")}: ${p.title}` }));
+  // The models read what the person typed as they read files: with the numbers hidden.
+  const request = maskLines(q.request);
+  const earlier = q.earlier ? { asked: maskLines(q.earlier.asked), title: maskLines(q.earlier.title), answer: maskLines(q.earlier.answer) } : null;
+  // What a refused answer said does not become something that may be repeated.
+  // The person may have edited the warning line away; the heading over the refused text stays.
+  const before = earlier && !earlier.answer.includes(DOUBT) && !earlier.answer.includes(REFUSED) ? [q.earlier!.answer, earlier.answer] : [];
   const reviewed: string[] = [];
   let problems: string[] = [], previous: string | null = null;
   for (let round = 1; ; round++) {
@@ -166,22 +199,25 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
       def.tools, def.outputSchema, { services: { stopped } as TaskServices, honeytokens: d.honeytokens },
     );
     const run = await runAgent({
-      definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier: q.earlier ?? null, problems: [...problems, ...(round > 1 ? book.noted() : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
+      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, problems: [...problems, ...(round > 1 ? book.noted() : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
     if (run.status !== "submitted") return { status: "failed", reason: `${run.status}${"detail" in run ? `: ${run.detail}` : ""}` };
     const answer = Answer.parse(run.output);
-    const r = renderAnswer(answer, state, lib, q.request, { rules, listed, programs, known: [...cash, ...alerts, ...(q.earlier ? [q.earlier.answer] : [])] });
+    const r = renderAnswer(answer, state, lib, `${q.request}\n${request}`, { rules, listed, programs, known: [...cash, ...alerts, ...before] });
     // Every draft is read, the last one too: a slip can come in while another is put right.
     const noted = book.audit();
-    const doubts = noted || /⟦/.test(r.audited) ? await review(d, q, `${r.audited.slice(0, 60_000 - noted.length)}${noted}`, stopped) : [];
+    const doubts = noted || /⟦/.test(r.audited) ? await review(d, { request, today: q.today }, `${r.audited.slice(0, 60_000 - noted.length)}${noted}`, stopped) : [];
     reviewed.push(...doubts);
     problems = [...r.problems, ...doubts].slice(0, 30).map((p) => p.slice(0, 500));
     if (round === ROUNDS || !problems.length) {
       const counted = r.counted.length ? `\n\nHow these numbers are counted, the same in every answer:\n${r.counted.map((x) => `- ${x.name}: ${x.means}`).join("\n")}` : "";
-      const doubt = problems.length ? "\nA person should check this answer before it is used: the reviewer still found something wrong in it.\n" : "";
-      return { status: answer.kind, text: r.text.replace(URGENT_HERE, () => `${doubt}${urgentBlock(b, who, q.today, q.files)}`) + counted, answer, problems, rounds: round, reviewed, size, ...(book.list().length ? { changes: book.list() } : {}) };
+      const changes = book.list();
+      const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files)) + counted;
+      // A refused answer says so before anything else, and nothing it prepared goes on.
+      const text = problems.length ? refused(body, problems, r.problems.length > 0, changes.length > 0) : body;
+      return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}) };
     }
     previous = JSON.stringify(answer).slice(0, 40_000);
   }
