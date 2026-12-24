@@ -13,7 +13,7 @@ export const CLEAR = 14;  // it never moves to within this many pixels of the po
 /** The room the character takes. */
 export function box(s, x = s.x, y = s.y) { const w = s.size * 0.8; return { x0: x - w / 2, x1: x + w / 2, y0: y - s.size, y1: y }; }
 export const covers = (b, p, m = 0) => !!p && p.x >= b.x0 - m && p.x <= b.x1 + m && p.y >= b.y0 - m && p.y <= b.y1 + m;
-const overlaps = (a, b) => !!a && !!b && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+export const overlaps = (a, b) => !!a && !!b && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 export const limits = (s) => ({ left: s.size * 0.4, right: s.world.w - s.size * 0.4, top: s.size, floor: s.world.h });
@@ -187,6 +187,8 @@ export function step(s, env, dt) {
   // the pointer inside the room an activity takes (but not on the character, which waits to be clicked) ends it
   const reach = s.mode === 'act' && s.act?.reach;
   if (reach && !on && covers({ x0: s.x - reach.side, x1: s.x + reach.side, y0: s.y - reach.up, y1: s.y }, env.pointer)) { s.act.seen = (s.act.seen || 0) + dt; if (s.act.seen > 0.3) return endAct(s); }
+  // nor does it play over a box the person types in: what is around it goes away at once
+  if (reach && (env.avoid || []).some((r) => overlaps({ x0: s.x - reach.side, x1: s.x + reach.side, y0: s.y - reach.up, y1: s.y }, r))) return endAct(s);
   const inWay = (env.avoid || []).some((r) => overlaps(b, r)) && s.mode !== 'sign';
   if (!busy && (s.near > TIMES.dwell || s.onIt > TIMES.onIt || (inWay && !on))) { s.near = s.onIt = 0; return leave(s, env); }
   if (on && (s.mode === 'walk' || s.mode === 'climb' || s.mode === 'hang' || s.mode === 'urgent')) return s; // stop and wait

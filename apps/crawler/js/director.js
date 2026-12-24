@@ -24,7 +24,8 @@ export function createDirector({ random = Math.random, activities = ACTIVITIES }
     if (!matches(a, ctx) || a.moment) return false;
     if (a.forms && !a.forms.includes(ctx.form || 'base')) return false;
     if (a.open && !(ctx.idle >= INPUT_QUIET)) return false;
-    if (ctx.mode === 'calm' && !a.gentle) return false;
+    // calm mode keeps to the gentle ones, and still has the big one, only far more rarely (see RARE)
+    if (ctx.mode === 'calm' && !a.gentle && a.rare !== 'big') return false;
     if (a.night && !isNight(ctx.hour)) return false;
     if ((a.two || a.needs) && !ctx.friends?.length) return false;
     if (ctx.visiting && !a.two) return false;

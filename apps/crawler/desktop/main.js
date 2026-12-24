@@ -42,9 +42,9 @@ async function serve(request) {
 
 let pet, tray, dash, panel, tokens, settingsFile, settings;
 let display, held = false, userHidden = false, petBox = null, catching = null, probe, sent = '';
-const data = { signedIn: true, count: 0, urgent: 0, example: !address };
+const data = { signedIn: true, count: 0, urgent: 0, results: 0, example: !address };
 let system = { fullscreen: false, game: false, presentation: false, batterySaver: false };
-let extra = [], lightWin = null, inCall = false;
+let extra = [], lightWin = null, lightStill = false, inCall = false;
 
 const prefs = () => ({ preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false, devTools: !app.isPackaged });
 function envNow() {
@@ -61,7 +61,7 @@ function poll() {
   const want = pet.isVisible() && catches(cursor, pet.getBounds(), petBox, held);
   if (want !== catching) { catching = want; pet.setIgnoreMouseEvents(!want, { forward: true }); }
   const env = envNow(), key = JSON.stringify(env);
-  if (lightWin && (env.idle === 0 || env.fullscreen || env.game || env.presentation || env.call || !pet.isVisible())) closeLight();
+  if (lightWin && ((env.idle === 0 && !lightStill) || env.fullscreen || env.game || env.presentation || env.call || !pet.isVisible())) closeLight();
   if (key !== sent) { sent = key; tell('env', env); }
   setTimeout(poll, held ? 16 : pet.isVisible() ? 60 : 500);
 }
@@ -104,6 +104,7 @@ function light(spec) {
   if (!spec || !['beam', 'orb', 'crescent', 'dome', 'clash'].includes(spec.kind) || ![spec.x, spec.y, spec.to, spec.size, spec.seconds].every(Number.isFinite)) return;
   if (!spec.still && idleStep(powerMonitor.getSystemIdleTime()) === 0) return;
   const a = display.workArea, b = lightBounds(spec, { w: a.width, h: a.height }), seconds = Math.min(8, Math.max(0.3, spec.seconds));
+  lightStill = !!spec.still;
   const win = (lightWin = new BrowserWindow({ x: a.x + b.x, y: a.y + b.y, width: b.w, height: b.h, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, webPreferences: { ...prefs(), preload: undefined, backgroundThrottling: false } }));
   win.setIgnoreMouseEvents(true); win.setAlwaysOnTop(true, 'screen-saver');
   win.loadURL(`${PAGES}light.html?spec=${encodeURIComponent(JSON.stringify({ ...spec, seconds, ox: b.x, oy: b.y }))}`).then(() => { if (!win.isDestroyed()) { win.showInactive(); pet.moveTop(); } }, () => {});
@@ -216,7 +217,7 @@ async function start() {
   };
   listen();
   if (address) {
-    const refresh = async () => { const got = await readCounts(net.fetch, address, await tokens.load()); if (got) Object.assign(data, got); setTimeout(refresh, 60000); };
+    const refresh = async () => { const got = await readCounts(net.fetch, address, await tokens.load()); if (got) Object.assign(data, { results: 0 }, got); setTimeout(refresh, 60000); };
     refresh();
   } // not connected: no number at all. An example is shown only when asked for in the clock menu
 

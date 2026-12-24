@@ -1,7 +1,8 @@
 // Joins the rules, the drawing and whatever it lives in (a web page or a desktop window): the loop, click, drag, right
 // click and long press, and what it does by itself: activities, forms, visits of friends. The "host" says where it is
 // and does the outside things.
-import { createState, step, resize, pickUp, drag, drop, wave, box, covers, frameRate, startAct, seen } from './rules.js';
+import { createState, step, resize, pickUp, drag, drop, wave, box, covers, overlaps, frameRate, startAct, seen } from './rules.js';
+import { lightBounds } from './light.js';
 import { createCharacter, frameOf } from './character.js';
 import { signText, urgentShown, cleanSettings, CHARACTERS } from './safety.js';
 import { createDirector, needsOf, INPUT_QUIET, isNight } from './director.js';
@@ -59,6 +60,10 @@ export function createCrawler({ canvas, hit, host, settings: first, random = Mat
       state.mode = 'walk'; state.t = 0; state.until = Infinity; state.target = { x, y: state.world.h }; pending = { def, data, until: now + 20 };
       return true;
     }
+    // nor where what goes with it would lie over the pointer or over a box being typed in
+    const around = { x0: state.x - reach.side, x1: state.x + reach.side, y0: state.y - reach.up, y1: state.y };
+    if (covers(around, env.pointer) && !covers(box(state), env.pointer)) return false;
+    if ((env.avoid || []).some((r) => overlaps(around, r))) return false;
     const c = context(env), len = between(def.len), hours = new Date().getHours() + new Date().getMinutes() / 60;
     let guests = def.two || def.needs ? [].concat(def.needs ? needsOf(def, settings.character) : data.with || visit?.id || []) : [];
     if (def.two && !guests.length) { const all = c.friends; guests = all.length ? [all[Math.floor(random() * all.length)]] : []; if (!guests.length) return false; }
@@ -89,7 +94,9 @@ export function createCrawler({ canvas, hit, host, settings: first, random = Mat
       // x and to are measured towards the way the character faces, or plainly to the right in a scene (mirror: false)
       const l = list[doing.lit++], m = l.mirror === false ? 1 : d, x = state.x + ((doing.def.places?.[0] || 0) + (l.x || 0) * m) * k;
       const to = l.to === 'far' ? (d > 0 ? state.world.w - settings.size * 0.3 : settings.size * 0.3) : x + (l.to || 0) * m * k;
-      host.light?.({ kind: l.kind, x, y: state.y - (l.y ?? 1.5) * k, to, size: settings.size, color: l.color || doing.data.color, color2: l.color2, blade: !!l.blade, seconds: l.secs, win: doing.data.win });
+      const spec = { kind: l.kind, x, y: state.y - (l.y ?? 1.5) * k, to, size: settings.size, color: l.color || doing.data.color, color2: l.color2, blade: !!l.blade, seconds: l.secs, win: doing.data.win };
+      const b = lightBounds(spec, state.world), area = { x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h };
+      if (!(env.avoid || []).some((r) => overlaps(area, r))) host.light?.(spec);
     }
   }
 
@@ -238,7 +245,12 @@ export function createCrawler({ canvas, hit, host, settings: first, random = Mat
       else if (action === 'show') { hidden = false; wake(); }
       else if (action === 'quit') host.quit();
       else if (action === 'do') ask(arg ? find(arg) : director.pick({ ...context(host.env()), idle: 999 }, (a) => !a.two && !a.rare));
-      else if (action === 'beam') { const role = roleOf(); if (role?.beam) ask({ ...find(role.beam), wait: true }, { color: form?.entry.beam || role.color }); }
+      else if (action === 'beam') {
+        const role = roleOf(), env = host.env(), color = form?.entry.beam || role?.color;
+        // told to keep still (reduced motion, battery saver): a small still glow in the hands, and nothing moves
+        if (role?.beam && (env.reducedMotion || env.batterySaver)) { const y = state.y - frame.k * 1.4; host.light?.({ kind: 'beam', still: true, x: state.x, y, to: state.x, size: settings.size, color, seconds: 2 }); }
+        else if (role?.beam) ask({ ...find(role.beam), wait: true }, { color });
+      }
       else if (action === 'form') {
         const role = roleOf(), list = role?.forms || [];
         const entry = arg === 'any' ? pickFrom(list.filter((f) => f.id !== (form?.entry.id || list[0]?.id))) : list.find((f) => f.id === arg);

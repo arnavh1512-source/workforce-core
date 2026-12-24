@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -32,5 +32,23 @@ describe("the owner's town without a private skin pack", () => {
     expect(readFileSync(root + "apps/crawler/desktop/logic.js", "utf8")).not.toMatch(/PACKED = [^;]*private-skins/);
     expect(readFileSync(root + "apps/crawler/desktop/config.json", "utf8")).not.toContain("own-");
     expect(readFileSync(root + "apps/owner-town/js/main.js", "utf8")).not.toMatch(/from ['"][^'"]*private-skins/);
+  });
+
+  // the names are read from the folder itself, so none is written here: without the folder there is nothing to look for
+  it.skipIf(!existsSync(root + FOLDER + "/screen.js"))("has none of a private pack's names, forms or moves in anything committed", () => {
+    const pack = readFileSync(root + FOLDER + "/index.js", "utf8"), more = readFileSync(root + FOLDER + "/screen.js", "utf8");
+    const found = (code: string, re: RegExp) => [...code.matchAll(re)].map((m) => m[1]!);
+    // who the characters are (a plain English word among them is no give-away), and the titles of their own moves
+    const who = found(pack, /name: '([A-Za-z]+)', title:/g).filter((n) => n !== "Shadow");
+    // titles of three words and more, as written: shorter ones are everyday words the town already uses
+    const moves = found(more, /(?:activity|slimeMove|scene)\((?:'[^']+', )'([^']+ [^']+ [^']+)'/g);
+    expect(who.length).toBeGreaterThan(2);
+    expect(moves.length).toBeGreaterThan(8);
+    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const grep = (args: string[]) => { try { return execFileSync("git", args, { cwd: root, encoding: "utf8" }); } catch { return ""; } };
+    const where = ["--", "apps", "test", "docs", "src", "domains"];
+    expect(grep(["grep", "-n", "-i", "-w", "-E", who.map(esc).join("|"), ...where])).toBe("");
+    expect(grep(["grep", "-n", "-w", "-E", moves.map(esc).join("|"), ...where])).toBe("");
+    expect(grep(["log", "--oneline", "-i", "-E", `--grep=\\b(${who.map(esc).join("|")})\\b`])).toBe("");
   });
 });

@@ -60,7 +60,7 @@ activity('situps', 'Sit-ups', [8, 13], { room: { side: 1.2 } }, (s) => {
   const up = (1 - cos(s.t * TAU / 1.6)) / 2 * soft(s);
   s.box([0.6, 0.06, 0], [4.4, 0.12, 0.8], BLUE);
   if (s.slime) { s.move({ rz: 0.7 - up * 0.7, pivot: 0.4, sq: 0.85, x: 0.6, y: (1 - up) * 0.55 }); return; }
-  s.move({ ry: SIDE, rz: 1.45 - up * 1.05, pivot: 0.75, x: 1.2, y: -0.15 });
+  s.move({ ry: SIDE, rz: 1.45 - up * 1.05, pivot: 0.75, x: 1.2, y: -0.15 + (1 - up) * 0.55 });
   s.legs([0.18, 0.25, 0.55, -0.3], [-0.18, 0.25, 0.55, -0.3]); s.arms([0.62, 1.78, 0.05], [-0.62, 1.78, 0.05]);
   s.set({ bend: up * 0.5, nod: up * 0.15, mouth: up * 0.4, look: 0 }); sweat(s, 0.3, 2.4);
 });
@@ -136,7 +136,7 @@ activity('bicycle', 'Little bicycle', [8, 13], { travel: 90, room: { side: 0.3, 
 });
 activity('handstand', 'Balance on one hand', [6, 10], { room: { side: 0.5, up: 0.4 } }, (s) => {
   const up = ease(min(s.t / 1.2, (s.len - s.t) / 1.0)), wob = sin(s.t * 3.1) * 0.08 * up;
-  s.move({ rz: up * PI + wob, pivot: 1.85, y: sin(min(up, 1) * PI / 2) * 0.62 });
+  s.move({ rz: up * PI + wob, pivot: 1.85, y: sin(min(up, 1) * PI / 2) * (s.slime ? 0.3 : 1.15) });
   s.arms([0.34, 0.6 + up * 1.95, 0.1], [-0.56 - up * 0.4, 0.6 + up * 0.55, 0.1]);
   s.legs([0.18 + up * 0.2, 0.1 + abs(sin(s.t * 2)) * 0.06, sin(s.t * 1.7) * 0.15, 0], [-0.18 - up * 0.2, 0.1, -sin(s.t * 1.7) * 0.15, 0]);
   s.set({ mouth: 0.4 * up, brow: 0.6, look: 0 }); if (up > 0.95) sweat(s, 0, 1.3);
@@ -144,7 +144,7 @@ activity('handstand', 'Balance on one hand', [6, 10], { room: { side: 0.5, up: 0
 activity('cartwheel', 'Cartwheels', [5, 6], { room: { side: 2.4, up: 0.8 } }, (s) => {
   const p = s.u < 0.5 ? span(s.u, 0.05, 0.45) : span(s.u, 0.55, 0.95), back = s.u >= 0.5;
   const x = back ? 2.1 - p * 4.2 : -2.1 + p * 4.2, spin = p > 0 && p < 1;
-  s.move({ x: s.u < 0.05 ? -2.1 * ease(s.u / 0.05) : s.u > 0.95 ? -2.1 * (1 - ease(span(s.u, 0.95, 1))) : x, rz: (back ? 1 : -1) * ease(p) * TAU, pivot: 1.75, y: sin(p * PI) * 0.8 });
+  s.move({ x: s.u < 0.05 ? -2.1 * ease(s.u / 0.05) : s.u > 0.95 ? -2.1 * (1 - ease(span(s.u, 0.95, 1))) : x, rz: (back ? 1 : -1) * ease(p) * TAU, pivot: 1.75, y: sin(p * PI) * 1.3 });
   if (spin) { s.arms([0.9, 1.9, 0.1], [-0.9, 1.9, 0.1]); s.legs([0.55, 0.12, 0, 0], [-0.55, 0.12, 0, 0]); s.set({ happy: 1, eyes: 0, mouth: 0.6 }); }
   else if (s.u > 0.95 || (p >= 1 && !back)) goodEnd(s, 0.5, 'hop');
 });
@@ -191,18 +191,18 @@ activity('pullups', 'Pull-ups', [8, 12], { room: { up: 1.4 } }, (s) => {
   s.set({ mouth: k * 0.4, brow: 0.5, happy: k > 0.95 ? 1 : 0, eyes: k > 0.95 ? 0 : 1 }); s.text([2.3, 3.4, 2], String(floor(s.t / 1.8) + 1), 0.7, WHITE);
 });
 activity('ropeswing', 'Swing on a rope', [10, 14], {
-  open: true, room: { side: 1.6, up: 3 },
+  open: true, room: { side: 2.8, up: 3 },
   path(u, from, w, size) { const top = min(w.h - size * 1.6, size * 3); const y = u < 0.12 ? w.h - (w.h - top) * (u / 0.12) : u > 0.9 ? top + (w.h - top) * ((u - 0.9) / 0.1) ** 2 : top; return { x: from.x, y, edge: u > 0.985 ? 'bottom' : 'air' }; },
 }, (s) => {
-  const hang = s.u > 0.12 && s.u < 0.9, a = hang ? sin((s.t - s.len * 0.12) * 2.1) * 0.55 * bell(s.u, 0.12, 0.9) : 0, top = 9, len = 6.6;
+  const hang = s.u > 0.12 && s.u < 0.9, a = hang ? sin((s.t - s.len * 0.12) * 2.1) * 0.55 * bell(s.u, 0.12, 0.9) : 0, top = 8.6, len = 6.2;
   const hx = sin(a) * len, hy = top - cos(a) * len;
-  if (hang) { s.line([0, top, 0.2], [hx, hy, 0.2], 0.08, WOOD); s.line([hx, hy, 0.2], [sin(a) * (len + 1.6), top - cos(a) * (len + 1.6), 0.2], 0.08, WOOD); }
-  s.move({ x: hang ? sin(a) * 6.6 : 0, y: hang ? (1 - cos(a)) * 2.5 : 0, rz: a * 0.8, pivot: 2.4 });
+  if (hang) { s.box([0, top - 0.05, 0.3], [1.6, 0.3, 0.3], DARK); s.line([0, top, 0.2], [hx, hy, 0.2], 0.08, WOOD); s.line([hx, hy, 0.2], [sin(a) * (len + 1.6), top - cos(a) * (len + 1.6), 0.2], 0.08, WOOD); }
+  s.move({ x: hang ? sin(a) * len : 0, y: hang ? (1 - cos(a)) * 2.5 : 0, rz: a * 0.8, pivot: 2.4 });
   s.arms([0.18, 2.1, 0.35], [-0.18, 1.75, 0.4]); s.legs([0.14, 0.3, 0.2, 0], [-0.14, 0.24, 0.1, 0]); s.set({ happy: 1, eyes: 0, mouth: 0.8 });
   if (!hang) s.pose(s.u < 0.5 ? 'climb' : 'startled');
 });
 activity('parachute', 'Parachute', [9, 11], {
-  open: true, room: { side: 1.2, up: 3 },
+  open: true, room: { side: 2.6, up: 3 },
   path(u, from, w, size) { const top = max(size * 4.2, w.h * 0.25); if (u < 0.04) return { x: from.x, y: w.h, edge: 'bottom' }; if (u < 0.85) { const k = span(u, 0.04, 0.85); return { x: from.x + sin(k * 9) * size * 0.5, y: top + (w.h - top) * k, edge: 'air' }; } return { x: from.x, y: w.h, edge: 'bottom' }; },
 }, (s) => {
   const fly = s.u > 0.04 && s.u < 0.85, fold = span(s.u, 0.85, 1), sway = sin(s.u * 25) * 0.1;
@@ -330,17 +330,17 @@ activity('easel', 'Painting', [14, 20], { gentle: true, fps: 12, room: { side: 1
     const hand = d > 0 ? 'L' : 'R'; s.line(hand, [hand, d * 0.55, 0.3, 0.1], 0.05, DARK); s.ball([hand, d * 0.6, 0.33, 0.1], 0.1, s.u < 0.35 ? SKY : s.u < 0.65 ? GREEN : GOLD);
   } else { s.move({ ry: -d * 0.2 }); s.arms([0.9, 1.4, 0.2], [-0.9, 1.4, 0.2]); s.set({ happy: 1, eyes: 0, mouth: 0.8 }); stars(s, ex, 2.3, span(s.u, 0.86, 1), 7); }
 });
-activity('tower', 'A little tower', [12, 15], { fps: 14, room: { side: 1.4, up: 1 } }, (s) => {
+activity('tower', 'A little tower', [12, 15], { fps: 14, room: { side: 2.4, up: 1 } }, (s) => {
   const d = s.data.dir, n = min(7, floor(span(s.u, 0, 0.68) * 8)), fall = span(s.u, 0.74, 0.9), cols = [RED, BLUE, GOLD, GREEN, PINK, SKY, RED];
   for (let i = 0; i < n; i++) { const y = 0.3 + i * 0.55, x = d * 2.2 + (rnd(s.seed, i) - 0.5) * 0.18; const fx = x + fall * d * (i - 2) * 0.55, fy = max(0.28, y - fall * fall * y * 1.6); s.box([fx, fy, 1.6], [0.72 - i * 0.03, 0.52, 0.6], cols[i], fall * (i % 2 ? 3 : -3.6)); }
   if (s.u < 0.68) { const a = loop(s.u, 0.085); s.move({ ry: d * 0.8 }); s.arms(d > 0 ? [0.55, 0.7 + a * 1.3, 0.6] : undefined, d < 0 ? [-0.55, 0.7 + a * 1.3, 0.6] : undefined); s.set({ squat: -0.05, bend: 0.15 }); s.box([d > 0 ? 'L' : 'R', d * 0.15, 0.2, 0], [0.62, 0.45, 0.5], cols[n % 7]); }
   else if (s.u < 0.74) s.set({ happy: 1, eyes: 0, smile: 1 });
   else { s.pose('startled'); if (s.u > 0.86) { s.pose('idle'); s.set({ happy: 1, eyes: 0, mouth: 0.8 }); s.move({ x: sin(s.t * 14) * 0.05 }); } dust(s, d * 2.2, fall); }
 });
-activity('butterfly', 'A butterfly', [10, 15], { gentle: true, room: { side: 2.4, up: 1.2 } }, (s) => {
+activity('butterfly', 'A butterfly', [10, 15], { gentle: true, room: { side: 2.4, up: 2 } }, (s) => {
   const p = (t) => [sin(t * 0.9) * 2.6 + sin(t * 2.3) * 0.5, 3.6 + sin(t * 1.7) * 1.1, 2];
   const b = p(s.t), flap = 0.25 + abs(sin(s.t * 14)) * 0.75, out = span(s.u, 0.85, 1);
-  b[1] += out * 4;
+  b[1] += out * 2.2;
   for (const d of [-1, 1]) { s.egg([b[0] + d * 0.24 * flap, b[1] + 0.1, 2], [0.26 * flap, 0.22, 0.05], PINK, d * 0.5); s.egg([b[0] + d * 0.18 * flap, b[1] - 0.14, 2], [0.18 * flap, 0.15, 0.05], GOLD, -d * 0.4); }
   s.egg(b, [0.05, 0.26, 0.05], DARK);
   const me = p(s.t - 0.9)[0] * 0.62, v = cos((s.t - 0.9) * 0.9);
@@ -453,7 +453,7 @@ activity('calm-down', 'Back to usual', [2.6, 3], { moment: true, room: { up: 0.4
 export function pointAtSign(s) { const tap = abs(sin(s.t * 6)); s.arms([0.75, 1.5 + tap * 0.12, 0.5]); s.set({ brow: 0.8, mouth: 0.4 }); }
 /** A result is ready: a golden folder, held up. */
 activity('golden-folder', 'A result is ready', [6, 8], { moment: true, room: { up: 1.6 } }, (s) => {
-  const up = ease(min(s.t / 0.8, (s.len - s.t) / 0.6)), y = 2.4 + up * 2.8;
+  const up = ease(min(s.t / 0.8, (s.len - s.t) / 0.6)), y = 2.4 + up * 3.2;
   s.arms([0.6, 0.6 + up * 1.6, 0.35], [-0.6, 0.6 + up * 1.6, 0.35]); s.set({ happy: 1, eyes: 0, mouth: 0.8 }); s.move({ y: abs(sin(s.t * 5)) * 0.25 * up });
   s.glow([0, y, 0.4], 3.6, 2.8, GOLD, 0.6 * up); s.box([-0.45, y + 0.62, 1.6], [0.65, 0.28, 0.14], '#e9a61d'); s.box([0, y, 1.6], [1.75, 1.2, 0.16], '#f2b423'); s.box([0, y - 0.1, 1.75], [1.75, 1.0, 0.1], GOLD); s.text([0, y - 0.1, 2], '★', 0.6, WHITE);
   stars(s, 0, y, loop(s.t, 1.4), 6);
