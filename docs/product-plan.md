@@ -65,6 +65,8 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 35. **A key for open-source models** (2026-12-24): a company may bring one instead of a Claude key. Claude stays the recommended choice. A department works with an open model only after our own tests passed with that model, and requests go only to hosts that do not store or train on the data.
 
+36. **The real AI test comes first** (2026-12-24): the four connected departments run on a real model with made-up data, and a person reads the runs, before any further department is built. This changes the earlier order "build everything first, then test".
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
