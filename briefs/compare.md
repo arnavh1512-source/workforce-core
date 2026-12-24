@@ -1,0 +1,18 @@
+Work ONLY in the git worktree /tmp/claude-0/s/827574268745/scratchpad/w-compare (branch work/model-comparison, based on main of a TypeScript/Node 22 + Postgres repo, workforce-core). Do not touch /home/user/workforce-core or other worktrees. node_modules is a symlink: do not install, never `git add` it.
+
+GOAL: build, with fakes only, the comparison that docs/milestones/claude-models-plan.md ("Order of work" step 3-4) needs, so that when the owner later allows real calls it is one command. Read that plan, docs/adr/0037-current-claude-models.md, src/quality/{evals,golden}.ts, src/cli/evals.ts, domains/diagnosis/src/{pipeline,evals/golden}.ts, domains/diagnosis/src/cli/evals.ts, src/agents/model-selector.ts, src/providers/{pricing,types}.ts.
+BUILD:
+- "Mixes" as data: a named map of role -> model + effort (all Haiku 5.5; the mix proposed in the plan; all Opus 5.6; all Sonnet 5.6). Do NOT change any agent definition's model or default; the mix is passed to the run.
+- A runner over the 12 golden diagnosis businesses, at least 3 runs each, reporting per mix: pass rate with spread, cost per FINISHED report (failed runs' cost included in the numerator), tokens incl. cache reads/writes, latency, failures by reason, and per-role cost. Say when a difference is within the spread: no winner is claimed without a real one. The plan's rule: keep a mix only if it beats every single-model option.
+- Dry run by default: fakes, plus a worst-case and an expected cost estimate BEFORE any real run, with a hard total spend cap argument the runner enforces across all runs. A live provider is refused unless an explicit flag, a cap and an owner-confirmation value are all given; no key is ever read, logged or asked for in code. Never enable it: M1 is on hold. Test the refusals.
+- Output: a Markdown + JSON report, clearly labelled "fakes: not a benchmark" whenever the provider is not live (ADR-0019 says fake results are never reported as benchmarks).
+- Batch API is out of scope (agents take several turns).
+Touch domains/diagnosis/src/pipeline.ts as little as possible (others are editing it): ideally one optional per-role model/effort override, still through selectModel's justification rule and recorded.
+Docs: a short how-to in docs/quality/, link from the plan and m1-checklist. Plain English.
+
+HARD RULES: never edit or add files in src/verification/**, domains/*/src/verification/**, domains/*/fixtures/**, test/fixtures/**, evals/golden/**, domains/diagnosis/src/ingest/common.ts, src/ingest/sensitive.ts, src/testing/seeded-corpus.ts, src/testing/workaround-fixture.ts, definitions/agents/verifier.json and its instructions, .claude/**, scripts/stop-check.sh, .github/CODEOWNERS, .env*. If one is needed, report the exact lines instead. No network, keys, model calls or spend. Never weaken a test. No migration. No `git merge`, `git reset --hard`, and NO push. No further agents.
+Tests first. The machine is shared: run tests ONLY via `/tmp/claude-0/s/827574268745/scratchpad/vt.sh --project unit <files>` from your worktree (for a db test: WF_TEST_TEMPLATE=wf_test_cmp and --project db); it waits for a free slot. Relevant files only. Typecheck: node_modules/.bin/tsc -p tsconfig.json --noEmit. Break each new rule on purpose and confirm a test catches it.
+Commit; end each message with:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SrnwmNVCVK9bvRGGCwcT7W
+REPORT: what was built, the exact command, the estimated cost of a real run per mix with the assumptions behind it, test counts, mutation results, unverified points.

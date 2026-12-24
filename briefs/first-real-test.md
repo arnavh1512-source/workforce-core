@@ -1,0 +1,5 @@
+# First test with real AI
+The owner (2026-12-23): will put 10 US dollars on an Anthropic key for this. Not before: work/connect merged, caps enforced for the test company, the exact plan and cost shown, and the owner's yes to that run.
+Key: the secure form does not take Anthropic keys (found out 2026-12-24). It is in the environment variable WF_TEST_CLAUDE_KEY; pass it on for one command only. Made-up data only. Hard stop in code at 8 dollars, 2 kept back. The current plan is in docs/adr/0062-first-runs-bench.md and the handover.
+Order, stop after each step and show the owner result and real cost: 1) 5 front desk messages; 2) one weekly report; 3) 2 leads; 4) one business check-up (Opus: account needs 30-day data retention); 5) the rest up to the plan: 100 messages, 10 leads, 2 reports in total, then the attack texts.
+Estimates from docs/costs.md (not measured): message 0.003, lead 0.17, report 0.24, check-up 0.90 to 1.75. Plan total about 3.40 to 4.25. Write the measured costs into docs/costs.md afterwards and replace the guesses.

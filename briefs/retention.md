@@ -1,0 +1,22 @@
+Work ONLY in the git worktree /tmp/claude-0/s/827574268745/scratchpad/w-retention (branch work/sales-inbound-retention, based on main of a TypeScript/Node 22 + Postgres 16 repo, workforce-core). Do not touch /home/user/workforce-core or other worktrees. node_modules is a symlink: do not install, never `git add` it.
+
+GOAL: close two items in docs/milestones/m1-checklist.md: "Retention job for leads and facts, keeping do-not-contact hashes" (Sales) and "Inbound retention". Another worker is doing the same for the Diagnosis domain only (its tables wf.diag_*, its files, docs' Diagnosis sections): do not touch those. Read docs/compliance-assumptions.md (Inbound and Sales sections), ADR-0032, ADR-0034, the Sales migrations 0027-0029, domains/sales/src, domains/inbound/src, their console pages, src/console/db.ts.
+First establish in code what each domain really persists and where. If Inbound keeps data in memory only, build no tables for it: write the retention interface and period setting only if something real can use it; otherwise document precisely what must exist when a real store is added, and say so.
+DESIGN for Sales (deviate only if impossible, and say so):
+- New migration 0031_sales_retention.{up,down}.sql (other unmerged work also uses 0031; I renumber at merge). Never edit an applied migration.
+- Retention periods per client chosen by a person (no invented default; unset = nothing is ever deleted and the console says so). Separate periods for leads with no reply and for leads with activity if the data distinguishes them.
+- Preview (counts, deletes nothing), then a run by a person only (wf_human; never wf_worker, an agent tool or a scheduler) with operator and reason. Also "delete this one person's data on request" for a single lead.
+- Do-not-contact hashes ALWAYS survive, so a deleted lead cannot be contacted again by a later import; test this through the real import path. Send records needed for limits/audit: decide, justify, document.
+- Existing append-only or guard triggers must keep refusing every other UPDATE/DELETE, table owner included; the exception holds only inside these functions, for that transaction and client, and cannot be switched on by another role.
+- Deletion log row: client, who, why, when, counts. No lead content. Check audit_log details, checkpoints, tool_operations, drafts and captures for lead content; delete where safe, otherwise list as not covered. Say in docs that backups are not reached.
+- Console page under the Sales domain pages, with existing login, CSRF, escaping, masking and audit patterns.
+- Any gate is OBSERVE mode only.
+Docs: ADR 0040 + index row, compliance-assumptions (Sales/Inbound sections), never-break table, m1-checklist, sales-report gaps. Plain English; still "assumed and flagged, not legal advice".
+
+HARD RULES: never edit or add files in src/verification/**, domains/*/src/verification/**, domains/*/fixtures/**, test/fixtures/**, evals/golden/**, domains/diagnosis/**, src/ingest/sensitive.ts, src/testing/seeded-corpus.ts, src/testing/workaround-fixture.ts, definitions/agents/verifier.json and its instructions, .claude/**, scripts/stop-check.sh, .github/CODEOWNERS, .env*. If one is needed, report the exact lines instead. Fakes and synthetic data only; no network, keys, sends or model calls. Never weaken a test or promote a gate. No `git merge`, `git reset --hard`, and NO push. No further agents. Migrations and deletions only on throwaway test databases.
+Tests first: worker cannot call it (42501); other client untouched; preview equals deletion; boundary dates; rollback midway; guards hold before, during and after, including from a concurrent session; down and re-up migration.
+The machine is shared: run tests ONLY via `WF_TEST_TEMPLATE=wf_test_ret /tmp/claude-0/s/827574268745/scratchpad/vt.sh --project db <files>` (or `--project unit`) from your worktree; it waits for a free slot. Relevant files only; no full suite. Typecheck: node_modules/.bin/tsc -p tsconfig.json --noEmit. Break each new rule on purpose and confirm a test catches it. Remove any database you created.
+Commit; end each message with:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SrnwmNVCVK9bvRGGCwcT7W
+REPORT: what was built, deviations, exact test counts, mutation results, where lead or customer content may still remain, unverified points.
