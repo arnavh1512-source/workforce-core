@@ -127,6 +127,9 @@ describe("every dollar belongs to a job", () => {
     expect((await money(boss)).total!.monthMicro).toBe(0); // still its lease: the call may yet answer
     await sleep(1100);
     await run(costing(0.1));
+    // The runner itself counted it, before anyone opened a page, and freed what was held against the limit.
+    expect((await w.rows(`SELECT sum(cost_micro)::int AS m FROM wf.ws_ai_spend WHERE company = 'died'`))[0]!.m).toBe(700_000);
+    expect((await w.rows(`SELECT count(*)::int AS n FROM wf.spend_reservations WHERE project_id = 'died'`))[0]!.n).toBe(0);
     await run(costing(0.1));
     const m = await money(boss);
     expect(m.total!.monthMicro).toBe(700_000);
@@ -319,6 +322,7 @@ describe("warnings and waiting", () => {
     await w.rows(`INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cost_usd) VALUES ('warned', 'a', 'claude-haiku-5-5', 1, 1, 1)`);
     expect(await notices(boss)).toHaveLength(3);
     expect(await notices(fay)).toHaveLength(0);
+    expect((await w.rows(`SELECT count(*)::int AS n FROM wf.ws_notices WHERE user_id = $1 AND kind LIKE 'ai_%'`, [fay.id]))[0]!.n).toBe(0);
     // No longer an admin: the money notices are not shown to them.
     const second = await join(boss, "two", ["front_desk"]);
     await w.api.member("ws_set_admin", tokenHash(boss.token), second.id, true);
