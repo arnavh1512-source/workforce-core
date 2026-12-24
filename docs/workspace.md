@@ -175,6 +175,9 @@ Every signed-in page has **Get help**. A person writes what is wrong, picks how 
 
 Attachments use a key file of their own (`~/.workforce/help-attachments.key`, or `WF_HELP_KEY`), made when the company site first starts. Back it up with the master key.
 
+## Backups
+The site's data is backed up by the owner's commands, not from the site; company users see nothing of it. To try it with made-up data: set `WF_BACKUP_DIR`, run `pnpm backup:keys <file outside that folder>`, `pnpm backup`, then `pnpm backup:drill <that file>`. The steps, and how long backups keep deleted data (up to one year), are in [when-it-breaks](when-it-breaks.md).
+
 ## Before real companies use it
 It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
 

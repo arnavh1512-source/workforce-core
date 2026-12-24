@@ -26,6 +26,7 @@
     "workspace:key": "node --experimental-strip-types --no-warnings src/cli/workspace-key.ts",
     "backup": "node --experimental-strip-types --no-warnings src/cli/backup.ts",
     "backup:keys": "node --experimental-strip-types --no-warnings src/cli/backup.ts keys",
+    "backup:keys-back": "node --experimental-strip-types --no-warnings src/cli/backup.ts keys-back",
     "backup:drill": "node --experimental-strip-types --no-warnings src/cli/backup.ts drill",
     "backup:restore": "node --experimental-strip-types --no-warnings src/cli/backup.ts restore",
     "backup:timer": "node --experimental-strip-types --no-warnings src/cli/backup.ts timer",

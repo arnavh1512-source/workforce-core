@@ -515,6 +515,13 @@ describe("the owner's four commands, typed", () => {
       expect((await readFile(join(newHome, ".workforce", "workspace-master.key"))).equals(w.master)).toBe(true);
       expect(await readFile(join(newHome, ".workforce", "restored-settings.env"), "utf8")).toContain("made-up-contact-key-for-tests");
       expect((await readdir(owner.env.WF_BACKUP_DIR!)).some((f) => f.startsWith("restore-report-"))).toBe(true);
+      // A key file that was lost or damaged comes back from the envelope, without any database.
+      const master = join(newHome, ".workforce", "workspace-master.key");
+      await rm(master);
+      const back = await typed(["keys-back", envelope], there, [[/keys envelope: /, PASSPHRASE]]);
+      expect(back).toMatchObject({ code: 0, out: expect.stringContaining(`written: ${master}`) });
+      expect((await readFile(master)).equals(w.master)).toBe(true);
+      expect(back.out).not.toContain(PASSPHRASE);
       // The new computer can back up at once, with the same backup key.
       expect((await typed([], { ...there, PGDATABASE: into }, [])).code).toBe(0);
       for (const r of [keys, drilled, no, yes]) expect(r.out).not.toContain(PASSPHRASE);

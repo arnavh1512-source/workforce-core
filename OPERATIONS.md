@@ -97,6 +97,9 @@ Settings:
 
 Then open http://127.77.0.1:4800 (or http://127.0.0.1:4800 outside Linux) and log in. Unfinished test runs are resumed at startup.
 
+## Backups
+`pnpm backup`, `backup:keys`, `backup:keys-back`, `backup:drill`, `backup:restore`, `backup:timer`, `backup:login`. Set `WF_BACKUP_DIR` (and `WF_BACKUP_COPY_DIR` for a second disk; `WF_PG_BIN` if PostgreSQL's programs are elsewhere). What to do once, and when something breaks: [docs/when-it-breaks.md](docs/when-it-breaks.md).
+
 ## Commands
 ```bash
 pnpm install --frozen-lockfile

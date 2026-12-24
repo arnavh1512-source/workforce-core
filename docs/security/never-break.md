@@ -290,3 +290,14 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | A source, an allowed licence and, for numbers, a source mark are required; law and tax need an official source | `parsePlaybook` | same file: "the file format" |
 | A law or tax playbook past its review date is left out | `playbooksFor` | same file: "leaves a law or tax playbook past its date out" |
 | No verifier has a playbook | the definitions | same file: "no verifier has any" |
+
+## Backups (ADR-0058)
+| Rule | Enforced by | Test |
+|---|---|---|
+| Keys and the envelope are never in a backup or beside it | `src/backup/places.ts`, `keys.ts` | `test/unit/backup.test.ts`: "where things may be"; `test/db/backup.test.ts`: "is one encrypted file" |
+| The server cannot read old backups, and a changed or cut file does not open | `src/backup/format.ts` | `test/unit/backup.test.ts`: "the backup file" |
+| No half file looks whole; the newest and the last drilled are never removed | `src/backup/make.ts`, `places.ts` | `test/db/backup.test.ts`: "leaves nothing that looks whole"; `test/unit/backup.test.ts`: "what is kept" |
+| A restore never writes into a database that holds anything | `src/backup/restore.ts` | `test/db/backup.test.ts`: "goes only into an empty database" |
+| After a restore no earlier sign-in works, agents are stopped, and nothing waiting runs again | `src/backup/hold.ts` | same file: "signs everyone out, stops the agents" |
+| What was erased stays erased after a restore | `wf.removals`, `src/backup/removals.ts`, `hold.ts` | same file: "does not bring back what was deleted" |
+| The backup login changes nothing and is never made from a stronger login | `src/backup/login.ts` | same file: "read everything and change nothing", "more rights" |

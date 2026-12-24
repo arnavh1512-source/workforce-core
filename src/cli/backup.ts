@@ -23,6 +23,7 @@ import { timerRound } from "../backup/timer.ts";
  * say which database.
  *   pnpm backup                       one backup now
  *   pnpm backup:keys <envelope>       seal the keys into a new envelope file (--from <old> to keep the same backup key)
+ *   pnpm backup:keys-back <envelope>  put lost key files back from the envelope (never replaces one)
  *   pnpm backup:drill <envelope>      practise a restore of the newest backup, then remove it
  *   pnpm backup:restore <envelope> --into <new database> [--file <backup>]
  *   pnpm backup:timer                 a backup a day, while it runs
@@ -80,6 +81,12 @@ PRINT THIS AND KEEP IT:
   3. Never put it in the backup folder, in e-mail or in a chat.
   4. Make a new envelope after you add or change a key (pnpm will warn you).
 ${r.newBackupKey ? "  This envelope has a NEW backup key. Older backups need the older envelope: keep it until they are gone (12 months).\n" : ""}`);
+  } else if (what === "keys-back") {
+    const envelope = rest[0] ?? usage("usage: pnpm backup:keys-back <envelope file>");
+    const keys = openEnvelope(await askHidden("Passphrase of the keys envelope: "), await readFile(envelope, "utf8"));
+    const back = await writeKeysBack(keys, {});
+    for (const f of back.written) console.log(`written: ${f}`);
+    for (const f of back.kept) console.log(`already there, not replaced (move it away first if it is the damaged one): ${f}`);
   } else if (what === "drill") {
     const prefix = flag("prefix"); // what the throwaway database's name starts with
     const envelope = rest[0] ?? usage("usage: pnpm backup:drill <envelope file>");
@@ -144,7 +151,7 @@ No existing database is changed.`);
     } finally {
       await admin.end();
     }
-  } else usage("usage: pnpm backup | backup:keys | backup:drill | backup:restore | backup:timer | backup:login");
+  } else usage("usage: pnpm backup | backup:keys | backup:keys-back | backup:drill | backup:restore | backup:timer | backup:login");
 }
 
 await main().catch((err: Error) => {
