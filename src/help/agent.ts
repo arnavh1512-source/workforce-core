@@ -1,6 +1,6 @@
-import { foldText } from "../ingest/sensitive.ts";
 import { shareText } from "../feedback/mask.ts";
-import { TOPICS, type Topic } from "../workspace/guide-topics.ts";
+import { plain, scoreTopics, TOPICS, type Topic } from "../workspace/guide-topics.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The Help Agent's rules (ADR-0053). No model. What a person writes is data: it
@@ -19,13 +19,14 @@ export const ASKS = {
 } as const;
 export type Ask = keyof typeof ASKS;
 
+/** Getters, so that each sentence carries the owner's name as set. */
 export const SAY = {
-  forwarded: "Your message is now with the maker of the app.",
-  held: "I think this answers it. The maker of the app has not been sent your message.",
-  known: "The maker of the app already knows about this problem and says:",
-  resolvedKnown: "The maker of the app marked this problem as dealt with. Their last note:",
-  notHelped: "This did not help, tell the owner",
-} as const;
+  get forwarded() { return `Your message is now with ${ownerName()}.`; },
+  get held() { return `I think this answers it. ${ownerName()} has not been sent your message.`; },
+  get known() { return `${ownerName()} already knows about this problem and says:`; },
+  get resolvedKnown() { return `${ownerName()} marked this problem as dealt with. Their last note:`; },
+  get notHelped() { return `This did not help, tell ${ownerName()}`; },
+};
 
 const SECRET_NAMED = /\b(passwords?|passwd|pwd|passcode|pin|otp|secret|api[ _-]?key|secret[ _-]?key|token)\b(\s*[:=]\s*|\s+is\s+)("[^"\n]*"|'[^'\n]*'|\S+)/gi;
 const KEY_SHAPED = /\b(?:sk|pk|rk|rzp|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_.-]+/g;
@@ -56,7 +57,6 @@ const AREAS: Array<[string, RegExp]> = [
   ["courier", /courier|parcel/],
   ["file_sorter", /sorter|suggestion/],
   ["files", /\bfiles?\b|upload|document|folder|spreadsheet/],
-  ["marketing", /marketing|competitor/],
   ["guide", /\bguide\b/],
 ];
 const SYMPTOMS: Array<[string, RegExp]> = [
@@ -69,18 +69,7 @@ const SYMPTOMS: Array<[string, RegExp]> = [
 ];
 const TROUBLE = /error|broke|not work|doesn.t work|does not work|isn.t|fail|crash|stuck|cannot|can.t|unable|\blost\b|missing|slow|wrong|nothing happens/;
 
-const plain = (text: string) => foldText(text).toLowerCase().replace(/[’‘]/g, "'");
 const pick = (list: Array<[string, RegExp]>, text: string) => list.find(([, re]) => re.test(text))?.[0] ?? "other";
-const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** The Guide topics that fit, by whole words. */
-export function scoreTopics(text: string, admin: boolean): Array<{ topic: Topic; score: number }> {
-  const t = plain(text);
-  return TOPICS.filter((x) => admin || !x.admin)
-    .map((topic) => ({ topic, score: topic.words.filter((w) => new RegExp(`\\b${escape(w)}s?\\b`).test(t)).length }))
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score);
-}
 
 export type Decision = { area: string; symptom: string; topic: string | null; asks: Ask[] };
 

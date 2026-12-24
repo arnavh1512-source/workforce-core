@@ -215,8 +215,8 @@ describe("Diagnosis console", () => {
     for (const t of ["What we saw", "What is uncertain", "What to check next", "What to try", "Suggestions only: you decide", "Value found: ₹0.00 a year", "₹2,50,000.00"]) expect(p.text).toContain(t);
     expect(p.text).toContain(`href="/diagnosis/runs/diag-a/${run}#f-${merged}"`);
     expect(p.text).toContain(`href="/diagnosis/evidence/diag-a/${result}?key=rent%20%26%20power"`);
-    expect(p.text).toMatch(/<td>diagnosis\.states_confidence<\/td><td><span class="warn">failed<\/span><\/td><td>observe<\/td><td>.*does not say the data is thin/);
-    expect(p.text.match(/<span class="ok">passed<\/span><\/td><td>observe<\/td>/g)).toHaveLength(4);
+    expect(p.text).toMatch(/<td>diagnosis\.states_confidence<\/td><td><span class="warn">failed<\/span><\/td><td>only warns<\/td><td>.*does not say the data is thin/);
+    expect(p.text.match(/<span class="ok">passed<\/span><\/td><td>only warns<\/td>/g)).toHaveLength(4);
     noNumbers(p.text);
     noScript(p.text);
     expect(p.text.match(/<form /g)).toHaveLength(1); // only "Log out": nothing to send, pay or approve

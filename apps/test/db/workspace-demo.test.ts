@@ -95,7 +95,7 @@ describe("the workspace demo", () => {
     expect((await sara("/")).text).toContain("1 new in the Courier");
     expect((await sara("/d/sales/courier")).text).toContain("Sales team holiday dates");
     const sent = await Promise.all(["sales", "hr", "marketing", "finance", "procurement", "front_desk"].map(async (d) => (await admin(`/d/${d}/courier?box=sent`)).text));
-    for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`<td>${status}</td>`);
+    for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`>${status}</td>`);
 
     // The File Sorter's made-up files: sure, another department, unsure, missing and unreadable.
     const suggestions = (await admin("/suggestions")).text;
@@ -106,8 +106,8 @@ describe("the workspace demo", () => {
     expect((await admin("/drop")).text).toContain("bill from printer.txt");
     expect((await sara("/drop")).text).not.toContain("bill from printer.txt");
 
-    const operator = new ConsoleClient(/Operator console: +(http:\S+)/.exec(text)![1]!);
-    expect(await operator.login("operator", /username operator +password (\S+)/.exec(text)![1]!)).toBe(303);
+    const operator = new ConsoleClient(/Owner's console: +(http:\S+)/.exec(text)![1]!);
+    expect(await operator.login("owner", /username owner +password (\S+)/.exec(text)![1]!)).toBe(303);
     expect((await operator.get("/companies")).text).toContain("Demo Company");
     const data = JSON.parse((await operator.get("/owner/dashboard.json")).text);
     expect([data.feedback.length, data.training.queued, data.payments.totals.netPaise, data.payments.unmatched.length]).toEqual([6, 1, 1_500_000, 1]);

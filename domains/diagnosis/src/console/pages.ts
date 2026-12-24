@@ -21,9 +21,9 @@ async function overview(pool: Pool, clients: Clients, c: PageContext): Promise<v
   const want = c.url.searchParams.get("client");
   if (want !== null && !all.includes(want)) return notFound(c, "client");
   const client = want ?? all[0];
-  if (!client) return c.page("Diagnosis", html`<p class="empty">No clients yet.</p>`);
+  if (!client) return c.page("Money check-ups", html`<p class="empty">No companies yet.</p>`);
   const sight = await companySight(pool);
-  const picker = html`<p>Client: ${all.map((p) => html`${p === client ? html`<strong>${p}</strong>` : html`<a href="/diagnosis?client=${p}">${p}</a>`}${sight.test.has(p) ? " (your test company)" : ""} `)}</p>`;
+  const picker = html`<p>Company: ${all.map((p) => html`${p === client ? html`<strong>${p}</strong>` : html`<a href="/diagnosis?client=${p}">${p}</a>`}${sight.test.has(p) ? " (your test company)" : ""} `)}</p>`;
   const actions = html`<p><a href="/diagnosis/upload/${client}">Upload a file</a> · <a href="/diagnosis/consent/${client}">Consent</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>`;
   if (sight.closed.has(client)) {
     const n = await humanRead(pool, async (q) => (await q.query(`SELECT (SELECT count(*)::int FROM wf.diag_reports WHERE project_id = $1) AS reports, (SELECT count(*)::int FROM wf.diag_sources WHERE project_id = $1) AS files`, [client])).rows[0]);
@@ -52,7 +52,7 @@ export function diagnosisPages(pool: Pool, opts: DiagnosisPagesOptions = {}): Do
   const pending = new PendingUploads(now);
   return {
     domain: "diagnosis",
-    nav: [["/diagnosis", "Diagnosis"]],
+    nav: [["/diagnosis", "Money check-ups"]],
     routes: [
       { method: "GET", path: /^\/diagnosis$/, handler: (c) => overview(pool, clients, c) },
       ...uploadRoutes(pool, clients, pending),

@@ -43,7 +43,7 @@ const statusOf = (pool: Pool, client: string): Promise<Status> => humanRead(pool
 
 function warning(client: string, s: Status): Safe {
   return s.problems.length
-    ? html`<p class="warn"><strong>No consent covers storing this client's records:</strong> ${s.problems.join("; ")}. ${s.mode === "enforce" ? "Files cannot be stored until it is recorded." : "Files can still be stored, and each time is noted in the audit log. Do not store a real client's file."} <a href="/diagnosis/consent/${client}">Consent</a></p>`
+    ? html`<p class="warn"><strong>No consent covers storing this company's records:</strong> ${s.problems.join("; ")}. ${s.mode === "enforce" ? "Files cannot be stored until it is recorded." : "Files can still be stored, and each time is noted in the audit log. Do not store a real company's file."} <a href="/diagnosis/consent/${client}">Consent</a></p>`
     : html``;
 }
 /** For the pages where files are stored or listed. Empty when consent covers storing. */
@@ -59,7 +59,7 @@ async function consentPage(pool: Pool, c: PageContext, client: string, notice?: 
   }));
   const yes = (v: unknown) => (v === null ? "-" : v ? "yes" : "no");
   c.page(`Consent: ${client}`, html`${notice ?? ""}${warning(client, s)}
-    <p>Client <a href="/diagnosis?client=${client}">${client}</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>
+    <p>Company <a href="/diagnosis?client=${client}">${client}</a> · <a href="/diagnosis/deletion/${client}">Deletion</a></p>
     <p>${rows[0]?.action === "granted" ? "The first row below is in force." : "No consent is in force."} This page records what the business told you. It does not check that the consent is legally valid.</p>
     ${table(["When", "What", "By whom in the business", "How it is evidenced", "Storing", "AI reading", "Provider may keep (days)", "Keep records (months)", "Keep reports (months)", "Recorded by"], rows.map((r) => [
       when(r.recorded_at), r.action, outside(r.agreed_by), outside(r.evidence), yes(r.covers_storing), yes(r.covers_ai), r.provider_retention_days ?? "-", r.keep_records_months ?? "-", r.keep_reports_months ?? "-", r.recorded_by]))}

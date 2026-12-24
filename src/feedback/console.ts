@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts";
+import { csrfField, html, table, untrusted, type Safe, when } from "../console/html.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { overview } from "../maker/owner.ts";
 import { helpBox, sweepHelp } from "../help/owner.ts";
@@ -66,7 +66,7 @@ async function reviewPage(pool: Pool, c: PageContext, notice?: Safe, status = 20
     <h2>Unclear (asked a follow-up question)</h2>
     ${table(["Date", "Company", "Why", "Text"], d.feedback.filter((f) => f.check?.result === "unclear").map((f) => [f.date, f.company, f.check!.reason, untrusted(f.text)]))}
     <h2>Decision log</h2>
-    ${table(["When", "About", "Decision", "Reason", "By"], d.decisions.map((x) => [x.at.slice(0, 16).replace("T", " "), `${topic(x.topic)}: ${kind(x.kind)}`, x.decision?.replace("_", " ") ?? `undid decision ${x.undoes}`, x.reason ?? "", x.by]))}
+    ${table(["When", "About", "Decision", "Reason", "By"], d.decisions.map((x) => [when(x.at), `${topic(x.topic)}: ${kind(x.kind)}`, x.decision?.replace("_", " ") ?? `undid decision ${x.undoes}`, x.reason ?? "", x.by]))}
     <h2>Lessons queued for training</h2>
     ${table(["Agent", "Teach", "State"], d.lessons.map((l) => [topic(l.agent), l.teach, l.status]))}`, status);
 }
@@ -91,7 +91,7 @@ async function paymentsPage(pool: Pool, c: PageContext, notice?: Safe, status = 
         <label>Payment reference <input type="text" name="reference" required maxlength="64" value="${p?.reference ?? ""}"></label><button>Save plan</button></form>`;
     })}
     <h2>Plan changes</h2>
-    ${table(["No.", "Company", "When", "By", "Undo"], d.planChanges.map((x) => [x.id, x.company, x.at.slice(0, 16).replace("T", " "), x.by,
+    ${table(["No.", "Company", "When", "By", "Undo"], d.planChanges.map((x) => [x.id, x.company, when(x.at), x.by,
       x.undoneBy ? `Undone by change ${x.undoneBy}` : html`<form class="inline" method="post" action="/owner/plan-changes/${x.id}/undo">${csrfField(c.csrf)}<button>Undo</button></form>`]))}`, status);
 }
 
@@ -117,7 +117,8 @@ export function ownerPages(pool: Pool): DomainPages {
   });
   return {
     domain: "owner",
-    nav: [["/owner", "Feedback review"]],
+    nav: [["/owner", "Feedback"]],
+    needsMe: async () => [{ label: "New feedback", count: (await dashboard(pool)).feedback.filter((x) => !x.check).length, href: "/owner" }],
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },

@@ -1,7 +1,8 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile } from "../console/body.ts";
+import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile, UUID_PATTERN } from "../console/body.ts";
 import { csrfField, html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
 import { helpRoutes } from "./help-routes.ts";
@@ -21,6 +22,7 @@ import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
 import { ACCOUNT_EVERYWHERE, AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The company users' site (ADR-0042): its own process, port and cookie, on a
@@ -49,7 +51,7 @@ export type WorkspaceOptions = {
 };
 
 const SECURITY_HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
@@ -91,7 +93,7 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
   WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
   WF192: [409, "Already stopped", "Your company's agents are already stopped."],
-  WF193: [403, "Not allowed", "The app's owner stopped the agents. Only the owner can start them again."],
+  get WF193(): [number, string, string] { return [403, "Not allowed", `${ownerName()} stopped the agents. Only ${ownerName()} can start them again.`]; },
   WF194: [400, "Say why", "Say why, in 1 to 500 characters. Nothing was changed."],
   WF197: [409, "Cannot undo", "Something was done with these files since they were handed over. Nothing was changed."],
 };
@@ -133,6 +135,7 @@ const UPLOADS_AT_ONCE = 8;
 export class WorkspaceServer {
   readonly server: Server;
   private readonly store: WorkspaceStore;
+  private files: WorkspaceFiles | null = null;
   private readonly o: WorkspaceOptions;
   private readonly limiter: AttemptLimiter;
   private readonly gate = new Gate(2);
@@ -158,6 +161,7 @@ export class WorkspaceServer {
     const site = this.passkeySite();
     passkeyRoutes(site);
     const files = o.masterKeyFile ? new WorkspaceFiles(o.pool, o.masterKeyFile) : null;
+    this.files = files;
     this.outcomePages(files); // before the department pages: /d/outcome is its own
     if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
@@ -237,6 +241,17 @@ export class WorkspaceServer {
   private plain(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
     this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p><p><a href="/">Back to the start</a></p>`), headers);
   }
+  /**
+   * What the desk lists, each asked as this person. Recent files only for someone in one to three
+   * departments who is not an admin, so that looking at the desk never counts as an admin opening one.
+   */
+  private async desk(c: SignedCtx): Promise<view.Desk> {
+    const suggestions = (await this.store.suggestions(c.session)).filter((s) => s.state === "waiting");
+    const results = (await this.store.outcome(c.session)).results.filter((r) => r.status === "new").slice(0, 5);
+    const few = this.files && !c.me.isAdmin && c.me.departments.length <= 3 ? c.me.departments : [];
+    const rooms = await Promise.all(few.map(async (d) => ({ slug: d.slug, name: d.name, files: (await this.files!.list(c.session, d.slug, null, null)).files.slice(0, 4) })));
+    return { suggestions, results, rooms };
+  }
   /** Every signed-in page carries the person's notices, read as it is made. */
   private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
     // ADR-0051: every page says so while agents are stopped, and when that cannot be read.
@@ -246,7 +261,12 @@ export class WorkspaceServer {
     });
     const from = c.url.pathname.startsWith("/help") ? undefined : (safePage(c.url.pathname) ?? undefined);
     const help = await this.store.helpStatus(c.session);
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }));
+    const rail = {
+      path: c.url.pathname,
+      waiting: await this.store.parcelCounts(c.session),
+      results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
+    };
+    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail));
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
@@ -436,6 +456,15 @@ export class WorkspaceServer {
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/css; charset=utf-8", "Cache-Control": "max-age=300" });
       res.end(view.STYLE);
     });
+    // The sign-in picture and the two typefaces (OFL, look/fonts): the only files served from disk, named here.
+    for (const file of ["town.svg", ...readdirSync(new URL("./look/fonts/", import.meta.url)).filter((f) => f.endsWith(".woff2")).map((f) => `fonts/${f}`)]) {
+      const data = readFileSync(new URL(`./look/${file}`, import.meta.url));
+      const type = file.endsWith(".svg") ? "image/svg+xml" : "font/woff2";
+      on("GET", new RegExp(`^\\/static\\/${file.replaceAll(".", "\\.")}$`), async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": type, "Cache-Control": "max-age=86400" });
+        res.end(data);
+      });
+    }
     for (const a of KEY_AGENTS) {
       on("GET", new RegExp(`^\\/static\\/agent-${a.id}\\.svg$`), async ({ res }) => {
         res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "max-age=300" });
@@ -466,7 +495,7 @@ export class WorkspaceServer {
         return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem, lost));
       }
       const hash = await this.gate.run(() => this.o.passwords.hash(password));
-      const remove = (f.get("remove") ?? []).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id));
+      const remove = (f.get("remove") ?? []).filter((id) => new RegExp(`^${UUID_PATTERN}$`).test(id));
       if (remove.length) await this.store.inviteAcceptRemoving(c.params[0]!, hash, remove);
       else await this.store.inviteAccept(c.params[0]!, hash);
       this.redirect(c.res, "/login?set=1", { "Set-Cookie": this.cookie("wfw_form", "", 0) });
@@ -562,7 +591,7 @@ export class WorkspaceServer {
     const gone = () => this.cookie("wfw_session", "", 0);
 
     on("GET", /^\/$/, async (c) =>
-      this.show(c, "Home", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile)));
+      this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c))));
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
       const words = searchWords(q);
@@ -571,10 +600,6 @@ export class WorkspaceServer {
     on("POST", /^\/notices\/(\d{1,15})\/dismiss$/, async (c) => {
       await this.store.dismissNotice(c.session, Number(c.params[0]));
       this.redirect(c.res, "/");
-    });
-    on("GET", /^\/d\/([a-z][a-z0-9_]{1,30})$/, async (c) => {
-      const d = await this.store.department(c.session, c.params[0]!);
-      await this.show(c, d.name, view.departmentPage(d));
     });
     on("GET", /^\/account$/, async (c) => {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
@@ -613,7 +638,7 @@ export class WorkspaceServer {
       await this.store.inviteUser(c.session, email, first(c.form, "name") ?? "", c.form.get("department") ?? [], first(c.form, "admin") === "yes", invite);
       await people(c, view.linkNotice(`${this.base}/invite/${invite}`, "invite", email.trim().toLowerCase()));
     });
-    const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+    const UUID = `(${UUID_PATTERN})`;
     const person = (what: string, act: (c: SignedCtx, id: string) => Promise<unknown>) =>
       on("POST", new RegExp(`^\\/people\\/${UUID}\\/${what}$`), async (c) => {
         await act(c, c.params[0]!);

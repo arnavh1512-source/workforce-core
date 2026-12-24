@@ -1,5 +1,5 @@
-import type { Pool, PoolClient } from "pg";
-import { humanAct, humanRead } from "../console/db.ts";
+import type { Pool } from "pg";
+import { humanAct, humanCall, humanLook } from "../console/db.ts";
 import { openAttachment } from "./attachment.ts";
 import { said, summary, SEVERITIES, SAY, type Severity } from "./agent.ts";
 import type { OwnerPager } from "./pager.ts";
@@ -49,21 +49,18 @@ export function tried(t: HelpThread): string[] {
 export const summaryOf = (t: HelpThread) => summary(t.severity, t.area, t.symptom, t.messages.find((m) => m.author === "person")?.text ?? "");
 export const severityName = (s: string) => SEVERITIES[s as Severity] ?? s;
 
-const call = async <T>(c: PoolClient, fn: string, args: unknown[]): Promise<T> =>
-  (await c.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args)).rows[0]!.v as T;
-const act = <T>(pool: Pool, fn: string, args: unknown[]) => humanAct(pool, (c) => call<T>(c, fn, args));
 
-export const helpBox = (pool: Pool) => humanRead(pool, (c) => call<HelpBox>(c, "ws_owner_help_box", []));
-export const helpThread = (pool: Pool, operator: string, thread: string) => act<HelpThread>(pool, "ws_owner_help_thread", [operator, thread]);
-export const helpReply = (pool: Pool, operator: string, thread: string, text: string) => act<string>(pool, "ws_owner_help_reply", [operator, thread, text]).then(Number);
-export const helpTakeBack = (pool: Pool, operator: string, message: number) => act<string>(pool, "ws_owner_help_take_back", [operator, message]);
-export const helpState = (pool: Pool, operator: string, thread: string, open: boolean) => act<void>(pool, "ws_owner_help_state", [operator, thread, open]);
-export const helpKnown = (pool: Pool, operator: string, thread: string, title: string, status: string) => act<string>(pool, "ws_owner_help_known", [operator, thread, title, status]).then(Number);
-export const helpUnknown = (pool: Pool, operator: string, problem: number) => act<void>(pool, "ws_owner_help_unknown", [operator, problem]);
-export const helpOutage = (pool: Pool, operator: string, text: string) => act<void>(pool, "ws_owner_help_outage", [operator, text]);
-export const alertState = (pool: Pool, operator: string, alert: number, open: boolean) => act<void>(pool, "ws_owner_help_alert_state", [operator, alert, open]);
+export const helpBox = (pool: Pool) => humanLook<HelpBox>(pool, "ws_owner_help_box", []);
+export const helpThread = (pool: Pool, operator: string, thread: string) => humanCall<HelpThread>(pool, "ws_owner_help_thread", [operator, thread]);
+export const helpReply = (pool: Pool, operator: string, thread: string, text: string) => humanCall<string>(pool, "ws_owner_help_reply", [operator, thread, text]).then(Number);
+export const helpTakeBack = (pool: Pool, operator: string, message: number) => humanCall<string>(pool, "ws_owner_help_take_back", [operator, message]);
+export const helpState = (pool: Pool, operator: string, thread: string, open: boolean) => humanCall<void>(pool, "ws_owner_help_state", [operator, thread, open]);
+export const helpKnown = (pool: Pool, operator: string, thread: string, title: string, status: string) => humanCall<string>(pool, "ws_owner_help_known", [operator, thread, title, status]).then(Number);
+export const helpUnknown = (pool: Pool, operator: string, problem: number) => humanCall<void>(pool, "ws_owner_help_unknown", [operator, problem]);
+export const helpOutage = (pool: Pool, operator: string, text: string) => humanCall<void>(pool, "ws_owner_help_outage", [operator, text]);
+export const alertState = (pool: Pool, operator: string, alert: number, open: boolean) => humanCall<void>(pool, "ws_owner_help_alert_state", [operator, alert, open]);
 export const helpEvent = (pool: Pool, operator: string, kind: "backup_failed" | "stop_pressed", company: string | null, subject: string) =>
-  act<void>(pool, "ws_owner_help_event", [operator, kind, company, subject]);
+  humanCall<void>(pool, "ws_owner_help_event", [operator, kind, company, subject]);
 
 /** The attachment in the clear. The database writes it into the company's Changes first. */
 export async function helpAttachment(pool: Pool, operator: string, thread: string, keyFile: string): Promise<{ name: string; data: Buffer }> {
@@ -74,8 +71,8 @@ export async function helpAttachment(pool: Pool, operator: string, thread: strin
 
 /** Notices stopped agents, failures and caps, deletes old attachments, and hands urgent ones to the pager if there is one. */
 export async function sweepHelp(pool: Pool, operator: string, pager: OwnerPager | null = null): Promise<number> {
-  const deleted = await act<number>(pool, "ws_owner_help_sweep", [operator]);
-  if (pager) for (const p of await act<Array<{ thread: string; company: string }>>(pool, "ws_owner_help_pages", [operator])) await pager.urgent(p);
+  const deleted = await humanCall<number>(pool, "ws_owner_help_sweep", [operator]);
+  if (pager) for (const p of await humanCall<Array<{ thread: string; company: string }>>(pool, "ws_owner_help_pages", [operator])) await pager.urgent(p);
   return deleted;
 }
 

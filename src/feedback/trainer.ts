@@ -11,7 +11,7 @@ const LESSONS: Partial<Record<Kind, string>> = {
   hard_to_understand: "Answer in plain, short words, and say what to do next.",
   other: "Review these examples with a person, then write the rule the agent should follow.",
 };
-const AGENT_NAMES: Partial<Record<Topic, string>> = { file_sorter: "File Sorter", guide: "Guide", competitor_analyst: "Competitor Analyst", marketing: "Marketing" };
+const AGENT_NAMES: Partial<Record<Topic, string>> = { file_sorter: "File Sorter", guide: "Guide" };
 
 export function propose(topic: string, kind: string): Proposal {
   const about = `${TOPICS[topic as Topic] ?? topic}: ${(KINDS[kind as Kind] ?? kind).toLowerCase()}`;

@@ -8,7 +8,7 @@ import { makeReview } from "../feedback/owner.ts";
  */
 const pool = createPool();
 try {
-  console.log(`made review ${await makeReview(pool, "weekly schedule", "weekly")}; see it in the console under Feedback review`);
+  console.log(`made review ${await makeReview(pool, "weekly schedule", "weekly")}; see it in the console under Feedback`);
 } catch (err) {
   if ((err as { code?: string }).code !== "WF202") throw err;
   console.log(`no review made: ${(err as Error).message}`);

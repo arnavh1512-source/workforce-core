@@ -14,8 +14,8 @@ const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
 const PROJECT = "([a-z][a-z0-9-]{1,40})";
 const WHY: Record<string, string> = {
   WF118: "Say why (it is kept in the log).",
-  WF120: "No such lead for this client.",
-  WF140: "No period is chosen for this client, so nothing is deleted.",
+  WF120: "No such lead for this company.",
+  WF140: "No period is chosen for this company, so nothing is deleted.",
   WF141: "Something changed since you looked, so nothing was deleted. Look again below.",
   WF142: "The pipeline is working on this lead right now. Nothing was deleted; try again in a few minutes.",
   WF143: "The reason is kept, so it must not name the lead. Nothing was deleted.",
@@ -76,10 +76,10 @@ async function erasePage(pool: Pool, c: PageContext, id: string, notice?: Safe):
   if ((await companySight(pool)).closed.has(data.l.project_id)) return c.page("Not shown", CLOSED_PAGE, 403);
   const { l, v } = data;
   c.page("Delete one lead's data", html`${notice ?? ""}
-    <p>Use this when a business asks you to delete what is kept about it: <a href="/sales/leads/${id}">${untrusted(l.business_name)}</a> (client ${l.project_id}).</p>
+    <p>Use this when a business asks you to delete what is kept about it: <a href="/sales/leads/${id}">${untrusted(l.business_name)}</a> (company ${l.project_id}).</p>
     ${countsTable(v.counts)}
     <p>It also goes on the do-not-contact list, as hashes, so a later import cannot make it contactable again.</p>
-    ${v.counts.uploaded_lists ? html`<p class="warn">Uploaded lists cannot be searched for one business, so all ${v.counts.uploaded_lists} of this client's uploaded lists are deleted. Leads already imported from them stay.</p>` : ""}
+    ${v.counts.uploaded_lists ? html`<p class="warn">Uploaded lists cannot be searched for one business, so all ${v.counts.uploaded_lists} of this company's uploaded lists are deleted. Leads already imported from them stay.</p>` : ""}
     ${v.other_leads.length ? html`<p class="warn">Other leads share its number or email. They are kept but marked do-not-contact. Delete each one too if the request covers it: ${v.other_leads.map((o, i) => html`<a href="/sales/leads/${o}/erase">lead ${i + 1}</a> `)}</p>` : ""}
     ${v.in_use ? html`<p class="warn">The pipeline is working on this lead right now. Try again in a few minutes.</p>` : html`<form method="post" action="/sales/leads/${id}/erase">${csrfField(c.csrf)}<input type="hidden" name="fingerprint" value="${v.fingerprint}">
       ${REASON}<p class="warn">This cannot be undone.</p><button>Delete this lead's data</button></form>`}

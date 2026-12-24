@@ -1,4 +1,6 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, type Safe } from "../console/html.ts";
+import { building, fileIcon, table, when } from "./ui.ts";
+import { uploadForm } from "./agent-pages.ts";
 import type { FileChange, FileInfo, FilePage, FileState } from "./files.ts";
 import type { Me } from "./store.ts";
 
@@ -8,26 +10,29 @@ export const TEXT_KINDS: ReadonlySet<string> = new Set(["txt", "csv", "md"]);
 export const IMAGE_KINDS: ReadonlySet<string> = new Set(["png", "jpg"]);
 
 export const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-export const when = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+export { when };
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe) => html`<form class="inline" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe) => postForm(me.csrf, action, inner, "inline");
 const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
 const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back to ${label}</a></p>`;
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
 
-export function departmentFilesPage(me: Me, page: FilePage, query: string, top?: Safe): Safe {
+/** The department's own colour and building, then its files; `below` is what waits, the activity and the permissions. */
+export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe): Safe {
   const slug = page.department.slug;
-  const rows = page.files.map((f) => [
-    html`<a href="/files/${f.id}">${name(f.name)}</a>`, f.kind, size(f.size), f.addedBy, when(f.addedAt), html`<a href="/files/${f.id}/download">Download</a>`,
-  ]);
   const last = page.files.at(-1);
-  return html`${top ?? ""}<p>Original files are kept encrypted.</p>
-    <form method="get" action="/d/${slug}"><label>Name contains <input type="text" name="q" value="${query}" maxlength="200"></label><button>Search this department</button></form>
-    ${table(["Name", "Kind", "Size", "Added by", "When", ""], rows)}
+  const add = uploadForm(me, `/d/${slug}/files`, `Add to ${page.department.name}`);
+  const row = (f: FilePage["files"][number]) => html`<li>${fileIcon(f.kind)}<div class="grow"><a class="name" href="/files/${f.id}">${name(f.name)}</a>
+    <span class="meta"><span>${f.addedBy}</span>${when(f.addedAt)}<span class="num">${size(f.size)}</span></span></div>
+    <span class="side"><a class="btn quiet" href="/files/${f.id}">Open<span class="sr"> ${f.name}</span></a><a class="btn quiet" href="/files/${f.id}/download">Download<span class="sr"> ${f.name}</span></a></span></li>`;
+  return html`<div class="roof d-${slug}"><div>${links ?? ""}<p class="links"><a class="btn" href="/d/${slug}/courier">Courier</a><a class="btn" href="/d/${slug}/bin">Bin</a></p></div>${building(slug)}</div>
+    <h2>Files</h2>${!page.files.length && !query
+      ? html`<div class="empty-room">${building(slug)}<p>No files yet. Drop the first one here: only people in ${page.department.name} and company admins can open it.</p>${add}</div>`
+      : html`${add}<form class="row" role="search" method="get" action="/d/${slug}"><label>Name contains <input type="text" name="q" value="${query}" maxlength="200"></label><button>Search this department</button></form>
+        ${page.files.length ? html`<ul class="list rows files">${page.files.map(row)}</ul>` : html`<p class="empty">No file has those words in its name.</p>`}`}
     ${page.more && last ? html`<p><a href="/d/${slug}?${new URLSearchParams({ ...(query ? { q: query } : {}), before: last.id }).toString()}">Older files</a></p>` : ""}
-    <h2>Add a file</h2><form method="post" action="/d/${slug}/files" enctype="multipart/form-data">${csrfField(me.csrf)}
-      <label>File (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB at most) <input type="file" name="file" required></label><button>Add</button></form>
-    <p><a href="/d/${slug}/bin">Bin</a> · <a href="/">Back to your departments</a></p>`;
+    <p class="quiet-line">Original files are kept encrypted.</p>
+    ${below ?? ""}<p><a href="/">Back to your departments</a></p>`;
 }
 
 export function binPage(me: Me, page: FilePage): Safe {
@@ -50,12 +55,12 @@ export function textPreview(data: Buffer): Safe {
 
 export function filePage(me: Me, f: FileInfo, preview: Safe | null): Safe {
   const where = departmentName(me, f.department);
-  const facts = html`<p>${f.kind}, ${size(f.size)}, added by ${f.addedBy} on ${when(f.addedAt)}, in ${where}.</p>
+  const facts = html`<p>${f.kind}, ${size(f.size)}, added by ${f.addedBy}, ${when(f.addedAt)}, in ${where}.</p>
     <p><a href="/files/${f.id}/history">History and undo</a></p>`;
   if (f.state !== "active") return html`<h2>${name(f.name)}</h2>${facts}<p class="warn">This file is in the bin. Put it back to open or change it.</p><p><a href="/d/${f.department}/bin">Bin</a></p>`;
-  const shown = preview ?? (IMAGE_KINDS.has(f.kind) ? html`<p><img src="/files/${f.id}/image" alt="the file" style="max-width:100%"></p>` : html`<p>This kind is not shown here. Download it to open it.</p>`);
+  const shown = preview ?? (IMAGE_KINDS.has(f.kind) ? html`<p><img src="/files/${f.id}/image" alt="the file"></p>` : html`<p>This kind is not shown here. Download it to open it.</p>`);
   const others = me.departments.filter((d) => d.slug !== f.department);
-  return html`<h2>${name(f.name)}</h2>${facts}<p><a href="/files/${f.id}/download">Download</a></p>${shown}
+  return html`<h2>${name(f.name)}</h2>${facts}<p><a class="btn" href="/files/${f.id}/download">Download</a></p>${shown}
     <h2>Rename</h2>${post(me, `/files/${f.id}/rename`, html`<input type="text" name="name" value="${f.name}" maxlength="200" required><button>Rename</button>`)}
     <h2>Move</h2>${others.length
       ? post(me, `/files/${f.id}/move`, html`<select name="department" required><option value="">Choose a department</option>${others.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select><button>Move</button>`)

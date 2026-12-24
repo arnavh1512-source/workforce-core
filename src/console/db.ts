@@ -37,3 +37,11 @@ export const companySight = (pool: Pool) => humanRead(pool, async (c) => {
 export const NOT_SHOWN = html`<span class="empty">The company's own: not shown to you.</span>`;
 /** For the page or action that is nothing but the company's contents. */
 export const CLOSED_PAGE = html`<p>This belongs to a company. You see only that its work ran, failed or waits, on the <a href="/companies">Companies</a> pages. Nothing was changed.</p>`;
+/** Calls one function of the wf schema. `fn` is always a name written in this code, never input. */
+export async function callFn<T>(db: Pick<Pool, "query">, fn: string, args: unknown[]): Promise<T> {
+  const r = await db.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
+  return r.rows[0]!.v as T;
+}
+/** The owner's one change, or one look, through such a function. */
+export const humanCall = <T = void>(pool: Pool, fn: string, args: unknown[]) => humanAct(pool, (c) => callFn<T>(c, fn, args));
+export const humanLook = <T>(pool: Pool, fn: string, args: unknown[]) => humanRead(pool, (c) => callFn<T>(c, fn, args));

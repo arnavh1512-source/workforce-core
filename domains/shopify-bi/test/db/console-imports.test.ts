@@ -90,7 +90,7 @@ describe("imports: orders and returns together", () => {
     const c = await login();
     const r = await upload(c, "ifk", "orders", ORDERS_CSV.replaceAll("+0530", "+0530"));
     expect(r.status).toBe(200);
-    expect(r.text).toContain('This client\'s data source is "fake", so this export is stored but not used until the source is set to "export".');
+    expect(r.text).toContain('This company\'s data source is "fake", so this export is stored but not used until the source is set to "export".');
   });
 });
 

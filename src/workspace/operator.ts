@@ -1,8 +1,9 @@
 import type { Pool } from "pg";
-import { companySight, humanAct, humanRead } from "../console/db.ts";
+import { companySight, humanRead, humanCall } from "../console/db.ts";
 import { csrfField, html, table, type Safe } from "../console/html.ts";
 import type { DomainPages, PageContext } from "../console/pages.ts";
 import { newToken, tokenHash } from "./store.ts";
+import { UUID_PATTERN } from "../console/body.ts";
 
 /**
  * The operator console's pages for companies (ADR-0042, registered as ADR-0033
@@ -25,7 +26,7 @@ type Company = {
 };
 
 const companies = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.ws_owner_companies() AS v`)).rows[0].v as Company[]);
-const act = (pool: Pool, fn: string, args: unknown[]) => humanAct(pool, async (c) => void (await c.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")})`, args)));
+const act = (pool: Pool, fn: string, args: unknown[]) => humanCall<unknown>(pool, fn, args);
 const field = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 
 const MAKERS: Record<string, string> = { diagnosis: "Business check-up", sales: "Sales drafts", shop_reports: "Shop reports", front_desk: "Front desk", ask: "Asked work" };
@@ -38,7 +39,7 @@ async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200)
     <p>Companies on the workspace site. You see counts only: not their people, departments or changes.</p>
     ${table(["Company id", "Name", "State", "Admins", "Active people", "Invited", "Disabled people"], rows)}
     <h2>New company</h2><form method="post" action="/companies">${csrfField(c.csrf)}
-      <label>Company id (the same as the client id, if they are one) <input type="text" name="id" required maxlength="41"></label>
+      <label>Company id (the same as the id under Company settings, if both are the same company) <input type="text" name="id" required maxlength="41"></label>
       <label>Name <input type="text" name="name" required maxlength="100"></label>
       <label><input type="checkbox" name="test" value="yes"> My own test company: I will see its work. This cannot be chosen later, and its people are told.</label><button>Create company</button></form>`, status);
 }
@@ -73,7 +74,7 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
         <label>Type the company id to confirm <input type="text" name="confirm" required></label><button>Disable company</button></form>`}`, status);
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const UUID = new RegExp(`^${UUID_PATTERN}$`);
 const RESET_WHY: Record<string, [number, string]> = {
   WF151: [404, "Choose an active admin of this company from the list."],
   WF153: [400, "Give a reason: 1 to 500 characters, on one line."],

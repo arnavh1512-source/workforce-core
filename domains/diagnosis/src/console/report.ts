@@ -12,12 +12,12 @@ const SECTION_TITLES = { saw: "What we saw", uncertain: "What is uncertain", che
 function checksTable(checks: unknown, gates: ReadonlyMap<string, string>): Safe {
   const stored = list(checks).map(obj);
   const names = [...new Set([...Object.keys(GATE_IDS), ...stored.map((x) => String(x.check ?? ""))])];
-  return table(["Check", "Result", "Gate mode", "Problems"], names.map((name) => {
+  return table(["Check", "Result", "Rule", "Problems"], names.map((name) => {
     const x = stored.find((s) => s.check === name);
     return [
       name in GATE_IDS ? name : outside(name),
       !x ? html`<span class="warn">not recorded</span>` : x.ok === true ? html`<span class="ok">passed</span>` : html`<span class="warn">failed</span>`,
-      gates.get(name.replace(".", "_")) ?? "no gate (counts as enforced)",
+      gates.get(name.replace(".", "_")) === "observe" ? "only warns" : "blocks",
       items(list(x?.problems).map(outside)),
     ];
   }));
@@ -41,12 +41,12 @@ async function reportPage(pool: Pool, clients: Clients, c: PageContext): Promise
   const section = (key: keyof typeof SECTION_TITLES) => html`<h2>${SECTION_TITLES[key]}</h2>${key === "tryNext" ? html`<p><strong>Suggestions only: you decide.</strong></p>` : ""}
     ${list(report[key]).length ? html`<ul>${list(report[key]).map(obj).map((s) => html`<li>${outside(s.text)}${s.findingId ? html` · ${findingLink(client, r.run_id, s.findingId, "finding")}` : ""}${list(s.cites).map((x) => html` · ${evidenceLink(client, x)}`)}${comparisons(client, s.comparisons)}</li>`)}</ul>` : html`<p class="empty">Nothing here.</p>`}`;
   c.page(`Diagnosis report v${r.version}: ${client}`, html`
-    <p>Client <a href="/diagnosis?client=${client}">${client}</a> · ${r.kind === "weekly" ? "weekly" : "one-off"} · made ${when(r.created_at)} · data as of ${outside(report.asOf ?? "not recorded")} · <a href="/diagnosis/runs/${client}/${r.run_id}">all findings of this run</a></p>
+    <p>Company <a href="/diagnosis?client=${client}">${client}</a> · ${r.kind === "weekly" ? "weekly" : "one-off"} · made ${when(r.created_at)} · data as of ${outside(report.asOf ?? "not recorded")} · <a href="/diagnosis/runs/${client}/${r.run_id}">all findings of this run</a></p>
     <p>${outside(report.title ?? "(no title)")}</p>
     <p><strong>Summary</strong> ${outside(content.summary ?? "(no summary)")}</p>
     ${content.notice ? html`<p>${outside(content.notice)}</p>` : ""}
     ${failed ? html`<p class="warn">${failed} check(s) failed: see the checks below before you rely on this report.</p>` : ""}
-    ${list(intake.consent).length ? html`<p class="warn">This run was not covered by the client's consent:</p>${items(list(intake.consent).map(outside))}` : ""}
+    ${list(intake.consent).length ? html`<p class="warn">This run was not covered by the company's consent:</p>${items(list(intake.consent).map(outside))}` : ""}
     ${section("saw")}${section("uncertain")}${section("checkNext")}${section("tryNext")}
     <h2>Checks</h2>${checksTable(r.checks, gates)}
     <h2>Files this run was given</h2>${table(["File", "Records added", "Rows with errors", "Notes"], files.map((f) => [outside(f.name), amount(f.records, "count"), amount(f.errors, "count"), `${f.duplicate ? "already imported before " : ""}${f.truncated ? "cut at the row limit" : ""}` || "-"]))}
@@ -89,7 +89,7 @@ async function runPage(pool: Pool, clients: Clients, c: PageContext): Promise<vo
       ${list(x.unknowns).length ? html`<p>Not known:</p>${items(list(x.unknowns).map(outside))}` : ""}
       ${against.length ? html`<h3>Challenges</h3>${table(["Outcome", "The case against", "Evidence", "What would settle it"], against.map((k) => [k.outcome, outside(obj(k.content).counterCase), items(list(obj(k.content).evidence).map((e) => evidenceLink(client, e))), outside(obj(k.content).wouldSettleIt)]))}` : ""}`;
   };
-  c.page(`Findings: ${client}`, html`<p>Client <a href="/diagnosis?client=${client}">${client}</a> · run ${run}${reports.map((r) => html` · <a href="/diagnosis/reports/${r.id}">report v${r.version}</a>`)}</p>
+  c.page(`Findings: ${client}`, html`<p>Company <a href="/diagnosis?client=${client}">${client}</a> · run ${run}${reports.map((r) => html` · <a href="/diagnosis/reports/${r.id}">report v${r.version}</a>`)}</p>
     ${rows.length ? rows.map((f, i) => one(f, i + 1)) : html`<p class="empty">No findings in this run.</p>`}`);
 }
 
@@ -115,7 +115,7 @@ async function evidencePage(pool: Pool, clients: Clients, c: PageContext): Promi
   const { r, figure, cited, records, deleted } = data;
   const gone = deleted.reduce((n, d) => n + (d.n as number), 0);
   const content = obj(r.content), calc = obj(content.calc), confidence = obj(content.confidence);
-  c.page(`Evidence: ${client}`, html`<p>Client <a href="/diagnosis?client=${client}">${client}</a> · <a href="/diagnosis/runs/${client}/${r.run_id}">findings of this run</a></p>
+  c.page(`Evidence: ${client}`, html`<p>Company <a href="/diagnosis?client=${client}">${client}</a> · <a href="/diagnosis/runs/${client}/${r.run_id}">findings of this run</a></p>
     ${figure
       ? html`<p>${outside(figure.label)}: <strong>${amount(figure.value, figure.unit)}</strong>${figure.unknown ? html` · why it is unknown: ${outside(figure.unknown)}` : ""}</p>`
       : table(["Figure", "Value", "Evidence"], list(content.figures).map(obj).map((f) => [outside(f.label), amount(f.value, f.unit), evidenceLink(client, { resultId: id, key: f.key })]))}
@@ -124,7 +124,7 @@ async function evidencePage(pool: Pool, clients: Clients, c: PageContext): Promi
     <p>Confidence: ${outside(confidence.level ?? "not recorded")} ${confidence.reason ? outside(confidence.reason) : ""}</p>
     ${list(content.assumptions).length ? html`<p>Assumes:</p>${items(list(content.assumptions).map(outside))}` : ""}
     ${list(content.notes).length ? html`<p>Notes:</p>${items(list(content.notes).map(outside))}` : ""}
-    ${figure ? html`<h2>Records behind it</h2><p>${records.length} of ${cited} shown${cited - gone > MAX_RECORDS ? ` (the first ${MAX_RECORDS})` : records.length + gone < cited ? ": the others are not among this client's records" : ""}.</p>
+    ${figure ? html`<h2>Records behind it</h2><p>${records.length} of ${cited} shown${cited - gone > MAX_RECORDS ? ` (the first ${MAX_RECORDS})` : records.length + gone < cited ? ": the others are not among this company's records" : ""}.</p>
       ${deleted.map((d) => html`<p class="warn">Source records deleted under the retention period on ${when(d.deleted_at).slice(0, 10)}: ${d.n} of ${cited}. The figure above is the one stored when the report was made; it can no longer be checked against those records.</p>`)}
       ${gone === cited && cited > 0 ? "" : table(["File", "Row", "Kind", "Record"], records.map((x) => [outside(x.file_name), x.row_no, x.type, fields(x.data)]))}` : ""}`);
 }

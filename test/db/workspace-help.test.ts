@@ -91,7 +91,7 @@ describe("who sees a conversation", () => {
     await api.member("ws_help_forward", sam.token, r.thread);
     expect(await ownerIds()).toEqual([r.thread]);
     expect((await box()).events.map((e) => e.type)).toEqual(["helpMessage"]);
-    expect(tried((await box()).threads[0]!)).toEqual(["Answered from the Guide: How do I change or reset my password?", 'They pressed "This did not help, tell the owner".']);
+    expect(tried((await box()).threads[0]!)).toEqual(["Answered from the Guide: How do I change or reset my password?", 'They pressed "This did not help, tell AK".']);
     expect(await code(api.member("ws_help_forward", sam.token, r.thread))).toBe("WF231");
     await reset();
   });

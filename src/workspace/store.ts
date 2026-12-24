@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import type { Quote } from "../maker/owner.ts";
 import type { Request } from "../maker/spec.ts";
+import { callFn } from "../console/db.ts";
 
 /**
  * The workspace site's only way into the database (ADR-0042): one call per
@@ -33,7 +34,7 @@ export type Courier = { department: Department; parcels: ParcelRow[]; more: bool
 export type Activity = { at: string; action: string; title: string | null; file: string | null; parcel: string | null; by: string };
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
 export type StopStatus = { stopped: boolean; byOwner: boolean; byCompany: boolean; at: string | null; reason: string | null };
-export type Notice = { id: number; at: string; kind: string; text: string; department: string | null };
+export type Notice = { id: number; at: string; kind: string; security: boolean; text: string; department: string | null };
 export type Device = { id: string; name: string; added: string; lastUsed: string | null };
 export type StoredKey = { publicKey: string; handle: string };
 export type MyPasskeys = { email: string; name: string; handle: string; csrf: string; shared: boolean; enrolOnly: boolean; via: "password" | "passkey" | "code"; required: boolean; codesLeft: number; exclude: string[]; devices: Device[] };
@@ -62,8 +63,7 @@ export class WorkspaceStore {
   }
 
   private async call<T>(fn: string, ...args: unknown[]): Promise<T> {
-    const r = await this.pool.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
-    return r.rows[0]!.v as T;
+    return callFn<T>(this.pool, fn, args);
   }
 
   async loginLookup(company: string, email: string): Promise<{ userId: string | null; passwordHash: string | null }> {
@@ -182,6 +182,7 @@ export class WorkspaceStore {
   agentPanel = (session: string, department: string) => this.call<AgentPanel>("ws_agent_panel", tokenHash(session), department);
   setFiling = (session: string, department: string, on: boolean) => this.call<void>("ws_agent_permission_set", tokenHash(session), department, "file_sorter", "file_place", on);
   setQuestionLimit = (session: string, department: string, perDay: number) => this.call<void>("ws_question_limit_set", tokenHash(session), department, perDay);
+  sorterRunning = (session: string) => this.call<boolean>("ws_sorter_running", tokenHash(session));
   agentCounts = (session: string) => this.call<AgentCounts>("ws_agent_counts", tokenHash(session));
   guideSearch = (session: string, words: string[]) => this.call<GuideFound>("ws_guide_search", tokenHash(session), words);
   // ---- feedback (ADR-0049). The text is masked before it gets here. ----

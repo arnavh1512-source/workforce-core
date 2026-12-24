@@ -6,7 +6,9 @@ import type { GuideFound, GuideHit, Me } from "./store.ts";
 function topic(me: Me, t: Topic): Safe {
   const links = t.links.flatMap(([href, label]) =>
     href.includes("{department}") ? me.departments.slice(0, 13).map((d) => [href.replace("{department}", d.slug), `${label}: ${d.name}`] as const) : [[href, label] as const]);
-  return html`<div class="topic"><h3>${t.title}</h3><p>${t.answer}</p><p>${links.map(([href, label]) => html`<a href="${href}">${label}</a> `)}</p></div>`;
+  const all = links.map(([href, label]) => html`<a href="${href}">${label}</a> `);
+  return html`<div class="topic"><h3>${t.title}</h3><p>${t.answer}</p>${
+    links.length > 4 ? html`<details><summary>Choose where to open it</summary><p class="choices">${all}</p></details>` : html`<p>${all}</p>`}</div>`;
 }
 
 const hits = (title: string, list: GuideHit[], href: (h: GuideHit) => string): Safe =>

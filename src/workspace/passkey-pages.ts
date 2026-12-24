@@ -1,4 +1,5 @@
-import { csrfField, html, Safe, table } from "../console/html.ts";
+import { csrfField, html, Safe } from "../console/html.ts";
+import { table } from "./ui.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
 import { COMPANY_FRESH } from "../passkeys/fresh.ts";
 import type { Me, MyPasskeys, SigninRules } from "./store.ts";

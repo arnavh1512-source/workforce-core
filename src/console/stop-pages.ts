@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { companySight, humanAct, humanRead, NOT_SHOWN } from "./db.ts";
-import { csrfField, html, table, type Safe } from "./html.ts";
+import { csrfField, html, table, type Safe, when } from "./html.ts";
 import type { DomainPages, PageContext } from "./pages.ts";
 
 /**
@@ -11,7 +11,6 @@ export type Stop = { project: string | null; level: "owner" | "company"; reason:
 
 export const readStops = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.stops_list() AS v`)).rows[0].v as Stop[]);
 
-const since = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 const who = (s: Stop) => (s.level === "owner" ? "the owner" : "that company's admin");
 const what = (s: Stop) => s.project ?? "Everything";
 
@@ -24,7 +23,7 @@ export async function stopBanner(pool: Pool): Promise<Safe | null> {
     return html`<div class="warn"><strong>The stop switch cannot be read.</strong> Agents treat that as stopped. Check the database.</div>`;
   }
   if (!stops.length) return null;
-  return html`<div class="warn"><strong>Agents are stopped</strong>: ${stops.map((s, i) => html`${i ? "; " : ""}${s.project ?? "everything"} (by ${who(s)}, since ${since(s.at)})`)}. <a href="/stop">The stop switch</a></div>`;
+  return html`<div class="warn"><strong>Agents are stopped</strong>: ${stops.map((s, i) => html`${i ? "; " : ""}${s.project ?? "everything"} (by ${who(s)}, since ${when(s.at)})`)}. <a href="/stop">The stop switch</a></div>`;
 }
 
 const MESSAGES: Record<string, [number, string]> = {
@@ -49,7 +48,7 @@ export function stopPages(pool: Pool, opts: { clients: () => string[] }): Domain
       // A company admin's name and reason are the company's own (ADR-0055).
       const own = s.level === "company" && !!s.project && closed.has(s.project);
       return [
-      what(s), who(s), own ? NOT_SHOWN : s.by, since(s.at), own ? NOT_SHOWN : s.reason,
+      what(s), who(s), own ? NOT_SHOWN : s.by, when(s.at), own ? NOT_SHOWN : s.reason,
       html`<form method="post" action="/stop/start">${csrfField(c.csrf)}<input type="hidden" name="project" value="${s.project ?? ""}"><input type="hidden" name="level" value="${s.level}">
         <label>Note <input type="text" name="note" maxlength="500"></label><label>Type START to confirm <input type="text" name="confirm" required></label><button>Start again</button></form>`,
     ];

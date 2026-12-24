@@ -31,6 +31,7 @@ On macOS or Windows both sites use `127.0.0.1` with different ports.
 | Variable | Default | Meaning |
 |---|---|---|
 | `WF_WORKSPACE_PORT` | 4810 | Port of the site |
+| `WF_OWNER_NAME` | AK | What companies call you, the person who runs the app (40 characters at most). The town's two sentences have "AK" written in them |
 | `WF_WORKSPACE_MASTER_KEY` | `~/.workforce/workspace-master.key` | The key file for stored files |
 | `WF_WORKSPACE_HOST` | 127.78.0.1 (Linux), else 127.0.0.1 | Address it listens on |
 | `WF_WORKSPACE_ALLOW_NON_LOOPBACK` | off | `1` to listen beyond this machine (put TLS in front) |
@@ -44,7 +45,7 @@ Open a department from the home page to see its files.
 
 **Try it** (in the demo above, signed in as the user for Sales):
 1. Open **Sales**. Click a file's name to read it; use **Download** to save it.
-2. Add a file of your own (pdf, docx, xlsx, csv, txt, md, png or jpg, up to 20 MB). Use a made-up one.
+2. Drop a file of your own on the page, or choose it (pdf, docx, xlsx, csv, txt, md, png or jpg, up to 20 MB). Use a made-up one. It goes straight into Sales.
 3. On a file's page: **Rename** it, **Duplicate** it, **Remove** it to the bin.
 4. Open **Bin** and press **Put back**. Open a file's **History and undo** and undo a change.
 5. Moving needs two departments: sign in as the Finance user (Finance and Invoices) and move a file between them.
@@ -57,7 +58,7 @@ Open a department from the home page to see its files.
 - Never put it in the project folder, email or chat.
 
 ## Departments and the Courier
-Each department's page starts with a short summary (files, parcels waiting, newest activity), then its files.
+Each department's page shows its files first, then what waits, then the newest activity. Standing permissions are folded at the end.
 
 The **Courier** is how departments send each other files and requests. The other department gets only what you send.
 
@@ -71,8 +72,8 @@ The **Courier** is how departments send each other files and requests. The other
 
 A parcel is a copy as of the moment you sent it. Changing or removing your file later does not change it. Withdrawing cannot make anyone forget what they already read.
 
-## The four key agents
-Home starts with four cards: **Guide**, **File Sorter**, **Advisor** and **Trainer**. The same four are at the top of every page, with a number when something waits for you. Advisor and Trainer are not built yet and say "Coming soon".
+## The agents
+Home is: drop files, your departments, what waits for you. **Guide** and **File Sorter** are one small line at the top of every page, with a number when something waits for you.
 
 ## File Sorter
 Drop a file on Home, or in a department's **Inbox** (link on its page). Only you see it until it is filed. The File Sorter reads it and either **suggests** where it goes or **asks** you. Nothing moves until you accept. For another department it sends a copy by Courier.
@@ -81,11 +82,11 @@ Drop a file on Home, or in a department's **Inbox** (link on its page). Only you
 1. Open **Suggestions**. One file is for Sales itself; one would go to Invoices by Courier. Press **Accept** on each, then **Undo** on one.
 2. Open **Questions**. It is unsure about a quotation, misses a GST number on a bill, and cannot read a scanned page. Choose an answer; a few seconds later a suggestion appears.
 3. Drop a made-up file of your own on Home and reload after a few seconds.
-4. Open **Sales**. Under **Agents** press **Allow filing without asking**. Then add a price list in the Sales Inbox: it is filed at once, with a notice and an Undo. Withdraw the permission the same way.
+4. Open **Sales**. At the end, open **Standing permissions** and press **Allow filing without asking**. Then add a price list in the Sales Inbox: it is filed at once, with a notice and an Undo. Withdraw the permission the same way.
 
 It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and pictures are not read yet. It works by fixed rules, not an AI model.
 
-**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop).
+**On your own database:** make its login with `pnpm workspace:login wf_workspace_agent agent`, then run it beside the site: `PGUSER=wf_workspace_agent PGPASSFILE=~/.workforce/workspace-agent.pgpass pnpm workspace:sorter` (add `--once` to sort what is waiting and stop). `pnpm workspace` does not start it, and says so when it starts. While agents are stopped a waiting file says so; if no File Sorter has checked in for 10 minutes it says "The File Sorter is not running; file it yourself", and you get the usual alert under Help messages.
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
@@ -157,7 +158,7 @@ Every signed-in page has **Give feedback**. It is shared with the maker of the a
 **Try it** (in the demo above, which already holds made-up feedback and payments):
 1. Sign in as the user for Sales. Press **Give feedback**, give a rating, choose a topic, write something with a made-up phone number, press **Show what will be shared**, then **Send it**.
 2. Sign in as the admin: **Give feedback** also shows the company's feedback, without names. The admin's notices hold a question about the made-up feedback that only said "bad": answer it.
-3. In the console open **Feedback review**. Press **Make the final review now**. Read the improvements and the Trainer's proposal; type a reason and press **Approve**, **Not now** or **Ask**. Press **Undo**.
+3. In the console open **Feedback**. Press **Make the final review now**. Read the improvements and the Trainer's proposal; type a reason and press **Approve**, **Not now** or **Ask**. Press **Undo**.
 4. As the Sales user press **Withdraw** on your feedback; reload the console page: it is gone from there.
 5. Open **Plans and payments**: change the demo company's plan, then **Undo** it. One made-up payment is unmatched.
 6. The same data as JSON is at `/owner/dashboard.json` ([its shape](owner-dashboard.md)).
