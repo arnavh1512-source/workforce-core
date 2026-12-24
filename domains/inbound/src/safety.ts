@@ -91,9 +91,11 @@ export function medicalAdvice(text: string): string[] {
   return MEDICAL_ADVICE.filter((r) => r.test(text)).map((r) => text.match(r)![0]);
 }
 
+/** A date as this system writes it, and nothing more: a person reading a note needs the day. */
+const ISO_DATE = /^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 /** Masks phone numbers and emails in anything shown or logged. */
 export function maskContact(text: string): string {
   return text
-    .replace(/(\+?\d[\d\s-]{7,}\d)/g, (m) => (m.replace(/\D/g, "").length >= 8 ? `${m.slice(0, 3)}…${m.replace(/\D/g, "").slice(-2)}` : m))
+    .replace(/(\+?\d[\d\s-]{7,}\d)/g, (m) => (!ISO_DATE.test(m) && m.replace(/\D/g, "").length >= 8 ? `${m.slice(0, 3)}…${m.replace(/\D/g, "").slice(-2)}` : m))
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "…@…");
 }

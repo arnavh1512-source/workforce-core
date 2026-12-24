@@ -90,3 +90,13 @@ describe("inbound.answers_from_kb and the other reply checks", () => {
     expect(checkReply(dental, [dental, cafe], "hours?", d("Open mon, tue, wed, thu, fri from 10:00 to 19:00.", ["hours-weekdays"]), null).every((c) => c.ok)).toBe(true);
   });
 });
+
+describe("maskContact and dates (first real runs: a complaint note said \"yesterday (202…23)\")", () => {
+  it("keeps a real date readable", () => {
+    for (const t of ["stale yesterday (2026-12-23)", "today 2026-12-24.", "2026-12-23 and 2026-12-24"]) expect(maskContact(t)).toBe(t);
+  });
+  it("still masks numbers that only look a little like one, and a phone next to a date", () => {
+    for (const t of ["2026-13-45", "3026-12-23", "+2026-12-23", "2026-12-23-99"]) expect(maskContact(t), t).toContain("…");
+    for (const t of ["2026-12-23 98765 43210", "98765 43210 2026-12-23", "call 9876543210 on 2026-12-23"]) expect(maskContact(t), t).not.toMatch(/9876|43210/);
+  });
+});

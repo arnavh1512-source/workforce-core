@@ -20,7 +20,7 @@ const passAll = async () => ({ passRate: 1, failures: [] });
 
 describe("prompt versions", () => {
   it("the shipped prompts are short, goal-based and hold no facts; the agent's instructions are v1", () => {
-    for (const v of ["v1", "v2"]) expect(staticPromptProblems(readFileSync(join(PROMPT_DIR, `${v}.md`), "utf8"))).toEqual([]);
+    for (const v of ["v1", "v2", "v3"]) expect(staticPromptProblems(readFileSync(join(PROMPT_DIR, `${v}.md`), "utf8"))).toEqual([]);
     expect(readFileSync(join(AGENTS_DIR, "instructions/responder.md"), "utf8")).toBe(readFileSync(join(PROMPT_DIR, "v1.md"), "utf8"));
     const bad = staticPromptProblems("Cleaning costs ₹999 and we open at 9:00. Call +91 98765 43210.\nCustomer: hi\nAssistant: hello");
     expect(bad.join(" | ")).toMatch(/Goal/);
