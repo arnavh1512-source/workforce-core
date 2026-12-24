@@ -60,6 +60,9 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 32. **The company website's look** (2026-12-23): direction B, "Lobby": a dark list of departments on the left, calm pages beside it, with the town's colours, icons and faces. On a phone the list becomes a menu. The owner is called AK there.
 
+33. **AI money page** (2026-12-24): a company sees what its AI key was spent on, task by task, and how much is left of its limit. What is left of the credit is worked out from the amount the company says it loaded, because Anthropic does not tell an ordinary key its balance.
+34. **The Guide's tour** (2026-12-24): when a company joins, the Guide shows it around, and explains for each department what it can do and which tasks to give it, with one practice task that costs nothing.
+
 ## Steps
 The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
 
