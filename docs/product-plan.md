@@ -7,10 +7,10 @@
 ## What comes next
 | | What | State |
 |---|---|---|
-| 1 | Ask any department anything, answered from the files | Built. Real AI: in the exam only |
-| 2 | The model that fits each request | Built. Not yet with real AI |
-| 3 | **Ambrose:** one place to ask about the whole company, and asking further under every answer ([ADR-0068](adr/0068-ambrose-and-asking-further.md)) | Built. Not yet with real AI |
-| 4 | Real AI on the company site, and the rest of the exam | Waits for the owner's yes to the cost |
+| 1 | Ask any department anything, answered from the files | Built. Real AI: in the exam, and one question through the site |
+| 2 | The model that fits each request | Built. Real AI: once, a quick question on Haiku |
+| 3 | **Ambrose:** one place to ask about the whole company, and asking further under every answer ([ADR-0068](adr/0068-ambrose-and-asking-further.md)) | Built. Real AI: Ambrose once; asking further not yet |
+| 4 | A hard question and a full set of files on the site, and the rest of the exam | Waits for the owner's yes to the cost |
 | 5 | **Connectors,** read only first: Google Drive and Sheets, then shop, adverts, payments, social media | Planned |
 | 6 | Reading scans and photos | Planned |
 | 7 | A live chat, with the whole conversation in mind | Planned |

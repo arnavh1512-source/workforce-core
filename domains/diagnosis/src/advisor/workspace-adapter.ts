@@ -49,6 +49,7 @@ export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { t
     lead.text = short.split("\n").slice(1).filter((l) => l !== "Do first:").join("\n");
     if (lead.heading === "Answer") lead.heading = action1(short) ? "Do first" : "More";
   }
+  if (lead?.heading === "Do first" && lead.text.trim().split("\n").length === 1) lead.text = "";
   // A result with nothing under its answer would be sent back as empty.
   if (!sections.some((s) => s.text.trim())) sections[0] = { heading: "Answer", text: short };
   const action = action1(short);

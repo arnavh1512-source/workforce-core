@@ -1,6 +1,6 @@
 # ADR-0067: Each request runs on the model that fits it
 
-Date: 2026-12-24. Status: built, tested with a scripted model only.
+Date: 2026-12-24. Status: built; one real question through the site was judged quick, answered by Haiku and passed every check.
 
 ## Why
 The owner: "as per the task of the user agents can run on the models that is best for that". Until now every request ran on Sonnet 5.6. One number from a file does not need it, and a decision about a second shop deserves better.

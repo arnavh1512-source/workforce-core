@@ -56,13 +56,14 @@ Every department also has encrypted files with undo, a File Sorter that suggests
 
 If the small model's answer does not pass the checks, the work is done again on the normal one ([ADR-0067](docs/adr/0067-the-model-that-fits.md)).
 
-**Cost:** each company uses its own Anthropic key and pays for its own AI use. In our test with real AI, a request on Sonnet cost **$0.24 on average** (33 runs, $0.06 to $0.53, about a minute and a half each). Quick and hard requests are not measured yet. More: [docs/costs.md](docs/costs.md).
+**Cost:** each company uses its own Anthropic key and pays for its own AI use. In our test with real AI, a request on Sonnet cost **$0.24 on average** (33 runs, $0.06 to $0.53, about a minute and a half each). One quick question on Haiku cost about 2 cents. Hard ones are not measured yet. More: [docs/costs.md](docs/costs.md).
 
 ## How good is it today
 | | |
 |---|---|
 | **Tested with real AI** | 26 questions about made-up companies and Microsoft's real accounts. On the latest run of each, 24 passed. [Read the answers](docs/advisor-answers.md) |
-| **Not tested yet** | Real AI on the company site itself, choosing the model by the work, 28 more questions, and a real company's messy files |
+| **Tested through the site** | One real question, from asking to Outcome: right answer, 87 seconds, $0.19, by the model the work called for |
+| **Not tested yet** | Hard questions on the strongest model, asking further, 28 more questions, and a real company's messy files |
 | **Who uses it** | No company yet. It runs on made-up data |
 | **What it cannot do yet** | Read scans and photos, connect to your other tools, or chat live: each answer takes a minute or two |
 

@@ -10,7 +10,8 @@ What must be true before real files, a pilot, or a paying company. Tick a line o
 - [ ] **The web address is final.** Passkeys belong to it.
 
 ## Before the pilot
-- [ ] **Real AI on the company site:** one full request from asking to Outcome.
+- [x] **Real AI on the company site:** one full request from asking to Outcome (2026-12-24, [first-runs](first-runs.md)).
+- [ ] A hard question on Opus, and asking further, on the site.
 - [ ] **The other 28 exam questions,** and the whole exam with the model chosen by the work (`pnpm agent:exam --model fit`).
 - [ ] **A real company's messy files,** with a person checking every answer.
 - [ ] **A person reads the know-how notes** in `playbooks/`, above all the law and tax ones.

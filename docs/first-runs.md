@@ -2,6 +2,20 @@
 
 Companies and messages are made up, except Microsoft and Apple, whose accounts are their own published ones. The raw runs stay on the owner's computer and are not in git, so this page is the record. The answers themselves: [advisor-answers.md](advisor-answers.md).
 
+## The first real question through the company site (2026-12-24)
+
+One question to Ambrose, from the first page to Outcome, with a made-up company, two files and its own sealed key: "How many wholesale invoices are not paid yet, and how much is that in all?"
+
+| | |
+|---|---|
+| Answer | 7 unpaid, ₹6,32,500 in all, ₹5,53,000 of it overdue. **Right,** checked by hand against the file |
+| Model chosen | Quick, so Haiku 5.5. It got past every check the first time |
+| Raised without being asked | Five overdue invoices of one customer; a product far below its reorder level |
+| Time | 87 seconds, with the first reading of all files |
+| Cost | $0.19: about $0.17 for that first reading, about $0.02 for the question |
+
+One question is no accuracy rate. Asking further, a hard question on Opus and a full set of files have not been tried through the site.
+
 ## The company advisor's exam ([ADR-0063](adr/0063-company-advisor.md))
 
 26 different questions in 31 real runs, $7.49 (and $0.13 for one question since withdrawn). $0.06 to $0.53 an answer, 13 seconds to a little over 3 minutes. Twelve answers in full: [advisor-answers.md](advisor-answers.md).

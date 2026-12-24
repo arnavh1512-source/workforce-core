@@ -54,8 +54,8 @@ describe("ask anything, get the finished answer", () => {
     const r = await w.store.result(boss.token, line.result!);
     expect(r).toMatchObject({ title: "What we spent", adminsOnly: true, standIn: false, agent: "Marketing agent", nextStep: "Look at the largest first." });
     expect(r.answer).toMatch(/^All expenses were ₹[\d,]+\.\d\d\.$/);
-    expect(r.sections.map((s) => s.heading)).toEqual(["Do first", "Urgent, whatever you asked", "Why"]);
-    expect(r.sections[1]!.text).toContain("The Mehta contract renews itself");
+    expect(r.sections.map((s) => s.heading)).toEqual(["Urgent, whatever you asked", "Why"]);
+    expect(r.sections[0]!.text).toContain("The Mehta contract renews itself");
     expect(r.sources.map((s) => s.label)).toEqual(["expenses_2026.csv", "products.csv", "mehta_contract.txt"]);
   });
 

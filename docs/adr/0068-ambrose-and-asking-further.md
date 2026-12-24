@@ -1,6 +1,6 @@
 # ADR-0068: Ambrose, and asking further
 
-Date: 2026-12-24. Status: on the company site, tested with stand-ins.
+Date: 2026-12-24. Status: on the company site; Ambrose has answered one question with real AI, asking further only with a stand-in.
 
 ## Why
 An owner has one question, not thirteen departments. And a good answer raises the next question: "why?", "show me the list", "write that message for me".

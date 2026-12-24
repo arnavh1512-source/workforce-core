@@ -12,6 +12,8 @@ describe("an answer on its way to Outcome", () => {
     expect(w).toMatchObject({ title: "Why sales fell", answer: "Returns.", nextStep: "Call Amazon." });
     expect(w.sections).toEqual([{ heading: "The answer", text: "1. Call Amazon." }]);
     expect(work("T\n\nYes.\n\n1. Call Amazon.\n2. Rest.").sections).toEqual([{ heading: "Do first", text: "1. Call Amazon.\n2. Rest." }]);
+    // One step only: it is the next step already.
+    expect(work("T\n\nYes.\n\n1. Call Amazon.\n\n## Why\n- a")).toMatchObject({ nextStep: "Call Amazon.", sections: [{ heading: "Why" }] });
     expect(work("T\n\nYes.").sections).toEqual([{ heading: "Answer", text: "Yes." }]);
   });
   it("loses nothing of a long first sentence, and says a question is one", () => {

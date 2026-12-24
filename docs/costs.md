@@ -12,12 +12,12 @@ A small agent reads each request once and says how hard it is; code picks the mo
 
 | The request | Model | Cost of one request |
 |---|---|---|
-| Quick | Haiku 5.5 | Not measured. Its prices are a twentieth of Sonnet's |
+| Quick | Haiku 5.5 | **Measured once: about $0.02,** the second reader on Sonnet included |
 | Normal | Sonnet 5.6 | **Measured: $0.24 on average,** $0.06 to $0.53 (33 runs, 2026-12-24) |
 | Hard | Opus 5.6 | Not measured. Its prices are twice Sonnet's |
 
 - Judging the size costs well under a cent (a guess).
-- **The briefing:** the first request, and the first after files change, also goes through all files once. Guess: about $0.35. It is then shared by every answer for up to a week.
+- **The briefing:** the first request, and the first after files change, also goes through all files once. Measured once, with two small files: $0.17. Guess for a full set: about $0.35. It is then shared by every answer for up to a week.
 - **Opus 5.6 needs 30-day data retention** on the company's own Anthropic account. Without it, Sonnet does the hard work.
 - A company that asks 20 normal questions a week would pay about **$20 a month** (20 × 4.3 × $0.24, without the briefing).
 
