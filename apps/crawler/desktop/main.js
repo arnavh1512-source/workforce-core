@@ -1,6 +1,7 @@
 // The desktop app: one small see-through window that is the character, a tray icon, and a few little windows.
 // The pages never touch the network or the disk. Only this file talks to our address, and only for a count.
-import { app, BrowserWindow, dialog, Menu, Tray, ipcMain, nativeImage, net, protocol, safeStorage, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, Tray, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, screen, session, shell } from 'electron';
+import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 // the same folder layout from source and in the Windows folder, so every path below holds in both
 const here = dirname(fileURLToPath(import.meta.url)), ROOT = join(here, '../../..');
 const { addCharacters, cleanSettings, ownOrigin, ownUrl, dashboardPath } = await import('../js/safety.js');
-const { menuItems } = await import('../js/menu.js');
-const { appFile, localise, policyFor, catches, boundsFor, bringForward, HOST } = await import('./logic.js');
+const { menuItems, cleanExtra } = await import('../js/menu.js');
+const { lightBounds } = await import('../js/light.js');
+const { appFile, localise, policyFor, catches, boundsFor, bringForward, micInUse, idleStep, MIC_KEY, HOST } = await import('./logic.js');
 const { createWindowsProbe } = await import('./win.js');
 const { createTokenStore } = await import('./token.js');
 const { readCounts } = await import('./feed.js');
@@ -40,13 +42,14 @@ async function serve(request) {
 
 let pet, tray, dash, panel, tokens, settingsFile, settings;
 let display, held = false, userHidden = false, petBox = null, catching = null, probe, sent = '';
-const data = { signedIn: true, count: 0, urgent: 0, example: !address };
+const data = { signedIn: true, count: 0, urgent: 0, results: 0, example: !address };
 let system = { fullscreen: false, game: false, presentation: false, batterySaver: false };
+let extra = [], lightWin = null, lightStill = false, inCall = false;
 
 const prefs = () => ({ preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false, devTools: !app.isPackaged });
 function envNow() {
   const a = display.workArea, c = screen.getCursorScreenPoint();
-  return { world: { w: a.width, h: a.height }, origin: { x: a.x, y: a.y }, pointer: { x: c.x - a.x, y: c.y - a.y }, ...data, ...system };
+  return { world: { w: a.width, h: a.height }, origin: { x: a.x, y: a.y }, pointer: { x: c.x - a.x, y: c.y - a.y }, idle: idleStep(powerMonitor.getSystemIdleTime()), call: inCall && settings.restInCalls, ...data, ...system };
 }
 const tell = (name, value) => { for (const w of [pet, panel]) if (w && !w.isDestroyed()) w.webContents.send(name, value); };
 
@@ -58,6 +61,7 @@ function poll() {
   const want = pet.isVisible() && catches(cursor, pet.getBounds(), petBox, held);
   if (want !== catching) { catching = want; pet.setIgnoreMouseEvents(!want, { forward: true }); }
   const env = envNow(), key = JSON.stringify(env);
+  if (lightWin && ((env.idle === 0 && !lightStill) || env.fullscreen || env.game || env.presentation || env.call || !pet.isVisible())) closeLight();
   if (key !== sent) { sent = key; tell('env', env); }
   setTimeout(poll, held ? 16 : pet.isVisible() ? 60 : 500);
 }
@@ -93,6 +97,20 @@ function openPanel(kind) {
   panel.loadURL(`${PAGES}panel.html?kind=${kind}`);
 }
 
+function closeLight() { if (lightWin && !lightWin.isDestroyed()) lightWin.destroy(); lightWin = null; }
+/** A beam or a dome reaches further than the character: its own see-through sheet, which lets every click through and goes when it is done. */
+function light(spec) {
+  closeLight();
+  if (!spec || !['beam', 'orb', 'crescent', 'dome', 'clash'].includes(spec.kind) || ![spec.x, spec.y, spec.to, spec.size, spec.seconds].every(Number.isFinite)) return;
+  if (!spec.still && idleStep(powerMonitor.getSystemIdleTime()) === 0) return;
+  const a = display.workArea, b = lightBounds(spec, { w: a.width, h: a.height }), seconds = Math.min(8, Math.max(0.3, spec.seconds));
+  lightStill = !!spec.still;
+  const win = (lightWin = new BrowserWindow({ x: a.x + b.x, y: a.y + b.y, width: b.w, height: b.h, show: false, frame: false, transparent: true, hasShadow: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, webPreferences: { ...prefs(), preload: undefined, backgroundThrottling: false } }));
+  win.setIgnoreMouseEvents(true); win.setAlwaysOnTop(true, 'screen-saver');
+  win.loadURL(`${PAGES}light.html?spec=${encodeURIComponent(JSON.stringify({ ...spec, seconds, ox: b.x, oy: b.y }))}`).then(() => { if (!win.isDestroyed()) { win.showInactive(); pet.moveTop(); } }, () => {});
+  setTimeout(() => { if (lightWin === win) closeLight(); }, seconds * 1000 + 600);
+}
+
 function act(action, arg) {
   if (action === 'ask' || action === 'needs' || action === 'settings') openPanel(action);
   else if (action === 'quiet') save({ quietUntil: settings.quietUntil > Date.now() ? 0 : Date.now() + 3600000 });
@@ -100,6 +118,7 @@ function act(action, arg) {
   else if (action === 'character') save({ character: arg });
   else if (action === 'hide' || action === 'show') { userHidden = action === 'hide'; tell('act', action); }
   else if (action === 'open') openDashboard();
+  else if (['do', 'mode', 'form', 'beam', 'invite', 'play', 'fight', 'home'].includes(action)) { if (action === 'mode') save({ mode: arg }); else tell('act', { action, arg }); }
   else if (action === 'quit') app.quit();
   else if (action === 'pretend') Object.assign(data, arg); // made-up numbers, only while nothing is connected
 }
@@ -107,12 +126,12 @@ const template = (items) => items.map((i) => i.items ? { label: i.label, submenu
 function popMenu() {
   // the person asked for the menu, so for that moment the window may take focus: then it closes properly
   pet.setFocusable(true); pet.focus();
-  Menu.buildFromTemplate(template(menuItems(settings))).popup({ window: pet, callback: () => { if (!pet.isDestroyed()) pet.setFocusable(false); } });
+  Menu.buildFromTemplate(template(menuItems(settings, { extra }))).popup({ window: pet, callback: () => { if (!pet.isDestroyed()) pet.setFocusable(false); } });
 }
 function trayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Open the dashboard', click: () => act('open') },
-    ...template(menuItems(settings).filter((i) => i.action !== 'hide')),
+    ...template(menuItems(settings, { extra }).filter((i) => i.action !== 'hide')),
     { type: 'separator' },
     { label: userHidden ? 'Show the helper' : 'Hide the helper', click: () => act(userHidden ? 'show' : 'hide') },
     ...(address ? [] : [{ label: 'Try with made-up numbers', submenu: [['3 waiting', 3, 0], ['5 waiting, 2 urgent', 5, 2], ['Nothing waiting', 0, 0]].map(([label, count, urgent]) => ({ label, click: () => act('pretend', { count, urgent }) })) }]),
@@ -160,12 +179,14 @@ async function start() {
   const on = (name, fn) => ipcMain.on(name, (e, value) => { if (ours(e)) fn(value, e); });
   ipcMain.handle('start', (e) => (ours(e) ? { env: envNow(), settings, own } : null));
   on('place', (p) => {
-    if (!p || ![p.left, p.top, p.w, p.h].every(Number.isFinite) || p.w > 800 || p.h > 800) return;
-    petBox = p.box; pet.setBounds(boundsFor(display.workArea, p.left, p.top, p.w, p.h));
+    if (!p || ![p.left, p.top, p.w, p.h].every(Number.isFinite) || p.w > 2400 || p.h > 1600) return;
+    petBox = [p.box].concat(Array.isArray(p.more) ? p.more.slice(0, 3) : []); pet.setBounds(boundsFor(display.workArea, p.left, p.top, p.w, p.h));
   });
   on('show', (v) => { if (v) { pet.showInactive(); pet.setAlwaysOnTop(true, 'screen-saver'); } else pet.hide(); });
   on('held', (v) => { held = !!v; });
   on('menu', popMenu);
+  on('light', light);
+  on('menuExtra', (items) => { extra = cleanExtra(items); if (process.platform === 'linux') tray?.setContextMenu(trayMenu()); });
   on('panel', openPanel);
   on('open', openDashboard);
   on('broken', () => { dialog.showErrorBox('Helper', 'This computer could not draw the 3D character (WebGL is off). Updating the graphics driver usually fixes it.'); app.quit(); });
@@ -189,8 +210,14 @@ async function start() {
 
   const look = () => { system = probe(); setTimeout(look, 2000); };
   look();
+  // during a call it rests: Windows says whether the microphone is in use
+  const listen = () => {
+    if (process.platform !== 'win32' || !settings.restInCalls) { inCall = false; setTimeout(listen, 15000); return; }
+    execFile('reg', ['query', MIC_KEY, '/s', '/v', 'LastUsedTimeStop'], { windowsHide: true, timeout: 5000 }, (err, out) => { inCall = !err && micInUse(out); setTimeout(listen, 10000); });
+  };
+  listen();
   if (address) {
-    const refresh = async () => { const got = await readCounts(net.fetch, address, await tokens.load()); if (got) Object.assign(data, got); setTimeout(refresh, 60000); };
+    const refresh = async () => { const got = await readCounts(net.fetch, address, await tokens.load()); if (got) Object.assign(data, { results: 0 }, got); setTimeout(refresh, 60000); };
     refresh();
   } // not connected: no number at all. An example is shown only when asked for in the clock menu
 

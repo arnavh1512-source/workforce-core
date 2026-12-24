@@ -661,6 +661,14 @@ function standIn(k, o) {
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 const tgt = new Float32Array(NCH);
 
+// A caller may adjust a pose before it is blended (person.override): hands, feet and any channel, in the pose's own units.
+let penAt = tgt;
+const NAMED = { squat: HY, shift: HX, lean: HRX, roll: HRZ, turn: HRY, bend: TX, twist: TY, side: TZ, nod: NX, shake: NY, tilt: NZ, stretch: SQ, eyes: EYE, happy: ARC, mouth: MO, smile: SM, brow: BR, look: LOOK };
+const PEN = {
+  arm(left, x, y, z, open) { const i = left ? LHX : RHX; penAt[i] = x; penAt[i + 1] = y; penAt[i + 2] = z; if (open !== undefined) penAt[left ? LEO : REO] = open; },
+  foot(left, x, y, z, pitch = 0) { const i = left ? LFX : RFX; penAt[i] = x; penAt[i + 1] = y; penAt[i + 2] = z; penAt[i + 3] = pitch; },
+  set(name, v) { if (name in NAMED) penAt[NAMED[name]] = v; },
+};
 /** Two-bone IK; all points in the space of the bones' parent. Limbs stretch a little like rubber. */
 function ik(up, lo, sx, sy, sz, tx, ty, tz, l1, l2, px, py, pz, maxS) {
   let dx = tx - sx, dy = ty - sy, dz = tz - sz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4;
@@ -768,6 +776,7 @@ export function createPerson(opt = {}) {
       if (name === 'walk') person.ph += dt * PI * 2 * spd / 1.35 * (spd > 3 ? 0.8 : 1);
       else if (name === 'run') person.ph += dt * PI * 2 * min(spd / 2.2, 3.1);
       rest(tgt); POSE[name](tgt, person, t);
+      if (person.override) { penAt = tgt; person.override(PEN, t); }
 
       // blend: keep where we were and how fast we moved, let it melt into the new pose
       if (first) { cur.set(tgt); prev.set(tgt); first = false; }

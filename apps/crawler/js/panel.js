@@ -26,9 +26,13 @@ export function buildPanel(kind, ctx) {
     const s = ctx.settings();
     const size = el('input', { type: 'range', min: SIZES.min, max: SIZES.max, step: 5, value: s.size, oninput: () => ctx.save({ size: Number(size.value) }) });
     const who = el('select', { onchange: () => ctx.save({ character: who.value }) }, ...CHARACTERS.map(([id, name]) => el('option', { value: id, textContent: name, selected: id === s.character })));
+    const mode = el('select', { onchange: () => ctx.save({ mode: mode.value }) }, ...[['lively', 'Lively'], ['calm', 'Calm']].map(([v, t]) => el('option', { value: v, textContent: t, selected: v === s.mode })));
+    const day = el('input', { type: 'text', maxLength: 5, size: 6, placeholder: 'MM-DD', value: s.specialDay, ariaLabel: 'A special day, month then day', onchange: () => ctx.save({ specialDay: day.value.trim() }) });
     const check = (key, label) => { const b = el('input', { type: 'checkbox', checked: !!s[key], onchange: () => ctx.save({ [key]: b.checked }) }); return el('label', { className: 'cr-check' }, b, label); };
     root.append(el('label', {}, 'Size', size), el('label', {}, 'Character', who),
+      el('label', {}, 'How busy', mode), el('label', {}, 'A special day (month-day)', day),
       ctx.desktop ? check('startWithComputer', 'Start when my computer starts') : check('on', 'Show the character on our pages'),
+      ...(ctx.desktop ? [check('restInCalls', 'Rest during calls')] : []),
       el('h3', { textContent: 'What it does and does not do' }), el('ul', {}, ...PROMISES.map((t) => el('li', { textContent: t }))),
       el('p', { className: 'cr-small', textContent: 'Phones: Android can show it over other apps only if you allow that. iPhone does not let any app draw over other apps, so there it can only be a home-screen widget and a character inside our site.' }));
   }
