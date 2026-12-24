@@ -196,6 +196,6 @@ describe("the exam", () => {
     expect(briefingJson().tools).toEqual(["list_files", "read_rows", "read_document", "ask_table", "calculate"]);
     expect(BRIEFING_INSTRUCTIONS).not.toMatch(/anarkali|rangoli|packwell|amazon|mehta/i);
     expect(reviewerJson().tools).toEqual([]);
-    expect(advisorJson().tools).toEqual(["list_files", "read_rows", "read_document", "know_how", "agreed_figure", "ask_table", "calculate"]);
+    expect(advisorJson().tools).toEqual(["list_files", "read_rows", "read_document", "know_how", "agreed_figure", "ask_table", "calculate", "free_tools"]);
   });
 });

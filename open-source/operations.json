@@ -1,0 +1,53 @@
+[
+  {
+    "id": "openproject",
+    "name": "OpenProject",
+    "need": "Plan jobs and projects and see what is late",
+    "what": "A project tool with task lists, boards and timelines, so a team can see who is doing what and by when.",
+    "repo": "https://github.com/opf/openproject",
+    "site": "https://www.openproject.org",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "Some functions are paid. It needs a server and somebody to update it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.openproject.org/blog/enterprise-edition-upgrade-test-free/",
+      "https://www.openproject.org/docs/release-notes/18-0-0/",
+      "https://www.openproject.org/docs/enterprise-guide/"
+    ]
+  },
+  {
+    "id": "vikunja",
+    "name": "Vikunja",
+    "need": "A simple shared to-do list and checklist for the team",
+    "what": "A task list where you can give work to people, set dates and view it as a list, board or table.",
+    "repo": "https://github.com/go-vikunja/vikunja",
+    "site": "https://vikunja.io",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "Some extra functions are paid. Security fixes come often, so somebody must keep it updated.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://vikunja.io/pro/",
+      "https://vikunja.io/pricing/",
+      "https://vikunja.io/changelog/"
+    ]
+  },
+  {
+    "id": "bookstack",
+    "name": "BookStack",
+    "need": "Write down how each job is done so anyone can follow it",
+    "what": "A place for process notes and instructions, arranged like books with chapters and pages, with search.",
+    "repo": "https://codeberg.org/bookstack/bookstack",
+    "site": "https://www.bookstackapp.com",
+    "licence": "MIT",
+    "setup": "it_person",
+    "careful": "It needs a server and somebody to update it, and pages go stale unless someone is in charge of them.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.bookstackapp.com/about/project-faq/",
+      "https://www.bookstackapp.com/blog/bookstack-release-v26-09/",
+      "https://www.bookstackapp.com/blog/bookstack-release-v26-12-1/"
+    ]
+  }
+]

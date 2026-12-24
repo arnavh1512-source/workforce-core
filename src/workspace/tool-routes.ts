@@ -1,9 +1,11 @@
 import type { ServerResponse } from "node:http";
+import type { Project } from "../agents/projects.ts";
 import { BadRequest, first } from "../console/body.ts";
 import type { Safe } from "../console/html.ts";
 import type { Tool } from "../connectors/types.ts";
 import { SLUG, UUID } from "./file-routes.ts";
 import type { WorkspaceFiles } from "./files.ts";
+import { freeToolsPage } from "./project-pages.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
 import { toolForm, toolsPage } from "./tool-pages.ts";
 
@@ -14,6 +16,8 @@ export type ToolSite = {
   files: WorkspaceFiles | null;
   tools: readonly Tool[];
   toolsOn: boolean;
+  /** The checked list of free tools (ADR-0072). */
+  projects: readonly Project[];
   on(method: "GET" | "POST", path: RegExp, handler: (c: ToolCtx) => Promise<void>): void;
   show(c: ToolCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
@@ -46,6 +50,13 @@ export function toolRoutes(site: ToolSite): void {
     const department = await store.department(c.session, c.params[0]!);
     const links = await store.tools(c.session, department.slug);
     await site.show(c, `${department.name}: connected tools`, toolsPage(c.me, department, links, site.tools, site.tools.filter((t) => fits(t, department.slug)), site.toolsOn, await store.toolChanges(c.session, department.slug)));
+  });
+
+  on("GET", `/d/(${SLUG})/free-tools`, async (c) => {
+    // The database says first whether this person may see the department.
+    const department = await store.department(c.session, c.params[0]!);
+    if (department.slug === "outcome") throw refused("WF151");
+    await site.show(c, `Free tools for ${department.name}`, freeToolsPage(department, site.projects));
   });
 
   const T = `/d/(${SLUG})/tools/([a-z][a-z0-9_]{1,30})`;

@@ -63,7 +63,8 @@ export function toolsPage(me: Me, d: Department, links: ToolState[], tools: read
       ? html`<h2>Connect a tool</h2>${free.map((t) => html`<h3>${t.name}</h3><p>${t.gives}</p>${post(me, `/d/${d.slug}/tools/${t.id}/open`, "Connect")}`)}
         ${fitting.length ? (free.length ? "" : html`<p class="empty">Every tool for this department is connected.</p>`) : html`<p class="empty">No tool can be connected here yet.</p>`}`
       : html`<p>A company admin connects tools.</p>`}
-    <p>Any other tool works too: export a file there and add it under <a href="/d/${d.slug}">Files</a>.</p>`;
+    <p>Any other tool works too: export a file there and add it under <a href="/d/${d.slug}">Files</a>.</p>
+    ${d.slug === "outcome" ? "" : html`<p><a href="/d/${d.slug}/free-tools">Free tools for ${d.name}</a></p>`}`;
 }
 
 /** `typed`: only what is no secret is ever put back. */

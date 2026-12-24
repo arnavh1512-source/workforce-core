@@ -20,7 +20,7 @@ export const prices = new PriceTable(ANTHROPIC_PRICES);
 /** Every tool the four departments give a model. None sends, pays or contacts anyone. */
 export const BENCH_TOOLS: ReadonlySet<string> = new Set([
   "submit_result",
-  "calculate", "list_files", "read_rows", "read_document", "know_how", "agreed_figure", "ask_table",
+  "calculate", "list_files", "read_rows", "read_document", "know_how", "agreed_figure", "ask_table", "free_tools", "prepare_change",
 ]);
 
 export class LimitReached extends Error {}

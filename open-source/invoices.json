@@ -1,0 +1,53 @@
+[
+  {
+    "id": "invoice-ninja",
+    "name": "Invoice Ninja",
+    "need": "Make and send invoices and quotes",
+    "what": "A tool for invoices, quotes and payment tracking, which can run on your own server.",
+    "repo": "https://github.com/invoiceninja/invoiceninja",
+    "site": "https://invoiceninja.com",
+    "licence": "Elastic-2.0",
+    "setup": "it_person",
+    "careful": "You may not sell it to others as a service. Removing its name from your invoices costs a yearly fee. GST invoices may need setting up.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://invoiceninja.github.io/docs/legal/license",
+      "https://invoiceninja.com/self-hosting-terms/",
+      "https://invoiceninja.com/pricing-update-january-1-2026/"
+    ]
+  },
+  {
+    "id": "invoiceshelf",
+    "name": "InvoiceShelf",
+    "need": "Make simple invoices and record payments",
+    "what": "A simple tool for invoices, estimates and expenses, which runs on your own server.",
+    "repo": "https://github.com/InvoiceShelf/InvoiceShelf",
+    "site": "https://invoiceshelf.com",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "It needs a server and somebody to apply its security updates. GST invoices may need setting up.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://invoiceshelf.com/",
+      "https://invoiceshelf.com/download",
+      "https://docs.invoiceshelf.com/"
+    ]
+  },
+  {
+    "id": "paperless-ngx",
+    "name": "Paperless-ngx",
+    "need": "Find and read scanned bills and papers",
+    "what": "Keeps scanned bills and documents, reads the text in them and lets you search and sort them.",
+    "repo": "https://github.com/paperless-ngx/paperless-ngx",
+    "site": "https://docs.paperless-ngx.com",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "It makes papers searchable but does not enter bills into your accounts. Languages other than a few European ones must be added during setup.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.paperless-ngx.com/changelog/",
+      "https://docs.paperless-ngx.com/configuration/",
+      "https://releasebot.io/updates/paperless-ngx/paperless-ngx"
+    ]
+  }
+]

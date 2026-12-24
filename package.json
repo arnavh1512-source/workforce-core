@@ -37,6 +37,7 @@
     "harness:audit": "node --experimental-strip-types --no-warnings src/cli/harness-audit.ts",
     "console:login": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/console-login.ts",
     "allocator:sim": "node --experimental-strip-types --no-warnings src/cli/allocator-sim.ts",
+    "projects:check": "node --experimental-strip-types --no-warnings src/cli/projects-check.ts",
     "honeytokens:rotate": "node --experimental-strip-types --no-warnings src/cli/honeytokens.ts",
     "strict:report": "node --experimental-strip-types --no-warnings apps/strict-report.ts",
     "stop:drill": "node --experimental-strip-types --no-warnings src/cli/stop-drill.ts",

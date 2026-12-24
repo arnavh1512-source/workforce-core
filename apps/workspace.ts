@@ -1,4 +1,5 @@
 import { TOOLS } from "../src/connectors/index.ts";
+import { loadProjects, suggestable, type Project } from "../src/agents/projects.ts";
 import { platform } from "node:os";
 import { createPool } from "../src/db/pool.ts";
 import { masterKeyPath, readKeyRing } from "../src/workspace/file-crypto.ts";
@@ -61,9 +62,18 @@ if (realAi && !(await new WorkspaceStore(pool).spendCapEnforced())) {
   await pool.end();
   process.exit(2);
 }
+// ADR-0072: the checked list of free tools. A broken file is said at the start, not found later on a page.
+let projects: readonly Project[] = [];
+try {
+  projects = suggestable(loadProjects());
+} catch (err) {
+  console.error(`the workspace will not start: the list of free tools cannot be read: ${(err as Error).message}`);
+  await pool.end();
+  process.exit(2);
+}
 const allowedHosts = (process.env.WF_WORKSPACE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const publicUrl = process.env.WF_WORKSPACE_URL;
-const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
+const server = new WorkspaceServer({ pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, projects, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
 const host = process.env.WF_WORKSPACE_HOST ?? (platform() === "linux" ? "127.78.0.1" : "127.0.0.1");
 const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" }).catch(async (err: Error) => {
   console.error(`the workspace will not start: ${err.message}`);

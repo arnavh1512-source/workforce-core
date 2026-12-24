@@ -5,6 +5,7 @@ import { buildDefinition, type AgentDefinition } from "../../../../src/agents/lo
 import { selectModel, type ModelOverride } from "../../../../src/agents/model-selector.ts";
 import { runAgent } from "../../../../src/agents/runtime.ts";
 import type { HoneytokenGuard } from "../../../../src/core/honeytokens.ts";
+import type { Project } from "../../../../src/agents/projects.ts";
 import type { PriceTable } from "../../../../src/providers/pricing.ts";
 import type { ModelProvider } from "../../../../src/providers/types.ts";
 import { spendMeter, type SpendStore } from "../../../../src/quality/spend.ts";
@@ -45,6 +46,8 @@ export type AdvisorDeps = {
   /** The connected tools and what may be changed in them for this job (ADR-0070). Without both, nothing can be prepared. */
   tools?: readonly Tool[];
   mayChange?: readonly MayChange[];
+  /** The checked list of free tools (ADR-0072). Not given: the files in open-source/. Null: it cannot be read. */
+  projects?: readonly Project[] | null;
 };
 export type AdvisorOutcome =
   | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[]; /** How hard the work was taken to be; "normal" where nobody looked. */ size: Size; /** Prepared, not made: a company admin says yes or no. */ changes?: PreparedChange[] }
@@ -148,7 +151,8 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
   const book = changeBook(lib, d.tools ?? [], d.mayChange ?? []);
   const state = advisorState(d.project, lib, { prepared_change: book.compute as never });
   const registry = new ToolRegistry();
-  for (const t of advisorTools(state, lib, rules)) registry.register(t);
+  const listed: string[] = [], programs: string[] = [];
+  for (const t of advisorTools(state, lib, rules, { projects: d.projects, listed, programs })) registry.register(t);
   if (book.offered) registry.register(book.tool(state));
   const base = await advisorDefinition(registry, book.offered ? ["prepare_change"] : []);
   const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
@@ -168,7 +172,7 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
     });
     if (run.status !== "submitted") return { status: "failed", reason: `${run.status}${"detail" in run ? `: ${run.detail}` : ""}` };
     const answer = Answer.parse(run.output);
-    const r = renderAnswer(answer, state, lib, q.request, { rules, known: [...cash, ...alerts, ...(q.earlier ? [q.earlier.answer] : [])] });
+    const r = renderAnswer(answer, state, lib, q.request, { rules, listed, programs, known: [...cash, ...alerts, ...(q.earlier ? [q.earlier.answer] : [])] });
     // Every draft is read, the last one too: a slip can come in while another is put right.
     const noted = book.audit();
     const doubts = noted || /⟦/.test(r.audited) ? await review(d, q, `${r.audited.slice(0, 60_000 - noted.length)}${noted}`, stopped) : [];

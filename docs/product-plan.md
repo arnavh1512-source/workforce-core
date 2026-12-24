@@ -15,7 +15,8 @@
 | 5a | Changing things in a connected tool, with a person's yes, a log and an undo ([ADR-0070](adr/0070-changes-with-a-yes.md)) | Built for Shopify and Meta Ads. Not yet with a real account |
 | 5b | A Connect button and MCP (Razorpay, Meta Ads, Google Ads have official ones); then Google Ads and Instagram | After the final web address |
 | 5c | **What it was worth** ([ADR-0071](adr/0071-what-it-was-worth.md)): what each company says it saved, in time and money, as proof for sales | Built. No real company yet |
-| 5d | Suggested open-source projects for each department | Planned |
+| 5d | **Free tools** for each department ([ADR-0072](adr/0072-free-tools.md)): agents suggest open-source projects from a checked list | Built. Not yet with real AI |
+| 5e | Running such a tool for a company, on its own server, as separate paid work | Planned, after hosting |
 | 6 | Reading scans and photos | Planned |
 | 7 | A live chat, with the whole conversation in mind | Planned |
 | 8 | A pilot with one friendly company | After [before-launch.md](before-launch.md) |

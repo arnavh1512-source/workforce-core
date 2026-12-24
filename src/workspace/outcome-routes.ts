@@ -20,6 +20,8 @@ export type OutcomeSite = {
   store: WorkspaceStore;
   /** For the names of what may be changed (ADR-0070). */
   tools: readonly Tool[];
+  /** The addresses of the checked free tools, shown as links (ADR-0072). */
+  sites: ReadonlySet<string>;
   /** Without it (no master key) results can be downloaded but not put into the files. */
   files: WorkspaceFiles | null;
   /** The money lines (ADR-0059): before asking, and on a result. */
@@ -93,7 +95,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
     // The page says "made without real AI" in a banner of its own; copies and downloads carry it in the title.
-    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools), worthSection(c.me, r.id, await store.worthOf(c.session, r.id))), status);
+    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools), worthSection(c.me, r.id, await store.worthOf(c.session, r.id)), site.sites), status);
   };
   on("GET", R, (c) => open(c));
   on("GET", `${R}/evidence/(\\d{1,4})`, async (c) => {

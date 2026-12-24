@@ -13,6 +13,8 @@ import { outcomeRoutes } from "./outcome-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
 import { toolRoutes } from "./tool-routes.ts";
 import type { Tool } from "../connectors/types.ts";
+import type { Project } from "../agents/projects.ts";
+import { sitesOf } from "./project-pages.ts";
 import { moneyRoutes } from "./money-routes.ts";
 import { worthRoutes } from "./worth-routes.ts";
 import { afterLine, beforeLine } from "./money-pages.ts";
@@ -51,6 +53,8 @@ export type WorkspaceOptions = {
   tools?: readonly Tool[];
   /** Whether this installation may reach outside tools. The site only says so. */
   toolsOn?: boolean;
+  /** The checked list of free tools (ADR-0072). Without it the pages say there is no list yet. */
+  projects?: readonly Project[];
   secureCookies?: boolean;
   /** ADR-0054: the passkey RP ID, if not the host name of `publicUrl`. */
   rpId?: string;
@@ -203,6 +207,7 @@ export class WorkspaceServer {
       files,
       tools: o.tools ?? [],
       toolsOn: o.toolsOn === true,
+      projects: o.projects ?? [],
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
@@ -609,6 +614,7 @@ export class WorkspaceServer {
       files,
       store: this.store,
       tools: this.o.tools ?? [],
+      sites: sitesOf(this.o.projects ?? []),
       // What the work cost, or will about cost (ADR-0059).
       before: async (session, department) => beforeLine(await this.store.moneyEstimate(session, department), this.o.realAi === true),
       after: async (session, result) => afterLine(await this.store.moneyResult(session, result)),

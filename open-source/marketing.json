@@ -1,0 +1,68 @@
+[
+  {
+    "id": "listmonk",
+    "name": "listmonk",
+    "need": "Send newsletters to my customers",
+    "what": "Manages your email list and sends newsletters from your own server.",
+    "repo": "https://github.com/knadh/listmonk",
+    "site": "https://listmonk.app",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "It sends mail only through a mail service that you set up and may pay for. It does email, not WhatsApp.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://listmonk.app/",
+      "https://listmonk.app/docs/"
+    ]
+  },
+  {
+    "id": "umami",
+    "name": "Umami",
+    "need": "See how many people visit my website",
+    "what": "Simple website statistics that run on your own server and do not use cookies.",
+    "repo": "https://github.com/umami-software/umami",
+    "site": "https://umami.is",
+    "licence": "MIT",
+    "setup": "it_person",
+    "careful": "It needs a server with a database, and a small code added to your website.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://umami.is/blog/best-self-hosted-web-analytics-tools",
+      "https://umami.is/blog/umami-v3.5",
+      "https://docs.umami.is/docs/cloud/changelog"
+    ]
+  },
+  {
+    "id": "matomo",
+    "name": "Matomo",
+    "need": "Understand what visitors do on my website",
+    "what": "Detailed website statistics that run on your own server.",
+    "repo": "https://github.com/matomo-org/matomo",
+    "site": "https://matomo.org",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "The main tool is free, but several extra features are paid add-ons. It needs a server and regular updates.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://matomo.org/licences/",
+      "https://matomo.org/changelog/"
+    ]
+  },
+  {
+    "id": "postiz",
+    "name": "Postiz",
+    "need": "Plan and schedule social media posts",
+    "what": "Write posts once and schedule them for your social media accounts from one place.",
+    "repo": "https://github.com/gitroomhq/postiz-app",
+    "site": "https://postiz.com",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "On your own server you must register a developer app with each social network and get its approval, which can be slow and technical.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://postiz.com/",
+      "https://postiz.com/blog/open-source-social-media-scheduler",
+      "https://postiz.com/compare/postiz/mixpost"
+    ]
+  }
+]

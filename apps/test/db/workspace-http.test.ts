@@ -259,6 +259,7 @@ describe("every signed-in page and action, against other companies and other peo
     ai_key_test: { path: "/ai-key/test", adminOnly: true },
     // Connected tools (ADR-0069); their own rules are in workspace-tools-http.test.ts.
     "GET tools": { path: "/d/hr/tools" },
+    "GET free-tools": { path: "/d/hr/free-tools" },
     tool_open: { path: "/d/hr/tools/keka/open", adminOnly: true },
     tool_set: { path: "/d/hr/tools/keka/set", adminOnly: true },
     tool_read: { path: `/tools/${NONE}/read` },

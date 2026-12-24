@@ -14,6 +14,14 @@ const practiceTag = html`<span class="state new">${WORDS.practiceTag}</span> `;
  * agent's text: escaped, and long numbers masked as in the downloads. No scripts.
  */
 const t = (v: unknown) => html`<bdi>${masked(v)}</bdi>`;
+const NO_SITES: ReadonlySet<string> = new Set();
+/** Words with the listed addresses as links (ADR-0072). Everything is escaped; any other address stays words. */
+const linked = (text: string, sites: ReadonlySet<string>): Safe =>
+  html`${text.split(/(https:\/\/[^\s<>"'`|]+)/).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const at = part.replace(/[.,;:!?)\]}]+$/, "");
+    return sites.has(at) ? html`<a href="${at}" rel="noopener noreferrer">${at}</a>${part.slice(at.length)}` : part;
+  })}`;
 const day = (at: string) => when(at, false);
 const KIND = { report: "Report", list: "List", text: "Text" } as const;
 const STATUS = { new: "New", accepted: "Accepted", not_right: "Not right" } as const;
@@ -75,7 +83,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
 const HISTORY = { accepted: "accepted it", changed: "changed it", not_right: "said it is not right", asked: "asked about it", saved: "saved a copy into the files", sent: "sent a copy", undo: "undid a step" } as const;
 
 /** A report's words as a page: paragraphs, lists and tables. Only the shapes agents write; everything else is a paragraph. */
-export function prose(text: string): Safe {
+export function prose(text: string, sites: ReadonlySet<string> = NO_SITES): Safe {
   const shape = (l: string) => (/^- /.test(l) ? "ul" : /^\d{1,2}\. /.test(l) ? "ol" : /^\|.*\|$/.test(l) ? "table" : "p");
   const groups: { as: string; lines: string[] }[] = [];
   for (const l of masked(text).split("\n").map((x) => x.trim())) {
@@ -84,14 +92,15 @@ export function prose(text: string): Safe {
     else groups.push({ as, lines: [l] });
   }
   const cells = (l: string) => l.slice(1, -1).split("|").map((c) => c.trim());
+  const say = (l: string) => linked(l, sites);
   return html`${groups.map(({ as, lines }) =>
-    as === "gap" ? "" : as === "ul" ? html`<ul>${lines.map((l) => html`<li>${l.slice(2)}</li>`)}</ul>`
-    : as === "ol" ? html`<ol start="${parseInt(lines[0]!, 10)}">${lines.map((l) => html`<li>${l.replace(/^\d+\. /, "")}</li>`)}</ol>`
-    : as === "table" && lines.length > 1 ? table(cells(lines[0]!), lines.slice(1).map(cells))
-    : lines.map((l) => html`<p>${l}</p>`))}`;
+    as === "gap" ? "" : as === "ul" ? html`<ul>${lines.map((l) => html`<li>${say(l.slice(2))}</li>`)}</ul>`
+    : as === "ol" ? html`<ol start="${parseInt(lines[0]!, 10)}">${lines.map((l) => html`<li>${say(l.replace(/^\d+\. /, ""))}</li>`)}</ol>`
+    : as === "table" && lines.length > 1 ? table(cells(lines[0]!), lines.slice(1).map((l) => cells(l).map(say)))
+    : lines.map((l) => html`<p>${say(l)}</p>`))}`;
 }
 
-export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe, worth?: Safe | ""): Safe {
+export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe, worth?: Safe | "", sites: ReadonlySet<string> = NO_SITES): Safe {
   const answer = r.edited?.answer ?? r.answer;
   const next = r.edited?.nextStep ?? r.nextStep;
   const text = r.kind === "text" ? (r.edited?.text ?? r.sections.at(-1)?.text ?? "") : null;
@@ -105,9 +114,9 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
     <ol class="route" aria-label="Where this result has been"><li>${face("worker")}<b>Worked</b>${when(r.madeAt)}</li><li>${face("dash")}<b>Carried here</b>${when(r.arrivedAt)}</li>
       <li class="now">${avatar(me.name)}<b>Your decision</b>${r.status === "new" ? "waiting" : STATUS[r.status].toLowerCase()}</li></ol>
     <div class="cols"><article class="sheet">
-    <h2>Answer</h2><p class="answer">${t(answer)}</p>${original("Answer", r.answer, r.edited?.answer !== undefined)}
+    <h2>Answer</h2><p class="answer"><bdi>${linked(masked(answer), sites)}</bdi></p>${original("Answer", r.answer, r.edited?.answer !== undefined)}
     ${r.saving === IN_THE_ANSWER ? "" : html`<h2>What this can save</h2><p>${t(r.saving)}</p>`}
-    <h2>Next step</h2><p>${t(next)}</p>${original("Next step", r.nextStep, r.edited?.nextStep !== undefined)}
+    <h2>Next step</h2><p><bdi>${linked(masked(next), sites)}</bdi></p>${original("Next step", r.nextStep, r.edited?.nextStep !== undefined)}
     ${changes ?? ""}
     <div class="decide"><h2>Your decision</h2><p><small>Accept records that you checked it. It never sends anything: no email, message or payment channel is connected.${changes ? " It does not make or refuse any change above." : ""}</small></p><p class="links">
       ${r.status === "new" ? post(me, `${at}/accept`, html`<button class="go">Accept</button>`) : ""}
@@ -120,7 +129,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
     </div>
     ${worth ?? ""}
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
-    ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections.filter((s) => s.text !== r.answer)).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text) : html`<pre>${masked(s.text)}</pre>`}`)}
+    ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections.filter((s) => s.text !== r.answer)).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text, sites) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
     ${r.practice ? "" : html`<section class="further"><h2>Ask further</h2><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <textarea name="question" rows="2" required maxlength="2000" placeholder="Why? Show me the list. Write that message for me."></textarea></label><button>Ask further</button></form></section>`}
     </article><aside>

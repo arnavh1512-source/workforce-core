@@ -70,6 +70,48 @@ const CODE = /\b[A-Z]{1,6}-\d{1,8}\b/g;
 const NOT_CLAIMED = /\b(?:can't|cannot|can not|won't|will not|don't|do not|no|not|without|never|ask|get|request|look for)\b/i;
 const COMPARED = /\b(?:(?:above|below|over|under|beat|beats|behind|ahead of|better than|worse than|higher than|lower than|near|close to|in line with|match(?:es)?) (?:the |your |an? )?(?:\w+ )?(?:average|norm|benchmark|industry|market|sector|others?|similar|peers))\b/i;
 
+/** Endings that make a word with a dot a web address. Not file endings, so that stock.csv and node.js stay names. */
+const ENDING = new Set("com org net io in co app dev ai info biz xyz online shop store site tech cloud gov edu uk de fr au ca nl eu sg ae nz ch se jp br za pk bd lk np".split(" "));
+/** Clear only with a path after them: they are also ordinary words. */
+const ENDING_WITH_PATH = new Set("it so to me us sh gg tv ly page es".split(" "));
+const STOP = "\\s<>\"'`|“”‘’—";
+const WITH_SCHEME = new RegExp(`\\bhttps?://[^${STOP}]+`, "gi");
+/** example.com/x with nothing in front. Not part of an email address or of a path. */
+const BARE = new RegExp(`(?<![\\w@.\\\\-])(?<![\\w.]/)(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)+([a-z]{2,}|[A-Z]{2,})(?![\\w@-]|\\.[a-z0-9])(/[^${STOP}]*)?`, "g");
+/**
+ * A program's name is a name, also when it holds a digit or is a number word ("n8n", "Twenty"): exactly as
+ * the checked list writes it. "Twenty orders" stays a number: a number word is a name only where no thing is counted.
+ */
+const programName = (name: string): RegExp => {
+  const exact = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\w.-])${exact}(?![\\w-])${/\d|:/.test(name) ? "" : "(?! (?!(?:is|has|can|runs|keeps|lets|needs|and|or|at|from|for|which|that|with|on)\\b)[a-z])"}`, "g");
+};
+/** Everybody's names, not addresses anyone has to look up: said without a path they claim nothing. */
+const WELL_KNOWN = new Set("amazon.in amazon.com flipkart.com myntra.com meesho.com nykaa.com booking.com google.com gst.gov.in incometax.gov.in epfindia.gov.in esic.gov.in mca.gov.in udyamregistration.gov.in".split(" "));
+/** The clear web addresses in a text, as written. */
+function addresses(text: string): string[] {
+  const trim = (a: string) => a.replace(/[.,;:!?)\]}*_…]+$/, "");
+  const full = [...text.matchAll(WITH_SCHEME)].map((m) => trim(m[0]));
+  const bare = [...text.replace(WITH_SCHEME, " ").matchAll(BARE)].filter((m) => ENDING.has(m[1]!.toLowerCase()) || (m[2] && m[2].length > 1 && ENDING_WITH_PATH.has(m[1]!.toLowerCase()))).map((m) => trim(m[0]));
+  return [...full, ...bare];
+}
+/** The same address however it is written: with or without https://, www. or a last slash. */
+function plainAddress(a: string): { host: string; whole: string } {
+  const rest = a.replace(/^https?:\/\//i, "");
+  const cut = /[/?#]|$/.exec(rest)!.index;
+  const host = rest.slice(0, cut).toLowerCase().replace(/^www\./, "").replace(/:(?:80|443)$/, "");
+  return { host, whole: `${host}${rest.slice(cut).replace(/\/+$/, "")}` };
+}
+/** Every address in the answer's own words must stand in the files, the request or the checked list (ADR-0072). */
+function inventedAddresses(a: Answer, lib: Library, request: string, listed: readonly string[]): string[] {
+  const written = [a.title, a.short.answer.text, ...a.short.actions.map((l) => l.text), a.question ?? "", ...a.missing,
+    ...a.sections.flatMap((s) => [s.heading, ...s.lines.map((l) => l.text), ...(s.table ? [...s.table.columns, ...s.table.rows.flatMap((r) => r.map((c) => c.text ?? ""))] : [])])].flatMap(addresses);
+  if (!written.length) return [];
+  const held = [request, ...listed, ...lib.docs.flatMap((d) => [d.file, d.text]), ...lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name), ...t.rows.flatMap((r) => Object.values(r.cells))])];
+  const known = new Set(held.flatMap((x) => addresses(x ?? "")).flatMap((x) => { const p = plainAddress(x); return [p.host, p.whole]; }));
+  return written.filter((x) => !known.has(plainAddress(x).whole) && !WELL_KNOWN.has(plainAddress(x).whole)).map((x) => `the address ${x} is not from the files or the checked list`);
+}
+
 /** What a figure is, in plain terms, from the question that made it: for the reviewer, never for the owner. */
 function whatIs(s: RunState, resultId: string, key: string): string {
   const r = s.results.get(resultId);
@@ -82,7 +124,7 @@ function whatIs(s: RunState, resultId: string, key: string): string {
 }
 
 export type Rendered = { text: string; problems: string[]; /** The same, each figure followed by what it is. */ audited: string; /** Agreed ways to count that this answer used. */ counted: Rule[] };
-export type Shared = { rules: readonly Rule[]; /** What the briefing says: its figures were put in by code, so they may be repeated. */ known: readonly string[] };
+export type Shared = { rules: readonly Rule[]; /** What the briefing says: its figures were put in by code, so they may be repeated. */ known: readonly string[]; /** What free_tools returned in this run (ADR-0072): its words, and the names and addresses of the programs. */ listed?: readonly string[]; programs?: readonly string[] };
 const NONE: Shared = { rules: [], known: [] };
 /** Where code puts the urgent matters: under the short answer, above the detail. */
 export const URGENT_HERE = "\u0000urgent\u0000";
@@ -113,11 +155,12 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
   const given = new Set([...said.matchAll(/₹? ?\d[\d,]*(?:\.\d+)?%?/g)].map((m) => m[0].trim()));
   // An order, invoice or person number that stands in the files is a name, not a figure.
   const codes = new Set([request, ...shared.known, ...lib.docs.map((d) => d.text), ...lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.map((r) => r.cells[c.name] ?? "")))].flatMap((x) => x.match(CODE) ?? []));
+  const programs = [...(shared.programs ?? [])].sort((x, y) => y.length - x.length).map(programName);
   const names = lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name)]).concat(lib.docs.map((d) => d.file)).filter((n) => /\d/.test(n)).sort((x, y) => y.length - x.length);
   const bare = (text: string, suggestion: boolean) => {
     let t = text;
     for (const n of names) t = t.replaceAll(n, "the file");
-    t = t.replace(/^\d{1,2}[.)] /, "").replace(CODE, (m) => (codes.has(m) ? "that one" : m)).replace(HAPPENED_TWICE, "again").replace(/\b(every|each|per) (?:hundred|thousand)\b/gi, "$1");
+    t = programs.reduce((x, p) => x.replace(p, "that program"), t).replace(/^\d{1,2}[.)] /, "").replace(CODE, (m) => (codes.has(m) ? "that one" : m)).replace(HAPPENED_TWICE, "again").replace(/\b(every|each|per) (?:hundred|thousand)\b/gi, "$1");
     for (const w of WHEN) t = t.replace(w, "then");
     for (const w of scale) t = t.replace(new RegExp(`\\b(it|USD|EUR|in) ${w}s?\\b`, "gi"), "$1");
     if (suggestion) t = t.replace(TO_TRY, "some");
@@ -201,5 +244,6 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
       return n ? `in "${plain[Number(n[1]) - 1]!.text.slice(0, 160)}"${p.slice(n[0].length)}` : p;
     }));
   }
+  problems.push(...inventedAddresses(a, lib, request, shared.listed ?? []));
   return { text: out.join("\n"), problems: [...new Set(problems)], counted: shared.rules.filter((r) => uses.some((u) => u.used.includes(r))) };
 }
