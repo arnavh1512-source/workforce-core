@@ -3,7 +3,7 @@ id: general-advising-options
 title: Options with cost, effort and risk
 department: general
 kind: general
-for: [advisor, boss]
+for: [advisor, company-advisor, boss]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

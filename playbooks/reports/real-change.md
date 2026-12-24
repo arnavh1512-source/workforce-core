@@ -3,7 +3,7 @@ id: reports-real-change
 title: Real change or noise
 department: reports
 kind: general
-for: [diagnosis-analyst, diagnosis-challenger, bi-report-agent, bi-review-pack-agent, bi-alert-agent, reports-agent]
+for: [diagnosis-analyst, company-advisor, diagnosis-challenger, bi-report-agent, bi-review-pack-agent, bi-alert-agent, reports-agent]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

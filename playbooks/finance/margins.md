@@ -3,7 +3,7 @@ id: finance-margins
 title: Margins that hold up
 department: finance
 kind: general
-for: [finance-agent, advisor]
+for: [finance-agent, advisor, company-advisor]
 version: 1
 applies_to: any
 reviewed_by: not yet reviewed by a person

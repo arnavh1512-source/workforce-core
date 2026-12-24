@@ -15,7 +15,7 @@ export type Run = {
   /** The same case, settings and repeat: what "already done" means. */
   key: string;
   at: string;
-  department: Department;
+  department: Department | "advisor";
   caseId: string | null;
   attempt: number;
   mode: Mode;

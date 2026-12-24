@@ -13,7 +13,8 @@ import { ProviderError, type ContentPart, type GenerateRequest, type GenerateRes
  *    list is refused before it leaves.
  * It also keeps each call for the run reader.
  */
-export const SESSION_LIMIT_USD = 8;
+/** 8 at first, with 2 of the credit kept back; the owner released those on 2026-12-24. */
+export const SESSION_LIMIT_USD = 10;
 export const prices = new PriceTable(ANTHROPIC_PRICES);
 
 /** Every tool the four departments give a model. None sends, pays or contacts anyone. */
@@ -21,6 +22,7 @@ export const BENCH_TOOLS: ReadonlySet<string> = new Set([
   "submit_result",
   "search_knowledge_base", "check_availability", "create_booking_hold", "handoff_to_human",
   "list_results", "query_records", "get_source_rows", "calculate", "list_findings",
+  "list_files", "read_rows", "read_document", "know_how", "ask_table",
   "read_lead", "fetch_public_page",
   "compute_weekly_metrics", "compute_cod_rto_analysis", "compute_cart_recovery_potential", "compute_customer_segments", "compute_inventory_risk",
   "compute_ad_efficiency", "compute_profit_leaks", "compute_anomalies", "compute_forecast", "artifact_read", "artifact_write",

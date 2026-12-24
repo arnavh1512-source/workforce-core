@@ -31,16 +31,16 @@ describe("the session's spending limit", () => {
   it("sends nothing that could pass the limit, over several runs", async () => {
     const file = join(tmp(), "spend.json");
     const full = new Ledger(file);
-    full.settle(full.reserve("claude-sonnet-5-6", 7.999), 7.999);
+    full.settle(full.reserve("claude-sonnet-5-6", 9.999), 9.999);
     let sent = 0;
     const meter = new Meter(new Ledger(file));
-    await expect(meter.wrap("a", { ...reply, generate: async (r) => (sent++, reply.generate(r)) }).generate(request())).rejects.toThrow(/session limit of \$8.00/);
+    await expect(meter.wrap("a", { ...reply, generate: async (r) => (sent++, reply.generate(r)) }).generate(request())).rejects.toThrow(/session limit of \$10.00/);
     expect(sent).toBe(0);
     expect(meter.limitHit).toMatch(/would be passed/);
     expect(() => new Ledger(file, 1).reserve("m", 0)).toThrow(LimitReached);
   });
   it("can be lowered, never raised", () => {
-    expect(() => new Ledger("x", 8.01)).toThrow(/between 0 and 8/);
+    expect(() => new Ledger("x", 10.01)).toThrow(/between 0 and 10/);
     expect(() => new Ledger("x", Number.NaN)).toThrow();
   });
   it("gives the money back only when the provider did not bill", async () => {
@@ -86,7 +86,7 @@ describe("real AI only with the owner's switch", () => {
     expect(() => setup(new RunStore(dir), { WF_AGENTS_REAL_AI: "1" })).toThrow(/ANTHROPIC_API_KEY/);
     const s = setup(new RunStore(dir), { WF_AGENTS_REAL_AI: "1", ANTHROPIC_API_KEY: "made-up" });
     expect(s.ledger!.file).toBe(join(dir, "spend.json"));
-    expect(s.ledger!.limitUsd).toBe(8);
+    expect(s.ledger!.limitUsd).toBe(10);
   });
   it("never calls a real provider without one", async () => {
     await expect(runJob(new RunStore(tmp()), { real: reply, ledger: null }, { department: "front-desk", input: {} })).rejects.toThrow(/spending limit/);

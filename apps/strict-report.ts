@@ -7,6 +7,8 @@ import type { ToolSpec } from "../src/providers/types.ts";
 import { ToolRegistry } from "../src/tools/registry.ts";
 import type { ToolAdapter } from "../src/tools/types.ts";
 import { WORKSPACE_TOOLS } from "../src/tools/workspace.ts";
+import { readLibrary } from "../domains/diagnosis/src/advisor/tables.ts";
+import { advisorState, advisorTools } from "../domains/diagnosis/src/advisor/tools.ts";
 import { RunState, teamTools } from "../domains/diagnosis/src/team/run-state.ts";
 import { InboundHost } from "../domains/inbound/src/host.ts";
 import { inboundTools } from "../domains/inbound/src/tools.ts";
@@ -28,7 +30,11 @@ const registryOf = (tools: readonly ToolAdapter[]) => tools.reduce((r, t) => r.r
 /** The tools each folder's agents may use. The hosts are empty: only names and schemas are read. A new domain must be added here (a test checks that every definition is covered). */
 const REGISTRIES: Record<string, () => ToolRegistry> = {
   "definitions/agents": () => registryOf(WORKSPACE_TOOLS as unknown as ToolAdapter[]),
-  "domains/diagnosis/agents": () => registryOf(teamTools(new RunState({ project: "report", runId: "report", domain: null as never, records: [], computes: {} }), (id) => id)),
+  "domains/diagnosis/agents": () => {
+    const team = teamTools(new RunState({ project: "report", runId: "report", domain: null as never, records: [], computes: {} }), (id) => id);
+    const files = readLibrary([]);
+    return registryOf([...team, ...advisorTools(advisorState("report", files), files).filter((t) => !team.some((x) => x.name === t.name))]);
+  },
   "domains/inbound/agents": () => registryOf(inboundTools(new InboundHost())),
   "domains/sales/agents": () => salesRegistry({ fetcher: null as never, directory: null as never, contacts: null as never }),
   "domains/shopify-bi/agents": () => registryOf([...biTools(new BiHost()), ...(WORKSPACE_TOOLS as unknown as ToolAdapter[])]),
