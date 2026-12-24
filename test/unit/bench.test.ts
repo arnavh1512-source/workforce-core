@@ -213,6 +213,8 @@ describe("running cases", () => {
     const spent = new Ledger(store.ledgerFile).spentUsd();
     const rest = await runCases(store, { ...paid(), ledger: new Ledger(store.ledgerFile) }, { department: "front-desk", only: ["price-chai", "price-two", "hours"], k: 1 });
     expect(rest.stopped).toBeNull();
+    // The run the limit cut short is made again, not judged as if it had finished.
+    expect(rest.allPassed).toBe(3);
     expect(rest.cases.every((c) => c.ran === 1)).toBe(true);
     expect(rest.paidNowUsd).toBeCloseTo(new Ledger(store.ledgerFile).spentUsd() - spent, 10);
     expect(rest.paidNowUsd).toBeLessThan(rest.costUsd);
