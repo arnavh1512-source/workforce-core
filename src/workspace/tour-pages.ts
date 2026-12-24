@@ -58,13 +58,13 @@ export function departmentPage(me: Me, d: Department, tour: Tour): Safe {
   const works = t.status === "works";
   const open = tour.practice.find((p) => p.department === d.slug);
   const practice = isPractice(d.slug)
-    ? html`<section class="panel practice"><h2>${WORDS.practiceHead}</h2><p>${WORDS.practiceWhat}</p>
+    ? html`<section class="panel practice" id="practice"><h2>${WORDS.practiceHead}</h2><p>${WORDS.practiceWhat}</p>
         <details><summary>${WORDS.practiceFile}</summary><p>${PRACTICE[d.slug].file.name}</p><pre>${PRACTICE[d.slug].file.text}</pre></details>
         ${open
           ? html`<p>${WORDS.practiceOpen}</p><p class="links"><a class="btn go" href="/d/${d.slug}/ask">${WORDS.practiceSee}</a>${open.mine ? post(me, `/practice/${d.slug}/remove`, WORDS.practiceRemove) : ""}</p>`
           : post(me, `/meet/${d.slug}/practice`, WORDS.practiceGo, "go")}</section>`
     : "";
-  return html`<div class="roof d-${d.slug}"><div><p>${t.does}</p><p>${state(t)}</p>${works ? html`<p class="quiet-line">${WORDS.notReal}</p>` : ""}<p class="links"><a class="btn" href="/d/${d.slug}">Open ${d.name}</a><a class="btn" href="/meet">${WORDS.meet}</a></p></div>${building(d.slug)}</div>
+  return html`<div class="roof d-${d.slug}"><div><p>${t.does}</p><p>${state(t)}</p>${works ? html`<p class="quiet-line">${WORDS.notReal}</p>` : ""}<p class="links"><a class="btn" href="/d/${d.slug}">Open ${d.name}</a><a class="btn" href="/meet">${WORDS.meet}</a>${isPractice(d.slug) ? html`<a class="btn only-phone-link" href="#practice">${WORDS.practiceHead}</a>` : ""}</p></div>${building(d.slug)}</div>
     <div class="cols"><div>
     <section><h2>${WORDS.today}</h2>${works ? list(t.today) : html`<p>${WORDS.todayNone}</p>`}<h3>${WORDS.always}</h3>${list(EVERY_DEPARTMENT)}</section>
     <section><h2>${works ? WORDS.examples : WORDS.examplesPlanned}</h2>${works ? html`<p class="quiet-line">${WORDS.tryNote}</p>` : ""}
