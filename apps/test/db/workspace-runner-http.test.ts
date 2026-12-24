@@ -156,6 +156,7 @@ describe("the pages", () => {
     const at = /\/outcome\/results\/[0-9a-f-]{36}/.exec(list)![0];
     const page = (await sam.get(at)).text;
     expect(page).toMatch(/<h2 class="warn">Test result made without real AI<\/h2>/);
+    expect(page).not.toContain("TEST RESULT MADE WITHOUT REAL AI"); // once is enough on the page; copies and files keep it
     expect(page).toContain("It never sends anything");
     const copy = (await sam.get(`${at}/copy`)).text;
     expect(copy).toContain("TEST RESULT MADE WITHOUT REAL AI");

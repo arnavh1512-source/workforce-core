@@ -137,7 +137,7 @@ export const WORDS = {
 export type Words = { title: string; say: readonly [string, string] };
 export type StopId = "home" | "departments" | "ask" | "outcome" | "people" | "money" | "stop";
 export const TOUR: Record<StopId, Words> = {
-  home: { title: "Home, and dropping a file", say: ["This is Home.", "Drop a file in the box below and the File Sorter suggests where it belongs; nothing moves until you say yes."] },
+  home: { title: "Home, and dropping a file", say: ["Hello, I am Gigi, and this is Home.", "Drop a file in the box below and the File Sorter suggests where it belongs; nothing moves until you say yes."] },
   departments: { title: "Your departments", say: ["Each department has its own files and its own helpers.", "Open one here to see what it can do today and what is only planned."] },
   ask: { title: "Ask for work", say: ["Say what you want done, in your own words.", "Then you can watch it: asked, working, being carried, arrived."] },
   outcome: { title: "Outcome, and deciding", say: ["Finished work arrives here.", "Read it, then accept it, change it or say it is not right; nothing is sent to anyone."] },

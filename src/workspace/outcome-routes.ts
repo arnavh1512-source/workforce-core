@@ -84,7 +84,8 @@ export function outcomeRoutes(site: OutcomeSite): void {
   const R = `/outcome/results/(${UUID})`;
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
-    await site.show(c, toDocument(r).title, view.resultPage(c.me, r, !!site.files, notice), status);
+    // The page says "made without real AI" in a banner of its own; copies and downloads carry it in the title.
+    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice), status);
   };
   on("GET", R, (c) => open(c));
   on("GET", `${R}/evidence/(\\d{1,4})`, async (c) => {
