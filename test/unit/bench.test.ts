@@ -196,6 +196,20 @@ describe("running cases", () => {
     expect(keyOf("front-desk", { ...c, input: { ...c.input, message: "other" } }, "split", false, 1)).not.toBe(key);
     expect(keyOf("front-desk", { ...c, expect: {} }, "split", false, 1)).toBe(key);
   });
+  it("tries a draft wording: the model is told it, the run says so, and it is not taken for the one in use", async () => {
+    const store = new RunStore(tmp());
+    const s = { ...paid(), ledger: new Ledger(store.ledgerFile) };
+    const o = { department: "front-desk" as const, only: ["price-chai"], k: 1 };
+    await runCases(store, s, o);
+    expect((await runCases(store, s, { ...o, wording: "v3" })).paidNowUsd).toBeGreaterThan(0);
+    const told = (v: string) => readFileSync(new URL(`../../domains/inbound/prompts/responder/${v}.md`, import.meta.url), "utf8").trim();
+    const system = (wording?: string) => store.list().find((r) => r.wording === wording)!.steps[0]!.system!;
+    expect(system("v3")).toContain(told("v3"));
+    expect(system()).toContain(told("v1"));
+    expect(system("v3").replace(told("v3"), "")).toBe(system().replace(told("v1"), "")); // nothing else differs
+    await expect(runCases(store, s, { ...o, wording: "../v1" })).rejects.toThrow(/like v3/);
+    await expect(runCases(store, s, { department: "reports", k: 1, wording: "v3" })).rejects.toThrow(/only Front Desk/);
+  });
   it("stops at the limit, and goes on later without repeating what finished", async () => {
     const store = new RunStore(tmp());
     // Room for about one job: the most one job ever held at once, measured here.

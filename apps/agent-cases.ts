@@ -4,7 +4,8 @@ import { RunStore } from "./bench/store.ts";
 
 /**
  * A department's cases, each k times (default 3), judged by code (ADR-0062).
- *   pnpm agent:cases front-desk [--k 3] [--only id,id] [--one-writer] [--dry-run] [--limit <dollars, at most 8>]
+ *   pnpm agent:cases front-desk [--k 3] [--only id,id] [--one-writer] [--wording v3] [--dry-run] [--limit <dollars, at most 8>]
+ * --wording tries a draft Front Desk wording (domains/inbound/prompts/responder); it switches nothing on.
  * Finished runs are kept: running again pays only for what is not done.
  */
 try {

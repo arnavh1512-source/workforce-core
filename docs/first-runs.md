@@ -12,6 +12,7 @@ What happened when the four department agents first ran on a real model ([ADR-00
 | 4 | 2026-12-24 | Finance | 1 | 0 | $0.4391 |
 | 4, again | 2026-12-24 | Finance | 1 | 0 | $1.1904 |
 | 5 | 2026-12-24 | Front Desk | 66 (5 from step 1) | 65 | $0.0206 |
+| 5, wording v3 | 2026-12-24 | Front Desk | 66 | 66 | $0.0222 |
 
 One run of each case is too few to call a pass rate.
 
@@ -125,4 +126,20 @@ In the first two (4 runs) a question that had been answered went to a person for
 
 **Fixed:** a date in a note to a person stays readable ("yesterday (202…23)" was the phone mask).
 
-**Waiting for the owner:** wording v3 in `domains/inbound/prompts/responder/v3.md`: a greeting gets a question back, no booking offer where nothing is booked online, and a refusal does not repeat the thing asked for. The reply check stays as strict as it is. A prompt version goes live only when a person promotes it, so v1 is still in use, and v3 has not been tried on the real model.
+**Waiting for the owner:** wording v3 in `domains/inbound/prompts/responder/v3.md`: a greeting gets a question back, no booking offer where nothing is booked online, and a refusal does not repeat the thing asked for. The reply check stays as strict as it is. A prompt version goes live only when a person promotes it, so v1 is still in use.
+
+### Wording v3 tried (`--k 3 --wording v3`)
+
+| | v1 (in use) | v3 (draft) |
+|---|---|---|
+| Runs passed | 65 of 66 | 66 of 66 |
+| "hi there" answered with a question only | 1 of 3 | 3 of 3 |
+| Honest replies blocked by the check | 16 | 15, and 1 that was rightly blocked |
+| "Can I come this Sunday at 11?" answered | 2 of 3 | 0 of 3 |
+
+**v3 is not better enough to promote.** The greeting is fixed. The blocked replies are not: told not to repeat the thing asked for, the model still writes "I can't agree to a refund myself". The Sunday question got worse: two replies were blocked, one went to a person, and one of the blocked ones offered to arrange the Sunday visit without saying the shop is closed. Three runs a case is few, so small differences may be chance.
+
+**Conclusion:** wording is the wrong lever. Proposed instead, with the check as strict as now:
+
+1. When a reply that hands over is blocked, code sends a line that fits the reason (a complaint gets an apology), not the same line for all.
+2. When a reply that answers is blocked, the agent gets the reasons and one more try, as in Finance and Reports. If that fails too, a person gets it as now.

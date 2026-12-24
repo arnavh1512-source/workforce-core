@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { AnthropicProvider } from "../../src/providers/anthropic.ts";
 import type { ModelProvider } from "../../src/providers/types.ts";
-import { DEPARTMENTS, planOf, runDepartment, type Department, type Mode } from "./departments.ts";
+import { DEPARTMENTS, planOf, runDepartment, type Department, type Mode, wordingText } from "./departments.ts";
 import { Expect, grade, type FailureType } from "./grade.ts";
 import { Ledger, Meter, SESSION_LIMIT_USD } from "./meter.ts";
 import { RunStore, type Run } from "./store.ts";
@@ -23,16 +23,16 @@ export function setup(store: RunStore, env: Env = process.env, limitUsd: number 
   return { real: new AnthropicProvider({ apiKey: env.ANTHROPIC_API_KEY }), ledger: new Ledger(store.ledgerFile, limitUsd) };
 }
 
-export async function runJob(store: RunStore, s: Setup, job: { department: Department; input: unknown; mode?: Mode; expect?: Expect; caseId?: string; attempt?: number; key?: string }): Promise<Run> {
+export async function runJob(store: RunStore, s: Setup, job: { department: Department; input: unknown; mode?: Mode; expect?: Expect; caseId?: string; attempt?: number; key?: string; wording?: string }): Promise<Run> {
   const meter = new Meter(s.real ? s.ledger : null);
   // A real provider without a spending file is never called.
   if (s.real && !s.ledger) throw new Error("a real provider needs the spending limit");
   const started = performance.now();
-  const r = await runDepartment(job.department, job.input, { meter, mode: job.mode ?? "split", real: s.real });
+  const r = await runDepartment(job.department, job.input, { meter, mode: job.mode ?? "split", real: s.real, ...(job.wording ? { wording: job.wording } : {}) });
   const id = `${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${randomUUID().slice(0, 8)}`;
   const run: Run = {
     id, key: job.key ?? id, at: new Date().toISOString(), department: job.department, caseId: job.caseId ?? null, attempt: job.attempt ?? 1,
-    mode: job.mode ?? "split", standIn: s.real === null, input: job.input, answer: r.answer, checks: r.checks,
+    mode: job.mode ?? "split", ...(job.wording ? { wording: job.wording } : {}), standIn: s.real === null, input: job.input, answer: r.answer, checks: r.checks,
     failures: job.expect ? grade(r, job.expect) : null, steps: meter.steps,
     totals: { ...meter.totals(), ms: Math.round(performance.now() - started) }, cutShort: meter.limitHit,
   };
@@ -65,11 +65,12 @@ export function loadCases(department: Department, dir: string = CASES_DIR): Case
 }
 
 /** Changes whenever the case, the department's agents and instructions, or the way of running changes: then it is run again. */
-export function keyOf(department: Department, c: Case, mode: Mode, standIn: boolean, attempt: number): string {
+export function keyOf(department: Department, c: Case, mode: Mode, standIn: boolean, attempt: number, wording?: string): string {
   const domain = { "front-desk": "inbound", sales: "sales", reports: "shopify-bi", finance: "diagnosis" }[department];
   const agents = join(import.meta.dirname, "../../domains", domain, "agents");
   const h = createHash("sha256").update(JSON.stringify([department, c.id, c.input, mode, standIn, attempt]));
   for (const f of (readdirSync(agents, { recursive: true }) as string[]).sort()) if (/\.(json|md)$/.test(f)) h.update(readFileSync(join(agents, f)));
+  if (wording) h.update(wordingText(wording));
   return h.digest("hex").slice(0, 24);
 }
 
@@ -88,10 +89,11 @@ export type CasesReport = {
   stopped: string | null;
 };
 
-export async function runCases(store: RunStore, s: Setup, o: { department: Department; k?: number; mode?: Mode; only?: string[]; dir?: string }): Promise<CasesReport> {
+export async function runCases(store: RunStore, s: Setup, o: { department: Department; k?: number; mode?: Mode; only?: string[]; dir?: string; wording?: string }): Promise<CasesReport> {
   const k = o.k ?? 3;
   if (!Number.isInteger(k) || k < 1 || k > 10) throw new Error("k is 1 to 10");
   const mode = o.mode ?? "split";
+  if (o.wording && o.department !== "front-desk") throw new Error("only Front Desk has wordings to try");
   const all = loadCases(o.department, o.dir);
   const unknown = (o.only ?? []).filter((id) => !all.some((c) => c.id === id));
   if (unknown.length) throw new Error(`no such case: ${unknown.join(", ")}`);
@@ -103,10 +105,10 @@ export async function runCases(store: RunStore, s: Setup, o: { department: Depar
   // Every case once before any case twice: a limit reached part way still says something about each.
   for (let attempt = 1; attempt <= k && !stopped; attempt++) {
     for (const c of cases) {
-      const key = keyOf(o.department, c, mode, s.real === null, attempt);
+      const key = keyOf(o.department, c, mode, s.real === null, attempt, o.wording);
       let run = done.get(key);
       if (!run) {
-        run = await runJob(store, s, { department: o.department, input: c.input, mode, expect: c.expect, caseId: c.id, attempt, key });
+        run = await runJob(store, s, { department: o.department, input: c.input, mode, expect: c.expect, caseId: c.id, attempt, key, ...(o.wording ? { wording: o.wording } : {}) });
         paidNow += run.totals.costUsd;
         if (run.cutShort) {
           stopped = run.cutShort;

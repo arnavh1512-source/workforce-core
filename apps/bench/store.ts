@@ -19,6 +19,8 @@ export type Run = {
   caseId: string | null;
   attempt: number;
   mode: Mode;
+  /** A draft Front Desk wording that was tried; absent: the one in use. */
+  wording?: string;
   standIn: boolean;
   input: unknown;
   answer: Answer;

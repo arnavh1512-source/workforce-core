@@ -33,6 +33,7 @@ import { carefulAgent } from "../../domains/inbound/src/fakes/careful-agent.ts";
 import { InboundHost } from "../../domains/inbound/src/host.ts";
 import { MemoryOwnership } from "../../domains/inbound/src/ownership.ts";
 import { Responder } from "../../domains/inbound/src/responder.ts";
+import { PROMPT_DIR } from "../../domains/inbound/src/prompts.ts";
 import { inboundRuntime } from "../../domains/inbound/src/runtime.ts";
 import { carefulPlanner, carefulResearcher, carefulReviewer } from "../../domains/sales/src/fakes/agents.ts";
 import { salesAllocator } from "../../domains/sales/src/fakes.ts";
@@ -67,7 +68,7 @@ export type Mode = "split" | "one-writer";
 export type Check = { check: string; ok: boolean; problems: string[] };
 export type Answer = { status: string; action?: string; text: string; data: Record<string, unknown> };
 export type Result = { answer: Answer; checks: Check[] };
-type Ctx = { provider: (agent: string, standIn: () => FakeBehavior) => ModelProvider; mode: Mode; today: Date };
+type Ctx = { provider: (agent: string, standIn: () => FakeBehavior) => ModelProvider; mode: Mode; today: Date; wording?: string };
 
 const TODAY = new Date("2026-12-24T06:00:00Z");
 export const company = (d: Department) => `made-up-${d}`;
@@ -97,6 +98,11 @@ export function assertMadeUp(input: unknown): void {
 }
 
 // ---------------------------------------------------------------- front desk
+/** A Front Desk wording by version, to try it before a person promotes it. */
+export function wordingText(version: string): string {
+  if (!/^v\d{1,3}$/.test(version)) throw new Error("a wording is named like v3");
+  return readFileSync(join(PROMPT_DIR, `${version}.md`), "utf8");
+}
 async function frontDesk(input: z.infer<(typeof INPUTS)["front-desk"]>, c: Ctx): Promise<Result> {
   const host = new InboundHost(() => c.today);
   host.register(deskInfo(company("front-desk"), input.info));
@@ -116,7 +122,7 @@ async function frontDesk(input: z.infer<(typeof INPUTS)["front-desk"]>, c: Ctx):
         return reply;
       } };
     },
-    prompt: () => ({ version: "v1", text: definition.instructions }),
+    prompt: () => (c.wording ? { version: c.wording, text: wordingText(c.wording) } : { version: "v1", text: definition.instructions }),
     ownership: new MemoryOwnership(), lane: (x) => lanes.for(x), owner: "bench",
     honeytokens: new HoneytokenGuard([]), spend: new MemorySpend(), audit: new MemoryEventSink(), now: () => c.today,
   });
@@ -330,10 +336,10 @@ async function finance(input: z.infer<(typeof INPUTS)["finance"]>, c: Ctx): Prom
   }, r.checks);
 }
 
-export async function runDepartment(d: Department, input: unknown, opts: { meter: Meter; mode?: Mode; real: ModelProvider | null }): Promise<Result> {
+export async function runDepartment(d: Department, input: unknown, opts: { meter: Meter; mode?: Mode; real: ModelProvider | null; wording?: string }): Promise<Result> {
   assertMadeUp(input);
   const c: Ctx = {
-    mode: opts.mode ?? "split", today: TODAY,
+    mode: opts.mode ?? "split", today: TODAY, ...(opts.wording ? { wording: opts.wording } : {}),
     provider: (agent, standIn) => opts.meter.wrap(agent, opts.real ?? new FakeAgentProvider(standIn())),
   };
   const parsed = INPUTS[d].parse(input) as never;
