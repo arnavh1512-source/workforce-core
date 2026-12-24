@@ -81,8 +81,9 @@ PRINT THIS AND KEEP IT:
   4. Make a new envelope after you add or change a key (pnpm will warn you).
 ${r.newBackupKey ? "  This envelope has a NEW backup key. Older backups need the older envelope: keep it until they are gone (12 months).\n" : ""}`);
   } else if (what === "drill") {
+    const prefix = flag("prefix"); // what the throwaway database's name starts with
     const envelope = rest[0] ?? usage("usage: pnpm backup:drill <envelope file>");
-    const r = await runDrill({ envelope, passphrase: await askHidden("Passphrase of the keys envelope: ") });
+    const r = await runDrill({ envelope, passphrase: await askHidden("Passphrase of the keys envelope: "), ...(prefix ? { prefix } : {}) });
     for (const line of r.checks) console.log(`ok: ${line}`);
     if (r.note) console.log(`${r.ok ? "note" : "FAILED"}: ${r.note}`);
     console.log(`${r.ok ? "The restore works" : "THE RESTORE DID NOT WORK"} (${r.file || "no backup"}, ${r.seconds.toFixed(1)} s). The throwaway database was removed.`);

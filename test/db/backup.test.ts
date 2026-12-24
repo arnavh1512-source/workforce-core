@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
@@ -465,6 +465,62 @@ describe("the commands", () => {
     expect(await cli(["restore"])).toMatchObject({ code: 2 });
     expect(await cli(["nonsense"])).toMatchObject({ code: 2 });
     expect(await cli([], { ...w.env, WF_BACKUP_DIR: undefined })).toMatchObject({ code: 1, out: expect.stringContaining("WF_BACKUP_DIR") });
+  });
+});
+
+/** A command at a keyboard of its own (util-linux `script`), answering each question when it is asked. */
+function typed(args: string[], env: Record<string, string | undefined>, answers: Array<[RegExp, string]>): Promise<{ code: number | null; out: string }> {
+  const cmd = [process.execPath, "--experimental-strip-types", "--no-warnings", join(import.meta.dirname, "../../src/cli/backup.ts"), ...args].map((a) => `'${a}'`).join(" ");
+  const child = spawn("script", ["-qec", cmd, "/dev/null"], { env: env as NodeJS.ProcessEnv });
+  let out = "", seen = 0;
+  const todo = [...answers];
+  const read = (b: Buffer) => {
+    out += b.toString();
+    const next = todo[0];
+    const found = next && next[0].exec(out.slice(seen));
+    if (next && found) {
+      seen += found.index + found[0].length;
+      todo.shift();
+      setTimeout(() => child.stdin.write(`${next[1]}\r`), 100);
+    }
+  };
+  child.stdout.on("data", read);
+  child.stderr.on("data", read);
+  return new Promise((done) => child.on("close", (code) => done({ code, out })));
+}
+
+describe("the owner's four commands, typed", () => {
+  it("seals the keys, backs up, practises, and restores onto a new computer; a passphrase is never shown", async () => {
+    const owner = await world({ seal: false });
+    const newHome = join(owner.root, "new-computer");
+    const envelope = owner.envelope;
+    const env = { ...owner.env, PGDATABASE: db.name, USER: "owner" };
+    const into = dbName();
+    try {
+      // The master key that the company's files were sealed with.
+      await writeFile(join(owner.env.HOME!, ".workforce", "workspace-master.key"), w.master, { mode: 0o600 });
+      const keys = await typed(["keys", envelope], env, [[/New passphrase: /, PASSPHRASE], [/same again: /, PASSPHRASE]]);
+      expect(keys).toMatchObject({ code: 0, out: expect.stringContaining("TWO places") });
+      expect(await typed(["keys", join(owner.root, "stick", "two")], env, [[/New passphrase: /, PASSPHRASE], [/same again: /, `${PASSPHRASE}x`]])).toMatchObject({ code: 2 });
+      expect((await typed([], env, [])).code).toBe(0);
+      const drilled = await typed(["drill", envelope, "--prefix", "wf_bk_drill_"], env, [[/keys envelope: /, PASSPHRASE]]);
+      expect(drilled).toMatchObject({ code: 0, out: expect.stringContaining("The restore works") });
+      const there = { ...env, HOME: newHome };
+      const no = await typed(["restore", envelope, "--into", into], there, [[/keys envelope: /, PASSPHRASE], [/to go on: /, "no"]]);
+      expect(no).toMatchObject({ code: 1, out: expect.stringContaining("not confirmed") });
+      expect(await databaseExists(into)).toBe(false);
+      const yes = await typed(["restore", envelope, "--into", into], there, [[/keys envelope: /, PASSPHRASE], [/to go on: /, "yes"]]);
+      expect(yes).toMatchObject({ code: 0, out: expect.stringContaining("All agents are stopped") });
+      restored.push(openDb(into));
+      expect((await readFile(join(newHome, ".workforce", "workspace-master.key"))).equals(w.master)).toBe(true);
+      expect(await readFile(join(newHome, ".workforce", "restored-settings.env"), "utf8")).toContain("made-up-contact-key-for-tests");
+      expect((await readdir(owner.env.WF_BACKUP_DIR!)).some((f) => f.startsWith("restore-report-"))).toBe(true);
+      // The new computer can back up at once, with the same backup key.
+      expect((await typed([], { ...there, PGDATABASE: into }, [])).code).toBe(0);
+      for (const r of [keys, drilled, no, yes]) expect(r.out).not.toContain(PASSPHRASE);
+    } finally {
+      await rm(owner.root, { recursive: true, force: true });
+    }
   });
 });
 
