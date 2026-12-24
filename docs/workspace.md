@@ -90,6 +90,18 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+## The tour, "Meet your departments" and practice
+A new person sees **Gigi's card** at the top of the page: two sentences, **Next** and **Skip**. An admin has seven stops; others see only what they can open. **Meet your departments** says for each department what works today and what is only planned.
+
+**Try it** (in the demo, with a link you have not used yet, or press **Show me around again** in the Guide):
+1. Press **Next** through the stops. The last one ends at **Meet your departments**.
+2. Open **Reports**, press **Do the practice task**, then open **Outcome** a few seconds later. It is marked **Practice**.
+3. Press **Accept**, then **Remove the practice**.
+4. In a department that works, press **Try this**: the example is filled in, and nothing is asked until you press the button.
+5. As admin, Home shows **Getting started** until all five are done or you hide it.
+
+Practice needs the runner and Dash to be running (`pnpm workspace:up` or the demo starts both). It needs no AI key.
+
 ## Outcome
 All finished work of your departments arrives in **Outcome** (in the menu), carried by Dash. You see only your own departments' results.
 

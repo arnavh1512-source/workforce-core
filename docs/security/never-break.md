@@ -317,3 +317,14 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | No page of the owner's console shows a word a closed company wrote or its agents made | `companySight` and each console page | `apps/test/db/closed-company-console.test.ts` |
 | No company page shows a person of one department anything of another's | the database's functions and the pages | `test/db/workspace-department-privacy.test.ts` |
 | A notice about an admins-only result is for admins only, also after 0050 is applied or rolled back | `wf.ws_my_notices` | `test/db/workspace-basics.test.ts` |
+
+## The Guide's tour and practice (ADR-0061)
+
+| Rule | Where | Test |
+|---|---|---|
+| A department is said to work only if it has an adapter; README and the town agree | `src/workspace/guide-words.ts` | `test/unit/workspace-guide-truth.test.ts` |
+| A person hears only about departments they may open | `wf.ws_tour`, `wf.ws_practice_*`, the `/meet` routes | `test/db/workspace-tour.test.ts`, `apps/test/db/workspace-tour-http.test.ts` |
+| Practice opens no AI key, records no usage and writes nothing into a department's records | `wf.wr_claim`, `src/workspace/runner.ts` | `test/db/workspace-tour.test.ts` |
+| Removing practice never touches real work, and only who started it or an admin may | `wf.ws_practice_remove`, `wf._tr_remove` | same file |
+| A practice result is not saved, sent or asked about | trigger `workspace_practice_kept` | same file |
+| "Try this" asks for nothing, and only our own examples can be put in the box | `src/workspace/outcome-routes.ts` | `apps/test/db/workspace-tour-http.test.ts` |
