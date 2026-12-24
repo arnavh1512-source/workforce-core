@@ -317,3 +317,15 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | No page of the owner's console shows a word a closed company wrote or its agents made | `companySight` and each console page | `apps/test/db/closed-company-console.test.ts` |
 | No company page shows a person of one department anything of another's | the database's functions and the pages | `test/db/workspace-department-privacy.test.ts` |
 | A notice about an admins-only result is for admins only, also after 0050 is applied or rolled back | `wf.ws_my_notices` | `test/db/workspace-basics.test.ts` |
+
+## AI money (ADR-0059)
+
+| Rule | Where | Test |
+|---|---|---|
+| One call is counted once, after retries, restarts and a settlement sent twice | `wf.usage_money`, `wf._am_lost` | `test/db/workspace-money.test.ts`: "sent twice", "dies in a call" |
+| Every dollar belongs to a job or is shown as not matched | `wf.ws_money` | `test/db/workspace-money.test.ts`: "not matched", "another company's job id" |
+| A call whose usage is unknown is counted at its worst case and marked | `runAgent`, the runner's meter | `test/db/workspace-money.test.ts`: "times out", "usage is unknown" |
+| Another company's money never appears; staff see their departments' jobs and no totals | `wf.ws_money` | `test/db/workspace-money.test.ts`: "who sees what"; `apps/test/db/workspace-money-http.test.ts` |
+| The owner gets the limit and the percent used, nothing else | `wf.ws_owner_ai_money` | `test/db/workspace-money.test.ts`: "the owner gets"; `workspace-operator.test.ts` |
+| A company cannot set a limit above the owner's | `wf._spend_cap`, `wf.ws_money_set` | `test/db/workspace-money.test.ts`: "at or below what the owner allows" |
+| No figure of credit without an entry by an admin | `wf.ws_money` | `test/db/workspace-money.test.ts`: "no guess without an entry" |

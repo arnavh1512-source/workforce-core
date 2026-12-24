@@ -7,6 +7,7 @@
 - **You charge the company for the software only.** AI use is not on your bill.
 - **You still pay, with your key,** for your own testing and for agents only you use.
 - **Built, not tried for real** ([ADR-0057](adr/0057-company-keys-and-runner.md)): a company's admin enters the key on the company site, and the department agents use it once you switch real AI on. The File Sorter and Guide use no AI.
+- **Each company sees what it spent** on its **AI money** page ([ADR-0059](adr/0059-ai-money.md)): job by job, what is left of the month's limit, and "about" what is left of the credit it typed in. You see only its limit and percent used there.
 - **Caps still matter.** They now protect the company's bill, and a surprise bill there is your problem too.
 - **Opus 5.6 needs 30-day data retention** on the account that pays, so on **the company's own Anthropic account**. A company that does not allow that cannot use the Opus agents. In the business diagnosis, its consent form must also allow 30 days.
 
@@ -80,7 +81,7 @@ Per job this is a few cents at most (most for a diagnosis), and about $1 or less
 | Per task | 4 times the agent's `normalRunUsd` | Connected in the engine. Only observes until a person enforces the gate |
 | Per client per month | A monthly limit for one company, over every model call | Connected. 100 USD unless a person sets another (a proposal). Only observes until a person enforces the gate |
 
-The last two are behind the `spend_caps` gate. **It starts in observe: it records what it would have stopped and stops nothing.** A person enforces it. Each company's amount is set on the console's Costs page (ADR-0045). Also set a spending limit in each Anthropic account: it is the one barrier outside this software.
+The last two are behind the `spend_caps` gate. **It starts in observe: it records what it would have stopped and stops nothing.** A person enforces it. Each company's amount is set on the console's Costs page (ADR-0045); a company's admin may set a lower one of their own (ADR-0059). Also set a spending limit in each Anthropic account: it is the one barrier outside this software.
 
 ### Caps per agent run
 | Agent | Normal run | Hard cap | Output tokens: per call / per run |
