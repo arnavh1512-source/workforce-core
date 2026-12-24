@@ -1,3 +1,4 @@
+import { TOOLS } from "../../../../src/connectors/index.ts";
 import { ANTHROPIC_PRICES, PriceTable } from "../../../../src/providers/pricing.ts";
 import type { FakeBehavior } from "../../../../src/testing/fake-agents.ts";
 import { IN_THE_ANSWER } from "../../../../src/workspace/export/document.ts";
@@ -81,8 +82,10 @@ export const roleAdapter: Adapter = async (c) => {
     // An old briefing is still used, and its age is said on the answer; without one, that is said.
   }
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
-  const out = await advise(d, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
+  // Asked just before the work: an admin may have allowed or forbidden changes while the job waited.
+  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed() }, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   if (out.status === "failed") return { status: "failed", reason: reasonOf(out.reason) };
-  return { status: "answer", work: toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) }) };
+  const work = toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) });
+  return { status: "answer", work: out.changes ? { ...work, nextStep: `Look at the ${out.changes.length === 1 ? "change" : `${out.changes.length} changes`} below. A company admin says yes or no.` } : work, ...(out.changes ? { changes: out.changes } : {}) };
 };

@@ -1,3 +1,4 @@
+import { makeChanges } from "../src/connectors/change.ts";
 import { TOOLS } from "../src/connectors/index.ts";
 import { readTools } from "../src/connectors/sync.ts";
 import { createPool } from "../src/db/pool.ts";
@@ -15,7 +16,8 @@ import { departmentAdapters } from "./agent-adapters.ts";
  *   WF_WORKSPACE_MASTER_KEY        the same key file as the site's
  *   WF_AGENTS_REAL_AI=1            use each company's own key with the real provider (off by default;
  *                                  refused while the monthly spending cap only warns)
- *   WF_TOOLS=1                     read the tools companies connected (ADR-0069). Off by default: then
+ *   WF_TOOLS=1                     read the tools companies connected (ADR-0069), and make the changes
+ *                                  their admins said yes to (ADR-0070). Off by default: then
  *                                  this program reaches no outside tool
  */
 // No fallback to any other key (decision 9): each job is given its own company's key and nothing from the environment.
@@ -56,7 +58,11 @@ async function rounds(what: string, round: () => Promise<number>): Promise<void>
     if (!once && !stopping) await new Promise((r) => setTimeout(r, 3000));
   } while (!once && !stopping);
 }
-const tools = process.env.WF_TOOLS === "1" ? () => rounds("tools read", () => readTools({ pool, masterKeyFile, tools: TOOLS, log: (line) => console.error(line) })) : null;
+const tools = process.env.WF_TOOLS === "1" ? () => {
+  const o = { pool, masterKeyFile, tools: TOOLS, log: (line: string) => console.error(line) };
+  // Approved changes first: what is read next then shows them.
+  return rounds("tools changed or read", async () => (await makeChanges(o)) + (await readTools(o)));
+} : null;
 if (once) await tools?.();
 await Promise.all([rounds("jobs ended", () => runner.runOnce()), ...(once || !tools ? [] : [tools()])]);
 await pool.end();

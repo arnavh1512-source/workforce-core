@@ -10,6 +10,7 @@ After each figure, between ⟦ and ⟧, stands what that figure really is: the q
 - Two statements in the answer that contradict each other.
 - A conclusion the figures beside it do not support, or a cause stated as fact with nothing to show it.
 - The question that was asked is not answered.
+- Under PREPARED CHANGES, when it is there: a change nobody asked for, one that contradicts the answer, or an answer that says it was already made.
 
 # How
 - Go through every figure, one by one, also in tables.

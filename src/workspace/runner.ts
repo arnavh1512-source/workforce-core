@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
+import type { PreparedChange } from "../connectors/types.ts";
 import { guardLoader, type HoneytokenGuard } from "../core/honeytokens.ts";
 import { isStoppedError } from "../core/stop.ts";
 import type { ValidatedPlan } from "../orchestrator/plan.ts";
@@ -34,7 +35,7 @@ export type Reason = "bad_file" | "bad_info" | "no_data" | "no_contact_key" | "n
 export type AdapterResult =
   | { status: "done" }
   /** Finished work that no domain table carries to Outcome: it goes as the answer to what was asked. */
-  | { status: "answer"; work: Record<string, unknown> }
+  | { status: "answer"; work: Record<string, unknown>; /** Prepared, not made: each waits for a company admin (ADR-0070). */ changes?: PreparedChange[] }
   | { status: "failed"; reason: Reason }
   | { status: "stopped" };
 
@@ -61,6 +62,8 @@ export type JobContext = {
   files(): Promise<JobFile[]>;
   /** What answers from the same files share, kept between jobs (ADR-0064). */
   briefing: { get(): Promise<unknown>; set(body: object): Promise<void> };
+  /** The connected tools a change may be prepared in for this job. Preparing is all an agent can do. */
+  changes: { allowed(): Promise<Array<{ link: string; tool: string; department: string }>> };
   /** A new objective of this job, for a pipeline that plans its own tasks. */
   objective(statement?: string): Promise<string>;
   /** A claimed task, for a pipeline that runs in this program and stores through it. */
@@ -314,6 +317,7 @@ export class Runner {
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
           briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },
+          changes: { allowed: () => this.call<Array<{ link: string; tool: string; department: string }>>("wr_can_change", job.job, job.fence) },
           objective: newObjective,
           task: async () => {
             const objective = await newObjective();
@@ -346,7 +350,7 @@ export class Runner {
         for (const id of objectives) await dropObjective(this.queue, id);
         say(`failed (${result.reason})`);
       } else {
-        await this.call("wr_finish", job.job, job.fence, result.status === "answer" ? JSON.stringify(result.work) : null);
+        await this.finish(job, result);
         for (const t of tasks) await this.close(t);
         say("done");
       }
@@ -371,6 +375,33 @@ export class Runner {
     } finally {
       clearInterval(beat);
       if (!crashed) for (const h of owned.values()) await this.queue.ownRelease(h.scope, job.company, h.key, h.owner, h.fence).catch(() => {});
+    }
+  }
+
+  /**
+   * The finished work and what was prepared with it, in one transaction: a crash leaves neither.
+   * If an admin forbade changes meanwhile, the answer arrives without them.
+   */
+  private async finish(job: Job, result: Extract<AdapterResult, { status: "done" | "answer" }>): Promise<void> {
+    const work = result.status === "answer" ? JSON.stringify(result.work) : null;
+    const changes = result.status === "answer" ? (result.changes ?? []) : [];
+    if (!changes.length) return void (await this.call("wr_finish", job.job, job.fence, work));
+    const db = await this.o.pool.connect();
+    try {
+      await db.query("BEGIN");
+      await db.query("SAVEPOINT prepared");
+      await db.query("SELECT wf.wr_prepare($1, $2, $3)", [job.job, job.fence, JSON.stringify(changes)]).catch(async (err: { code?: string }) => {
+        if (err.code !== "WF302") throw err;
+        await db.query("ROLLBACK TO SAVEPOINT prepared");
+        this.o.log?.(`job ${job.job}: changes are no longer allowed; the answer goes without them`);
+      });
+      await db.query("SELECT wf.wr_finish($1, $2, $3)", [job.job, job.fence, work]);
+      await db.query("COMMIT");
+    } catch (err) {
+      await db.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      db.release();
     }
   }
 

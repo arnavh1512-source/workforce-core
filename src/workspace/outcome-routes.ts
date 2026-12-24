@@ -8,6 +8,8 @@ import { xlsx } from "./export/xlsx.ts";
 import { attachment, SLUG, UUID, uuidOr } from "./file-routes.ts";
 import type { WorkspaceFiles } from "./files.ts";
 import * as view from "./outcome-pages.ts";
+import { changesSection } from "./change-pages.ts";
+import type { Tool } from "../connectors/types.ts";
 import { DEPARTMENTS, WORDS } from "./guide-words.ts";
 import type { Me, Result, WorkspaceStore } from "./store.ts";
 
@@ -15,6 +17,8 @@ import type { Me, Result, WorkspaceStore } from "./store.ts";
 export type OutcomeCtx = { res: ServerResponse; url: URL; params: string[]; me: Me; session: string; form: Map<string, string[]> };
 export type OutcomeSite = {
   store: WorkspaceStore;
+  /** For the names of what may be changed (ADR-0070). */
+  tools: readonly Tool[];
   /** Without it (no master key) results can be downloaded but not put into the files. */
   files: WorkspaceFiles | null;
   /** The money lines (ADR-0059): before asking, and on a result. */
@@ -88,7 +92,7 @@ export function outcomeRoutes(site: OutcomeSite): void {
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
     // The page says "made without real AI" in a banner of its own; copies and downloads carry it in the title.
-    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id)), status);
+    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools)), status);
   };
   on("GET", R, (c) => open(c));
   on("GET", `${R}/evidence/(\\d{1,4})`, async (c) => {
@@ -108,6 +112,21 @@ export function outcomeRoutes(site: OutcomeSite): void {
       const to = await run(c, c.params[0]!);
       site.redirect(c.res, typeof to === "string" ? to : `/outcome/results/${c.params[0]}`);
     });
+  // Yes or no to prepared changes; apart from the decision about the result itself.
+  on("POST", `${R}/changes`, async (c) => {
+    // First what this person may see of this result: anyone else gets "not found".
+    const mine = await store.resultChanges(c.session, c.params[0]!);
+    if (!c.me.isAdmin) throw Object.assign(new Error("admins only"), { code: "WF152" });
+    const answer = field(c, "answer");
+    if (answer !== "yes" && answer !== "no") throw new BadRequest("yes or no");
+    const ticked = [...new Set(c.form.get("change") ?? [])];
+    if (!ticked.length) return open(c, html`<p class="warn">Tick at least one.</p>`, 400);
+    if (ticked.some((id) => !mine.some((m) => m.id === id))) return site.notFound(c.res);
+    // One that failed can be tried again, but there is nothing to say no to.
+    const ids = answer === "yes" ? ticked : ticked.filter((id) => mine.find((m) => m.id === id)!.state !== "failed");
+    if (ids.length) await store.changeDecide(c.session, ids, answer === "yes");
+    site.redirect(c.res, `/outcome/results/${c.params[0]}#changes`);
+  });
   act("accept", async (c, id) => void (await store.resultAccept(c.session, id)));
   act("not-right", async (c, id) => void (await store.resultNotRight(c.session, id, field(c, "reason"))));
   act("change", async (c, id) => {

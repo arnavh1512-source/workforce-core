@@ -16,7 +16,7 @@ export const COMPANY_FRESH: Readonly<Record<string, string>> = {
   device_remove: "remove a device",
   codes: "make new backup codes",
   ai_key: "add, replace or remove your company's AI key",
-  tool_key: "connect or disconnect a tool",
+  tool_key: "connect a tool, or allow changes in it",
 };
 
 export type OwnerFresh = { action: string; path: RegExp; /** only when this is true of the form */ when?: (form: Map<string, string[]>) => boolean };

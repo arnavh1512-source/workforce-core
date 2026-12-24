@@ -221,6 +221,7 @@ const what = (): Record<string, string> => ({
   ai_key_added: "Added the AI key", ai_key_replaced: "Replaced the AI key", ai_key_removed: "Removed the AI key", agent_setup: "Changed what an agent works from", agent_setup_undone: "Undid a change to what an agent works from",
   ai_money_credit: "Entered the AI credit", ai_money_rate: "Entered the rupee rate", ai_money_limit: "Set the monthly AI limit", ai_money_undone: "Undid an AI money entry",
   tool_connected: "Connected a tool", tool_replaced: "Replaced a tool's key", tool_disconnected: "Disconnected a tool",
+  tool_changes_allowed: "Allowed changes in a tool", tool_changes_forbidden: "Set a tool back to only reading", tool_change_approved: "Said yes to a change in a tool", tool_change_declined: "Said no to a change in a tool", tool_change_undone: "Asked to undo a change in a tool",
   lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",

@@ -101,6 +101,7 @@ The engines are gone; the tables stay in the database with their rules.
 | Rule | Enforced by | Test |
 |---|---|---|
 | An agent never sends, pays, edits files or contacts anyone | every tool only reads; no such tool exists | `test/unit/advisor.test.ts` |
+| Nothing is changed in a company's tool without its admin's yes to that very change, and not if the value has moved since | `wf.ws_change_decide`, `wf.wr_change_claim` (0057), `src/connectors/change.ts` | `test/db/tool-changes.test.ts` |
 | A connected tool's key is opened only for one reading of its own company, and no page or site function gives it back | `wf.wr_link_key`, `wf._lk_held` (0056) | `test/db/connected-tools.test.ts` |
 | A tool talks only to its own hosts, and stays in its own department | `src/connectors/http.ts`, `wf._lk_home` (0056) | `test/unit/connectors-http.test.ts`, `test/db/connected-tools.test.ts` |
 | What an admin asks is read by admins only, like its answer | `ws_asks.admins_only`, `wf.ws_outcome`, `wf._am_job` (0055) | `test/db/workspace-roles.test.ts` |

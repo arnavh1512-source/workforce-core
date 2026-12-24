@@ -17,7 +17,7 @@ The owner: people should not have to look into Shopify, the payment provider and
 A tool that is not on the list: export a file there and add it under Files.
 
 ## Limits
-- Read only. Changing things out there (prices, stock, budgets), with a person's yes, a log and an undo, comes next.
+- This part only reads. Changing things out there, with a person's yes: [ADR-0070](0070-changes-with-a-yes.md).
 - Keys are pasted. A "Connect" button and MCP need our final web address and a registration with each provider.
 - Shopify gives the last 60 days of orders unless the shop's app was allowed more.
 - Razorpay has no read-only key as far as we know, so its key can do more than we use it for.

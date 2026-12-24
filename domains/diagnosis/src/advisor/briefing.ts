@@ -77,9 +77,11 @@ export function heldToRules(rules: readonly Rule[], s: RunState, resultId: strin
   const r = s.results.get(resultId);
   if (!r || seen.has(resultId)) return out;
   seen.add(resultId);
+  // What a prepared change says is not a count of anything.
+  if (!r.calc && r.tool !== "ask_table") return out;
   const say = (rule: Rule) => `the agreed way to count "${rule.name}" is: ${rule.means} A figure here was counted another way. Use agreed_figure with that name`;
   if (r.calc) {
-    const asks = r.calc.inputs.flatMap((i) => { const x = s.results.get(i.resultId); return x && !x.calc ? [JSON.parse(String(x.params.query)) as Ask] : []; });
+    const asks = r.calc.inputs.flatMap((i) => { const x = s.results.get(i.resultId); return x && x.tool === "ask_table" ? [JSON.parse(String(x.params.query)) as Ask] : []; });
     // A rate worked out by hand: the rows that match, over all the rows.
     for (const rule of rules) if (rule.measure === "share" && r.calc.expression.includes("/")) {
       const counts = asks.filter((a) => a.measure === "count" && same(a.file, rule.file));

@@ -263,6 +263,12 @@ describe("every signed-in page and action, against other companies and other peo
     tool_set: { path: "/d/hr/tools/keka/set", adminOnly: true },
     tool_read: { path: `/tools/${NONE}/read` },
     tool_remove: { path: `/tools/${NONE}/remove`, adminOnly: true },
+    // Changes in a connected tool (ADR-0070); their own rules are in workspace-changes-http.test.ts.
+    tool_allow: { path: `/tools/${NONE}/allow`, adminOnly: true },
+    tool_forbid: { path: `/tools/${NONE}/forbid`, adminOnly: true },
+    change_undo: { path: `/tools/changes/${NONE}/undo`, adminOnly: true },
+    // Not found before anything else is said about who may.
+    changes_decide: { path: `/outcome/results/${NONE}/changes`, fields: [["answer", "yes"], ["change", NONE]] },
     // The AI money page (ADR-0059); who sees what is tried in workspace-money-http.test.ts.
     "GET ^/ai-money$": { path: "/ai-money" },
     "GET money excel": { path: "/ai-money/excel" },

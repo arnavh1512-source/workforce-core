@@ -1,6 +1,7 @@
 import { csrfField, html, type Safe } from "../console/html.ts";
 import type { Field, Tool } from "../connectors/types.ts";
-import type { Me, ToolState } from "./store.ts";
+import { changesMade } from "./change-pages.ts";
+import type { Me, ToolChange, ToolState } from "./store.ts";
 import { when } from "./ui.ts";
 
 /** Connected tools (ADR-0069). No scripts. A key is never put into a page. */
@@ -29,23 +30,35 @@ function status(l: ToolState, on: boolean): Safe {
   return html`<p class="ok">Working${l.reason ? `. Last try: ${WHY[l.reason]}` : ""}</p>`;
 }
 
+/** Off until an admin allows it; off again with one press. */
+function changing(me: Me, l: ToolState, tool: Tool | undefined): Safe {
+  if (l.mayChange) return html`<p>Changes: allowed, each one needs a company admin's yes.</p>${me.isAdmin ? post(me, `/tools/${l.id}/forbid`, "Only read again") : ""}`;
+  if (!tool?.actions?.length) return html``;
+  return html`<p>Changes: not allowed. Agents only read.</p>${me.isAdmin
+    ? html`<details><summary>What could be changed</summary><ul>${tool.actions.map((a) => html`<li>${a.does}</li>`)}</ul>
+      ${tool.changeNote ? html`<p>${tool.changeNote}</p>` : ""}<p>An agent only prepares a change. A company admin says yes to each one.</p>${post(me, `/tools/${l.id}/allow`, "Allow changes")}</details>`
+    : ""}`;
+}
+
 function connected(me: Me, d: Department, l: ToolState, tool: Tool | undefined, on: boolean): Safe {
   const settings = Object.entries(l.settings).map(([k, v]) => ({ label: tool?.fields.find((f) => f.name === k)?.label ?? k, v }));
   return html`<h3>${tool?.name ?? l.tool}</h3>${status(l, on)}
     ${settings.map((s) => html`<p>${s.label}: ${s.v}</p>`)}
     <p>${l.syncedAt ? html`Last read ${when(l.syncedAt)}.` : "Never read."} Connected by ${l.setBy}, ${when(l.setAt, false)}.</p>
     ${post(me, `/tools/${l.id}/read`, "Get fresh data")}
+    ${changing(me, l, tool)}
     ${me.isAdmin
       ? html`${tool ? post(me, `/d/${d.slug}/tools/${tool.id}/open`, "Replace the key") : ""}
         <details><summary>Disconnect</summary><p>The key is deleted at once. The files stay.</p>${post(me, `/tools/${l.id}/remove`, "Disconnect")}</details>`
       : ""}`;
 }
 
-export function toolsPage(me: Me, d: Department, links: ToolState[], tools: readonly Tool[], fitting: readonly Tool[], on: boolean): Safe {
+export function toolsPage(me: Me, d: Department, links: ToolState[], tools: readonly Tool[], fitting: readonly Tool[], on: boolean, changes: ToolChange[]): Safe {
   const free = fitting.filter((t) => !links.some((l) => l.tool === t.id));
-  return html`${on ? "" : html`<p class="warn">This installation is not allowed to reach outside tools yet, so nothing is read.</p>`}
-    <p>A connected tool only reads. What it reads becomes ${d.name}'s files.</p>
+  return html`${on ? "" : html`<p class="warn">This installation is not allowed to reach outside tools yet, so nothing is read. No change is made either.</p>`}
+    <p>A connected tool only reads, unless a company admin allows changes. Even then, each change needs a company admin's yes. What it reads becomes ${d.name}'s files.</p>
     <h2>Connected</h2>${links.length ? links.map((l) => connected(me, d, l, tools.find((t) => t.id === l.tool), on)) : html`<p class="empty">No tool is connected.</p>`}
+    ${changesMade(me, d.slug, changes, tools)}
     ${me.isAdmin
       ? html`<h2>Connect a tool</h2>${free.map((t) => html`<h3>${t.name}</h3><p>${t.gives}</p>${post(me, `/d/${d.slug}/tools/${t.id}/open`, "Connect")}`)}
         ${fitting.length ? (free.length ? "" : html`<p class="empty">Every tool for this department is connected.</p>`) : html`<p class="empty">No tool can be connected here yet.</p>`}`

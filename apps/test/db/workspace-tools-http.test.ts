@@ -116,7 +116,7 @@ describe("connected tools", () => {
 
     const ask = await boss.act("/d/finance/tools/razorpay/open");
     expect([ask.status, ask.text.includes("Confirm it is you")]).toEqual([403, true]);
-    expect(ask.text).toContain("connect or disconnect a tool");
+    expect(ask.text).toContain("connect a tool, or allow changes in it");
     // A key sent without a fresh check is neither stored nor put into the page that asks for one.
     const early = await boss.act("/d/finance/tools/razorpay/set", GOOD);
     expect([early.status, early.text.includes("Confirm it is you")]).toEqual([403, true]);

@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { loadPlaybooks, loadSwitches, type Playbook } from "../../../../src/agents/playbooks.ts";
 import type { ToolAdapter, ToolContext } from "../../../../src/tools/types.ts";
-import { RunState, teamTools } from "../team/run-state.ts";
+import { RunState, teamTools, type Computes } from "../team/run-state.ts";
 import type { StoredResult } from "../team/results.ts";
 import { display } from "../team/types.ts";
 import { askOf, RowValueSchema, WhereSchema, type Rule } from "./briefing.ts";
 import { askTable, type Ask, type Library } from "./tables.ts";
 
 /** One request's own state: the company's files and every figure worked out from them. */
-export function advisorState(project: string, lib: Library): RunState {
-  return new RunState({ project, runId: "advisor", domain: null as never, records: [], computes: { ask_table: ((_r: unknown, p: { query: string }) => askTable(lib, JSON.parse(p.query) as Ask)) as never } });
+export function advisorState(project: string, lib: Library, more: Computes = {}): RunState {
+  return new RunState({ project, runId: "advisor", domain: null as never, records: [], computes: { ...more, ask_table: ((_r: unknown, p: { query: string }) => askTable(lib, JSON.parse(p.query) as Ask)) as never } });
 }
 
 const base = { sideEffects: "none" as const, outputTrust: "untrusted" as const, idempotency: "not_applicable" as const, interruptible: true, timeoutMs: 20_000, requiredPermissions: ["diagnosis:read"] };

@@ -45,7 +45,7 @@ export function toolRoutes(site: ToolSite): void {
   on("GET", `/d/(${SLUG})/tools`, async (c) => {
     const department = await store.department(c.session, c.params[0]!);
     const links = await store.tools(c.session, department.slug);
-    await site.show(c, `${department.name}: connected tools`, toolsPage(c.me, department, links, site.tools, site.tools.filter((t) => fits(t, department.slug)), site.toolsOn));
+    await site.show(c, `${department.name}: connected tools`, toolsPage(c.me, department, links, site.tools, site.tools.filter((t) => fits(t, department.slug)), site.toolsOn, await store.toolChanges(c.session, department.slug)));
   });
 
   const T = `/d/(${SLUG})/tools/([a-z][a-z0-9_]{1,30})`;
@@ -92,6 +92,17 @@ export function toolRoutes(site: ToolSite): void {
 
   on("POST", `/tools/(${UUID})/read`, async (c) => {
     site.redirect(c.res, `/d/${await store.toolRead(c.session, c.params[0]!)}/tools`);
+  });
+  // Allowing asks "it is you" (the database says so); forbidding never does.
+  for (const [what, allow] of [["allow", true], ["forbid", false]] as const) {
+    on("POST", `/tools/(${UUID})/${what}`, async (c) => {
+      site.redirect(c.res, `/d/${await store.toolAllow(c.session, c.params[0]!, allow)}/tools`);
+    });
+  }
+  on("POST", `/tools/changes/(${UUID})/undo`, async (c) => {
+    await store.changeUndo(c.session, c.params[0]!);
+    const department = first(c.form, "department") ?? "";
+    site.redirect(c.res, new RegExp(`^${SLUG}$`).test(department) ? `/d/${department}/tools` : "/");
   });
   on("POST", `/tools/(${UUID})/remove`, async (c) => {
     site.redirect(c.res, `/d/${await store.toolRemove(c.session, c.params[0]!)}/tools`);

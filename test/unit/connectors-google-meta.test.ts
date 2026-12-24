@@ -254,7 +254,7 @@ describe("meta ads", () => {
     expect(r.sent.some((s) => s.url.pathname.includes("next-with-token"))).toBe(false);
     expect(text(r, "Meta Ads by day.csv").trim().split("\n")).toHaveLength(7);
     expect(text(r, "Meta Ads campaigns.csv")).toBe(
-      "Campaign,Status,Effective status,\"Daily budget (as Meta gives it, may be in paise)\",\"Lifetime budget (as Meta gives it, may be in paise)\"\n'=One,ACTIVE,PAUSED,50000,\nTwo,ACTIVE,PAUSED,50000,\n",
+      "Campaign,Status,Effective status,\"Daily budget (as Meta gives it, may be in paise)\",\"Lifetime budget (as Meta gives it, may be in paise)\"\n'=One,active,PAUSED,50000,\nTwo,active,PAUSED,50000,\n",
     );
   });
 

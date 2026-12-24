@@ -102,6 +102,7 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF292: [409, "Nothing to remove", "There is no practice to remove."],
   WF293: [400, "Check what you entered", "That is not a place in the tour."],
   WF300: [404, "Not found", "That tool does not belong to that department."],
+  WF302: [409, "Not allowed", "Changes are not allowed for that tool, or the numbers are too old. Nothing was changed."],
   WF294: [409, "Practice only", "A practice result is not saved, sent or asked about."],
   WF247: [409, "Shared computer", "This is a shared computer: no passkey is saved here."],
   WF249: [503, "Busy", "Too many sign-ins at once. Try again in a moment."],
@@ -600,6 +601,7 @@ export class WorkspaceServer {
     outcomeRoutes({
       files,
       store: this.store,
+      tools: this.o.tools ?? [],
       // What the work cost, or will about cost (ADR-0059).
       before: async (session, department) => beforeLine(await this.store.moneyEstimate(session, department), this.o.realAi === true),
       after: async (session, result) => afterLine(await this.store.moneyResult(session, result)),

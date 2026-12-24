@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import type { Quote } from "../maker/owner.ts";
 import type { Request } from "../maker/spec.ts";
 import { callFn } from "../console/db.ts";
+import type { ChangeReason, ToolReason } from "../connectors/types.ts";
 
 /**
  * The workspace site's only way into the database (ADR-0042): one call per
@@ -46,7 +47,19 @@ export type CompanyFeedback = { id: number; date: string; rating: number; topic:
 
 export type AiKeyState = { set: boolean; last4?: string; setAt?: string; status?: "untested" | "working" | "not_working"; testedAt?: string | null; testing?: boolean };
 
-export type ToolState = { id: string; tool: string; settings: Record<string, string>; status: "new" | "working" | "not_working"; reason: "refused" | "no_access" | "not_found" | "unreachable" | "changed" | "too_big" | "settings" | "no_space" | "crashed" | null; syncedAt: string | null; reading: boolean; setAt: string; setBy: string };
+export type ToolState = { id: string; tool: string; settings: Record<string, string>; status: "new" | "working" | "not_working"; reason: "refused" | "no_access" | "not_found" | "unreachable" | "changed" | "too_big" | "settings" | "no_space" | "crashed" | null; syncedAt: string | null; reading: boolean; setAt: string; setBy: string; mayChange: boolean };
+/** A change in a connected tool as wf._tc_json gives it (ADR-0070). `by`: who said yes or no. */
+export type ToolChange = {
+  id: string; tool: string; action: string; target: Record<string, string>; from: string; to: string; why: string;
+  state: "prepared" | "approved" | "done" | "failed" | "declined";
+  reason: ChangeReason | ToolReason | "crashed" | "not_allowed" | null;
+  preparedAt: string; decidedAt: string | null; doneAt: string | null; by: string | null;
+  isUndo: boolean; undone: "no" | "prepared" | "approved" | "done" | "failed" | "declined";
+  /** Prepared more than a week ago. */
+  old: boolean;
+  /** The tool is still connected and may still be changed. */
+  connected: boolean;
+};
 
 export type HelpStatus = { unread: number; outage: string | null };
 export type HelpRow = { id: string; severity: string; state: "open" | "closed"; date: string; mine: boolean; by: string | null; first: string; unread: boolean };
@@ -159,6 +172,12 @@ export class WorkspaceStore {
   /** Both give back the department the tool belongs to. */
   toolRemove = (session: string, id: string) => this.call<string>("ws_link_remove", tokenHash(session), id);
   toolRead = (session: string, id: string) => this.call<string>("ws_link_read", tokenHash(session), id);
+  // ---- changes in a connected tool, each with a person's yes (ADR-0070) ----
+  toolAllow = (session: string, link: string, allow: boolean) => this.call<string>("ws_link_allow", tokenHash(session), link, allow);
+  resultChanges = (session: string, result: string) => this.call<ToolChange[]>("ws_result_changes", tokenHash(session), result);
+  toolChanges = (session: string, department: string) => this.call<ToolChange[]>("ws_tool_change_list", tokenHash(session), department);
+  changeDecide = (session: string, ids: string[], yes: boolean) => this.call<number>("ws_change_decide", tokenHash(session), ids, yes);
+  changeUndo = (session: string, id: string) => this.call<string>("ws_change_undo", tokenHash(session), id);
   spendCapEnforced = () => this.call<boolean>("ws_spend_cap_enforced");
 
   money = (session: string, month: string | null = null) => this.call<Money>("ws_money", tokenHash(session), month ? `${month}-01` : null);

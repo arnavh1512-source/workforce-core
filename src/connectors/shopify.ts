@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { csv, day, type Cell } from "./csv.ts";
-import { ToolError, type Http, type Reading, type Tool, type ToolData } from "./types.ts";
+import { ChangeError, ToolError, type Action, type Changing, type Http, type Reading, type Tool, type ToolData } from "./types.ts";
 
-/** Reads a Shopify store's orders and products. Only queries, never a change. */
+/** Reads a Shopify store's orders and products. Changes only a price, the stock or active/draft, each approved by a person (ADR-0070). */
 const SHOP = /^[a-z0-9][a-z0-9-]{0,62}\.myshopify\.com$/;
 const MAX = 20_000, PAGE = 50, SMALLEST = 5, RETRIES = 8;
 
@@ -26,6 +26,47 @@ const M = "{ shopMoney { amount currencyCode } }";
 const ORDERS = `query($first: Int!, $after: String) { orders(first: $first, after: $after, sortKey: CREATED_AT, reverse: true) { pageInfo { hasNextPage endCursor } nodes { name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus totalPriceSet ${M} subtotalPriceSet ${M} totalDiscountsSet ${M} totalRefundedSet ${M} totalShippingPriceSet ${M} lineItems(first: 20) { pageInfo { hasNextPage } nodes { title variantTitle sku quantity currentQuantity discountedTotalSet ${M} } } } } }`;
 // A variant's price comes without a currency, so the shop's own is asked for.
 const PRODUCTS = `query($first: Int!, $after: String) { shop { currencyCode } products(first: $first, after: $after) { pageInfo { hasNextPage endCursor } nodes { title status variants(first: 50) { pageInfo { hasNextPage } nodes { title sku price inventoryQuantity inventoryItem { unitCost { amount currencyCode } } } } } } }`;
+
+// What can be changed. The shapes say the same as wf._tc_ok.
+const COLUMNS = [{ name: "product", column: "Product" }, { name: "variant", column: "Variant" }, { name: "sku", column: "SKU" }];
+const FILE = "Shopify products.csv";
+const ACTIONS: readonly Action[] = [
+  { id: "set_price", does: "Change a product's price", file: FILE, target: COLUMNS, value: "Price", shape: /^(?!0+(\.0+)?$)\d{1,7}(\.\d{1,2})?$/, as: "an amount above zero such as 1299 or 1299.50" },
+  { id: "set_stock", does: "Change how many of a product are in stock", file: FILE, target: COLUMNS, value: "In stock", shape: /^\d{1,6}$/, as: "a whole number such as 0 or 25" },
+  { id: "set_status", does: "Show a product in the shop (active) or hide it (draft), with all its variants", file: FILE, target: COLUMNS.slice(0, 1), value: "Status", shape: /^(active|draft)$/, as: "active or draft" },
+];
+
+// A title is looked for first, its variants after: all at once would cost more than Shopify allows for one query.
+const FIND = `query($q: String!) { products(first: 20, query: $q) { pageInfo { hasNextPage } nodes { id title status } } }`;
+const VARIANTS = `query($id: ID!) { product(id: $id) { variants(first: 100) { pageInfo { hasNextPage } nodes { id title sku price } } } }`;
+const STOCK = `query($id: ID!) { productVariant(id: $id) { inventoryItem { id tracked inventoryLevels(first: 3) { nodes { location { id } quantities(names: ["available"]) { name quantity } } } } } }`;
+const SET_PRICE = `mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id price } userErrors { field message code } } }`;
+const SET_STATUS = `mutation($product: ProductUpdateInput!) { productUpdate(product: $product) { product { id status } userErrors { field message } } }`;
+const SET_STOCK = `mutation($input: InventorySetQuantitiesInput!, $key: String!) { inventorySetQuantities(input: $input) @idempotent(key: $key) { inventoryAdjustmentGroup { reason } userErrors { field message code } } }`;
+
+const Found = z.object({ products: z.object({ pageInfo: more, nodes: z.array(z.object({ id: z.string(), title: z.string(), status: z.string() })) }) });
+const Variants = z.object({ product: z.object({ variants: z.object({ pageInfo: more, nodes: z.array(z.object({ id: z.string(), title: z.string(), sku: z.string().nullable(), price: z.string() })) }) }).nullable() });
+const Stock = z.object({ productVariant: z.object({ inventoryItem: z.object({ id: z.string(), tracked: z.boolean(), inventoryLevels: z.object({ nodes: z.array(z.object({ location: z.object({ id: z.string() }), quantities: z.array(z.object({ name: z.string(), quantity: z.number().int() })) })) }) }) }).nullable() });
+// Of a refusal only the code is kept: its words come from outside.
+const refusals = z.array(z.object({ code: z.string().nullish() }));
+
+/** A name as csv.ts writes it: one that starts like a formula has a quote in front. */
+const written = (s: string) => (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s);
+/** One spelling for each decimal number, in text: "01499.00" and "1499" are the same. */
+const exact = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? s.replace(/^(-?)0+(?=\d)/, "$1").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : s);
+const variantName = (s: string) => (s === "Default Title" ? "" : s);
+
+/** True: there is something to change. False: it is already so. Neither the old nor the new value: moved. */
+function due(now: string, from: string, to: string): boolean {
+  if (exact(now) === exact(to)) return false;
+  if (exact(now) !== exact(from)) throw new ChangeError("moved");
+  return true;
+}
+
+function refused(errors: z.infer<typeof refusals>): void {
+  if (!errors.length) return;
+  throw new ChangeError(errors.some((e) => e.code === "CHANGE_FROM_QUANTITY_STALE") ? "moved" : "rejected");
+}
 
 const Answer = z.object({ data: z.unknown().optional(), errors: z.array(z.object({ extensions: z.object({ code: z.string().optional() }).optional() })).optional() });
 
@@ -51,30 +92,38 @@ async function token(shop: string, clientId: string | undefined, secret: string,
 export function shopifyTool(o: { wait?: (ms: number) => Promise<void> } = {}): Tool {
   const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
-  async function read({ settings, secret, http }: Reading): Promise<ToolData> {
+  /** Signs in, for reading and for changing, and gives back the way to ask the shop. */
+  async function signIn(settings: Reading["settings"], secret: Reading["secret"], http: Http) {
     const shop = settings.shop ?? "", key = secret.secret ?? "";
     if (!SHOP.test(shop) || !key) throw new ToolError("settings");
     const access = await token(shop, settings.client_id, key, http);
 
-    let first = PAGE;
-    async function ask(query: string, after: string | null): Promise<unknown> {
+    /** `smaller` makes the next try cheaper, or throws. */
+    return async function ask(query: string, variables: () => object, smaller: () => void = () => { throw new ToolError("too_big"); }): Promise<unknown> {
       for (let throttled = 0; ; ) {
         const a = fit(Answer, (await http(`https://${shop}/admin/api/2026-10/graphql.json`, {
           method: "POST",
           headers: { "content-type": "application/json", "X-Shopify-Access-Token": access },
-          body: JSON.stringify({ query, variables: { first, after } }),
+          body: JSON.stringify({ query, variables: variables() }),
         })).json());
         if (!a.errors?.length) return a.data;
         const codes = a.errors.map((e) => e.extensions?.code);
         if (codes.includes("THROTTLED")) {
           if (++throttled > RETRIES) throw new ToolError("unreachable");
           await wait(1000 * throttled);
-        } else if (codes.includes("MAX_COST_EXCEEDED")) {
-          if (first <= SMALLEST) throw new ToolError("too_big");
-          first = Math.max(SMALLEST, Math.floor(first / 2));
-        } else throw new ToolError(codes.includes("ACCESS_DENIED") ? "no_access" : "changed");
+        } else if (codes.includes("MAX_COST_EXCEEDED")) smaller();
+        else throw new ToolError(codes.includes("ACCESS_DENIED") ? "no_access" : "changed");
       }
-    }
+    };
+  }
+
+  async function read({ settings, secret, http }: Reading): Promise<ToolData> {
+    const ask = await signIn(settings, secret, http);
+    let first = PAGE;
+    const page = (query: string, after: string | null) => ask(query, () => ({ first, after }), () => {
+      if (first <= SMALLEST) throw new ToolError("too_big");
+      first = Math.max(SMALLEST, Math.floor(first / 2));
+    });
 
     /** Page after page until the end or the most we take. */
     async function all<T>(one: (after: string | null) => Promise<{ pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] }>): Promise<{ rows: T[]; cut: boolean }> {
@@ -91,11 +140,11 @@ export function shopifyTool(o: { wait?: (ms: number) => Promise<void> } = {}): T
       }
     }
 
-    const orders = await all(async (after) => fit(z.object({ orders: paged(Order) }), await ask(ORDERS, after)).orders);
+    const orders = await all(async (after) => fit(z.object({ orders: paged(Order) }), await page(ORDERS, after)).orders);
     let currency = "";
     first = PAGE;
     const products = await all(async (after) => {
-      const d = fit(z.object({ shop: z.object({ currencyCode: z.string() }), products: paged(Product) }), await ask(PRODUCTS, after));
+      const d = fit(z.object({ shop: z.object({ currencyCode: z.string() }), products: paged(Product) }), await page(PRODUCTS, after));
       currency = d.shop.currencyCode;
       return d.products;
     });
@@ -136,6 +185,58 @@ export function shopifyTool(o: { wait?: (ms: number) => Promise<void> } = {}): T
     };
   }
 
+  async function change({ settings, secret, http, change: { action, target, from, to }, key }: Changing): Promise<void> {
+    if (!ACTIONS.find((a) => a.id === action)?.shape.test(to)) throw new ToolError("settings");
+    const ask = await signIn(settings, secret, http);
+    const query = <T>(shape: z.ZodType<T>, q: string, variables: object) => ask(q, () => variables).then((d) => fit(shape, d));
+
+    // The title is text from outside: quoted for the search, and sent only as a variable. The search is loose, so the exact one is picked here.
+    const title = target.product ?? "";
+    const words = written(title.slice(1)) === title ? title.slice(1) : title;
+    const found = (await query(Found, FIND, { q: `title:"${words.replace(/[\\"]/g, "\\$&")}"` })).products;
+    const [product, second] = found.nodes.filter((p) => written(p.title) === title);
+    if (!product || second || found.pageInfo.hasNextPage) throw new ChangeError("not_one");
+
+    if (action === "set_status") {
+      if (!due(product.status.toLowerCase(), from, to)) return;
+      const status = to.toUpperCase();
+      const r = (await query(z.object({ productUpdate: z.object({ product: z.object({ status: z.string() }).nullable(), userErrors: refusals }) }), SET_STATUS, { product: { id: product.id, status } })).productUpdate;
+      refused(r.userErrors);
+      if (r.product?.status !== status) throw new ToolError("changed");
+      return;
+    }
+
+    const variants = (await query(Variants, VARIANTS, { id: product.id })).product?.variants;
+    const [variant, other] = variants?.nodes.filter((v) => written(variantName(v.title)) === (target.variant ?? "") && (target.sku === undefined || written(v.sku ?? "") === target.sku)) ?? [];
+    if (!variant || other || variants?.pageInfo.hasNextPage) throw new ChangeError("not_one");
+
+    if (action === "set_price") {
+      if (!due(variant.price, from, to)) return;
+      const r = (await query(z.object({ productVariantsBulkUpdate: z.object({ productVariants: z.array(z.object({ id: z.string(), price: z.string() })).nullable(), userErrors: refusals }) }),
+        SET_PRICE, { productId: product.id, variants: [{ id: variant.id, price: to }] })).productVariantsBulkUpdate;
+      refused(r.userErrors);
+      if (!r.productVariants?.some((v) => v.id === variant.id && exact(v.price) === exact(to))) throw new ToolError("changed");
+      return;
+    }
+
+    const item = (await query(Stock, STOCK, { id: variant.id })).productVariant?.inventoryItem;
+    if (!item) throw new ChangeError("not_one");
+    // Stock that Shopify does not count cannot be set.
+    if (!item.tracked) throw new ChangeError("rejected");
+    const [level, another] = item.inventoryLevels.nodes;
+    if (!level || another) throw new ChangeError("many_places");
+    const now = level.quantities.find((q) => q.name === "available")?.quantity;
+    if (now === undefined) throw new ToolError("changed");
+    if (!due(String(now), from, to)) return;
+    const r = (await query(z.object({ inventorySetQuantities: z.object({ inventoryAdjustmentGroup: z.object({}).nullable(), userErrors: refusals }) }), SET_STOCK, {
+      input: { name: "available", reason: "correction", quantities: [{ inventoryItemId: item.id, locationId: level.location.id, quantity: Number(to), changeFromQuantity: now }] },
+      key,
+    })).inventorySetQuantities;
+    refused(r.userErrors);
+    // This answer does not say the new number; that Shopify recorded an adjustment is what it gives.
+    if (!r.inventoryAdjustmentGroup) throw new ToolError("changed");
+  }
+
   return {
     id: "shopify",
     name: "Shopify",
@@ -144,7 +245,7 @@ export function shopifyTool(o: { wait?: (ms: number) => Promise<void> } = {}): T
     steps: [
       "Sign in to your Shopify store as the owner. Note the shop address that ends in .myshopify.com.",
       "Make an app of your own for this store, in the part of Shopify where apps are developed. Use the same Shopify organization as the store.",
-      "Let the app only read: orders (read_orders), products (read_products) and stock (read_inventory).",
+      "Let the app read: orders (read_orders), products (read_products) and stock (read_inventory). That is enough, unless you want to allow changes.",
       "Install the app on your store.",
       "Copy the app's client ID and client secret here. If you have an older app with an Admin API access token, leave the client ID empty and paste the token as the secret.",
     ],
@@ -155,6 +256,9 @@ export function shopifyTool(o: { wait?: (ms: number) => Promise<void> } = {}): T
     ],
     hosts: (s) => (s.shop && SHOP.test(s.shop) ? [s.shop] : []),
     read,
+    actions: ACTIONS,
+    changeNote: "To allow changes, the app also needs write_products (to change prices and to show or hide products) and write_inventory (to change stock). A person says yes to each change before it is made.",
+    change,
   };
 }
 

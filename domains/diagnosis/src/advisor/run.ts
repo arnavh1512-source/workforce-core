@@ -11,8 +11,10 @@ import { spendMeter, type SpendStore } from "../../../../src/quality/spend.ts";
 import { ToolGateway } from "../../../../src/tools/gateway.ts";
 import { ToolRegistry } from "../../../../src/tools/registry.ts";
 import type { GatewayEventSink, TaskServices } from "../../../../src/tools/types.ts";
+import type { PreparedChange, Tool } from "../../../../src/connectors/types.ts";
 import { Answer, renderAnswer, renderLines, Review, URGENT_HERE } from "./answer.ts";
 import { alertsFor, BriefingDraft, fingerprint, isStale, keepAgreed, ruleProblems, type Audience, type Briefing, type Rule } from "./briefing.ts";
+import { changeBook, type MayChange } from "./changes.ts";
 import { ADVISOR } from "./roles.ts";
 import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
 import { readLibrary, type Upload } from "./tables.ts";
@@ -40,13 +42,18 @@ export type AdvisorDeps = {
   model?: ModelOverride;
   /** Choose the model that fits the work (ADR-0067). */
   fit?: boolean;
+  /** The connected tools and what may be changed in them for this job (ADR-0070). Without both, nothing can be prepared. */
+  tools?: readonly Tool[];
+  mayChange?: readonly MayChange[];
 };
 export type AdvisorOutcome =
-  | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[]; /** How hard the work was taken to be; "normal" where nobody looked. */ size: Size }
+  | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[]; /** How hard the work was taken to be; "normal" where nobody looked. */ size: Size; /** Prepared, not made: a company admin says yes or no. */ changes?: PreparedChange[] }
   | { status: "failed"; reason: string };
 
-export async function advisorDefinition(registry: ToolRegistry): Promise<AgentDefinition> {
-  return buildDefinition(JSON.parse(readFileSync(join(ADVISOR_DIR, "advisor.json"), "utf8")), "advisor.json", ADVISOR_DIR, { registry });
+/** `extra`: tools only some jobs have, on top of the ones the definition file names. */
+export async function advisorDefinition(registry: ToolRegistry, extra: readonly string[] = []): Promise<AgentDefinition> {
+  const raw = JSON.parse(readFileSync(join(ADVISOR_DIR, "advisor.json"), "utf8")) as { tools: string[] };
+  return buildDefinition({ ...raw, tools: [...raw.tools, ...extra] }, "advisor.json", ADVISOR_DIR, { registry });
 }
 
 export async function reviewerDefinition(): Promise<AgentDefinition> {
@@ -137,10 +144,13 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
   const lib = readLibrary(q.files);
   // No file at all is fine: some questions are about people or plans. Files that all fail to read are not.
   if (q.files.length && !lib.tables.length && !lib.docs.length) return { status: "failed", reason: "no file could be read" };
-  const state = advisorState(d.project, lib);
+  // One memory of prepared changes for every round: the last word wins.
+  const book = changeBook(lib, d.tools ?? [], d.mayChange ?? []);
+  const state = advisorState(d.project, lib, { prepared_change: book.compute as never });
   const registry = new ToolRegistry();
   for (const t of advisorTools(state, lib, rules)) registry.register(t);
-  const base = await advisorDefinition(registry);
+  if (book.offered) registry.register(book.tool(state));
+  const base = await advisorDefinition(registry, book.offered ? ["prepare_change"] : []);
   const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
   const stopped = d.stopped ?? (async () => false);
   const expertise = [...knowHow().values()].filter((p) => !base.playbooks?.includes(p.id)).map((p) => ({ id: p.id, title: `${p.department.replaceAll("_", " ")}: ${p.title}` }));
@@ -152,7 +162,7 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
       def.tools, def.outputSchema, { services: { stopped } as TaskServices, honeytokens: d.honeytokens },
     );
     const run = await runAgent({
-      definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier: q.earlier ?? null, problems, previous }, provider: d.provider(def.id), session, stopped,
+      definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier: q.earlier ?? null, problems: [...problems, ...(round > 1 ? book.noted() : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
@@ -160,13 +170,14 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
     const answer = Answer.parse(run.output);
     const r = renderAnswer(answer, state, lib, q.request, { rules, known: [...cash, ...alerts, ...(q.earlier ? [q.earlier.answer] : [])] });
     // Every draft is read, the last one too: a slip can come in while another is put right.
-    const doubts = /⟦/.test(r.audited) ? await review(d, q, r.audited, stopped) : [];
+    const noted = book.audit();
+    const doubts = noted || /⟦/.test(r.audited) ? await review(d, q, `${r.audited.slice(0, 60_000 - noted.length)}${noted}`, stopped) : [];
     reviewed.push(...doubts);
     problems = [...r.problems, ...doubts].slice(0, 30).map((p) => p.slice(0, 500));
     if (round === ROUNDS || !problems.length) {
       const counted = r.counted.length ? `\n\nHow these numbers are counted, the same in every answer:\n${r.counted.map((x) => `- ${x.name}: ${x.means}`).join("\n")}` : "";
       const doubt = problems.length ? "\nA person should check this answer before it is used: the reviewer still found something wrong in it.\n" : "";
-      return { status: answer.kind, text: r.text.replace(URGENT_HERE, () => `${doubt}${urgentBlock(b, who, q.today, q.files)}`) + counted, answer, problems, rounds: round, reviewed, size };
+      return { status: answer.kind, text: r.text.replace(URGENT_HERE, () => `${doubt}${urgentBlock(b, who, q.today, q.files)}`) + counted, answer, problems, rounds: round, reviewed, size, ...(book.list().length ? { changes: book.list() } : {}) };
     }
     previous = JSON.stringify(answer).slice(0, 40_000);
   }

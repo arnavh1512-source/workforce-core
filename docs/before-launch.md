@@ -12,6 +12,7 @@ What must be true before real files, a pilot, or a paying company. Tick a line o
 ## Before the pilot
 - [x] **Real AI on the company site:** one full request from asking to Outcome (2026-12-24, [first-runs](first-runs.md)).
 - [ ] **Each connected tool tried once with a real account,** its numbers compared by hand with the tool's own page.
+- [ ] **Each kind of change made and undone once in a real test shop and a real ad account.**
 - [ ] A hard question on Opus, and asking further, on the site.
 - [ ] **The other 28 exam questions,** and the whole exam with the model chosen by the work (`pnpm agent:exam --model fit`).
 - [ ] **A real company's messy files,** with a person checking every answer.

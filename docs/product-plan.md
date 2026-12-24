@@ -12,7 +12,7 @@
 | 3 | **Ambrose:** one place to ask about the whole company, and asking further under every answer ([ADR-0068](adr/0068-ambrose-and-asking-further.md)) | Built. Real AI: Ambrose once; asking further not yet |
 | 4 | A hard question and a full set of files on the site, and the rest of the exam | Waits for the owner's yes to the cost |
 | 5 | **Connected tools** ([ADR-0069](adr/0069-connected-tools.md)): the customer connects Shopify, Razorpay, Keka, Meta Ads or a Google Drive folder, each in its own department | Built, reading only. Not yet with a real account |
-| 5a | Changing things in a connected tool, with a person's yes, a log and an undo | Next |
+| 5a | Changing things in a connected tool, with a person's yes, a log and an undo ([ADR-0070](adr/0070-changes-with-a-yes.md)) | Built for Shopify and Meta Ads. Not yet with a real account |
 | 5b | A Connect button and MCP (Razorpay, Meta Ads, Google Ads have official ones); then Google Ads and Instagram | After the final web address |
 | 5c | **The feedback agent:** what each company says it saved, in time and money, as proof | Planned |
 | 5d | Suggested open-source projects for each department | Planned |

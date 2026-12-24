@@ -91,7 +91,7 @@ export function prose(text: string): Safe {
     : lines.map((l) => html`<p>${l}</p>`))}`;
 }
 
-export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe): Safe {
+export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe): Safe {
   const answer = r.edited?.answer ?? r.answer;
   const next = r.edited?.nextStep ?? r.nextStep;
   const text = r.kind === "text" ? (r.edited?.text ?? r.sections.at(-1)?.text ?? "") : null;
@@ -108,7 +108,8 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
     <h2>Answer</h2><p class="answer">${t(answer)}</p>${original("Answer", r.answer, r.edited?.answer !== undefined)}
     ${r.saving === IN_THE_ANSWER ? "" : html`<h2>What this can save</h2><p>${t(r.saving)}</p>`}
     <h2>Next step</h2><p>${t(next)}</p>${original("Next step", r.nextStep, r.edited?.nextStep !== undefined)}
-    <div class="decide"><h2>Your decision</h2><p><small>Accept records that you checked it. It never sends anything: no email, message or payment channel is connected.</small></p><p class="links">
+    ${changes ?? ""}
+    <div class="decide"><h2>Your decision</h2><p><small>Accept records that you checked it. It never sends anything: no email, message or payment channel is connected.${changes ? " It does not make or refuse any change above." : ""}</small></p><p class="links">
       ${r.status === "new" ? post(me, `${at}/accept`, html`<button class="go">Accept</button>`) : ""}
       ${standing ? post(me, `/outcome/changes/${standing.id}/undo`, html`<button>Undo: ${HISTORY[standing.action]}</button>`) : ""}</p>
     ${r.status !== "not_right" ? html`<details><summary>Change it</summary><form method="post" action="${at}/change">${csrfField(me.csrf)}
@@ -118,7 +119,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
     </div>
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
-    ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text) : html`<pre>${masked(s.text)}</pre>`}`)}
+    ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections.filter((s) => s.text !== r.answer)).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
     ${r.practice ? "" : html`<section class="further"><h2>Ask further</h2><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <textarea name="question" rows="2" required maxlength="2000" placeholder="Why? Show me the list. Write that message for me."></textarea></label><button>Ask further</button></form></section>`}
     </article><aside>
