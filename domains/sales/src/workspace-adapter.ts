@@ -22,7 +22,7 @@ export const LEADS_PER_JOB = 20;
 const noWeb = { get: async () => ({ status: 404, contentType: "text/plain", body: "" }) };
 
 /** The stand-in says only what the company wrote about itself. */
-const standInDrafter = (): FakeBehavior => (t) => {
+export const standInDrafter = (): FakeBehavior => (t) => {
   if (t.turn === 0) return { call: [{ name: "read_lead", input: { leadId: t.input.leadId } }] };
   const offer = t.input.offer as Offer;
   const s = offer.services[0]!;

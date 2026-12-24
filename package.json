@@ -41,6 +41,8 @@
     "strict:report": "node --experimental-strip-types --no-warnings apps/strict-report.ts",
     "stop:drill": "node --experimental-strip-types --no-warnings src/cli/stop-drill.ts",
     "playbooks": "node --experimental-strip-types --no-warnings src/cli/playbooks.ts",
+    "agent:run": "node --experimental-strip-types --no-warnings apps/agent-run.ts",
+    "agent:cases": "node --experimental-strip-types --no-warnings apps/agent-cases.ts",
     "evals:run": "node --experimental-strip-types --no-warnings src/cli/evals.ts",
     "bi:evals": "node --experimental-strip-types --no-warnings domains/shopify-bi/src/cli/evals.ts",
     "inbound:evals": "node --experimental-strip-types --no-warnings domains/inbound/src/cli/evals.ts",
