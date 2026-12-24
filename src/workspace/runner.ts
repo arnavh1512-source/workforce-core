@@ -61,8 +61,6 @@ export type JobContext = {
   files(): Promise<JobFile[]>;
   /** What answers from the same files share, kept between jobs (ADR-0064). */
   briefing: { get(): Promise<unknown>; set(body: object): Promise<void> };
-  /** Did a company admin remove this lead at its request? Then it is not stored again. */
-  erasedLead(dedupeKey: string): Promise<boolean>;
   /** A new objective of this job, for a pipeline that plans its own tasks. */
   objective(statement?: string): Promise<string>;
   /** A claimed task, for a pipeline that runs in this program and stores through it. */
@@ -280,12 +278,12 @@ export class Runner {
         await this.call("wr_key_tested", job.job, job.fence, real && this.o.realAi ? await testKey(real) : "untested");
         return "ended";
       }
-      // Finished work of this job is already stored (a restart): it is not made a second time. Sales goes on with the leads left.
+      // Finished work of this job is already stored (a restart): it is not made a second time.
       let result: AdapterResult = { status: "done" };
       if (job.practice) {
         // A made-up file, no model and no key (ADR-0061): nothing of the company's is read.
         result = { status: "answer", work: PRACTICE[job.kind as PracticeDepartment].work() };
-      } else if (!job.made || job.kind === "sales") {
+      } else if (!job.made) {
         const adapter = this.o.adapters[job.kind];
         if (!adapter) throw new Error(`no adapter for ${job.kind}`);
         const queue = this.meteredQueue(job, real !== null);
@@ -316,7 +314,6 @@ export class Runner {
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
           briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },
-          erasedLead: (key) => this.call<boolean>("wr_sales_erased", job.job, job.fence, key),
           objective: newObjective,
           task: async () => {
             const objective = await newObjective();

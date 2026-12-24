@@ -4,6 +4,7 @@ import type { Adapter, Reason } from "../../../../src/workspace/runner.ts";
 import { isStale, type Briefing } from "./briefing.ts";
 import { ROLE_CARDS, roleCard } from "./roles.ts";
 import { advise, makeBriefing, type AdvisorDeps, type AdvisorOutcome } from "./run.ts";
+import { LEVEL_FOR } from "./size.ts";
 import { safeFileName } from "../ingest/common.ts";
 
 /**
@@ -16,6 +17,7 @@ const reasonOf = (detail: string): Reason => (/spend_cap/.test(detail) ? "spend_
 export const standInAdvisor = (): FakeBehavior => {
   let files = 0;
   return (t) => {
+    if ("files" in t.input) return { submit: { size: "normal", why: "no real AI looked at it" } };
     if (!("request" in t.input)) return { submit: { rules: [], alerts: [], cash: [] } };
     if ("answer" in t.input) return { submit: { mistakes: [] } };
     if (t.turn === 0) return { call: [{ name: "list_files", input: {} }] };
@@ -46,7 +48,7 @@ export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { t
     nextStep: (action ?? (out.status === "question" ? "Answer the question below, then ask again." : "Read the answer. Ask again if you want more.")).slice(0, 500),
     sources: o.files.length ? o.files.map((f) => ({ label: f, detail: "The agent could open this file for your request. The answer says what it took from which file." })) : [{ label: "Your request. No files were there to read." }],
     sections: sections.map((s) => ({ heading: s.heading, text: s.text.trim() })).filter((s) => s.text),
-    agent: `${o.title} agent`, level: "senior",
+    agent: `${o.title} agent`, level: LEVEL_FOR[out.size],
   };
 }
 
@@ -57,7 +59,7 @@ export const roleAdapter: Adapter = async (c) => {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const standIn = standInAdvisor();
   const d: AdvisorDeps = {
-    project: c.company, company: "this company", provider: () => c.provider(() => standIn), prices: new PriceTable(ANTHROPIC_PRICES), honeytokens: c.honeytokens, audit: c.audit, spend: c.spend,
+    project: c.company, company: "this company", provider: () => c.provider(() => standIn), prices: new PriceTable(ANTHROPIC_PRICES), honeytokens: c.honeytokens, audit: c.audit, spend: c.spend, fit: true,
     stopped: async () => !!(await c.spend.stopped?.(c.company)),
   };
   const kept = (await c.briefing.get()) as Briefing | null;

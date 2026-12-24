@@ -90,14 +90,15 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+
 ## The tour, "Meet your departments" and practice
-A new person sees **Gigi's card** at the top of the page: two sentences, **Next** and **Skip**. An admin has seven stops; others see only what they can open. **Meet your departments** says for each department what works today and what is only planned.
+A new person sees **Gigi's card** at the top of the page: two sentences, **Next** and **Skip**. An admin has seven stops; others see only what they can open. **Meet your departments** says for each department what its agent looks after, with three things to ask.
 
 **Try it** (in the demo, with a link you have not used yet, or press **Show me around again** in the Guide):
 1. Press **Next** through the stops. The last one ends at **Meet your departments**.
 2. Open **Reports**, press **Do the practice task**, then open **Outcome** a few seconds later. It is marked **Practice**.
 3. Press **Accept**, then **Remove the practice**.
-4. In a department that works, press **Try this**: the example is filled in, and nothing is asked until you press the button.
+4. In any department, press **Try this**: the example is filled in, and nothing is asked until you press the button.
 5. As admin, Home shows **Getting started** until all five are done or you hide it.
 
 Practice needs the runner and Dash to be running (`pnpm workspace:up` or the demo starts both). It needs no AI key.
@@ -122,6 +123,8 @@ Every department has an agent that knows its role. Open a department, **Ask for 
 
 Your request as an admin can use every file of the company, and its answer is for admins. Anyone else's uses the files of the department they ask.
 
+The work picks the model: a quick question gets a small, cheap one, a hard decision the strongest one. The result says at which level it was done.
+
 **Try it with one command:** `pnpm workspace:demo`. It adds a made-up AI key and made-up files, and runs the agents. Every result says **Test result made without real AI**.
 
 A request shows where it is: waiting (with the reason, for example "Your admin must add an AI key"), working, arrived or failed with what to do.
@@ -129,8 +132,7 @@ A request shows where it is: waiting (with the reason, for example "Your admin m
 **On your own database, everything with one command:**
 1. `pnpm migrate`, `pnpm workspace:key create` (once).
 2. Once each: `pnpm workspace:login`, `pnpm workspace:login wf_workspace_runner runner`, `pnpm workspace:login wf_workspace_carrier carrier`, `pnpm workspace:login wf_workspace_agent agent`.
-3. For Sales, a key of your own for the leads' phone numbers: `export WF_SALES_CONTACT_KEY=$(openssl rand -hex 32)`. Keep it; never change it.
-4. `pnpm workspace:up` starts the site, the department agents, Dash and the File Sorter. (`pnpm workspace:agents --once` runs what is waiting and stops.)
+3. `pnpm workspace:up` starts the site, the department agents, Dash and the File Sorter. (`pnpm workspace:agents --once` runs what is waiting and stops.)
 
 **One real run, with a company's own key** (costs money, on that company's Anthropic account):
 1. In the console's **Costs** page set the company's monthly cap, for example 10 (US dollars).
@@ -138,7 +140,7 @@ A request shows where it is: waiting (with the reason, for example "Your admin m
 3. Start with `WF_AGENTS_REAL_AI=1 pnpm workspace:up`. It refuses to start if step 2 was left out.
 4. The company admin opens **AI key**, confirms it is them, pastes the key into the password field and saves. Never send a key by email or chat.
 5. **Test the key**. Reload after a few seconds: "Working".
-6. Try **Front desk** first (about $0.003 for one message). Then Sales (about $0.17 a lead), Reports (under $0.25), Finance (about $0.90 to $1.75). These are estimates; read the Costs page after each. Finance uses Opus, which needs 30-day data retention on the account that pays.
+6. Ask a quick question first, for example "How many orders did we have in May?". Then a normal one (about $0.25), and read **AI money** after each. The first request also goes through all files once, which costs about as much again. A hard question uses Opus, which needs 30-day data retention on the account that pays; without it Sonnet answers.
 
 ## Stop agents
 If something looks wrong, stop first and look after. Agents then take no new work, call no AI, run no tool and send nothing. People can still sign in and work by hand. What was under way waits where it is.
@@ -187,9 +189,7 @@ Attachments use a key file of their own (`~/.workforce/help-attachments.key`, or
 The site's data is backed up by the owner's commands, not from the site; company users see nothing of it. To try it with made-up data: set `WF_BACKUP_DIR`, run `pnpm backup:keys <file outside that folder>`, `pnpm backup`, then `pnpm backup:drill <that file>`. The steps, and how long backups keep deleted data (up to one year), are in [when-it-breaks](when-it-breaks.md).
 
 ## Before real companies use it
-It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. Also, there is no password recovery for a company's only admin, no email sending and no second factor.
-
-Also: there is no email sending and no second factor, and you (the operator) can take over an admin's account with a reset link. The company always sees that, inside the site only.
+It has only been tried with made-up data, on one machine. Read "Limits" in [ADR-0042](adr/0042-workspace-companies-users-departments.md) and [ADR-0043](adr/0043-workspace-company-files.md): nothing can be permanently deleted yet and there is no virus scan. There is no email sending. You (the owner) can take over an admin's account with a reset link; the company always sees that, inside the site only. The full list is in [before-launch.md](before-launch.md).
 
 ## Passwords
 - A user who forgot theirs: a company admin presses **Password reset link** on **People**.

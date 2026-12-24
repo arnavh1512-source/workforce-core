@@ -4,7 +4,7 @@ One page. Read it now, not on the bad day. Who does it: **you, the owner**. Ther
 
 ## Do this once, today
 1. `export WF_BACKUP_DIR=/path/to/backups` (best on another disk) and, if you have a second disk, `export WF_BACKUP_COPY_DIR=/media/usb/wf-copy`. Both folders are outside the program's folder, and the second one must already exist.
-2. `pnpm backup:keys /media/stick/keys.envelope`, in the shell that has your keys and settings (`WF_BI_CUSTOMER_KEY`, `WF_SALES_CONTACT_KEY` and so on). It says what went in and what it did not find. Type a passphrase of four or five words and write it on paper.
+2. `pnpm backup:keys /media/stick/keys.envelope`, in the shell that has your keys and settings (`WF_BI_CUSTOMER_KEY` and so on). It says what went in and what it did not find. Type a passphrase of four or five words and write it on paper.
 3. Copy the envelope to a second stick. Keep both away from the backups, and the paper away from the sticks.
 4. `pnpm backup`, then `pnpm backup:drill /media/stick/keys.envelope`. It must say "The restore works".
 5. Make it daily, one of:

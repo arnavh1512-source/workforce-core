@@ -18,6 +18,8 @@ export const MODELS: Record<string, ModelOverride> = {
   opus: { model: "claude-opus-5-6", tier: "large", maxCostUsd: 3, justification: "the exam compares models" },
   haiku: { model: "claude-haiku-5-5", tier: "small", justification: "the exam compares models" },
 };
+/** As the company site does it: the size of each request picks the model (ADR-0067). */
+export const FIT = "fit";
 export type ExamLine = { id: string; level: Level; passed: boolean; status: string; rounds: number; why: string[]; costUsd: number; ms: number; run: string };
 export type ExamOptions = { level?: Level; only?: string[]; set?: string; model?: string; at?: number; standIn?: FakeBehavior };
 
@@ -45,11 +47,11 @@ async function briefingFor(store: RunStore, s: Setup, o: ExamOptions, set: (type
 const nothing: FakeBehavior = (t) => ({ submit: "agreed" in t.input && !("request" in t.input) ? { rules: [], alerts: [], cash: [] } : { kind: "cannot", title: "Stand-in", short: { answer: { text: "A stand-in cannot answer.", cites: [], suggestion: false }, actions: [] }, sections: [], question: null, missing: [] } });
 const deps = (s: Setup, o: ExamOptions, meter: Meter, company: string, project: string): AdvisorDeps => ({
   project, company, prices, honeytokens: new HoneytokenGuard([]), audit: new MemoryEventSink(), spend: new MemorySpend(),
-  provider: (agent) => meter.wrap(agent, s.real ?? new FakeAgentProvider(o.standIn ?? nothing)), ...(o.model ? { model: MODELS[o.model]! } : {}),
+  provider: (agent) => meter.wrap(agent, s.real ?? new FakeAgentProvider(o.standIn ?? nothing)), ...(o.model === FIT ? { fit: true } : o.model ? { model: MODELS[o.model]! } : {}),
 });
 
 export async function exam(store: RunStore, s: Setup, o: ExamOptions): Promise<{ lines: ExamLine[]; skipped: string[]; stopped: string | null; briefing: string | null }> {
-  if (o.model && !MODELS[o.model]) throw new Error(`the model is one of: ${Object.keys(MODELS).join(", ")}`);
+  if (o.model && o.model !== FIT && !MODELS[o.model]) throw new Error(`the model is one of: ${[FIT, ...Object.keys(MODELS)].join(", ")}`);
   if (s.real && !s.ledger) throw new Error("a real provider needs the spending limit");
   const queue = chosen(o), lines: ExamLine[] = [], skipped: string[] = [];
   let stopped: string | null = null;
@@ -68,7 +70,7 @@ export async function exam(store: RunStore, s: Setup, o: ExamOptions): Promise<{
     const id = `${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${randomUUID().slice(0, 8)}`;
     store.save({
       id, key: id, at: new Date().toISOString(), department: "advisor", caseId: c.id, attempt: 1, mode: "split", standIn: s.real === null, input: { request: c.request, set: c.set },
-      answer: { status: r.status, text: r.text, data: { rounds: "rounds" in out ? out.rounds : 0, model: o.model ?? "default", reviewed: "reviewed" in out ? out.reviewed : [] } }, checks: [{ check: "advisor.answer", ok: !r.problems.length, problems: r.problems }],
+      answer: { status: r.status, text: r.text, data: { rounds: "rounds" in out ? out.rounds : 0, model: o.model ?? "default", size: "size" in out ? out.size : null, reviewed: "reviewed" in out ? out.reviewed : [] } }, checks: [{ check: "advisor.answer", ok: !r.problems.length, problems: r.problems }],
       failures: why.map((detail) => ({ type: detail.startsWith("check:") ? "failed_check" as const : detail.startsWith("the figure") ? "wrong_figure" as const : detail.startsWith("no answer") ? "no_result" as const : "missing_fact" as const, detail })),
       steps: meter.steps, totals: { ...totals, ms }, cutShort: meter.limitHit,
     });

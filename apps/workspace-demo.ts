@@ -118,7 +118,6 @@ async function demo(name: string): Promise<void> {
     const carrierPool = poolFor(logins(name).carrier, passwords.carrier);
     const runnerPool = poolFor(logins(name).runner, passwords.runner);
     // Made up and thrown away with the demo: Sales hashes the leads' phone numbers with it.
-    process.env.WF_SALES_CONTACT_KEY ||= randomBytes(32).toString("hex");
 
     // WF_DEMO_PASSKEYS=1: both sites on http://localhost, the only local address a browser allows passkeys on (ADR-0054).
     const bind = process.env.WF_DEMO_PASSKEYS === "1" ? { workspace: "localhost", console: "localhost" }

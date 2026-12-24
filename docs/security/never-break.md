@@ -1,6 +1,6 @@
 # Rules that must never break
 
-Each rule here is enforced in code: a database grant or guard, a gateway check, a startup gate, or a CI test. None of them relies on a sentence in a prompt. Each one names its enforcement and the test that proves it; every test listed was also run with the rule switched off (a mutation) and failed. The mutation results are in [the improvement-pass report](../milestones/improvement-pass-report.md).
+Each rule here is enforced in code: a database grant or guard, a gateway check, a startup gate, or a CI test. None of them relies on a sentence in a prompt. Each one names its enforcement and the test that proves it; every test listed was also run with the rule switched off (a mutation) and failed.
 
 Paths are relative to the repository root.
 

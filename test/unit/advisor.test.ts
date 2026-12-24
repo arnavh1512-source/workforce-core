@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { exam } from "../../apps/bench/exam.ts";
 import { RunStore } from "../../apps/bench/store.ts";
-import { advisorJson, ADVISOR_INSTRUCTIONS, briefingJson, BRIEFING_INSTRUCTIONS, reviewerJson, REVIEWER_INSTRUCTIONS } from "../../domains/diagnosis/agents/build-advisor.ts";
+import { advisorJson, ADVISOR_INSTRUCTIONS, briefingJson, BRIEFING_INSTRUCTIONS, reviewerJson, REVIEWER_INSTRUCTIONS, sizerJson, SIZER_INSTRUCTIONS } from "../../domains/diagnosis/agents/build-advisor.ts";
 import { renderAnswer, type Answer } from "../../domains/diagnosis/src/advisor/answer.ts";
 import { askTable, readLibrary, type Ask } from "../../domains/diagnosis/src/advisor/tables.ts";
 import { advisorState } from "../../domains/diagnosis/src/advisor/tools.ts";
@@ -190,6 +190,9 @@ describe("the exam", () => {
     expect(readFileSync(new URL("instructions/reviewer.md", dir), "utf8")).toBe(REVIEWER_INSTRUCTIONS);
     expect(JSON.parse(readFileSync(new URL("briefing.json", dir), "utf8"))).toEqual(JSON.parse(JSON.stringify(briefingJson())));
     expect(readFileSync(new URL("instructions/briefing.md", dir), "utf8")).toBe(BRIEFING_INSTRUCTIONS);
+    expect(JSON.parse(readFileSync(new URL("sizer.json", dir), "utf8"))).toEqual(JSON.parse(JSON.stringify(sizerJson())));
+    expect(readFileSync(new URL("instructions/sizer.md", dir), "utf8")).toBe(SIZER_INSTRUCTIONS);
+    expect(sizerJson().tools).toEqual([]);
     expect(briefingJson().tools).toEqual(["list_files", "read_rows", "read_document", "ask_table", "calculate"]);
     expect(BRIEFING_INSTRUCTIONS).not.toMatch(/anarkali|rangoli|packwell|amazon|mehta/i);
     expect(reviewerJson().tools).toEqual([]);

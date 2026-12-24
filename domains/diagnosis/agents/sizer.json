@@ -1,0 +1,83 @@
+{
+  "id": "company-sizer",
+  "version": 1,
+  "role": "worker",
+  "description": "Reads a request once and says whether it is quick, normal or hard. Code picks the model from that. It holds no tool and sees no file.",
+  "instructionsFile": "instructions/sizer.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 2048
+  },
+  "tools": [],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "lookup",
+  "effort": "low",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "request": {
+        "type": "string",
+        "maxLength": 4000
+      },
+      "role": {
+        "type": "string",
+        "maxLength": 400
+      },
+      "files": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "request",
+      "role",
+      "files"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "size": {
+        "type": "string",
+        "enum": [
+          "quick",
+          "normal",
+          "hard"
+        ]
+      },
+      "why": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "size",
+      "why"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 2,
+    "maxToolCalls": 1,
+    "maxInputTokens": 20000,
+    "maxOutputTokens": 4000,
+    "maxCostUsd": 0.02
+  },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

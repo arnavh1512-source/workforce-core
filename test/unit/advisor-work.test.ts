@@ -3,7 +3,7 @@ import { toWork } from "../../domains/diagnosis/src/advisor/workspace-adapter.ts
 import { prose } from "../../src/workspace/outcome-pages.ts";
 
 const work = (text: string, status: "delivered" | "question" = "delivered") =>
-  toWork({ status, text, answer: {} as never, problems: [], rounds: 1, reviewed: [] }, { title: "Sales", scope: "*", files: ["orders.csv"] }) as { title: string; answer: string; nextStep: string; sections: { heading: string; text: string }[] };
+  toWork({ status, text, answer: {} as never, problems: [], rounds: 1, reviewed: [], size: "normal" }, { title: "Sales", scope: "*", files: ["orders.csv"] }) as { title: string; answer: string; nextStep: string; sections: { heading: string; text: string }[] };
 
 describe("an answer on its way to Outcome", () => {
   it("has a short answer whether or not the short part has a heading", () => {

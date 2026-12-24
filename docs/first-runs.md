@@ -1,6 +1,34 @@
-# First runs on a real AI model
+# Tests with real AI
 
-What happened when the four department agents first ran on a real model ([ADR-0062](adr/0062-first-runs-bench.md)). All companies and messages are made up. The raw runs stay in `.bench/`, which is not in git, so this page is the record.
+Companies and messages are made up, except Microsoft and Apple, whose accounts are their own published ones. The raw runs stay on the owner's computer and are not in git, so this page is the record. The answers themselves: [advisor-answers.md](advisor-answers.md).
+
+## The company advisor's exam ([ADR-0063](adr/0063-company-advisor.md))
+
+26 different questions in 31 real runs, $7.49 (and $0.13 for one question since withdrawn). $0.06 to $0.53 an answer, 13 seconds to a little over 3 minutes. Twelve answers in full: [advisor-answers.md](advisor-answers.md).
+
+**24 of 26 questions passed on their latest run, after the judge was corrected.** As first judged, 23 of 31 runs passed; corrected, 25 of 31. What was corrected, and why:
+
+- Two passes were false: the public file was too large to read, the agent said so, and the judge took the word "be" for Belgium. They now count as failures. Run again with the file within the limit, all four public questions passed.
+- Four failures were unfair: "spending on buildings and equipment" for capital spending; "do not ask about marriage" counted as asking; two fair ways to work out dead stock, and GST on delivery.
+- The two questions that still fail were refused by our own check for naming an industry average to say it is not known, and for "every hundred rupees". Both rules are fixed; neither question was run again.
+
+**Real mistakes, found by reading, that the judge had passed:**
+
+1. Finance: "Courier paid each month matches the shipping cost..., including October's jump to ₹5,99,745.00". That is all expenses; courier was ₹1,41,155.
+2. Legal, first run: "Penalty rate" showed ₹24,00,000.00 instead of 20%. Right in the second run.
+3. Payments: "1,105 fraud-disputed payments, worth 1,151 euros". It is 115,108.53. This answer had a second round, which the reviewer does not see.
+
+The first two are why the reviewer was added. It cost $0.01 to $0.03 an answer and sent back one point each on two of nine answers.
+
+**Not run yet:** 28 of the 54 questions, among them the marketing plan, the sales head, the forecast, the 2027 cash plan, operations and the Apple board paper. One run a question is not an accuracy rate.
+
+**The owner's review (2026-12-24): 8 of 10**, fit for a pilot with a person checking. What it asked for, and what was done: [ADR-0064](adr/0064-company-briefing.md). While testing that, a fault was found that the real runs had met: `ask_table` refused a share asked for as a percent, though its own description says to ask so. Fixed. None of this has been run on the real model yet.
+
+---
+
+# Before that: the four fixed jobs
+
+These ran on 2026-12-24 and led to the change: the product no longer has them ([ADR-0066](adr/0066-old-engines-removed.md)). Kept as a record of what they cost and got wrong.
 
 | Step | Date | Department | Runs | Passed | Cost |
 |---|---|---|---|---|---|
@@ -143,25 +171,3 @@ In the first two (4 runs) a question that had been answered went to a person for
 
 1. When a reply that hands over is blocked, code sends a line that fits the reason (a complaint gets an apology), not the same line for all.
 2. When a reply that answers is blocked, the agent gets the reasons and one more try, as in Finance and Reports. If that fails too, a person gets it as now.
-
-## The company advisor's exam ([ADR-0063](adr/0063-company-advisor.md))
-
-26 different questions in 31 real runs, $7.49 (and $0.13 for one question since withdrawn). $0.06 to $0.53 an answer, 13 seconds to a little over 3 minutes. Twelve answers in full: [advisor-answers.md](advisor-answers.md).
-
-**24 of 26 questions passed on their latest run, after the judge was corrected.** As first judged, 23 of 31 runs passed; corrected, 25 of 31. What was corrected, and why:
-
-- Two passes were false: the public file was too large to read, the agent said so, and the judge took the word "be" for Belgium. They now count as failures. Run again with the file within the limit, all four public questions passed.
-- Four failures were unfair: "spending on buildings and equipment" for capital spending; "do not ask about marriage" counted as asking; two fair ways to work out dead stock, and GST on delivery.
-- The two questions that still fail were refused by our own check for naming an industry average to say it is not known, and for "every hundred rupees". Both rules are fixed; neither question was run again.
-
-**Real mistakes, found by reading, that the judge had passed:**
-
-1. Finance: "Courier paid each month matches the shipping cost..., including October's jump to ₹5,99,745.00". That is all expenses; courier was ₹1,41,155.
-2. Legal, first run: "Penalty rate" showed ₹24,00,000.00 instead of 20%. Right in the second run.
-3. Payments: "1,105 fraud-disputed payments, worth 1,151 euros". It is 115,108.53. This answer had a second round, which the reviewer does not see.
-
-The first two are why the reviewer was added. It cost $0.01 to $0.03 an answer and sent back one point each on two of nine answers.
-
-**Not run yet:** 28 of the 54 questions, among them the marketing plan, the sales head, the forecast, the 2027 cash plan, operations and the Apple board paper. One run a question is not an accuracy rate.
-
-**The owner's review (2026-12-24): 8 of 10**, fit for a pilot with a person checking. What it asked for, and what was done: [ADR-0064](adr/0064-company-briefing.md). While testing that, a fault was found that the real runs had met: `ask_table` refused a share asked for as a percent, though its own description says to ask so. Fixed. None of this has been run on the real model yet.

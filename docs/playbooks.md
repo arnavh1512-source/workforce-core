@@ -4,7 +4,7 @@ A playbook is one short note on how to do one job well: what good looks like, th
 
 This is **not model training**. The note is added to the agent's prompt, after its own instructions. It is advice, not an order: it cannot change what an agent may do, what it returns, or any check.
 
-**Nobody has reviewed them yet.** Each file says `reviewed_by: not yet reviewed by a person`. Nothing has been tried on a real model, so whether they improve answers is unknown.
+**Nobody has reviewed them yet.** Each file says `reviewed_by: not yet reviewed by a person`. The department agents used them in the exam with real AI; whether answers are better with them than without has not been measured.
 
 ## See them
 `pnpm playbooks` lists each one with its version, review date and whether it is on. It ends with an error if one is past its date.
@@ -27,15 +27,15 @@ A misspelt name is refused, so you cannot think something is off when it is not.
 Past its date, an ordinary playbook is still used and a warning is printed. A **law or tax** playbook is left out, and the agent is told it was left out. This is decided when the program starts.
 
 ## Give an agent a playbook
-Add `"playbooks": ["..."]` to its definition and raise the definition's version. The playbook's `for` line must name that agent or its role. At most about 1,500 tokens of notes per agent, and two notes for a small model. For diagnosis agents, change `domains/diagnosis/agents/build.ts` and run it.
+Add `"playbooks": ["..."]` to its definition and raise the definition's version. The playbook's `for` line must name that agent or its role. At most about 1,500 tokens of notes per agent, and two notes for a small model. For the department agents, change `domains/diagnosis/agents/build-advisor.ts` and run it. They can also open any note themselves while they work.
 
-The verifier and diagnosis verifier have none on purpose. Some playbooks are for agents that are not built yet; they wait.
+The verifier has none on purpose.
 
 ## What is recorded
 Each run keeps the id, version and a fingerprint of the text of every playbook it used.
 
 ## Compare with and without
-`pnpm evals:run` has a "Playbooks on and off" part. It uses stand-ins, so it shows cost and wiring, not quality. A real comparison needs a real model, which is still locked.
+`pnpm evals:run` has a "Playbooks on and off" part. It uses stand-ins, so it shows cost and wiring, not quality. A real comparison needs a real model and the owner's yes to the cost.
 
 ## Law and tax
 These notes are summaries to help an agent notice things. They are **not advice**. Check with a professional.

@@ -1,45 +1,32 @@
 # Workforce
 
-## What it is
-A multi-agent infrastructure: business intelligence built to help a company save money and time. Each company gets its own workspace with 13 departments, and Outcome, where their finished work arrives. Agents read, sort, check, draft and advise. People decide.
+**A company's own AI employees.** You ask in your own words. The agent of that department goes through your company's files and hands you the finished work: an answer, a report, a plan, advice or a message.
 
-**Status:** still being built, and no company uses it yet. The company workspace works on made-up data: sign-in, files, File Sorter, Guide, Courier, Help and the stop button. **Finance, Sales, Reports and Front desk can be started from the company's site**, with stand-ins for the AI: no real model has run yet, and every result says so.
+No waiting for a colleague, no emails back and forth. Every file is in one place, and the agents know their job.
+
+## What you can ask
+| You type | You get |
+|---|---|
+| "Make a report of this month's sales" | A report from your own files |
+| "Which payments are pending, and since when?" | The list, the total, and who to call first |
+| "Sales fell last month. Why, and what should I do?" | The reason with its figures, and the first steps |
+| "Compare these quotes by their full cost" | A table and a recommendation |
+| "Two heads of department do not get along. What should I do?" | Advice, with what to say and to whom |
+
+There is nothing to set up for an agent. Add your files (Excel, CSV, PDF, Word or text), add your AI key, and ask.
 
 ## How it works
-1. **A company signs in.** Staff see only their own departments. A company never sees another company's data.
-2. **Work comes in:** a file, a customer message, a question or a request.
-3. **The right agent takes it.** It gets only what that job needs. Account, card and ID numbers are masked first.
-4. **The work is checked** by fixed rules, and for important work by a second agent.
-5. **The agent suggests, and a person accepts.** Sending or paying needs a person's approval. Replies to incoming customer messages can go out by themselves, but only if they pass fixed checks.
-6. **Changes to files and people are logged and can be undone.** Departments pass files and requests to each other through a Courier.
+1. **You ask a department** in its **Ask for work** box.
+2. **The right model is chosen for the work.** A quick question gets a small, cheap model; a hard decision gets the strongest one.
+3. **The agent goes through the files,** from one to the next, as the work needs. It is told its role, not a list of steps.
+4. **The answer is checked.** Code works out every figure from your rows, and a second agent reads each answer that has figures before you do.
+5. **It arrives in Outcome,** with anything urgent the agent found on the way. Take it with you as PDF or Word.
 
-**Custom agents:** a company can ask for its own agent. The Agent Maker asks what it should do and may touch, and prepares a quote. Nothing is made until it is paid for, or the owner waives the fee. Made agents cannot do real work yet; that part is still to be built.
+**You decide.** Agents read and advise. They cannot send, pay, delete or change anything.
 
-People see it as a 3D town: buildings are departments and characters are agents.
-
-## Which models do the work, and what it costs
-| Model | Does | Price per million tokens, in / out |
-|---|---|---|
-| **Claude Haiku 5.5** | Small, frequent work: customer replies, lookups, scoring leads, alerts | $0.10 / $0.50 |
-| **Claude Sonnet 5.6** | Everyday work: analysis, sales drafts, reports | $2 / $10 |
-| **Claude Opus 5.6** | The biggest decisions: planning, challenging and checking findings, final advice | $4 / $20 |
-
-The File Sorter, Guide and Courier work by fixed rules, so they cost nothing in AI today.
-
-| Work | Estimated AI cost |
-|---|---|
-| One customer message answered | $0.003 |
-| One sales lead, from research to a checked draft | $0.17 |
-| One weekly shop report | $0.24 |
-| One monthly review pack | $0.28 |
-| One general task: plan, do, check | $0.34 |
-| One full business check-up | $0.90 to $1.75 |
-
-These are estimates, not measurements: no real model has run yet. Each company will use its own Anthropic key and pay for its own AI use. How the estimates were made: [docs/costs.md](docs/costs.md).
+**Who sees what.** A company never sees another company's data. An admin's request can use every file of the company, and its answer is for admins. Anyone else's uses the files of the department they ask.
 
 ## The departments and what they can do
-Every department has encrypted files with undo, the File Sorter, the Guide, a Courier and notifications of new files. On the company site, "Meet your departments" says the same for each department, with three example tasks. This table, that page and the town follow one table in the code (`src/workspace/guide-words.ts`), and a test keeps them together.
-
 | Department | What its agent looks after |
 |---|---|
 | **Finance** | Money in and out: profit, costs, cash, what is owed, and where money leaks. |
@@ -56,4 +43,52 @@ Every department has encrypted files with undo, the File Sorter, the Guide, a Co
 | **Inventory** | What is in stock, what runs out, what does not move, and what to order. |
 | **Operations** | How the work flows, where it gets stuck, and the steps and checklists for it. |
 
-Each department has an agent that knows its role. A person asks for what they want in their own words; the agent goes through the files and brings the finished answer to Outcome ([ADR-0065](docs/adr/0065-ai-employees.md)). An admin's request can use every file of the company, and its answer is for admins; anyone else's uses the files of the department asked. This has run on a real AI model in our own tests only ([results](docs/first-runs.md)), and on the company site only with a stand-in.
+This table, the company site and the town follow one table in the code (`src/workspace/guide-words.ts`), and a test keeps them together.
+
+Every department also has encrypted files with undo, a File Sorter that suggests where a file belongs, a Courier that takes files to other departments, a Guide that shows people around, and one button that stops all agents.
+
+## Which model does the work
+| The request | Model | Example |
+|---|---|---|
+| **Quick:** one fact, number or list | Claude Haiku 5.5 | "How many orders did we have in May?" |
+| **Normal:** a report, a reason, a plan | Claude Sonnet 5.6 | "Which adverts are worth their money?" |
+| **Hard:** a decision that is costly to get wrong | Claude Opus 5.6 | "Should we open a second shop?" |
+
+If the small model's answer does not pass the checks, the work is done again on the normal one ([ADR-0067](docs/adr/0067-the-model-that-fits.md)).
+
+**Cost:** each company uses its own Anthropic key and pays for its own AI use. In our test with real AI, a request on Sonnet cost **$0.24 on average** (33 runs, $0.06 to $0.53, about a minute and a half each). Quick and hard requests are not measured yet. More: [docs/costs.md](docs/costs.md).
+
+## How good is it today
+| | |
+|---|---|
+| **Tested with real AI** | 26 questions about made-up companies and Microsoft's real accounts. On the latest run of each, 24 passed. [Read the answers](docs/advisor-answers.md) |
+| **Not tested yet** | Real AI on the company site itself, choosing the model by the work, 28 more questions, and a real company's messy files |
+| **Who uses it** | No company yet. It runs on made-up data |
+| **What it cannot do yet** | Read scans and photos, connect to your other tools, or hold a conversation back and forth |
+
+A person should read an answer before acting on it. What must be true before a company pays: [docs/before-launch.md](docs/before-launch.md).
+
+## Try it
+You need Node 22, pnpm and PostgreSQL 16 on your computer.
+
+```bash
+pnpm install --frozen-lockfile
+```
+```bash
+pnpm workspace:demo
+```
+
+It makes a throwaway database with a made-up company and prints the links to sign in. Real AI is off, so every result says so. The steps: [docs/workspace.md](docs/workspace.md).
+
+## Find your way
+| You want | Look here |
+|---|---|
+| To use the site | [docs/workspace.md](docs/workspace.md) |
+| What is decided and what comes next | [docs/product-plan.md](docs/product-plan.md) |
+| What must be done before the first company | [docs/before-launch.md](docs/before-launch.md) |
+| How the real AI tests went | [docs/first-runs.md](docs/first-runs.md) |
+| Costs and limits | [docs/costs.md](docs/costs.md) |
+| Security | [docs/SECURITY.md](docs/SECURITY.md) |
+| Something broke | [docs/when-it-breaks.md](docs/when-it-breaks.md) |
+| To run or change the code | [OPERATIONS.md](OPERATIONS.md) |
+| Why things are as they are | [docs/adr/](docs/adr/README.md) |

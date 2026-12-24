@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { PRACTICE, type PracticeDepartment } from "../../src/workspace/practice.ts";
@@ -9,7 +8,6 @@ import { calls, sha } from "./workspace-helpers.ts";
 /** The tour, "Getting started" and practice tasks (0052, ADR-0061), against the real adapters and runner. */
 let w: RunnerWorld;
 beforeAll(async () => {
-  process.env.WF_SALES_CONTACT_KEY = randomBytes(32).toString("hex"); // for this test only
   w = await runnerWorld();
 });
 afterAll(async () => w?.close());

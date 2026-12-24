@@ -18,12 +18,6 @@ export function hundredths(typed: string): number | null {
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
 }
 
-export const JOB_WORDS: Record<string, { kind: string; agent: string; estimate: string }> = {
-  finance: { kind: "Business check-up", agent: "Diagnosis team", estimate: "between $0.90 and $1.75" },
-  sales: { kind: "Lead drafts", agent: "Sales team", estimate: "about $0.17 for each lead, at most 20 leads" },
-  reports: { kind: "Weekly shop numbers", agent: "Report agent", estimate: "about $0.24" },
-  front_desk: { kind: "Reply to a customer", agent: "Front desk responder", estimate: "under $0.01" },
-};
 /** When the estimates above were made (docs/costs.md). */
 export const ESTIMATED_ON = "22 December 2026";
 

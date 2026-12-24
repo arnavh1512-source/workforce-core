@@ -2,7 +2,7 @@ import { csrfField, html, type Safe } from "../console/html.ts";
 import { ownerName } from "../console/owner-name.ts";
 import { ANTHROPIC_PRICES } from "../providers/pricing.ts";
 import { masked, type Document } from "./export/document.ts";
-import { ESTIMATED_ON, inr, JOB_WORDS, levelOf, modelWords, usd } from "./money-words.ts";
+import { ESTIMATED_ON, inr, levelOf, modelWords, usd } from "./money-words.ts";
 import type { Me, Money, MoneyCost, MoneyJob } from "./store.ts";
 import { tag, table, when } from "./ui.ts";
 
@@ -71,12 +71,7 @@ const rate = (me: Me, m: Money): Safe => html`<details class="fold"><summary>${m
 
 const STATE: Record<MoneyJob["state"], string> = { waiting: "waiting", working: "working", done: "", failed: "did not finish" };
 const asked = (j: MoneyJob): Safe => html`${j.hidden ? html`<span class="muted">Only company admins may see what this was</span>` : j.question ? html`<bdi>${masked(j.question)}</bdi>` : html`<span class="muted">-</span>`}${j.regular ? html` <small>(regular)</small>` : ""}${STATE[j.state] ? html` <span class="state ${j.state === "failed" ? "bad" : "wait"}">${STATE[j.state]}</span>` : ""}`;
-const agentOf = (j: MoneyJob) => `${j.results[0]?.agent ?? JOB_WORDS[j.department]?.agent ?? "Agent"}, ${levelOf(j.results[0]?.level, j.models)} level`;
-/** A department's own agent signs "Finance agent" and answers requests; the usual jobs sign with other names. */
-const kindOf = (j: MoneyJob) => {
-  const usual = JOB_WORDS[j.department], by = j.results[0]?.agent ?? "";
-  return !usual || (by !== usual.agent && by.endsWith(" agent")) ? "Request" : usual.kind;
-};
+const agentOf = (j: MoneyJob) => `${j.results[0]?.agent ?? "Agent"}, ${levelOf(j.results[0]?.level, j.models)} level`;
 const cost = (j: MoneyJob, m: Money): Safe => (j.test ? html`<span class="state">test, no cost</span>` : html`<span class="num">${both(j.micro, m)}</span>${j.unknown ? html` <small>(at most)</small>` : ""}`);
 const link = (j: MoneyJob): Safe | string => (j.results.length ? html`<a href="/outcome/results/${j.results[0]!.id}">Open</a>${j.results.length > 1 ? html` <small>(1 of ${j.results.length})</small>` : ""}` : "");
 
@@ -94,7 +89,7 @@ export function moneyPage(me: Me, m: Money, real: boolean, keySet: boolean, noti
       <select class="month" id="month" name="month">${options.map((x) => html`<option value="${x}" ${x === m.month ? html`selected` : ""}>${monthName(x)}</option>`)}</select><button>Show</button>
       <a class="btn" href="/ai-money/excel?month=${m.month}">Download for Excel</a></form>
     ${unmatched > 0 ? html`<p class="warn"><strong>Not matched to a job: ${usd(unmatched)}</strong>${m.rate ? html` (${inr(unmatched, m.rate.paise)})` : ""}. These calls are recorded under your company but no job here made them. They are in the sums above.</p>` : ""}
-    ${m.departments.length ? html`<h3>By department and kind of job</h3><ul class="list rows spend">${m.departments.map((d) => html`<li class="d-${d.department}"><div class="who">${tag(d.department, d.name)}<span class="meta">${JOB_WORDS[d.department]?.kind ?? "Job"}, ${d.jobs} job${d.jobs === 1 ? "" : "s"}</span></div>
+    ${m.departments.length ? html`<h3>By department</h3><ul class="list rows spend">${m.departments.map((d) => html`<li class="d-${d.department}"><div class="who">${tag(d.department, d.name)}<span class="meta">${d.jobs} job${d.jobs === 1 ? "" : "s"}</span></div>
         ${meter(d.micro, top, `${d.name}: ${usd(d.micro)}`)}<span class="amount num">${both(d.micro, m)}</span></li>`)}</ul>
       <h3>Job by job, newest first</h3>${table(["Date", "Department", "What was asked", "Agent and model", "Cost", "Result"], m.jobs.map((j) => [
         when(j.at, false), tag(j.department, j.departmentName), asked(j), html`${agentOf(j)}<span class="meta">${j.models.map(modelWords).join("; ")}</span>`, cost(j, m), link(j),
@@ -114,14 +109,14 @@ export function moneyDocument(m: Money, company: string): Document {
     advice: `Measured by this app, at Anthropic's prices as read on ${PRICES_READ}. Anthropic's bill is the exact one.`,
     sections: [],
     table: {
-      columns: ["Date", "Department", "Kind of job", "What was asked", "Agent", "Model", "Note", "Cost in dollars", ...rupees],
+      columns: ["Date", "Department", "What was asked", "Agent", "Model", "Note", "Cost in dollars", ...rupees],
       rows: [
         ...m.jobs.map((j) => row([
-          new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(j.at)), j.departmentName, kindOf(j),
+          new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(j.at)), j.departmentName,
           masked(j.hidden ? "Only company admins may see this" : (j.question ?? "")), agentOf(j), j.models.map(modelWords).join("; "),
           [j.test ? "test, no cost" : "", j.unknown ? "at most: usage not known" : "", STATE[j.state]].filter(Boolean).join("; "),
         ], j.micro)),
-        ...(unmatched > 0 ? [row(["", "", "", "Not matched to a job", "", "", ""], unmatched)] : []),
+        ...(unmatched > 0 ? [row(["", "", "Not matched to a job", "", "", ""], unmatched)] : []),
       ],
     },
   };
@@ -132,7 +127,7 @@ export function beforeLine(e: { jobs: number; averageMicro: number | null }, rea
   const free = real ? "" : " Real AI is switched off now, so it costs nothing.";
   return e.averageMicro !== null
     ? html`<p class="quiet-line">A job like this costs about <strong>${usd(e.averageMicro)}</strong>, the average of your last ${e.jobs} here.${free} <a href="/ai-money">AI money</a></p>`
-    : html`<p class="quiet-line">A request costs about $0.25, and more the first time and after files change, when the files are gone through first. This is our estimate of ${ESTIMATED_ON}, from our own test questions. No average of yours yet: you have ${e.jobs} finished job${e.jobs === 1 ? "" : "s"} here, and your own average is shown from 5.${free} <a href="/ai-money">AI money</a></p>`;
+    : html`<p class="quiet-line">A request costs about $0.25: a quick question less, a hard one more, because each gets the model that fits it. It is more the first time and after files change, when the files are gone through first. This is our estimate of ${ESTIMATED_ON}, from our own test questions. No average of yours yet: you have ${e.jobs} finished job${e.jobs === 1 ? "" : "s"} here, and your own average is shown from 5.${free} <a href="/ai-money">AI money</a></p>`;
 }
 
 /** On a result's page: what the job that made it cost. */

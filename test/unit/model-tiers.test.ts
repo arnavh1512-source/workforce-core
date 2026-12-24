@@ -13,7 +13,7 @@ import { capFromNormal, routeModel } from "../../src/quality/routing.ts";
  * is named here; a new one fails until the owner's choice for it is added.
  */
 const MAPPING: Record<Tier, { model: string; agents: string[] }> = {
-  small: { model: "claude-haiku-5-5", agents: ["bi-alert-agent", "bi-quality-agent", "bi-publish-agent", "bi-test-report-agent"] },
+  small: { model: "claude-haiku-5-5", agents: ["company-sizer", "bi-alert-agent", "bi-quality-agent", "bi-publish-agent", "bi-test-report-agent"] },
   medium: { model: "claude-sonnet-5-6", agents: ["worker", "company-advisor", "company-briefing", "company-reviewer", "bi-report-agent", "bi-review-pack-agent"] },
   large: { model: "claude-opus-5-6", agents: ["planner", "verifier"] },
 };

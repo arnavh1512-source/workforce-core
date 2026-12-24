@@ -2,7 +2,7 @@
 
 A small 3D town that shows the AI workforce: agents play in the park, phone each other, carry a file to their building and work. It is a page of plain files: no build step.
 
-Everything that happens is **made up** until a live feed is connected, and the page says so. What is true of the characters: the Guide, File Sorter, Courier and Help (the **Get help** button) work on the company site. Dash and the Outcome hall work there too. The Finance, Sales, Reports (report writer only) and Front Desk agents are connected, not tried with a real model: the site runs them with a scripted stand-in until the owner switches real AI on. The manager, all-rounder and checker in the Town Hall and the other Reports agents are written, not connected yet: no app starts them. The rest are planned. Approving is only ever done by a person pressing the button on the card. File names in the Files lists are examples; real files come with the login step.
+Everything that happens is **made up** until a live feed is connected, and the page says so. What is true of the characters: the Guide, File Sorter, Courier and Help (the **Get help** button) work on the company site. Dash and the Outcome hall work there too. The lead of each department stands for its agent on the site, which answers any request from the company's files; there it has run only with a stand-in, not with a real model. The manager, all-rounder and checker in the Town Hall and the other Reports agents are written, not on the site. The rest are planned. Approving is only ever done by a person pressing the button on the card. File names in the Files lists are examples; real files come with the login step.
 
 ## What is in the town
 
@@ -31,7 +31,7 @@ Three.js comes from jsDelivr, the fonts from Google Fonts. Sound is off until th
 
 ## Connect real activity
 
-Call `window.town.sim.applyEvent(event)` for each thing that happens. The first event ends the made-up jobs; from then on the town only shows work you report. `agent` is an agent id from the repository (`diagnosis-analyst`) or a town id (`ana`). `job` is your own id for the run, and joins its events together. Unknown agents or types are ignored and return `false`. All text is shown as plain text.
+Call `window.town.sim.applyEvent(event)` for each thing that happens. The first event ends the made-up jobs; from then on the town only shows work you report. `agent` is an agent id from the repository (`company-advisor`) or a town id (`ana`). `job` is your own id for the run, and joins its events together. Unknown agents or types are ignored and return `false`. All text is shown as plain text.
 
 | type | fields | what the town does |
 |---|---|---|
@@ -42,9 +42,9 @@ Call `window.town.sim.applyEvent(event)` for each thing that happens. The first 
 | `done` | `agent`, `job`, `result?` | the agent finishes this step |
 | `idle` | `agent` | the agent stops and plays |
 
-    town.sim.applyEvent({ type: 'call', from: 'planner', agent: 'diagnosis-analyst', job: 'run-41', title: 'Money check-up', label: 'Read the sales file' });
-    town.sim.applyEvent({ type: 'progress', agent: 'diagnosis-analyst', job: 'run-41', progress: 0.4 });
-    town.sim.applyEvent({ type: 'done', agent: 'diagnosis-analyst', job: 'run-41' });
+    town.sim.applyEvent({ type: 'call', from: 'planner', agent: 'ana', job: 'run-41', title: 'Money check-up', label: 'Read the sales file' });
+    town.sim.applyEvent({ type: 'progress', agent: 'ana', job: 'run-41', progress: 0.4 });
+    town.sim.applyEvent({ type: 'done', agent: 'ana', job: 'run-41' });
 
 More kinds of news. Ids of buildings are `finance`, `sales`, `support`, `legal`, `it`, `procurement`, `inventory`, `operations`, `reports`, `frontdesk`, `hr`, `marketing`, `invoice` (`townhall` and `skyport` have no Courier post). Each returns `false` if something is missing or unknown.
 

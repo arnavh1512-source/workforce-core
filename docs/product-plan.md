@@ -1,11 +1,25 @@
 # Product plan and decisions
 
-**What this is:** infrastructure for running teams of AI agents inside a company. The 3D town, files and dashboards are how people see and direct the agents.
+**What this is:** a company's own AI employees. A person asks in their own words; the agent of that department goes through the company's files and hands over the finished work.
 
-Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real AI model is connected yet.
+"Built" means tested with stand-ins unless it says real AI.
+
+## What comes next
+| | What | State |
+|---|---|---|
+| 1 | Ask any department anything, answered from the files | Built. Real AI: in the exam only |
+| 2 | The model that fits each request | Built. Not yet with real AI |
+| 3 | **Ambrose:** one place to ask about the whole company | Next |
+| 4 | Real AI on the company site, and the rest of the exam | Waits for the owner's yes to the cost |
+| 5 | **Connectors,** read only first: Google Drive and Sheets, then shop, adverts, payments, social media | Planned |
+| 6 | Reading scans and photos | Planned |
+| 7 | A conversation: asking back and going deeper | Planned |
+| 8 | A pilot with one friendly company | After [before-launch.md](before-launch.md) |
+
+Also decided and still to be built: made agents doing real work (19), late payments (22), the monthly savings summary (26), automations (28, 30), a key for open models (35).
 
 ## Decisions
-1. **Who makes the agents:** we do. Companies choose ready-made agents, switch them on per department and train them. Letting companies build their own comes later, so nothing we build now should rule it out.
+1. **Who makes the agents:** we do. (Changed by 37: there is nothing to choose or switch on; every department has its agent.) Letting companies build their own comes later, so nothing we build now should rule it out.
    - **Custom agents:** a company can ask the owner to build one for it. It is private to that company, follows the same permissions, log and undo as every other agent, and is tested before it is switched on. It is paid for as separate work.
 2. **Companies** are today's clients: a company id is the existing `project_id`. Each company's data is separate from every other's.
 3. **Departments:** HR, Finance, Sales, Customer Support, Legal/Compliance, IT, Procurement, Marketing, Invoices, Reports, Front Desk, Inventory, Operations. A user sees only their own. A company admin sees every department of their own company, and those views are logged. The database enforces this.
@@ -43,7 +57,7 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 22. **Late monthly payments** (2026-12-23): a friendly reminder on the due date, another after 4 days, and after 7 days the company's custom agents pause. Files, people and the rest of the workspace stay open. When it is paid, they go on by themselves. Nobody is paused if our own payment check is not working. The owner can give a company more time. A company's month starts on the day it joins, so everyone always pays a full month.
 23. **Refunds** (2026-12-23): a refund of an agent's setup fee pauses that agent at once.
 
-24. **Expertise** (2026-12-23): every department's agent works with the expertise of an entry-level or mid-level employee in that job, and has a senior level for the hard questions. The job decides the level. Senior is still advice, with no extra rights. Every company gets all three levels; they are never sold as separate plans. Only the expertise: no extra screens or features. Whether a level is reached is known only after a test with a real model.
+24. **Expertise** (2026-12-23; since 38 the request decides the level, with the model that fits): every department's agent works with the expertise of an entry-level or mid-level employee in that job, and has a senior level for the hard questions. The job decides the level. Senior is still advice, with no extra rights. Every company gets all three levels; they are never sold as separate plans. Only the expertise: no extra screens or features. Whether a level is reached is known only after a test with a real model.
 
 25. **What is sold** (2026-12-23, the owner's words): a multi-agent infrastructure, a business intelligence that helps the company to save money and time. Every agent's work should lead to one of the two: money saved or time saved. Savings are only stated when they come from the company's own numbers, with the calculation shown.
 
@@ -56,7 +70,7 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 30. **The Automation Agent** (2026-12-23): an n8n expert for heavy automations. A company describes what it needs and gets a quote; nothing is built before payment. The agent works for the owner, not for the client: it drafts, the owner reviews and publishes. n8n's licence allows building for clients for money, but not letting clients build or change workflows, also not through an AI agent. One separate n8n per company. The owner builds and sells the automations (confirmed 2026-12-23).
 
-31. **Infrastructure first** (2026-12-23): the owner's town is parked as it is. Next: finish the clean-up and Outcome, connect the four written departments' agents with each company's own AI key, then backups, then the other departments' agents.
+31. **Infrastructure first** (2026-12-23): done. All departments have an agent since 37; the owner's town stays parked as it is.
 
 32. **The company website's look** (2026-12-23): direction B, "Lobby": a dark list of departments on the left, calm pages beside it, with the town's colours, icons and faces. On a phone the list becomes a menu. The owner is called AK there.
 
@@ -65,47 +79,17 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 35. **A key for open-source models** (2026-12-24): a company may bring one instead of a Claude key. Claude stays the recommended choice. A department works with an open model only after our own tests passed with that model, and requests go only to hosts that do not store or train on the data.
 
-36. **The real AI test comes first** (2026-12-24): the four connected departments run on a real model with made-up data, and a person reads the runs, before any further department is built. This changes the earlier order "build everything first, then test".
+36. **The real AI test comes first** (2026-12-24): done for the department agents in the bench, with made-up companies ([first-runs.md](first-runs.md)).
 
-## Steps
-The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
+37. **AI employees** (2026-12-24, the owner's words): "a user comes to my portal, asks something from their files, sorts something out, gets some reports, gets some advices ... They don't have to rely on a person or any department and wait for them to get the answers." An agent knows its role and nothing about steps. The user gives the instruction. This is what the product is; where an older decision says otherwise, this one holds. ([ADR-0065](adr/0065-ai-employees.md); the old fixed jobs are gone, [ADR-0066](adr/0066-old-engines-removed.md).)
 
-| Step | What |
-|---|---|
-| 1.0 | Companies, users, departments, admins, change log with undo |
-| 1.1 | Files: open, add, move, duplicate |
-| 1.2 | The town behind the login, with the new buildings |
-| 1.3 | File Sorter and Guide |
-| 1B | Department dashboards and the Courier |
-| 1.4 | Each company's own API key. Needed before any real model is used |
-| 2 | Agent catalogue (ready-made agents, plus custom ones that only their own company sees, and a "request an agent" form), Connector, daily brief, Competitor Analyst, Marketing, entry-level roles, question inbox |
-| 3 | Training agent, learning log, Automation Builder, Advisor |
-| 4 | Feedback, owner dashboard, pricing |
-
-Phases 2 to 4 are built without a stop between them. Anything that needs an outside account, money, a real person's data or a decision not covered here is asked first.
+38. **The model that fits** (2026-12-24): each request runs on the model that is best for it. ([ADR-0067](adr/0067-the-model-that-fits.md))
 
 ## Ready to sell
-No company pays until every line is true and has been checked. The owner makes the final decision.
-
-| Area | The bar | On 2026-12-22 |
-|---|---|---|
-| **Real results** | Agents tested on a real model with real sample files. Accuracy and cost per finished job are written down | Not started: stand-ins only |
-| **Proof of value** | Before and after figures for each company: time per job, jobs done, mistakes found | Not built |
-| **Data separation** | A user or agent of one company can never reach another's data. Checked by someone who did not build it | In progress (step 1.0) |
-| **Security** | All high and medium findings fixed, then an outside security test | Fixes in progress; outside test not arranged |
-| **Sign-in** | Two-step sign-in, invites by email, and a stolen site login cannot open sessions | Not built (decision 11) |
-| **Limits** | Monthly AI cap per company that stops the work, not only a warning | Built, but only warns |
-| **Hosting** | Secure server, encrypted connections, monitoring that alerts the owner | Not built: runs on the owner's machine |
-| **Backups** | Daily encrypted backups, and a restore that has been practised | Not built |
-| **Recovery** | A crash loses no finished work and repeats no action | Built and tested with stand-ins |
-| **Undo and log** | Every agent change can be seen and undone | In progress (step 1.0) |
-| **Support** | A way to report problems, a stated reply time, and a status page | Not started |
-| **Legal** | Contract, privacy terms and consent wording checked by a lawyer | Not started |
+No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
 **Security audits.** The owner approved running the security tools from their starred repositories (2026-12-22), on our own code only.
 - After each step: one security review of that change, with Cloudflare's `security-audit-skill` (MIT).
 - When everything is built: its full audit. On today's code it estimates about 82 agent runs and 1.6 hours. It is repeated after the fixes.
 - `pentagi` attacks a running copy with real tools. It needs Docker and a paid model key, so it waits for a separate test server and the owner's go-ahead on cost.
-- None of these replaces the outside security test above.
-
-First comes a pilot with one friendly company, on real but low-risk work, before the first full-price customer.
+- None of these replaces an outside security test.

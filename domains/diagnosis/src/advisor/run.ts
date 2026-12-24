@@ -14,6 +14,7 @@ import type { GatewayEventSink, TaskServices } from "../../../../src/tools/types
 import { Answer, renderAnswer, renderLines, Review, URGENT_HERE } from "./answer.ts";
 import { alertsFor, BriefingDraft, fingerprint, isStale, keepAgreed, ruleProblems, type Audience, type Briefing, type Rule } from "./briefing.ts";
 import { ADVISOR } from "./roles.ts";
+import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
 import { readLibrary, type Upload } from "./tables.ts";
 import { advisorState, advisorTools, knowHow } from "./tools.ts";
 
@@ -35,10 +36,13 @@ export type AdvisorDeps = {
   audit: GatewayEventSink;
   spend: SpendStore;
   stopped?: () => Promise<boolean>;
+  /** One named model for every request, to compare models. Without it and with `fit`, the size of the request decides. */
   model?: ModelOverride;
+  /** Choose the model that fits the work (ADR-0067). */
+  fit?: boolean;
 };
 export type AdvisorOutcome =
-  | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[] }
+  | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[]; /** How hard the work was taken to be; "normal" where nobody looked. */ size: Size }
   | { status: "failed"; reason: string };
 
 export async function advisorDefinition(registry: ToolRegistry): Promise<AgentDefinition> {
@@ -107,7 +111,25 @@ function urgentBlock(b: Briefing | null, who: Audience, today: string, files: re
   return `${old}${alerts.length ? `\n## Urgent, whatever you asked\n${alerts.map((a) => `- ${a}`).join("\n")}\n` : ""}`;
 }
 
-export async function advise(d: AdvisorDeps, q: { request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string }): Promise<AdvisorOutcome> {
+type Question = { request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string };
+
+/**
+ * One request, on the model that fits it. A quick question that the small model
+ * does not get past the checks is done again on the usual one, and so is a hard
+ * one when the large model cannot be used: the person gets an answer, not a reason.
+ */
+export async function advise(d: AdvisorDeps, q: Question): Promise<AdvisorOutcome> {
+  if (d.model || !d.fit) return answerOn(d, q, "normal", d.model);
+  const { size, why } = await sizeOf(d, { request: q.request, role: q.role ?? ADVISOR.role, files: q.files.length });
+  const fits = MODEL_FOR[size];
+  if (!fits) return answerOn(d, q, size);
+  const first = await answerOn(d, q, size, { ...fits, justification: `the request was taken to be ${size}: ${why}` });
+  // Stopped, out of money or no file to read: another model would change nothing.
+  if (first.status === "failed" ? /spend_cap|honeytoken|no file could be read/.test(first.reason) || (await d.stopped?.()) : size === "hard" || !first.problems.length) return first;
+  return answerOn(d, q, "normal");
+}
+
+async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOverride): Promise<AdvisorOutcome> {
   const b = q.briefing ?? null, who = q.who ?? "owner", rules = b?.rules ?? [];
   const alerts = b ? alertsFor(b, who, q.today) : [];
   // Cash is the owner's and Finance's to see.
@@ -119,7 +141,7 @@ export async function advise(d: AdvisorDeps, q: { request: string; today: string
   const registry = new ToolRegistry();
   for (const t of advisorTools(state, lib, rules)) registry.register(t);
   const base = await advisorDefinition(registry);
-  const def = d.model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: d.model.maxCostUsd } } : base;
+  const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
   const stopped = d.stopped ?? (async () => false);
   const expertise = [...knowHow().values()].filter((p) => !base.playbooks?.includes(p.id)).map((p) => ({ id: p.id, title: `${p.department.replaceAll("_", " ")}: ${p.title}` }));
   const reviewed: string[] = [];
@@ -131,7 +153,7 @@ export async function advise(d: AdvisorDeps, q: { request: string; today: string
     );
     const run = await runAgent({
       definition: def, input: { request: q.request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], problems, previous }, provider: d.provider(def.id), session, stopped,
-      model: selectModel(def, d.model), ...(d.model?.effort ? { effort: d.model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
+      model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
     if (run.status !== "submitted") return { status: "failed", reason: `${run.status}${"detail" in run ? `: ${run.detail}` : ""}` };
@@ -144,7 +166,7 @@ export async function advise(d: AdvisorDeps, q: { request: string; today: string
     if (round === ROUNDS || !problems.length) {
       const counted = r.counted.length ? `\n\nHow these numbers are counted, the same in every answer:\n${r.counted.map((x) => `- ${x.name}: ${x.means}`).join("\n")}` : "";
       const doubt = problems.length ? "\nA person should check this answer before it is used: the reviewer still found something wrong in it.\n" : "";
-      return { status: answer.kind, text: r.text.replace(URGENT_HERE, () => `${doubt}${urgentBlock(b, who, q.today, q.files)}`) + counted, answer, problems, rounds: round, reviewed };
+      return { status: answer.kind, text: r.text.replace(URGENT_HERE, () => `${doubt}${urgentBlock(b, who, q.today, q.files)}`) + counted, answer, problems, rounds: round, reviewed, size };
     }
     previous = JSON.stringify(answer).slice(0, 40_000);
   }

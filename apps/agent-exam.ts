@@ -6,7 +6,7 @@ import type { Level } from "../evals/company/cases.ts";
 
 /**
  * The company advisor's exam: owners' own questions on whole sets of files (ADR-0063).
- *   pnpm agent:exam [--level entry|mid|senior] [--set saanjh|bigtwo|public] [--only id,id] [--model opus] [--at 4] [--dry-run] [--show]
+ *   pnpm agent:exam [--level entry|mid|senior] [--set saanjh|bigtwo|public] [--only id,id] [--model fit|opus|haiku] [--at 4] [--dry-run] [--show]
  * Real AI only with WF_AGENTS_REAL_AI=1 and a key, under the bench's session limit.
  */
 try {

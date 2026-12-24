@@ -43,6 +43,7 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
   planner: p(1, 5000, 0, 2000),
   worker: p(3, 5000, 3000, 1500),
   verifier: p(1, 8000, 0, 800),
+  "company-sizer": p(1, 1500, 0, 60),
   "company-reviewer": p(1, 9000, 0, 500),
   "company-briefing": p(7, 6000, 4000, 900),
   "company-advisor": p(7, 6000, 4000, 900),
