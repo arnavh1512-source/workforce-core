@@ -30,7 +30,7 @@ export const why = (): Record<string, string> => ({
   no_contact_key: `${ownerName()} has not finished setting up Sales. Tell ${ownerName()}, then ask again.`,
   no_customer_key: `The export holds customer ids, which are not set up to be stored. Remove that column, or ask ${ownerName()}.`,
   dates: "The dates or payment words in the export can be read two ways. Upload a standard orders export, then ask again.",
-  spend_cap: `The monthly AI spending cap is reached. Ask ${ownerName()} to raise it, then ask again.`,
+  spend_cap: `The monthly AI limit is reached. A waiting job runs when the limit is raised or a new month starts; a failed one must be asked again. See AI money.`,
   budget: "The job would have cost more than one job may. Use smaller files, then ask again.",
   provider: "The AI service refused or could not be reached. Ask your admin to test the AI key, then ask again.",
   key: "The AI key could not be opened. Your admin should enter it again, then ask again.",
@@ -80,7 +80,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
 
 const HISTORY = { accepted: "accepted it", changed: "changed it", not_right: "said it is not right", asked: "asked about it", saved: "saved a copy into the files", sent: "sent a copy", undo: "undid a step" } as const;
 
-export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): Safe {
+export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe): Safe {
   const answer = r.edited?.answer ?? r.answer;
   const next = r.edited?.nextStep ?? r.nextStep;
   const text = r.kind === "text" ? (r.edited?.text ?? r.sections.at(-1)?.text ?? "") : null;
@@ -90,7 +90,7 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe): 
   const original = (label: string, was: string, changed: boolean) => (changed ? html`<details><summary>${label}, as the agent wrote it</summary><pre>${masked(was)}</pre></details>` : "");
   return html`${notice ?? ""}${r.standIn ? html`<h2 class="warn">${STAND_IN}</h2>` : ""}
     <p class="row">${tag(r.department, r.departmentName)}<span class="state ${STATE_TAG[r.status]}">${STATUS[r.status]}</span></p>
-    <p class="quiet-line">${KIND[r.kind]} · made by ${r.agent} (${r.level}-level job), ${day(r.madeAt)}${r.decidedBy ? html` · ${STATUS[r.status]} by ${r.decidedBy}` : ""}. Advice: you decide.${r.adminsOnly ? " Company admins only." : ""}</p>
+    <p class="quiet-line">${KIND[r.kind]} · made by ${r.agent} (${r.level}-level job), ${day(r.madeAt)}${r.decidedBy ? html` · ${STATUS[r.status]} by ${r.decidedBy}` : ""}. Advice: you decide.${r.adminsOnly ? " Company admins only." : ""}</p>${money ?? ""}
     <ol class="route" aria-label="Where this result has been"><li>${face("worker")}<b>Worked</b>${when(r.madeAt)}</li><li>${face("dash")}<b>Carried here</b>${when(r.arrivedAt)}</li>
       <li class="now">${avatar(me.name)}<b>Your decision</b>${r.status === "new" ? "waiting" : STATUS[r.status].toLowerCase()}</li></ol>
     <div class="cols"><article class="sheet">
@@ -134,12 +134,12 @@ export function evidencePage(id: string, e: Evidence): Safe {
     <p><a href="/outcome/results/${id}">Back to the result</a></p>`;
 }
 
-export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe): Safe {
+export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe): Safe {
   const connected = Object.hasOwn(AGENT_DEPARTMENTS, department.slug) ? AGENT_DEPARTMENTS[department.slug as AgentDepartment] : null;
   return html`${notice ?? ""}<p>Say what you want done. It shows below as asked, working, being carried and arrived, and arrives in Outcome.</p>
     ${connected ? html`<p>${connected.does} <a href="/d/${department.slug}/agent">What it works from</a></p>`
       : html`<p class="warn">No agent is connected for ${department.name} yet. A request stays "Asked".</p>`}
-    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000"></textarea></label><button>Ask for work</button></form>
+    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000"></textarea></label><button>Ask for work</button></form>${connected ? (money ?? "") : ""}
     <h2>Asked for</h2>${askLines(me, asks)}
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}

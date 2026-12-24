@@ -35,7 +35,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
     html`<li${cls ? html` class="${cls}"` : ""}><a href="${href}"${current(rail.path, href)}>${inner}${extra}</a></li>`;
   const item = (href: string, ico: Safe, label: string, extra: Safe | "" = "") => link(href, html`${ico}<span class="label">${label}</span>`, extra);
   const mine = inTownOrder(me.departments);
-  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
+  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/ai-money", "AI money"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
   const open = account.some(([href]) => here(rail.path, href));
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
@@ -49,7 +49,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
   const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
@@ -213,6 +213,7 @@ const what = (): Record<string, string> => ({
   agent_permission_on: "Allowed filing without asking", agent_permission_off: "Withdrew filing without asking", question_limit: "Changed the daily limit of questions",
   agent_requested: "Asked for a new agent", agent_request_cancelled: "Dropped an agent request", agent_quote_accepted: "Accepted an agent quote", agent_quote_declined: "Declined an agent quote",
   ai_key_added: "Added the AI key", ai_key_replaced: "Replaced the AI key", ai_key_removed: "Removed the AI key", agent_setup: "Changed what an agent works from", agent_setup_undone: "Undid a change to what an agent works from",
+  ai_money_credit: "Entered the AI credit", ai_money_rate: "Entered the rupee rate", ai_money_limit: "Set the monthly AI limit", ai_money_undone: "Undid an AI money entry",
   lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",

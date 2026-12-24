@@ -11,6 +11,8 @@ import { fileRoutes } from "./file-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
+import { moneyRoutes } from "./money-routes.ts";
+import { afterLine, beforeLine } from "./money-pages.ts";
 import { guidePage } from "./guide-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
@@ -172,6 +174,14 @@ export class WorkspaceServer {
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
+    });
+    moneyRoutes({
+      store: this.store,
+      realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      bytes: (res, headers, data) => this.bytes(res, headers, data),
     });
     feedbackRoutes({
       store: this.store,
@@ -560,6 +570,9 @@ export class WorkspaceServer {
     outcomeRoutes({
       files,
       store: this.store,
+      // What the work cost, or will about cost (ADR-0059).
+      before: async (session, department) => beforeLine(department, await this.store.moneyEstimate(session, department), this.o.realAi === true),
+      after: async (session, result) => afterLine(await this.store.moneyResult(session, result)),
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),

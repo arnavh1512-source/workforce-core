@@ -231,6 +231,22 @@ aside > * + * { margin-top: 1.5rem; }
 .key-face { font: 700 1.375rem/1.3 var(--display); font-variant-numeric: tabular-nums; }
 meter { width: 100%; height: 1rem; }
 
+/* ---- AI money ---- */
+.sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.25rem; align-items: start; margin-bottom: 1rem; }
+.sums > section { margin: 0; min-width: 0; }
+.sums .key-face { font-size: 1.75rem; }
+.sums small, .spend small { white-space: nowrap; }
+.sums form + form { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+meter.bar { display: block; width: 100%; height: .75rem; margin: 0 0 .375rem; }
+meter.bar::-webkit-meter-bar { background: var(--well); border: 0; border-radius: 999px; height: .75rem; }
+meter.bar::-webkit-meter-optimum-value { background: var(--d, var(--ink)); border-radius: 999px; }
+meter.bar::-moz-meter-bar { background: var(--d, var(--ink)); }
+.spend > li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) minmax(0, max-content); gap: .25rem 1rem; }
+.spend meter.bar { margin: 0; }
+.spend .amount { justify-self: end; }
+select.month { width: auto; }
+@media (max-width: 47.5rem) { .spend > li { grid-template-columns: minmax(0, 1fr) auto; } .spend meter.bar { grid-column: 1 / -1; grid-row: 2; } }
+
 /* ---- sign in ---- */
 .welcome { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 .welcome .view { display: flex; flex-direction: column; justify-content: flex-end; background: #cfe8f5; }
