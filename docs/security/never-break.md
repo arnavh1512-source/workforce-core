@@ -290,3 +290,19 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | A source, an allowed licence and, for numbers, a source mark are required; law and tax need an official source | `parsePlaybook` | same file: "the file format" |
 | A law or tax playbook past its review date is left out | `playbooksFor` | same file: "leaves a law or tax playbook past its date out" |
 | No verifier has a playbook | the definitions | same file: "no verifier has any" |
+
+## The clean-up after the basics check (0049_basics, ADR-0056)
+
+| Rule | Where | Test |
+|---|---|---|
+| A warning about an account is never hidden by age | `wf._ws_notice_live` | `test/db/workspace-basics.test.ts`: "a warning about the account stays until dismissed" |
+| A person sends at most 50 Courier requests a day, also two at once | `wf._ws_parcel_send` | same file: "takes 50 written requests a person a day" |
+| An agent proposal stays in the proposer's own departments, to work in and to read | `wf._wm_write` | same file: "keeps a proposal inside the proposer's own departments" |
+
+## The two lines of work, joined (ADR-0055, ADR-0056)
+
+| Rule | Where | Test |
+|---|---|---|
+| No page of the owner's console shows a word a closed company wrote or its agents made | `companySight` and each console page | `apps/test/db/closed-company-console.test.ts` |
+| No company page shows a person of one department anything of another's | the database's functions and the pages | `test/db/workspace-department-privacy.test.ts` |
+| A notice about an admins-only result is for admins only, also after 0049 is applied or rolled back | `wf.ws_my_notices` | `test/db/workspace-basics.test.ts` |

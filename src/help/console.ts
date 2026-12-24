@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { csrfField, html, table, untrusted, type Safe } from "../console/html.ts";
+import { html, table, untrusted, type Safe, postForm } from "../console/html.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { helpKeyPath } from "./attachment.ts";
 import { said } from "./agent.ts";
@@ -7,6 +7,7 @@ import {
   alertState, ALERTS, helpAttachment, helpBox, helpKnown, helpOutage, helpReply, helpState, helpTakeBack, helpThread, helpUnknown,
   severityName, summaryOf, sweepHelp, TEMPLATES, tried, type HelpBox, type HelpThread,
 } from "./owner.ts";
+import { UUID_PATTERN } from "../console/body.ts";
 
 /**
  * The owner's message box in the operator console (ADR-0053), registered as
@@ -19,14 +20,14 @@ const WHY: Record<string, [number, string]> = {
   WF233: [409, "Nothing would change."],
   WF234: [410, "The attachment has been deleted."],
 };
-const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+const UUID = `(${UUID_PATTERN})`;
 const field = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 
-const post = (c: PageContext, path: string, inner: Safe, inline = true) => html`<form class="${inline ? "inline" : ""}" method="post" action="${path}">${csrfField(c.csrf)}${inner}</form>`;
+const post = (c: PageContext, path: string, inner: Safe, inline = true) => postForm(c.csrf, path, inner, inline ? "inline" : "");
 
 function boxPage(c: PageContext, b: HelpBox, notice?: Safe, status = 200): void {
   const companies = new Map<string, string>(b.threads.map((t) => [t.company, t.companyName]));
-  c.page("Messages", html`${notice ?? ""}
+  c.page("Help messages", html`${notice ?? ""}
     <p>${b.urgent} urgent and ${b.waiting} waiting in all. Urgent first, then by company.</p>
     ${table(["", "Company", "Summary", "Tried", "Companies with it", "State"], b.threads.map((t) => [
       t.waiting && t.severity === "blocked" ? html`<strong class="warn">URGENT</strong>` : severityName(t.severity),
@@ -105,7 +106,11 @@ export function helpPages(pool: Pool, o: { keyFile?: string } = {}): DomainPages
   const thread = (id: string) => `/help/t/${id}`;
   return {
     domain: "help",
-    nav: [["/help", "Messages"]],
+    nav: [["/help", "Help messages"]],
+    needsMe: async () => {
+      const b = await helpBox(pool);
+      return [{ label: "Urgent help messages", count: b.urgent, href: "/help" }, { label: "System warnings about companies", count: b.alerts.filter((a) => !a.closed).length, href: "/help" }];
+    },
     routes: [
       { method: "GET", path: /^\/help$/, handler: async (c) => { await sweepHelp(pool, c.operator); await showBox(c); } },
       {
@@ -116,7 +121,7 @@ export function helpPages(pool: Pool, o: { keyFile?: string } = {}): DomainPages
             await showThread(c, c.params[0]!);
           } catch (err) {
             const why = refused(err);
-            c.page("Messages", html`<p class="warn">${why[1]}</p>`, why[0]);
+            c.page("Help messages", html`<p class="warn">${why[1]}</p>`, why[0]);
           }
         },
       },

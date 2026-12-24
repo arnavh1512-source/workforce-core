@@ -1,5 +1,8 @@
 import type { IncomingMessage } from "node:http";
 
+/** The one pattern for an id in an address or a form. */
+export const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
 /** A request body over its limit. The connection is answered 413 and the rest is not read. */
 export class TooLarge extends Error {
   constructor(limit: number) {

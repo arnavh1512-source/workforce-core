@@ -1,4 +1,4 @@
-/** The fixed lists (also checked by migration 0042). No department is a topic: it would tell the maker which one a person is in. */
+/** The fixed lists (migration 0042 also checks them, and still allows two names for agents that were never built). No department is a topic: it would tell the maker which one a person is in. */
 export const TOPICS = {
   home: "Home page",
   files: "Files",
@@ -6,12 +6,10 @@ export const TOPICS = {
   account: "Sign-in and my account",
   file_sorter: "File Sorter (agent)",
   guide: "Guide (agent)",
-  competitor_analyst: "Competitor Analyst (agent)",
-  marketing: "Marketing (agent)",
   other: "Something else",
 } as const;
 export type Topic = keyof typeof TOPICS;
-export const AGENT_TOPICS: ReadonlySet<string> = new Set(["file_sorter", "guide", "competitor_analyst", "marketing"]);
+export const AGENT_TOPICS: ReadonlySet<string> = new Set(["file_sorter", "guide"]);
 export const isTopic = (t: string): t is Topic => Object.hasOwn(TOPICS, t);
 
 export const KINDS = {

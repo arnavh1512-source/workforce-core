@@ -1,5 +1,5 @@
 // The Outcome hall and Dash, the carrier (ADR-0055). Finished work of every department ends in the glass
-// hall: Dash fetches it at the maker's house with a golden folder on a hand cart, rings the bell, and people
+// hall: Dash fetches it at the house where it was made with a golden folder on a hand cart, rings the bell, and people
 // come to collect. Only the company town has this; nothing here is real work until a live feed reports it.
 import * as THREE from 'three';
 import { Kit, toy, box, rbox, ball, cyl, cone, torus, puck, dome, flat } from './build.js';

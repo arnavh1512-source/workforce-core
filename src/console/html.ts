@@ -59,6 +59,7 @@ export function table(headers: string[], rows: unknown[][]): Safe {
 export const CSS = `
 body{font:14px/1.45 system-ui,sans-serif;margin:0;color:#111;background:#fafafa}
 nav{background:#222;padding:.5rem 1rem;display:flow-root}nav a{color:#eee;margin-right:1rem;text-decoration:none}nav form{display:inline;float:right}
+nav details{display:inline}nav summary{display:inline;color:#eee;cursor:pointer;margin-right:1rem}nav details[open]{display:block}nav details a{display:inline-block;padding:.25rem 0}
 main{max-width:72rem;margin:1rem auto;padding:0 1rem}
 table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem;background:#fff}th,td{border:1px solid #ddd;padding:.3rem .5rem;text-align:left;vertical-align:top}
 th{background:#f0f0f0}.untrusted{background:#fff4d6;border:1px dashed #c90;padding:0 .2rem;white-space:pre-wrap}
@@ -72,12 +73,22 @@ button{padding:.3rem .8rem;margin:.2rem}
 export type NavItem = readonly [href: string, label: string];
 
 /** The page shell. The nav is given by the console that renders it (core pages plus each domain's registered pages). */
-export function layout(title: string, body: Safe, opts: { csrf?: string; user?: string; refreshSeconds?: number; nav?: readonly NavItem[]; product?: string; top?: Safe; signOut?: string } = {}): string {
+export function layout(title: string, body: Safe, opts: { csrf?: string; user?: string; refreshSeconds?: number; nav?: readonly NavItem[]; more?: readonly NavItem[]; product?: string; top?: Safe; signOut?: string } = {}): string {
+  const link = ([href, label]: NavItem) => html`<a href="${href}">${label}</a>`;
+  const more = opts.more?.length ? html`<details><summary>More</summary>${opts.more.map(link)}</details>` : "";
   const nav = opts.user
-    ? html`<nav>${(opts.nav ?? []).map(([href, label]) => html`<a href="${href}">${label}</a>`)}<form method="post" action="/logout"><input type="hidden" name="_csrf" value="${opts.csrf ?? ""}"><button>${opts.signOut ?? "Log out"} ${opts.user}</button></form></nav>`
+    ? html`<nav>${(opts.nav ?? []).map(link)}${more}<form method="post" action="/logout"><input type="hidden" name="_csrf" value="${opts.csrf ?? ""}"><button>${opts.signOut ?? "Log out"} ${opts.user}</button></form></nav>`
     : html``;
   const refresh = opts.refreshSeconds ? html`<meta http-equiv="refresh" content="${opts.refreshSeconds}">` : "";
   return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">${refresh}<title>${title} · ${opts.product ?? "Workforce console"}</title><link rel="stylesheet" href="/static/console.css"></head><body>${nav}${opts.top ?? ""}<main><h1>${title}</h1>${body}</main></body></html>`.value;
+}
+
+/** The one way a time is shown: to the minute, in UTC. */
+export const when = (at: string | Date) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+/** The one form that changes state: always POST, always with the CSRF token. */
+export function postForm(csrf: string, action: string, inner: Safe, cls = ""): Safe {
+  return html`<form ${cls ? html`class="${cls}" ` : ""}method="post" action="${action}">${csrfField(csrf)}${inner}</form>`;
 }
 
 /** Every form that changes state carries the CSRF token. */

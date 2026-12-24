@@ -2,7 +2,7 @@
 
 A small 3D town that shows the AI workforce: agents play in the park, phone each other, carry a file to their building and work. It is a page of plain files: no build step.
 
-Everything that happens is **made up** until a live feed is connected, and the page says so. HR, Marketing, Invoices, Support, Legal/Compliance, IT, Procurement, Inventory and Operations are planned, and so is every newer character (Guide, File Sorter, Courier, Advisor, Trainer and the rest): no such agents exist in this repository yet. Approving is only ever done by a person pressing the button on the card. File names in the Files lists are examples; real files come with the login step.
+Everything that happens is **made up** until a live feed is connected, and the page says so. What is true of the characters: the Guide, File Sorter, Courier and Help (the **Get help** button) work on the company site. Dash and the Outcome hall work there too. The Finance, Sales, Reports (report writer only) and Front Desk agents are connected, not tried with a real model: the site runs them with a scripted stand-in until the owner switches real AI on. The manager, all-rounder and checker in the Town Hall and the other Reports agents are written, not connected yet: no app starts them. The rest are planned. Approving is only ever done by a person pressing the button on the card. File names in the Files lists are examples; real files come with the login step.
 
 ## What is in the town
 
@@ -12,7 +12,7 @@ Everything that happens is **made up** until a live feed is connected, and the p
 - Cards: approvals, the File Sorter's questions and at most one idea from the Advisor. Never more than three.
 - The chat sends "where is ..." and "how do I ..." to the Guide, who walks there with a dotted trail.
 
-**Get help** (bottom left) opens the company site's help page, where a person writes to the maker of the app (ADR-0053). Its address is in `index.html`.
+**Get help** (bottom left) opens the company site's help page, where a person writes to AK, who runs this app (ADR-0053). Its address is in `index.html`.
 
 ## Run it
 
@@ -24,7 +24,7 @@ Three.js comes from jsDelivr, the fonts from Google Fonts. Sound is off until th
 
 ## Files
 
-- `js/data.js`: the 52 characters (`def` is the id in `definitions/agents` or `domains/*/agents`), the buildings, the job templates and what people say.
+- `js/data.js`: the 52 characters (`def` is the id in `definitions/agents` or `domains/*/agents`; `CONNECTED` lists those the company site runs), the buildings, the job templates and what people say.
 - `js/sim.js`: the simulation: calls, jobs, travel, approvals. `js/play.js`: the games and the coffee corner. `js/roles.js`: the newer characters' rounds (sorting, parcels, guiding, lessons, the evening brief, ideas, the little machine). `js/nav.js`: finding a way on foot. `js/traffic.js`: cars. `js/sound.js`: the three soft sounds, made with WebAudio.
 - `js/ui.js`, `js/chat.js`, `js/main.js`: the panels, the town's own answers, the camera and the frame loop.
 - `js/world.js` and the files it imports: the 3D town. `js/people.js`: the characters.

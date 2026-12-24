@@ -7,7 +7,7 @@ import type { Passkeys } from "../passkeys/config.ts";
 import { OWNER_FRESH, OWNER_WORDS } from "../passkeys/fresh.ts";
 import { PASSKEY_SCRIPT, PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
 import { AttemptLimiter } from "../workspace/limits.ts";
-import { BadRequest, first, readForm } from "./body.ts";
+import { BadRequest, first, readForm, UUID_PATTERN } from "./body.ts";
 import { humanAct, humanRead } from "./db.ts";
 import { csrfField, html, layout, Safe, table } from "./html.ts";
 
@@ -44,7 +44,7 @@ type State = { handle: string | null; required: boolean; codesLeft: number; excl
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
 const SCRIPT = new Safe(PASSKEY_SCRIPT_TAG);
-const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+const UUID = `(${UUID_PATTERN})`;
 const RECENT: Record<string, string> = { owner_passkey_added: "A device was added", owner_passkey_removed: "A device was removed", owner_code_used: "A backup code was used to sign in", owner_codes_made: "New backup codes were made" };
 
 const button = (kind: "get" | "create", options: string, label: string, field = "response"): Safe =>

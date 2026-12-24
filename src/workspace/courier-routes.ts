@@ -14,6 +14,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF171: [409, "The sender withdrew this parcel. Nothing was changed."],
   WF172: [409, "500 parcels are already waiting for that department. Nothing was sent or changed."],
   WF173: [409, "Cannot undo: the copy or the parcel has changed since, the sender has sent it again, or this step has no undo. Nothing was changed."],
+  WF260: [429, "You have sent 50 requests in the last 24 hours. Send the rest later. Nothing was sent."],
 };
 
 export function courierRoutes(site: FileSite): void {

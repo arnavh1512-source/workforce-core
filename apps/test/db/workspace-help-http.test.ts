@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ClientRegistry } from "../../../domains/shopify-bi/src/clients.ts";
@@ -87,7 +88,9 @@ beforeAll(async () => {
   helpKeyFile = join(dir, "help.key");
   createKeyFile(helpKeyFile);
   const memberPool = await poolFor(logins.member, "wf_member");
-  site = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, helpKeyFile });
+  const masterKeyFile = resolve(mkdtempSync(resolve(tmpdir(), "wf-key-")), "master.key");
+  createKeyFile(masterKeyFile); // a department's page is its files
+  site = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, helpKeyFile, masterKeyFile });
   base = `http://127.0.0.1:${await site.listen(0)}`;
   const clients = new ClientRegistry();
   const host = await buildHost(consolePool, clients);
@@ -140,10 +143,10 @@ describe("the company's side", () => {
   it("has Get help on every page, says who it goes to, and shows the text before anything is sent", async () => {
     for (const path of ["/", "/account", "/feedback", "/d/sales", "/guide"]) expect((await sam.send(path)).text, path).toContain('href="/help');
     const page = await sam.send("/help?from=%2Ffiles%2F0b9c1d2e-1111-2222-3333-444455556666%3Fq%3Dsalary");
-    expect(page.text).toContain("This goes to the maker of the app.");
+    expect(page.text).toContain("This goes to AK, who runs this app.");
     expect(hidden(page.text).page).toBe("/files/:id");
     const preview = await sam.act("/help/preview", { text: "upload fails for ravi@example.com on 9876543210, password: Hunter2!", severity: "blocked", page: "/d/sales" });
-    expect(preview.text).toContain("This goes to the maker of the app.");
+    expect(preview.text).toContain("This goes to AK.");
     expect(preview.text).not.toMatch(/ravi@|9876543210|Hunter2/);
     expect(await rows("SELECT 1 FROM wf.ws_help_threads")).toEqual([]);
     // Text that was not the one shown is shown again, not sent.
@@ -210,13 +213,58 @@ describe("the company's side", () => {
     const id = idOf(sent.location);
     const page = await sam.send(`/help/t/${id}`);
     expect(page.text).toContain("Change it under My account");
-    expect(page.text).toContain("This did not help, tell the owner");
+    expect(page.text).toContain("This did not help, tell AK");
     expect(page.text).toContain("has not been sent your message");
     expect((await o.get("/help")).text).not.toContain("change my password");
     expect((await o.get(`/help/t/${id}`)).status).toBe(404);
     expect((await o.get("/owner/dashboard.json")).text).not.toContain(id);
     expect((await sam.act(`/help/t/${id}/forward`)).status).toBe(303);
     expect((await o.get("/help")).text).toContain(id);
+  });
+});
+
+describe("what a company calls the owner", () => {
+  it("is AK on every company page, never the old words; the console still says Owner to the owner", async () => {
+    const o = await operator();
+    const id = idOf((await write(boss, "made-up: the list will not load", "blocked")).sent.location);
+    await o.get(`/help/t/${id}`);
+    expect((await o.post(`/help/t/${id}/reply`, { text: "made-up reply" })).status).toBeLessThan(400);
+    expect((await o.post("/help/outage", { text: "made-up outage" })).status).toBeLessThan(400);
+    const user = (await rows("SELECT id FROM wf.ws_users WHERE company = 'acme' AND email = 'boss@acme.test'"))[0].id as string;
+    await api.owner("ws_owner_reset_link", "owner", "acme", user, "made-up reason", tokenHash(randomBytes(32).toString("base64url")));
+    await db.pool.query("SELECT wf.stop_set('acme', 'made-up stop', 'owner')");
+    try {
+      let all = "";
+      for (const path of ["/", "/account", "/help", `/help/t/${id}`, "/feedback", "/changes", "/stop", "/maker", "/maker/new", "/people", "/guide"]) {
+        const text = (await boss.send(path)).text;
+        expect(text, path).not.toMatch(/\bthe maker\b|app(&#39;|'|’)s owner|\boperator\b|the owner\b/i);
+        all += text;
+      }
+      const preview = (await boss.act("/help/preview", { text: "made-up words", severity: "question" })).text;
+      expect(preview).not.toMatch(/\bthe maker\b|app(&#39;|'|’)s owner|\boperator\b|the owner\b/i);
+      for (const said of ["AK stopped them", "From AK: made-up outage", "AK, who runs this app, made a password reset link", "This goes to AK, who runs this app.", "shared with AK, who runs this app."]) expect(all, said).toContain(said);
+    } finally {
+      await db.pool.query("SELECT wf.stop_lift('acme', 'owner', '', 'owner')");
+      await o.post("/help/outage", { text: "" });
+    }
+  });
+});
+
+describe("the owner's \"Needs me\" page", () => {
+  it("lists urgent help, agent requests and new feedback with counts and links, and the menu is short", async () => {
+    const o = await operator();
+    await db.pool.query(`UPDATE wf.ws_help_threads SET state = 'closed', closed_at = clock_timestamp(), closed_by = 'person' WHERE state = 'open'`);
+    await db.pool.query(`UPDATE wf.ws_help_alerts SET closed_at = clock_timestamp(), closed_by = 'owner' WHERE closed_at IS NULL`);
+    expect((await o.get("/")).text).not.toContain("Urgent help messages");
+    await write(sam, "made-up: nothing works at all", "blocked");
+    await sam.act("/feedback/send", { rating: "2", topic: "files", text: "made-up complaint" });
+    const page = (await o.get("/")).text;
+    expect(page).toMatch(/<a href="\/help">Urgent help messages: 1<\/a>/);
+    expect(page).toMatch(/<a href="\/owner">New feedback: 1<\/a>/);
+    const menu = /<nav>(.*?)<details><summary>More<\/summary>(.*?)<\/details>/s.exec(page)!;
+    const top = [...menu[1]!.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+    expect(top).toEqual(["Needs me", "Companies", "Help messages", "Agent requests", "Feedback", "Costs", "Stop agents"]);
+    expect(menu[2]).toContain('<a href="/runs">Runs</a>');
   });
 });
 

@@ -22,13 +22,13 @@ async function projects(pool: Pool): Promise<string[]> {
   return humanRead(pool, async (q) => (await q.query(`SELECT project_id FROM wf.sales_leads UNION SELECT project_id FROM wf.sales_deletions ORDER BY project_id`)).rows.map((r) => r.project_id));
 }
 const picker = (all: string[], current: string | null, path: (p: string) => string, test: ReadonlySet<string> = new Set()): Safe =>
-  all.length ? html`<p>Client: ${all.map((p) => html`${p === current ? html`<strong>${p}</strong>` : html`<a href="${path(p)}">${p}</a>`}${test.has(p) ? " (your test company)" : ""} `)}</p>` : html`<p class="empty">No leads yet.</p>`;
+  all.length ? html`<p>Company: ${all.map((p) => html`${p === current ? html`<strong>${p}</strong>` : html`<a href="${path(p)}">${p}</a>`}${test.has(p) ? " (your test company)" : ""} `)}</p>` : html`<p class="empty">No leads yet.</p>`;
 
 async function board(pool: Pool, c: PageContext): Promise<void> {
   const all = await projects(pool);
   const want = c.url.searchParams.get("client");
   const project = want && all.includes(want) ? want : (all[0] ?? null);
-  if (!project) return c.page("Sales", html`<p class="empty">No leads yet. Leads come from a directory search or your own CSV.</p>`);
+  if (!project) return c.page("Sales leads", html`<p class="empty">No leads yet. Leads come from a directory search or your own CSV.</p>`);
   const leads = await humanRead(pool, async (q) => (await q.query(
     `SELECT l.id, l.business_name, l.category, l.city, l.status, l.phone_last4,
             (SELECT (e.detail->'score'->>'score')::int FROM wf.sales_pipeline_events e WHERE e.lead_id = l.id AND e.kind = 'scored' ORDER BY e.id DESC LIMIT 1) AS score
@@ -37,13 +37,13 @@ async function board(pool: Pool, c: PageContext): Promise<void> {
   const links = html`<p><a href="/sales/digest/${project}">Weekly digest</a> · <a href="/sales/settings/${project}">Send settings</a> · <a href="/sales/retention/${project}">Retention</a></p>`;
   const pick = picker(all, project, (p) => `/sales?client=${p}`, sight.test);
   if (sight.closed.has(project)) {
-    return c.page("Sales pipeline", html`${pick}${links}<p>${NOT_SHOWN} Only how many leads stand where:</p>${table(["Stage", "Leads"], COLUMNS.map((x) => [x.replace("_", " "), leads.filter((l) => l.status === x).length]))}`);
+    return c.page("Sales leads", html`${pick}${links}<p>${NOT_SHOWN} Only how many leads stand where:</p>${table(["Stage", "Leads"], COLUMNS.map((x) => [x.replace("_", " "), leads.filter((l) => l.status === x).length]))}`);
   }
   const cols = COLUMNS.map((s) => {
     const xs = leads.filter((l) => l.status === s);
     return html`<td><strong>${s.replace("_", " ")}</strong> (${xs.length})<ul>${xs.slice(0, 50).map((l) => html`<li><a href="/sales/leads/${l.id}">${untrusted(l.business_name)}</a>${l.score === null ? "" : html` · ${l.score}`}</li>`)}</ul></td>`;
   });
-  c.page("Sales pipeline", html`${pick}
+  c.page("Sales leads", html`${pick}
     ${links}
     <table><tbody><tr>${cols}</tr></tbody></table>`);
 }
@@ -64,7 +64,7 @@ async function leadPage(pool: Pool, c: PageContext, id: string, notice?: Safe): 
   const score = events.filter((e) => e.kind === "scored").at(-1)?.detail.score as LeadScore | undefined;
   const closed = ["won", "lost", "do_not_contact"].includes(l.status);
   c.page(String(l.business_name), html`${notice ?? ""}
-    <p>Client <a href="/sales?client=${l.project_id}">${l.project_id}</a> · ${l.category} · ${l.city} · status <strong>${l.status}</strong>${l.domain ? html` · site ${l.domain}` : ""}${l.phone_last4 ? html` · phone ending ${l.phone_last4}` : ""} · source ${l.source}</p>
+    <p>Company <a href="/sales?client=${l.project_id}">${l.project_id}</a> · ${l.category} · ${l.city} · status <strong>${l.status}</strong>${l.domain ? html` · site ${l.domain}` : ""}${l.phone_last4 ? html` · phone ending ${l.phone_last4}` : ""} · source ${l.source}</p>
     <h2>Facts (from public pages; outside content)</h2>${table(["Kind", "Value", "Page", "Fetched"], facts.map((f) => [f.kind, untrusted(f.value), untrusted(f.source_url), new Date(f.fetched_at).toISOString()]))}
     <h2>Site audit</h2>${audit ? table(["Check", "Result", "Evidence"], audit.checks.map((x) => [CHECK_LABEL[x.id], x.result, x.evidence[0] ? html`${untrusted(x.evidence[0].quote)} <small>(${untrusted(x.evidence[0].url)})</small>` : x.note || "-"])) : html`<p class="empty">Not audited yet.</p>`}
     <h2>Score</h2>${score ? html`<p><strong>${score.score}</strong> (fit ${score.fit}, need ${score.need})${score.thin ? html` <span class="warn">thin: few checks known</span>` : ""}</p>${table(["Points", "Reason"], score.items.map((i) => [i.points, i.reason]))}${score.unknown.length ? html`<p>Unknown, not counted: ${score.unknown.join(", ")}</p>` : ""}` : html`<p class="empty">Not scored yet.</p>`}
@@ -95,11 +95,11 @@ async function digestPage(pool: Pool, c: PageContext, project: string): Promise<
     <p><a href="/sales/digest/${project}?week=${back.toISOString().slice(0, 10)}">Previous week</a> · <a href="/sales?client=${project}">Board</a></p>
     ${table(["What", "This week"], Object.entries(d.counts).map(([k, v]) => [k, v]))}
     <h2>Follow-ups due</h2>${table(["On", "Lead"], d.followUpsDue.map((f) => [f.on, html`<a href="/sales/leads/${f.leadId}">${untrusted(f.businessName)}</a>`]))}
-    <h2>Checks and limits recorded in observe mode</h2>${table(["Lead", "What", "Problems"], d.observed.map((o) => [html`<a href="/sales/leads/${o.leadId}">${untrusted(o.businessName)}</a>`, o.kind, untrusted(o.problems.join("; "))]))}
+    <h2>Checks and limits that only warned</h2>${table(["Lead", "What", "Problems"], d.observed.map((o) => [html`<a href="/sales/leads/${o.leadId}">${untrusted(o.businessName)}</a>`, o.kind, untrusted(o.problems.join("; "))]))}
     <p>Counts come from the pipeline's events; nothing is estimated. Nothing was sent by the system: "sentManually" counts what you recorded. Deleted leads no longer count.</p>`);
 }
 
-const WHY: Record<string, string> = { WF117: "This lead is on the do-not-contact list.", WF118: "Something required is missing.", WF120: "No such lead for this client." };
+const WHY: Record<string, string> = { WF117: "This lead is on the do-not-contact list.", WF118: "Something required is missing.", WF120: "No such lead for this company." };
 
 export function boardRoutes(pool: Pool): DomainRoute[] {
   const act = async (c: PageContext, id: string, sql: (q: import("pg").PoolClient, project: string, f: Map<string, string[]>) => Promise<unknown>, audit: string) => {

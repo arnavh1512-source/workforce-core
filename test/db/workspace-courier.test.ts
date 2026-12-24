@@ -100,7 +100,7 @@ describe("sending", () => {
     const first = await sendRequest(a, "one");
     await giveBack(b, first);
     await db.pool.query(
-      `INSERT INTO wf.ws_parcels (company, from_department, to_department, kind, title, note, sender) SELECT 'full', 'sales', 'finance', 'request', 'r' || i, '', $1 FROM generate_series(1, 500) i`, [a.id]);
+      `INSERT INTO wf.ws_parcels (company, from_department, to_department, kind, title, note, sender) SELECT 'full', 'sales', 'finance', 'request', 'r' || i, '', $1 FROM generate_series(1, 500) i`, [b.id]); // not a's: a person sends 50 requests a day at most
     expect(await code(sendRequest(a, "over"))).toBe("WF172");
     expect(await code(undo(b, await last(b, first)))).toBe("WF172");
     expect(await sendRequest(a, "elsewhere", "hr")).toBeTruthy();

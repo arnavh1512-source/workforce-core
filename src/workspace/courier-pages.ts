@@ -1,11 +1,11 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, table, type Safe } from "../console/html.ts";
 import { IMAGE_KINDS, size, when } from "./file-pages.ts";
 import type { FileInfo } from "./files.ts";
 import type { Activity, Courier, Dashboard, Department, Me, Parcel, ParcelRow, ParcelStep } from "./store.ts";
 
 /** Department dashboards and the Courier (ADR-0047). Titles, notes and reasons are people's text: always escaped. No scripts. */
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe) => html`<form method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe) => postForm(me.csrf, action, inner);
 const lines = (s: string) => html`<pre>${s}</pre>`;
 const STATUS: Record<string, string> = { new: "New", accepted: "Accepted", returned: "Returned", withdrawn: "Withdrawn" };
 
@@ -14,15 +14,17 @@ const DID: Record<string, string> = {
   parcel_sent: "sent", parcel_accepted: "accepted", parcel_returned: "returned", parcel_withdrawn: "withdrew", parcel_undo_accept: "took back the acceptance of", parcel_undo_return: "took back the return of",
 };
 
-/** The top of a department's page; the files follow it. */
-export function summary(d: Dashboard): Safe {
+/** For a department's page, under its files: what waits in the Courier, and the newest activity. */
+export function summary(d: Dashboard): { counts: Safe; activity: Safe } {
   const slug = d.department.slug;
   const rows = d.activity.map((a: Activity) => [
     when(a.at), a.by, DID[a.action] ?? a.action,
     html`<a href="${a.parcel ? `/parcels/${a.parcel}` : `/files/${a.file}`}">${a.title === null ? "a file now in the bin" : name(a.title)}</a>`,
   ]);
-  return html`<p>Files: ${d.files} · <a href="/d/${slug}/courier">Courier</a>: ${d.waiting} new waiting here, <a href="/d/${slug}/courier?box=sent">${d.sentWaiting} sent and waiting</a></p>
-    <h2>Newest activity</h2>${table(["When", "Who", "Did", "What"], rows)}<h2>Files</h2>`;
+  return {
+    counts: html`<p>Files: ${d.files} · <a href="/d/${slug}/courier">Courier</a>: ${d.waiting} new waiting here, <a href="/d/${slug}/courier?box=sent">${d.sentWaiting} sent and waiting</a></p>`,
+    activity: html`<h2>Newest activity</h2>${table(["When", "Who", "Did", "What"], rows)}`,
+  };
 }
 
 const tabs = (slug: string) => html`<p><a href="/d/${slug}/courier">Inbox</a> · <a href="/d/${slug}/courier?box=sent">Sent</a> · <a href="/d/${slug}/courier/send">Send</a> · <a href="/d/${slug}">Back to the department</a></p>`;

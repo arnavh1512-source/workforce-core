@@ -5,6 +5,7 @@ import { readAndMask } from "./read-file.ts";
 import { newDataKey, openBlob, readKeyRing, sealAiKey, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
 import { tokenHash, type Department } from "./store.ts";
+import { callFn } from "../console/db.ts";
 
 /**
  * Company files (ADR-0043): the only place content is encrypted and opened.
@@ -32,8 +33,7 @@ export class WorkspaceFiles {
   }
 
   private async call<T>(fn: string, ...args: unknown[]): Promise<T> {
-    const r = await this.pool.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
-    return r.rows[0]!.v as T;
+    return callFn<T>(this.pool, fn, args);
   }
 
   list = (session: string, department: string, query: string | null = null, before: string | null = null) => this.call<FilePage>("ws_file_list", tokenHash(session), department, query, before);

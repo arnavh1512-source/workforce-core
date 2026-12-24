@@ -600,7 +600,7 @@ describe("the company's sign-in rule", () => {
   it("the admin sees how many devices each person has, never their names", async () => {
     const page = await boss.browser.get("/people");
     expect(page.text).toContain("Devices: 1");
-    expect(/<table>[\s\S]*<\/table>/.exec(page.text)![0]).not.toContain("Phone");
+    expect(/<div class="person">[\s\S]*<\/details><\/div>/.exec(page.text)![0]).not.toContain("Phone");
     const changes = /<table>[\s\S]*<\/table>/.exec((await boss.browser.get("/changes")).text)![0];
     expect(changes).not.toContain("Phone");
     expect(changes).toContain("Added a passkey device");

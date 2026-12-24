@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { BadRequest, first, readForm } from "../console/body.ts";
+import { BadRequest, first, readForm, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
 import { checkAssertion, checkCreation, creationOptions, readAnswer, requestOptions, type Where } from "../passkeys/ceremony.ts";
 import { codeHash, makeCodes } from "../passkeys/codes.ts";
@@ -40,7 +40,7 @@ const ADDRESS_LIMIT = 20;
 const KEY_LIMIT = 5;
 /** Challenges asked for, per address; a success gives one back. A whole office can share an address. */
 const CHALLENGE_LIMIT = 100;
-const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+const UUID = `(${UUID_PATTERN})`;
 const NO = "That passkey was not accepted. Try another device, a backup code, or a password if your company allows it.";
 const address = (req: IncomingMessage) => req.socket.remoteAddress ?? "unknown";
 

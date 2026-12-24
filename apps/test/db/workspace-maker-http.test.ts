@@ -150,9 +150,12 @@ describe("from the request to a working agent, over HTTP", () => {
     const thin = await sam.send("/maker/propose", new URLSearchParams({ _csrf: await sam.csrf(), name: "Idea" }));
     expect(thin.status).toBe(303);
     const asked = (await sam.send(thin.location!)).text;
-    expect(asked.match(/<li>/g)!.length).toBeGreaterThanOrEqual(5);
-    expect(/The Agent Maker asks:<\/strong><\/p><ol>(.*?)<\/ol>/s.exec(asked)![1]!.match(/<li>/g)).toHaveLength(5);
+    // The person who proposed cannot answer, so is not asked.
+    expect(asked).toContain("Your admin will answer the questions");
+    expect(asked).not.toContain("The Agent Maker asks");
     expect(asked).not.toContain("ask for a quote");
+    const admins = (await boss.send(thin.location!)).text;
+    expect(/The Agent Maker asks:<\/strong><\/p><ol>(.*?)<\/ol>/s.exec(admins)![1]!.match(/<li>/g)).toHaveLength(5);
 
     const made = await boss.send("/maker/create", form(await boss.csrf()));
     expect(made.status).toBe(303);
@@ -181,6 +184,7 @@ describe("from the request to a working agent, over HTTP", () => {
     expect((await c.get("/maker")).text).toContain("waiting for a quote");
     const q = /\/maker\/quotes\/([0-9a-f-]{36})\/send/.exec(page)![1]!;
     expect((await c.post(`/maker/quotes/${q}/edit`, { request: id, setup: "6000", monthly: "1200", extras: "Email link = 1500.50", included: "One agent", notIncluded: "Outside work", delivery: "a week", validDays: "14" })).status).toBe(303);
+    expect((await c.get("/")).text).toContain('<a href="/maker">Agent requests to quote, build or approve: 1</a>');
     expect((await c.post(`/maker/quotes/${q}/send`, { request: id })).status).toBe(303);
     page = (await boss.send(`/maker/r/${id}`)).text;
     expect(page).toContain("Quote (version 1)");

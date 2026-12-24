@@ -215,13 +215,25 @@ describe("adding, listing, opening and downloading", () => {
     expect((await sam.browser.upload("sales", "big.txt", Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))).status).toBe(413);
     // Over the body limit too, told from the declared length alone.
     const status = await new Promise<number>((done, failed) => {
-      const req = request(`${base}/d/sales/files`, { method: "POST", headers: { cookie: `wfw_session=${sam.browser.jar.get("wfw_session")}`, "content-type": "multipart/form-data; boundary=x", "content-length": String(30 * 1024 * 1024) } }, (res) => done(res.statusCode!));
+      const req = request(`${base}/d/sales/files`, { method: "POST", headers: { cookie: `wfw_session=${sam.browser.jar.get("wfw_session")}`, "content-type": "multipart/form-data; boundary=x", "content-length": String(2 * 1024 * 1024 * 1024) } }, (res) => done(res.statusCode!));
       req.on("error", failed);
       req.write("--x\r\n");
     });
     expect(status).toBe(413);
     expect(await count("ws_blobs")).toBe(before);
     expect((await sam.browser.upload("sales", "just.txt", Buffer.alloc(20 * 1024 * 1024, 0x61))).status).toBe(303);
+  });
+
+  it("a department's page takes the same drop as Home, several files at once", async () => {
+    const page = (await sam.browser.get("/d/sales")).text;
+    expect(page).toContain('<form class="drop" method="post" action="/d/sales/files"');
+    expect(page).toContain('<input type="file" name="file" multiple required>');
+    const form = new FormData();
+    form.set("_csrf", await sam.browser.csrf());
+    for (const n of ["two-a.txt", "two-b.txt"]) form.append("file", new Blob([new Uint8Array(Buffer.from("x"))]), n);
+    const res = await fetch(`${base}/d/sales/files`, { method: "POST", body: form, headers: { cookie: `wfw_session=${sam.browser.jar.get("wfw_session")}` } });
+    expect(await res.text()).toContain("2 added, 0 refused.");
+    for (const n of ["two-a.txt", "two-b.txt"]) expect(await fileId(n)).toBeTruthy();
   });
 
   it("the search stays in the department", async () => {

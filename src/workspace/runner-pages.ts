@@ -1,4 +1,5 @@
 import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { ownerName } from "../console/owner-name.ts";
 import { DESK_EXAMPLE, SALES_EXAMPLE } from "./agent-info.ts";
 import type { AiKeyState, Me, RunnerSetup, WorkspaceStore } from "./store.ts";
 
@@ -13,7 +14,7 @@ const STATUS = { untested: "Not tested yet", working: "Working", not_working: "N
 export function aiKeyPage(me: Me, k: AiKeyState, real: boolean, notice?: Safe): Safe {
   const post = (to: string, label: string) => html`<form method="post" action="${to}">${csrfField(me.csrf)}<button>${label}</button></form>`;
   return html`${notice ?? ""}${realAiNote(real)}
-    <p>Your company's agents use your own Anthropic API key. It is stored encrypted and is never shown again, to you or to the app's owner. The owner sees only whether a key is set and whether it works.</p>
+    <p>Your company's agents use your own Anthropic API key. It is stored encrypted and is never shown again, to you or to ${ownerName()}. ${ownerName()} sees only whether a key is set and whether it works.</p>
     ${k.set
       ? html`<p>A key ending in <code>${k.last4}</code> was set on ${day(k.setAt!)}. ${k.testing ? "It is waiting to be tested by the agents' runner." : STATUS[k.status!]}${k.testedAt ? ` (${day(k.testedAt)})` : ""}.</p>
         ${post("/ai-key/test", "Test the key")}${real ? "" : html`<p><small>While real AI is off, a test only checks that the key can be opened. It stays "Not tested".</small></p>`}

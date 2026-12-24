@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile } from "../console/body.ts";
+import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile, UUID_PATTERN } from "../console/body.ts";
 import { csrfField, html, maskPhones, type Safe } from "../console/html.ts";
 import { feedbackRoutes } from "./feedback-routes.ts";
 import { helpRoutes } from "./help-routes.ts";
@@ -21,6 +21,7 @@ import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
 import { ACCOUNT_EVERYWHERE, AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The company users' site (ADR-0042): its own process, port and cookie, on a
@@ -91,7 +92,7 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
   WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
   WF192: [409, "Already stopped", "Your company's agents are already stopped."],
-  WF193: [403, "Not allowed", "The app's owner stopped the agents. Only the owner can start them again."],
+  get WF193(): [number, string, string] { return [403, "Not allowed", `${ownerName()} stopped the agents. Only ${ownerName()} can start them again.`]; },
   WF194: [400, "Say why", "Say why, in 1 to 500 characters. Nothing was changed."],
   WF197: [409, "Cannot undo", "Something was done with these files since they were handed over. Nothing was changed."],
 };
@@ -466,7 +467,7 @@ export class WorkspaceServer {
         return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem, lost));
       }
       const hash = await this.gate.run(() => this.o.passwords.hash(password));
-      const remove = (f.get("remove") ?? []).filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id));
+      const remove = (f.get("remove") ?? []).filter((id) => new RegExp(`^${UUID_PATTERN}$`).test(id));
       if (remove.length) await this.store.inviteAcceptRemoving(c.params[0]!, hash, remove);
       else await this.store.inviteAccept(c.params[0]!, hash);
       this.redirect(c.res, "/login?set=1", { "Set-Cookie": this.cookie("wfw_form", "", 0) });
@@ -572,10 +573,6 @@ export class WorkspaceServer {
       await this.store.dismissNotice(c.session, Number(c.params[0]));
       this.redirect(c.res, "/");
     });
-    on("GET", /^\/d\/([a-z][a-z0-9_]{1,30})$/, async (c) => {
-      const d = await this.store.department(c.session, c.params[0]!);
-      await this.show(c, d.name, view.departmentPage(d));
-    });
     on("GET", /^\/account$/, async (c) => {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
       await this.show(c, "My account", view.accountPage(c.me, done));
@@ -613,7 +610,7 @@ export class WorkspaceServer {
       await this.store.inviteUser(c.session, email, first(c.form, "name") ?? "", c.form.get("department") ?? [], first(c.form, "admin") === "yes", invite);
       await people(c, view.linkNotice(`${this.base}/invite/${invite}`, "invite", email.trim().toLowerCase()));
     });
-    const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+    const UUID = `(${UUID_PATTERN})`;
     const person = (what: string, act: (c: SignedCtx, id: string) => Promise<unknown>) =>
       on("POST", new RegExp(`^\\/people\\/${UUID}\\/${what}$`), async (c) => {
         await act(c, c.params[0]!);

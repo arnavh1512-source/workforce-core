@@ -2,7 +2,7 @@
 // Nothing here is real work: until a live feed calls applyEvent(), all jobs are made up.
 import * as THREE from 'three';
 import { createPerson } from './people.js';
-import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, STARS, fill } from './data.js';
+import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, STARS, fill, CONNECTED } from './data.js';
 import { HOMES, WORKSHOP } from './layout.js';
 import { createNav } from './nav.js';
 import { createTraffic } from './traffic.js';
@@ -307,7 +307,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     const show = j || bookedIn(a) || jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id)) || null;
     if (show) { const k = show.steps.findIndex((s) => s.agent === id); if (byId[show.from]) link(byId[show.from], 'asked for this'); show.steps.forEach((s, i) => { if (s.agent) link(byId[s.agent], i < k ? 'works before' : 'works after'); }); }
     if (rel.length < 2) { const l = TEMPLATES.find((t) => t.steps.some((s) => s.agent === id)); if (l) { const k = l.steps.findIndex((s) => s.agent === id); if (l.steps[k - 1]) link(byId[l.steps[k - 1].agent], 'usually hands work over'); if (l.steps[k + 1]) link(byId[l.steps[k + 1].agent], 'usually works next'); } if (a.def.role === 'worker') link(byId.maya, 'manager'); }
-    return { id, name, title: a.def.title, does: a.def.does, home: a.def.home, planned: !!(a.def.planned || DOMAINS[a.def.home].planned), status: st, now, why, next, progress: a.step && a.desk ? a.step.progress : null, connected: rel.slice(0, 6), inbox: a.inbox.map((q) => q.job.title), log: a.log.slice(-6).reverse(),
+    return { id, name, title: a.def.title, does: a.def.does, home: a.def.home, planned: !!(a.def.planned || DOMAINS[a.def.home].planned), written: a.def.real, onSite: CONNECTED.has(a.def.real), status: st, now, why, next, progress: a.step && a.desk ? a.step.progress : null, connected: rel.slice(0, 6), inbox: a.inbox.map((q) => q.job.title), log: a.log.slice(-6).reverse(),
       job: show && { id: show.id, title: show.title, status: show.status, demo: show.demo, steps: show.steps.map((s) => ({ label: s.label, state: s.state, agent: s.agent, name: s.agent ? byId[s.agent].def.name : 'You' })) } };
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -319,7 +319,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     round: ['Something is finished and belongs in the Outcome hall.', 'Back beside the hall.'], collect: ['Finished work has arrived.', 'Back to the park.'],
     trainer: ['A short lesson keeps everyone sharp.', 'Back to the park until the next lesson.'], pupil: ['Tam is teaching something useful.', 'Back to the park, a bit wiser.'],
     advisor: ['There is one idea worth your time, if you want it.', 'Put it on a card. You can dismiss it.'], atStall: ['Ideas come to those who watch the whole town.', 'Offer one idea, when there is room for it.'],
-    atEntrance: ['New visitors come in this way.', 'Walk you to whatever you ask about.'], feedback: ['What you think should reach the maker of this app.', 'Carry the box to the next person.'],
+    atEntrance: ['New visitors come in this way.', 'Walk you to whatever you ask about.'], feedback: ['What you think should reach AK, who runs this app.', 'Carry the box to the next person.'],
     lookout: ['Campaign ideas start with what others are doing.', 'Note what was seen, and where.'], tinker: ['A machine is only useful if it can be undone.', 'Preview, dry run, your OK, then undo ready.'],
     evebrief: ['It is evening: time to say what got done.', 'Plan tomorrow.'],
   };

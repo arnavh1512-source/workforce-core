@@ -1,4 +1,5 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, table, when, type Safe } from "../console/html.ts";
+import { uploadForm } from "./agent-pages.ts";
 import type { FileChange, FileInfo, FilePage, FileState } from "./files.ts";
 import type { Me } from "./store.ts";
 
@@ -8,26 +9,26 @@ export const TEXT_KINDS: ReadonlySet<string> = new Set(["txt", "csv", "md"]);
 export const IMAGE_KINDS: ReadonlySet<string> = new Set(["png", "jpg"]);
 
 export const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-export const when = (at: string) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+export { when };
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe) => html`<form class="inline" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe) => postForm(me.csrf, action, inner, "inline");
 const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
 const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back to ${label}</a></p>`;
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
 
-export function departmentFilesPage(me: Me, page: FilePage, query: string, top?: Safe): Safe {
+/** Files first; `below` is what waits, the activity and the permissions. */
+export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe): Safe {
   const slug = page.department.slug;
   const rows = page.files.map((f) => [
     html`<a href="/files/${f.id}">${name(f.name)}</a>`, f.kind, size(f.size), f.addedBy, when(f.addedAt), html`<a href="/files/${f.id}/download">Download</a>`,
   ]);
   const last = page.files.at(-1);
-  return html`${top ?? ""}<p>Original files are kept encrypted.</p>
+  return html`${links ?? ""}<h2>Files</h2>${uploadForm(me, `/d/${slug}/files`, `Add to ${page.department.name}`)}
     <form method="get" action="/d/${slug}"><label>Name contains <input type="text" name="q" value="${query}" maxlength="200"></label><button>Search this department</button></form>
     ${table(["Name", "Kind", "Size", "Added by", "When", ""], rows)}
     ${page.more && last ? html`<p><a href="/d/${slug}?${new URLSearchParams({ ...(query ? { q: query } : {}), before: last.id }).toString()}">Older files</a></p>` : ""}
-    <h2>Add a file</h2><form method="post" action="/d/${slug}/files" enctype="multipart/form-data">${csrfField(me.csrf)}
-      <label>File (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB at most) <input type="file" name="file" required></label><button>Add</button></form>
-    <p><a href="/d/${slug}/bin">Bin</a> · <a href="/">Back to your departments</a></p>`;
+    <p>Original files are kept encrypted. <a href="/d/${slug}/bin">Bin</a></p>
+    ${below ?? ""}<p><a href="/">Back to your departments</a></p>`;
 }
 
 export function binPage(me: Me, page: FilePage): Safe {

@@ -1,14 +1,15 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { html, postForm, table, type Safe } from "../console/html.ts";
 import { rupees } from "../feedback/console.ts";
 import { ACTIONS, accessWords, HOW_OFTEN, MAX_TEXT, OUTSIDE, TYPES, understood, questions, complete, type Request } from "../maker/spec.ts";
 import type { AgentRequest, AgentRequestRow, MadeAgent, Me } from "./store.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /** "Our agents": asking the Agent Maker, the quote, the progress line and the agent's switches (ADR-0052). */
-const SHARED = "What you write here is shared with the maker of the app. Do not write names or private details: numbers and email addresses are hidden, names cannot be removed for certain.";
+const shared = () => `What you write here is shared with ${ownerName()}. Do not write names or private details: numbers and email addresses are hidden, names cannot be removed for certain.`;
 /** The company's departments: an admin's list is all of them. */
 type Departments = Me["departments"];
 const nameIn = (all: Departments) => (slug: string) => all.find((d) => d.slug === slug)?.name ?? slug;
-const post = (me: Me, path: string, inner: Safe) => html`<form method="post" action="/maker/${path}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, path: string, inner: Safe) => postForm(me.csrf, `/maker/${path}`, inner);
 const boxes = (name: string, legend: string, items: Array<[string, string]>, chosen: readonly string[]) =>
   html`<fieldset><legend>${legend}</legend>${items.map(([v, l]) => html`<label><input type="checkbox" name="${name}" value="${v}" ${chosen.includes(v) ? html`checked` : ""}> ${l}</label>`)}</fieldset>`;
 const select = (name: string, label: string, items: Record<string, string>, value = "") =>
@@ -19,7 +20,7 @@ export function requestForm(me: Me, departments: Departments, action: string, bu
   const s = r?.spec ?? {};
   const all = departments.map((d): [string, string] => [d.slug, d.name]);
   const may = Object.keys(ACTIONS).filter((k) => r?.rights[k as keyof typeof ACTIONS]);
-  return post(me, action, html`<p class="warn">${SHARED}</p>
+  return post(me, action, html`<p class="warn">${shared()}</p>
     <label>Name of the agent <input type="text" name="name" required maxlength="60" value="${s.name ?? ""}"></label>
     ${area("purpose", "What is it for?", s.purpose)}${select("type", "What kind of work is it?", TYPES, s.type)}
     ${area("trigger", "What starts it?", s.trigger)}${area("steps", "The steps it should follow", s.steps)}${area("never", "What it must never do", s.never)}
@@ -80,7 +81,9 @@ export function requestPage(me: Me, departments: Departments, r: AgentRequest, n
   const ask = questions(r);
   const summary = html`<h2>This is what I understood</h2><ul>${understood(r, nameIn(departments)).map((l) => html`<li><bdi>${l}</bdi></li>`)}</ul>`;
   return html`${notice ?? ""}<p><a href="/maker">Back to our agents</a> · <strong>${r.stage}</strong></p>
-    ${editing && ask.length ? html`<div class="note"><p><strong>The Agent Maker asks:</strong></p><ol>${ask.map((q) => html`<li>${q}</li>`)}</ol></div>` : ""}
+    ${editing && ask.length ? (me.isAdmin
+      ? html`<div class="note"><p><strong>The Agent Maker asks:</strong></p><ol>${ask.map((q) => html`<li>${q}</li>`)}</ol></div>`
+      : html`<p class="note">Your admin will answer the questions.</p>`) : ""}
     ${summary}
     ${editing && me.isAdmin
       ? html`${complete(r) && r.state === "draft" ? post(me, `r/${r.id}/confirm`, html`<button>Yes, that is right: ask for a quote</button>`) : ""}

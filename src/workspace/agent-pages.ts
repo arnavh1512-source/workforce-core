@@ -1,26 +1,32 @@
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, postForm, table, type Safe } from "../console/html.ts";
 import { size, when } from "./file-pages.ts";
 import { MAX_BATCH_FILES } from "./limits.ts";
 import type { AgentPanel, Inbox, InboxItem, Left, LeftPerson, Me, Question, Suggestion } from "./store.ts";
 
 /** The Inbox, suggestions, questions and a department's agents (ADR-0048). Names are people's text: always escaped. No scripts. */
 const name = (s: string) => html`<bdi>${s}</bdi>`;
-const post = (me: Me, action: string, inner: Safe, cls = "inline") => html`<form class="${cls}" method="post" action="${action}">${csrfField(me.csrf)}${inner}</form>`;
+const post = (me: Me, action: string, inner: Safe, cls = "inline") => postForm(me.csrf, action, inner, cls);
 const from = (path: string) => html`<input type="hidden" name="from" value="${path}">`;
 
+/** Whether the File Sorter can work now: stopped on purpose, or no program of it checked in. */
+export type Sorter = { stopped: boolean; running: boolean };
+const cannot = (s: Sorter): Safe | null =>
+  s.stopped ? html`It waits because agents are stopped. You can file it yourself` : s.running ? null : html`The File Sorter is not running; file it yourself`;
+
 /** Where a waiting file stands, in words. */
-function stands(i: InboxItem): Safe {
+function stands(i: InboxItem, sorter: Sorter): Safe {
   if (i.state === "removed") return html`Removed`;
   if (i.suggestion) return html`<a href="/suggestions">A suggestion is waiting</a>`;
   if (i.question) return html`<a href="/questions">The File Sorter has a question</a>`;
-  if (i.job === "queued" || i.job === "running") return html`The File Sorter has not finished yet`;
+  if (i.job === "queued" || i.job === "running") return cannot(sorter) ?? html`The File Sorter has not finished yet`;
   if (i.job === "failed") return html`The File Sorter could not sort it: file it yourself`;
   return html`Waiting for you to file it`;
 }
 
-export const uploadForm = (me: Me, action: string): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
+/** The one way to add files, on Home, in a department and in an Inbox. */
+export const uploadForm = (me: Me, action: string, button = "Give it to the File Sorter"): Safe => html`<form class="drop" method="post" action="${action}" enctype="multipart/form-data">${csrfField(me.csrf)}
   <label>Drop files here, or choose them (pdf, docx, xlsx, csv, txt, md, png or jpg; 20 MB each at most; up to ${MAX_BATCH_FILES} at once) <input type="file" name="file" multiple required></label>
-  <button>Give it to the File Sorter</button></form>`;
+  <button>${button}</button></form>`;
 
 export function leftListPage(people: LeftPerson[]): Safe {
   const rows = people.map((p) => [html`${name(p.name)}<br>${p.email}`, p.status, p.count, html`<a href="/left/${p.id}">Look</a>`]);
@@ -43,16 +49,16 @@ export function leftPage(me: Me, l: Left, others: Array<{ id: string; name: stri
 export type Added = { name: string; /** null: it was added. */ refused: string | null };
 
 /** What happened to each of several files. */
-export function addedPage(results: Added[], unlisted: number, back: string): Safe {
+export function addedPage(results: Added[], unlisted: number, back: string, label = "Your files that are not filed yet"): Safe {
   const added = results.filter((r) => !r.refused).length;
   return html`<p><strong>${added} added, ${results.length - added + unlisted} refused.</strong></p>
     ${table(["Name", "Result"], results.map((r) => [name(r.name.slice(0, 200)), r.refused ? html`<span class="warn">Refused: ${r.refused}</span>` : html`Added`]))}
-    ${unlisted ? html`<p>And ${unlisted} more, not added.</p>` : ""}<p><a href="${back}">Your files that are not filed yet</a></p>`;
+    ${unlisted ? html`<p>And ${unlisted} more, not added.</p>` : ""}<p><a href="${back}">${label}</a></p>`;
 }
 
-export function inboxPage(me: Me, inbox: Inbox): Safe {
+export function inboxPage(me: Me, inbox: Inbox, sorter: Sorter): Safe {
   const d = inbox.department;
-  const rows = inbox.items.map((i) => [html`<a href="/inbox/${i.id}">${name(i.name)}</a>`, size(i.size), i.chosen ? i.departmentName : "Dropped on Home", when(i.addedAt), stands(i)]);
+  const rows = inbox.items.map((i) => [html`<a href="/inbox/${i.id}">${name(i.name)}</a>`, size(i.size), i.chosen ? i.departmentName : "Dropped on Home", when(i.addedAt), stands(i, sorter)]);
   return html`${uploadForm(me, d ? `/d/${d.slug}/inbox` : "/drop")}
     <p>A file here is yours alone until it is filed. Other people and departments do not see it.</p>
     <p>The File Sorter suggests where each file belongs. Nothing is moved until you accept, unless an admin has allowed filing without asking.</p>
@@ -60,8 +66,8 @@ export function inboxPage(me: Me, inbox: Inbox): Safe {
     <p><a href="/suggestions">Suggestions</a> · <a href="/questions">Questions</a>${d ? html` · <a href="/d/${d.slug}">Back to ${d.name}</a>` : ""}</p>`;
 }
 
-export function itemPage(me: Me, i: InboxItem, preview: Safe | null): Safe {
-  const head = html`<h2>${name(i.name)}</h2><p>${i.kind}, ${size(i.size)}, added ${when(i.addedAt)}.</p><p>${stands(i)}.</p>`;
+export function itemPage(me: Me, i: InboxItem, preview: Safe | null, sorter: Sorter): Safe {
+  const head = html`<h2>${name(i.name)}</h2><p>${i.kind}, ${size(i.size)}, added ${when(i.addedAt)}.</p><p>${stands(i, sorter)}.</p>`;
   if (i.state === "placed") return html`${head}<p><a href="/files/${i.file}">The filed copy</a></p>`;
   if (i.state === "removed") return html`${head}${post(me, `/inbox/${i.id}/restore`, html`<button>Put it back in the Inbox</button>`)}<p><a href="/drop">Your Inbox</a></p>`;
   return html`${head}${i.unreadable ? html`<p class="warn">The File Sorter could not read this file. Scanned pages and pictures are not read yet.</p>` : ""}
@@ -100,17 +106,18 @@ export function questionsPage(me: Me, q: { held: number; questions: Question[] }
     <p>Never type a password, key or full account or card number anywhere to answer an agent.</p>`;
 }
 
-/** The agents part of a department's page. */
-export function panel(me: Me, p: AgentPanel, list: Suggestion[]): Safe {
+/** The agents' parts of a department's page: what waits, and (folded) the standing permissions. */
+export function panel(me: Me, p: AgentPanel, list: Suggestion[], sorter: Sorter): { waiting: Safe; permissions: Safe } {
   const slug = p.department.slug;
   const waiting = list.filter((s) => s.state === "waiting");
   const admin = !me.isAdmin
     ? ""
     : html`${post(me, `/d/${slug}/agents/filing`, html`<input type="hidden" name="on" value="${p.filing ? "no" : "yes"}"><button>${p.filing ? "Withdraw: ask every time" : "Allow filing without asking"}</button>`)}
       ${post(me, `/d/${slug}/agents/question-limit`, html`<label>Questions a day <input type="number" name="limit" value="${p.questionLimit}" min="0" max="100" required></label><button>Save</button>`)}`;
-  return html`<section class="agents"><h2>Agents</h2>
-    <p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${p.working ? `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}` : "The File Sorter is not looking at any file right now"}.</p>
-    <h3>Suggestions waiting</h3>${suggestionCards(me, waiting, `/d/${slug}`)}
-    <h3>Standing permissions</h3>
-    <p>File Sorter may file into ${p.department.name} without asking when it is sure and nothing is missing: <strong>${p.filing ? "Yes" : "No"}</strong>. It never sends to another department or deletes without asking.</p>${admin}</section>`;
+  return {
+    waiting: html`<p><a href="/d/${slug}/inbox">Inbox of ${p.department.name}</a> · ${!p.working ? "No agent is working right now" : cannot(sorter) ? html`${p.working} file${p.working === 1 ? "" : "s"} waiting. ${cannot(sorter)}` : `File Sorter is looking at ${p.working} file${p.working === 1 ? "" : "s"}`}.</p>
+      <h3>Suggestions waiting</h3>${suggestionCards(me, waiting, `/d/${slug}`)}`,
+    permissions: html`<details class="permissions"><summary>Standing permissions</summary>
+      <p>File Sorter may file into ${p.department.name} without asking when it is sure and nothing is missing: <strong>${p.filing ? "Yes" : "No"}</strong>. It never sends to another department or deletes without asking.</p>${admin}</details>`,
+  };
 }

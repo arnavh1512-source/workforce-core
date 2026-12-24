@@ -106,8 +106,8 @@ describe("the workspace demo", () => {
     expect((await admin("/drop")).text).toContain("bill from printer.txt");
     expect((await sara("/drop")).text).not.toContain("bill from printer.txt");
 
-    const operator = new ConsoleClient(/Operator console: +(http:\S+)/.exec(text)![1]!);
-    expect(await operator.login("operator", /username operator +password (\S+)/.exec(text)![1]!)).toBe(303);
+    const operator = new ConsoleClient(/Owner's console: +(http:\S+)/.exec(text)![1]!);
+    expect(await operator.login("owner", /username owner +password (\S+)/.exec(text)![1]!)).toBe(303);
     expect((await operator.get("/companies")).text).toContain("Demo Company");
     const data = JSON.parse((await operator.get("/owner/dashboard.json")).text);
     expect([data.feedback.length, data.training.queued, data.payments.totals.netPaise, data.payments.unmatched.length]).toEqual([6, 1, 1_500_000, 1]);

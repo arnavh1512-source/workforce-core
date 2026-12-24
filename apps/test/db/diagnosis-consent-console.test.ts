@@ -164,7 +164,7 @@ describe("Diagnosis consent and deletion in the console", () => {
     expect(mixed).toContain("fresh");
     // A record that was never this client's is still called that, not "deleted".
     const ghost = (await c.get(`/diagnosis/evidence/con-d/${other}?key=ghost`)).text;
-    expect(ghost).toContain("not among this client");
+    expect(ghost).toContain("not among this company");
     expect(ghost).not.toContain("deleted under");
   });
 
@@ -172,7 +172,7 @@ describe("Diagnosis consent and deletion in the console", () => {
     const c = await login();
     const make = async (consent: string[]) => (await one(`INSERT INTO wf.diag_reports (project_id, run_id, kind, version, content, trust) SELECT 'con-a', gen_random_uuid(), 'one_off', COALESCE(max(version), 0) + 1, $1, 'untrusted' FROM wf.diag_reports WHERE project_id = 'con-a' RETURNING id`, [JSON.stringify({ intake: { consent } })])).id;
     const p = (await c.get(`/diagnosis/reports/${await make(["no consent is recorded for this client"])}`)).text;
-    expect(p).toContain("This run was not covered by the client's consent");
+    expect(p).toContain("This run was not covered by the company's consent");
     expect(p).toContain("no consent is recorded for this client");
     expect((await c.get(`/diagnosis/reports/${await make([])}`)).text).not.toContain("was not covered");
   });
@@ -189,8 +189,8 @@ describe("Diagnosis consent and deletion in the console", () => {
     expect((await c.post(`/diagnosis/confirm/${mine.token}`, { client: "con-e" })).status).toBe(410);
     expect((await c.post(`/diagnosis/confirm/${theirs.token}`, { client: "con-a" })).status).toBe(303);
     const page = (await c.get(at)).text;
-    expect(page).toContain("Nothing is stored for this client");
-    expect(page).toContain("whole client");
+    expect(page).toContain("Nothing is stored for this company");
+    expect(page).toContain("whole company");
     expect((await c.get("/diagnosis/deletion/con-a")).text).not.toContain("asked"); // another client's log is never shown
     expect(await audited("diagnosis_delete_erase", "con-e")).toHaveLength(1);
     // Without a client list, an erased client's log and a client with only reports left can still be opened.

@@ -3,6 +3,7 @@ import { draftText, masked, toDocument, toText } from "./export/document.ts";
 import { pdfCan } from "./export/pdf.ts";
 import type { AskLine, Evidence, Me, OutcomeFilter, OutcomePage, Result, Schedule } from "./store.ts";
 import { AGENT_DEPARTMENTS, type AgentDepartment } from "./runner-pages.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The Outcome pages (ADR-0055). Everything from a result is people's or an
@@ -14,26 +15,26 @@ const KIND = { report: "Report", list: "List", text: "Text" } as const;
 const STATUS = { new: "New", accepted: "Accepted", not_right: "Not right" } as const;
 const STATE: Record<AskLine["state"], string> = { asked: "Asked", working: "Working", being_carried: "Being carried", arrived: "Arrived", sent_back: "Sent back: incomplete", cancelled: "Cancelled", failed: "Failed", nothing_new: "Done: nothing new to make" };
 /** Why a request waits or failed, and what to do (ADR-0057). */
-export const WHY: Record<string, string> = {
+export const why = (): Record<string, string> => ({
   no_key: "Your admin must add an AI key.",
   no_answerer: "No agent answers questions about a result yet. Cancel it, or wait.",
   no_files: "Your admin must choose the files this agent works from.",
   no_info: "Your admin must fill in what this agent works from.",
   stopped: "Agents are stopped. It runs after they are started again.",
-  queued: "Waiting for its turn. The owner of the app runs the agents.",
+  queued: `Waiting for its turn. ${ownerName()} runs the agents.`,
   bad_file: "A chosen file could not be read. Choose another file, then ask again.",
   bad_info: "What the agent works from is not written as expected. Your admin can correct it, then ask again.",
   no_data: "There was nothing usable in the chosen files. Choose other files, then ask again.",
-  no_contact_key: "The owner of the app has not finished setting up Sales. Tell them, then ask again.",
-  no_customer_key: "The export holds customer ids, which are not set up to be stored. Remove that column, or ask the owner of the app.",
+  no_contact_key: `${ownerName()} has not finished setting up Sales. Tell ${ownerName()}, then ask again.`,
+  no_customer_key: `The export holds customer ids, which are not set up to be stored. Remove that column, or ask ${ownerName()}.`,
   dates: "The dates or payment words in the export can be read two ways. Upload a standard orders export, then ask again.",
-  spend_cap: "The monthly AI spending cap is reached. Ask the owner of the app to raise it, then ask again.",
+  spend_cap: `The monthly AI spending cap is reached. Ask ${ownerName()} to raise it, then ask again.`,
   budget: "The job would have cost more than one job may. Use smaller files, then ask again.",
   provider: "The AI service refused or could not be reached. Ask your admin to test the AI key, then ask again.",
   key: "The AI key could not be opened. Your admin should enter it again, then ask again.",
-  crashed: "The job stopped three times. Tell the owner of the app, then ask again.",
+  crashed: `The job stopped three times. Tell ${ownerName()}, then ask again.`,
   failed: "Something went wrong. Ask again; if it fails again, use Get help.",
-};
+});
 /** Said on every result that no real AI made (ADR-0057). */
 export const STAND_IN = "Test result made without real AI";
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -45,7 +46,7 @@ function askLines(me: Me, asks: AskLine[]): Safe {
   if (!asks.length) return html`<p class="empty">Nothing has been asked.</p>`;
   return table(["Asked", "Department", "What", "By", "Where it is", ""], asks.map((a) => [
     day(a.at), a.departmentName, html`${t(a.question)}${a.regular ? html` <small>(regular)</small>` : ""}`, a.by,
-    html`${a.result ? html`<a href="/outcome/results/${a.result}">${STATE[a.state]}</a>` : STATE[a.state]}${a.why && Object.hasOwn(WHY, a.why) ? html`<br><small>${WHY[a.why]}</small>` : ""}`,
+    html`${a.result ? html`<a href="/outcome/results/${a.result}">${STATE[a.state]}</a>` : STATE[a.state]}${a.why && Object.hasOwn(why(), a.why) ? html`<br><small>${why()[a.why]}</small>` : ""}`,
     a.state === "asked" && (me.isAdmin || a.by === me.name) ? post(me, `/outcome/asks/${a.id}/cancel`, html`<button>Cancel</button>`) : "",
   ]));
 }
@@ -54,7 +55,7 @@ export function outcomePage(me: Me, page: OutcomePage, f: OutcomeFilter): Safe {
   const option = (value: string, label: string, chosen: string | null | undefined) => html`<option value="${value}" ${value === (chosen ?? "") ? html`selected` : ""}>${label}</option>`;
   const last = page.results.at(-1);
   const keep = Object.entries(f).filter(([k, v]) => v && k !== "before") as Array<[string, string]>;
-  return html`${page.testCompany ? html`<p class="note">This is a test company of the maker of the app: the maker can see its work.</p>` : ""}
+  return html`${page.testCompany ? html`<p class="note">This is a test company of ${ownerName()}: ${ownerName()} can see its work.</p>` : ""}
     <p>Finished work of your departments arrives here, carried by Dash. Newest first.</p>
     ${page.departments.length ? html`<div class="cards">${page.departments.filter((d) => d.count).map((d) => html`<a href="/outcome?department=${d.slug}">${d.name}<br><small>${d.count} result${d.count === 1 ? "" : "s"}${d.new ? `, ${d.new} new` : ""}</small></a>`)}</div>` : html`<p class="empty">You are not in a department yet, so there is nothing to show. Ask a company admin to add you.</p>`}
     <form method="get" action="/outcome">

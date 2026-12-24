@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { createKeyFile } from "../../../src/workspace/file-crypto.ts";
+import { mkdtempSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ClientRegistry } from "../../../domains/shopify-bi/src/clients.ts";
@@ -73,7 +75,9 @@ beforeAll(async () => {
     return p;
   };
   const consolePool = await poolFor(logins.console, CONSOLE_ROLES);
-  site = new WorkspaceServer({ pool: await poolFor(logins.member, "wf_member"), passwords: { hash: hashPassword, verify: verifyPassword } });
+  const masterKeyFile = resolve(mkdtempSync(resolve(tmpdir(), "wf-key-")), "master.key");
+  createKeyFile(masterKeyFile); // a department's page is its files
+  site = new WorkspaceServer({ pool: await poolFor(logins.member, "wf_member"), passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile });
   base = `http://127.0.0.1:${await site.listen(0)}`;
   dir = await mkdtemp(join(tmpdir(), "wf-feedback-http-"));
   const clients = new ClientRegistry();
@@ -127,7 +131,7 @@ describe("giving feedback on the company site", () => {
       expect((await sam.send(path, { _csrf: await sam.csrf(), rating: "1", topic: "files", text: "x" }, { origin: "http://evil.example" })).status, path).toBe(403);
     }
     expect(await count("wf.ws_feedback")).toBe(0);
-    expect((await sam.send("/feedback")).text).toContain("shared with the maker of the app");
+    expect((await sam.send("/feedback")).text).toContain("shared with AK, who runs this app");
     expect((await sam.send("/feedback")).text).toContain("names cannot be removed for certain");
   });
 

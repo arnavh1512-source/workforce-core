@@ -1,9 +1,10 @@
-import { BadRequest, first } from "../console/body.ts";
+import { BadRequest, first, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
 import { monthlyAiUsd } from "../maker/definition.ts";
 import { complete, fromForm } from "../maker/spec.ts";
 import type { FileCtx, FileSite } from "./file-routes.ts";
 import * as view from "./maker-pages.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /** "Our agents" (ADR-0052). Sign-in, origin and the form token are checked before these run; the database decides who may. */
 export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
@@ -11,7 +12,7 @@ export type MakerSite = Pick<FileSite, "store" | "on" | "show" | "redirect">;
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF190: [409, "Agents are stopped, so nothing is switched on. You can still ask for agents and read quotes."],
   WF153: [400, "Check what you entered: something is missing, too long or not on the list."],
-  WF210: [409, "That is not possible as the request stands. Once work or a payment has started, ask the maker of the app."],
+  get WF210(): [number, string] { return [409, `That is not possible as the request stands. Once work or a payment has started, ask ${ownerName()}.`]; },
   WF211: [400, "The request is not complete yet. Answer the Agent Maker's questions first."],
   WF212: [409, "That quote is no longer open. Reload the page."],
   WF213: [409, "Not paid, so it cannot be switched on. Nothing was changed."],
@@ -20,8 +21,9 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF218: [409, "Not possible for this agent now. Reload the page."],
   WF219: [429, "There are too many open requests. Finish or drop some first."],
   WF220: [409, "A confirmed request cannot be changed. Make a new one."],
+  WF261: [403, "You can only propose an agent for your own departments. Nothing was sent."],
 };
-const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+const UUID = `(${UUID_PATTERN})`;
 
 export function makerRoutes(site: MakerSite): void {
   const { store } = site;

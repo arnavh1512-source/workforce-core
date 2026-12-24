@@ -1,11 +1,11 @@
 import type { ServerResponse } from "node:http";
-import { BadRequest, first, type Upload } from "../console/body.ts";
+import { BadRequest, first, type Upload, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
 import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
-import { FileTooLarge, MAX_FILE_BYTES, type WorkspaceFiles } from "./files.ts";
+import { FileTooLarge, type WorkspaceFiles } from "./files.ts";
 import { panel } from "./agent-pages.ts";
-import { agentRoutes } from "./agent-routes.ts";
+import { agentRoutes, sorterNow } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
 import { departmentLinks } from "./outcome-pages.ts";
 import { summary } from "./courier-pages.ts";
@@ -25,9 +25,8 @@ export type FileSite = {
   notFound(res: ServerResponse): void;
 };
 
-export const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export const UUID = UUID_PATTERN;
 export const SLUG = "[a-z][a-z0-9_]{1,30}";
-export const UPLOAD_LIMIT = MAX_FILE_BYTES + 64 * 1024;
 
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF153: [400, "A file name is 1 to 200 characters, without line breaks, / or \\, and the file may not be empty."],
@@ -52,7 +51,7 @@ export function fileRoutes(site: FileSite): void {
   courierRoutes(site);
   agentRoutes(site);
   /** A refusal is shown inside the site, with the way back. */
-  const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>, upload?: number) =>
+  const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>) =>
     site.on(method, new RegExp(`^${path}$`), async (c) => {
       try {
         await handler(c);
@@ -64,27 +63,23 @@ export function fileRoutes(site: FileSite): void {
         const send = code === "WF160" && c.url.pathname.endsWith("/move") ? await files.info(c.session, c.params[0]!) : null;
         await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p>${send ? html`<p><a href="/d/${send.department}/courier/send?file=${send.id}">Send it to another department with the Courier</a></p>` : ""}<p><a href="/">Back to your departments</a></p>`, refused[0]);
       }
-    }, upload);
+    });
 
   on("GET", `/d/(${SLUG})`, async (c) => {
     const query = (c.url.searchParams.get("q") ?? "").slice(0, 200);
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
-    // The summary tops the department's page itself, not a search or an older page of files.
-    let top;
+    // Under the department's page itself, not a search or an older page of files.
+    let below;
     if (!query && !c.url.searchParams.has("before")) {
-      const counts = summary(await site.store.dashboard(c.session, c.params[0]!));
-      const agents = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!));
-      top = html`${departmentLinks(c.params[0]!)}${agents}${counts}`;
+      const { counts, activity } = summary(await site.store.dashboard(c.session, c.params[0]!));
+      const { waiting, permissions } = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!), await sorterNow(site.store, c.session));
+      below = html`<h2>Waiting</h2>${counts}${waiting}${activity}${permissions}`;
     }
     // Only the page that lists the newest files counts as having seen them.
-    if (top) await site.store.filesSeen(c.session, c.params[0]!);
-    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, top));
+    if (below) await site.store.filesSeen(c.session, c.params[0]!);
+    const links = query || c.url.searchParams.has("before") ? undefined : departmentLinks(c.params[0]!);
+    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links));
   });
-  on("POST", `/d/(${SLUG})/files`, async (c) => {
-    if (!c.file || !c.file.fileName) throw new BadRequest("choose a file");
-    await files.add(c.session, c.params[0]!, uploadedName(c.file.fileName), c.file.data);
-    site.redirect(c.res, `/d/${c.params[0]}`);
-  }, UPLOAD_LIMIT);
   on("GET", `/d/(${SLUG})/bin`, async (c) => {
     const page = await files.bin(c.session, c.params[0]!, uuidOr(c.url.searchParams.get("before")));
     await site.show(c, `${page.department.name}: bin`, view.binPage(c.me, page));
