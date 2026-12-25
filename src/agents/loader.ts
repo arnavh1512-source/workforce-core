@@ -6,11 +6,15 @@ import { ConfigError } from "../core/errors.ts";
 import type { ToolRegistry } from "../tools/registry.ts";
 import type { ToolAdapter } from "../tools/types.ts";
 import { AgentDefinitionFile } from "./definition.ts";
+import { playbooksFor, type PlaybookOptions, type PlaybookVersion } from "./playbooks.ts";
 import { compileSchema, type CompiledSchema } from "./schema.ts";
 
 export type AgentDefinition = Readonly<
   Omit<AgentDefinitionFile, "inputSchema" | "outputSchema"> & {
     instructions: string;
+    /** The know-how block and the exact versions in it (ADR-0046); absent when there is none. */
+    playbookText?: string;
+    playbookVersions?: readonly PlaybookVersion[];
     inputSchema: CompiledSchema;
     outputSchema: CompiledSchema;
     resolvedTools: readonly ToolAdapter[];
@@ -18,7 +22,7 @@ export type AgentDefinition = Readonly<
   }
 >;
 
-export type LoadOptions = {
+export type LoadOptions = Omit<PlaybookOptions, "onWarning"> & {
   registry: ToolRegistry;
   maxToolsPerAgent?: number;
   /** Batch 4: where warnings go (more than TOOL_WARNING_LIMIT tools). Default console.warn. */
@@ -58,8 +62,11 @@ export async function buildDefinition(raw: unknown, sourceFile: string, baseDir:
 
   // Batch 4: keep each agent's tool list small.
   for (const w of toolCountWarnings([{ id: def.id, tools: def.tools }])) (opts.onWarning ?? console.warn)(`${sourceFile}: ${w}`);
+  const books = def.playbooks?.length
+    ? playbooksFor({ id: def.id, role: def.role, playbooks: def.playbooks, smallModel: def.model.defaultTier === "small" }, sourceFile, opts)
+    : null;
   const { inputSchema: _i, outputSchema: _o, ...rest } = def;
-  return Object.freeze({ ...rest, instructions, inputSchema, outputSchema, resolvedTools, sourceFile });
+  return Object.freeze({ ...rest, ...(books?.text ? { playbookText: books.text, playbookVersions: books.versions } : {}), instructions, inputSchema, outputSchema, resolvedTools, sourceFile });
 }
 
 /** Load every *.json definition in a directory. Ids must be unique. */

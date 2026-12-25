@@ -2,19 +2,22 @@
 // every prop are in it, props hide by scaling their bone to nothing.
 // Arms and legs are two-bone IK, so feet stay planted while the body bounces.
 import * as THREE from 'three';
-import { Kit, toyMaterial, box, ball as _ball, dome as _dome, rbox, torus as _torus, cyl as _cyl, cone as _cone, lathe as _lathe, capsule as _capsule, puck as _puck, extrude, tube as _tube, clamp, smooth, rng } from './build.js';
+import { Kit, toyMaterial, box, ball as _ball, dome as _dome, rbox, torus as _torus, cyl as _cyl, cone as _cone, lathe as _lathe, capsule as _capsule, puck as _puck, extrude, tube as _tube, heartShape, clamp, smooth, rng } from './build.js';
 
 export const HAIR_STYLES = ['short', 'side', 'quiff', 'spiky', 'curly', 'afro', 'buzz', 'bald', 'bob', 'long', 'ponytail', 'pigtails', 'bun', 'wavy'];
 export const EXTRAS = ['glasses', 'cap', 'bun', 'beard', 'bow', 'moustache', 'headset', 'beanie', 'scarf', 'flower', 'freckles', 'roundglasses'];
 export const POSES = ['idle', 'walk', 'run', 'sit', 'type', 'phone', 'talk', 'wave', 'cheer', 'dance', 'jump', 'climb', 'slide', 'swing', 'seesaw', 'spin', 'kick', 'eat', 'fly', 'glide', 'drive', 'startled', 'think', 'sleep'];
 /** Seats are this high above person.root for all seated poses. */
 export const SEAT_HEIGHT = 0.55;
+/** Everyone is drawn this much bigger than life, so they read from the opening view. */
+const CHAR = 1.24;
+const SEATED = ['sit', 'type', 'swing', 'seesaw', 'drive', 'sleep', 'slide'];
 
 const skinMat = toyMaterial({}, 0.16);
 
 // ---- skeleton ------------------------------------------------------------
 const B = {}; let nb = 0;
-for (const n of ['hips', 'torso', 'head', 'eyes', 'arc', 'mouth', 'smile', 'brow', 'hair', 'tie', 'aLU', 'aLF', 'aRU', 'aRF', 'file', 'phone', 'ice', 'jet', 'flame', 'gliderB', 'lLU', 'lLF', 'lRU', 'lRF', 'fL', 'fR']) B[n] = nb++;
+for (const n of ['hips', 'torso', 'head', 'eyes', 'arc', 'mouth', 'smile', 'brow', 'hair', 'tie', 'aLU', 'aLF', 'aRU', 'aRF', 'file', 'phone', 'ice', 'cup', 'parcel', 'jet', 'flame', 'gliderB', 'lLU', 'lLF', 'lRU', 'lRF', 'fL', 'fR']) B[n] = nb++;
 const BIND = [];
 const bindAt = (n, parent, x, y, z) => { BIND[B[n]] = { n, parent, x, y, z }; };
 const SHX = 0.35, SHY = 1.08, A1 = 0.29, A2 = 0.29, LX = 0.17, LY = 0.5, L1 = 0.22, L2 = 0.2, ANK = 0.1;
@@ -30,7 +33,7 @@ bindAt('hair', 'head', 0, 2.1, -0.45);
 bindAt('tie', 'torso', 0, 1.15, 0.3);
 bindAt('aLU', 'torso', SHX, SHY, 0); bindAt('aLF', 'torso', SHX, SHY - A1, 0);
 bindAt('aRU', 'torso', -SHX, SHY, 0); bindAt('aRF', 'torso', -SHX, SHY - A1, 0);
-bindAt('file', 'torso', 0, 1, 0); bindAt('phone', 'torso', 0, 1, 0); bindAt('ice', 'torso', 0, 1, 0);
+bindAt('file', 'torso', 0, 1, 0); bindAt('phone', 'torso', 0, 1, 0); bindAt('ice', 'torso', 0, 1, 0); bindAt('cup', 'torso', 0, 1, 0); bindAt('parcel', 'torso', 0, 1, 0);
 bindAt('jet', 'torso', 0, 0.95, -0.34); bindAt('flame', 'jet', 0, 0.62, -0.5);
 bindAt('gliderB', null, 0, 2.1, 0);
 bindAt('lLU', null, LX, LY, 0); bindAt('lLF', null, LX, LY - L1, 0);
@@ -374,8 +377,8 @@ const ball = (a, b) => _ball(q(a, 5), q(b, 3)), torus = (R, r, a, b, c) => _toru
 function makeGeometry(o) {
   const k = new Kit({ skin: true }); Q = 1; bodyParts(k, o); const near = k.idx.length;
   props(k, o); const P = k.marks, propIdx = k.idx.slice(near);
-  const farStart = k.idx.length, add = k.add; Q = 0.55;
-  k.add = (g, c, x = {}) => { if (!g.boundingSphere) g.computeBoundingSphere(); const s = x.s === undefined ? 1 : typeof x.s === 'number' ? x.s : max(...x.s); return g.boundingSphere.radius * s < 0.062 && x.bone !== B.brow ? k : add.call(k, g, c, x); };
+  const farStart = k.idx.length, add = k.add; Q = 0.46;
+  k.add = (g, c, x = {}) => { if (!g.boundingSphere) g.computeBoundingSphere(); const s = x.s === undefined ? 1 : typeof x.s === 'number' ? x.s : max(...x.s); return g.boundingSphere.radius * s < 0.088 && x.bone !== B.brow && x.bone !== B.eyes ? k : add.call(k, g, c, x); };
   bodyParts(k, o); k.add = add; Q = 1; const far = k.idx.length; for (const i of propIdx) k.idx.push(i);
   P.farStart = farStart; P.farProps = far - near; // add to a near mark to get the same mark in the far copy
   P.near = near; P.gliderFar = P.jetpack + P.farProps; standIn(k, o); P.end = k.idx.length;
@@ -450,7 +453,7 @@ function bodyParts(k, o) {
   k.add(ball(8, 5), '#ff8b8b', { p: [0, 1.535, mz + 0.008], s: [0.06, 0.04, 0.026], r: [0.3, 0, 0], bone: B.mouth });
   // hair and extras
   const cap = has('cap') || has('beanie');
-  hairDo(k, cap && !['long', 'bob', 'ponytail', 'pigtails', 'wavy'].includes(o.hair) ? 'buzz' : o.hair, o.hairColor);
+  if (o.style?.hair) o.style.hair(k, o, { B, HEAD, onHead, shell }); else hairDo(k, cap && !['long', 'bob', 'ponytail', 'pigtails', 'wavy'].includes(o.hair) ? 'buzz' : o.hair, o.hairColor);
   if (has('bun') && o.hair !== 'bun') { k.add(ball(9, 7), o.hairColor, { p: [0, 2.6, -0.24], s: 0.24, bone: B.hair }); }
   const acc = o.accent;
   if (has('cap')) {
@@ -496,6 +499,115 @@ function bodyParts(k, o) {
     k.add(torus(0.26, 0.1, 7, 16), acc, { p: [0, 1.17, 0.02], r: [PI / 2, 0, 0], s: [1.05, 0.95, 1], bone: B.torso });
     k.add(rbox(0.16, 0.42, 0.07, 0.03), dark(acc, 0.88), { p: [0.13, 0.95, 0.35], r: [-0.15, 0, 0.1], bone: B.tie });
   }
+  o.style?.extra?.(k, o, { B, HEAD }); // opt.style: a caller's own hair and clothes
+  gearParts(k, o);
+}
+// ---- outfits and the one prop that tells each new character apart --------
+/** Each draws on the body; hands are bones aLF (left) and aRF, so held things move with the arm. */
+function gearParts(k, o) {
+  const g = o.gear; if (!g.length) return;
+  const has = (n) => g.includes(n), T = B.torso, H = B.head, HP = B.hips, LH = B.aLF, acc = o.accent;
+  const hand = [SHX + 0.04, SHY - A1 - A2 - 0.04, 0.1];
+  const strap = (x0, y0, x1, y1, z, c, w = 0.07) => { const dx = x1 - x0, dy = y1 - y0; k.add(rbox(w, Math.hypot(dx, dy), 0.035, 0.012), c, { p: [(x0 + x1) / 2, (y0 + y1) / 2, z], r: [-0.22, 0, Math.atan2(-dx, dy)], bone: T }); };
+  if (has('sortcap')) { // a tall round-topped cap with a band and two arrows
+    k.add(dome(18, 7, PI * 0.5), '#1a46e0', { p: [0, 2.17, -0.04], r: [-0.1, 0, 0], s: [0.76, 0.98, 0.72], top: '#4a72ff', bone: H });
+    k.add(torus(0.71, 0.1, 6, 24), '#ffcf45', { p: [0, 2.19, -0.03], r: [PI / 2 - 0.1, 0, 0], s: [1.03, 0.98, 1], bone: H, gloss: 0.5 });
+    k.add(ball(10, 7), '#ffcf45', { p: [0, 3.17, -0.14], s: 0.16, bone: H });
+    for (const s of [-1, 1]) k.add(cone(0.14, 0.25, 6), '#ffffff', { p: [s * 0.19, 2.55, 0.62], r: [0.5, 0, -s * PI / 2], s: [1, 1, 0.4], bone: H, glow: 0.2 });
+  }
+  if (has('satchel')) { // an enormous satchel, stuffed with papers that stick out
+    k.add(rbox(0.52, 0.78, 0.84, 0.14, 2), '#a9662f', { p: [0.72, 0.66, 0.02], r: [0, 0, 0.12], bone: HP }); k.add(rbox(0.56, 0.3, 0.88, 0.1), '#c98446', { p: [0.73, 0.92, 0.02], r: [0, 0, 0.12], bone: HP });
+    k.add(rbox(0.1, 0.16, 0.18, 0.03), '#ffcf45', { p: [1.02, 0.78, 0.06], bone: HP, gloss: 0.6 });
+    for (const [x, y, z, rz, c] of [[0.62, 1.42, 0.24, 0.02, '#ffffff'], [0.8, 1.55, 0.0, -0.22, '#ffd23f'], [0.7, 1.36, -0.24, 0.28, '#ffffff'], [0.95, 1.3, 0.14, -0.45, '#bfe0ff']]) k.add(box(0.07, 0.72, 0.34), c, { p: [x, y, z], r: [0, 0.35, rz], bone: HP, glow: 0.15 });
+    strap(-0.26, 1.17, 0.42, 0.74, 0.37, '#7a451d', 0.13);
+  }
+  if (has('guideflag')) { // a tall flag from the back: the first thing you see
+    k.add(cyl(0.05, 0.05, 3.3, 6), '#ffffff', { p: [-0.42, 2.55, -0.42], bone: T }); k.add(ball(8, 6), '#ffcf45', { p: [-0.42, 4.26, -0.42], s: 0.13, bone: T });
+    k.add(extrude('gflag', (s) => { s.moveTo(0, 0); s.lineTo(1.75, -0.5); s.lineTo(0, -1.1); }, 0.08, 0.01), '#ff1a8c', { p: [-0.39, 4.18, -0.42], bone: T, glow: 0.45 });
+    k.add(ball(10, 7), '#ffffff', { p: [0.14, 3.72, -0.37], s: [0.13, 0.13, 0.05], bone: T, glow: 0.4 }); k.add(rbox(0.15, 0.3, 0.05, 0.02), '#ffffff', { p: [0.14, 3.42, -0.37], bone: T, glow: 0.4 });
+    k.add(rbox(0.46, 0.56, 0.2, 0.08), '#c4106a', { p: [0, 0.95, -0.39], bone: T });
+    strap(-0.2, 1.18, 0.16, 0.7, 0.36, '#ffffff', 0.1);
+  }
+  if (has('bulb')) { // the bright idea: a big glowing bulb held high above the head
+    k.add(cyl(0.035, 0.035, 2.5, 6), '#7a1fd6', { p: [0.46, 2.15, -0.45], r: [0, 0, -0.06], bone: T });
+    k.add(cyl(0.18, 0.15, 0.24, 10), '#8b93ad', { p: [0.54, 3.48, -0.45], bone: T }); k.add(ball(14, 10), '#ffe23a', { p: [0.55, 3.98, -0.45], s: [0.46, 0.5, 0.46], bone: T, glow: 1.3, gloss: 0.8 });
+    for (let i = 0; i < 5; i++) { const a = -0.3 + i / 4 * (PI + 0.6); k.add(capsule(0.04, 0.18, 2, 5), '#ffc400', { p: [0.55 + Math.cos(a) * 0.76, 3.98 + Math.sin(a) * 0.76, -0.45], r: [0, 0, a - PI / 2], bone: T, glow: 1.3 }); }
+  }
+  if (has('pointer')) { // a long pointer held up, red tip
+    const [x, y, z] = hand; k.add(cyl(0.045, 0.06, 2.5, 7), '#a9662f', { p: [x + 0.72, y + 1, z + 0.14], r: [0, 0, -0.64], bone: LH });
+    k.add(ball(9, 7), '#e3101f', { p: [x + 1.47, y + 2, z + 0.14], s: 0.17, bone: LH, glow: 0.6 });
+  }
+  if (has('badge')) { k.add(puck(0.15, 0.05, 0.02, 16), '#ffffff', { p: [0.17, 0.96, 0.33], r: [PI / 2 - 0.2, 0, 0], bone: T, glow: 0.2 }); k.add(ball(8, 6), '#2464b4', { p: [0.17, 0.965, 0.385], s: [0.07, 0.07, 0.03], bone: T }); }
+  if (has('toolbelt')) {
+    k.add(lathe([[0.415, 0.55], [0.44, 0.6], [0.44, 0.7], [0.415, 0.74]], 16), '#5a3a22', { s: [1, 1, 0.9], bone: HP });
+    for (const [x, z, c] of [[0.4, 0.16, '#8a5a30'], [-0.4, 0.16, '#8a5a30'], [0.2, 0.37, '#a9662f']]) k.add(rbox(0.19, 0.24, 0.12, 0.04), c, { p: [x, 0.52, z], r: [0, x, 0], bone: HP });
+    k.add(cyl(0.028, 0.028, 0.3, 6), '#c9ced8', { p: [-0.44, 0.7, 0.2], r: [0, 0, 0.2], bone: HP, gloss: 0.8 }); k.add(torus(0.07, 0.028, 5, 8, PI * 1.4), '#c9ced8', { p: [-0.475, 0.87, 0.2], r: [0, 0, 1.9], bone: HP, gloss: 0.8 });
+    k.add(cyl(0.028, 0.028, 0.2, 6), '#ff5148', { p: [0.44, 0.72, 0.2], bone: HP });
+  }
+  if (has('plug')) { // a great big plug in the hand, its cable over the shoulder
+    const [x, y, z] = hand; k.add(rbox(0.34, 0.3, 0.3, 0.09), '#ffffff', { p: [x + 0.06, y - 0.06, z + 0.06], bone: LH, gloss: 0.5 }); for (const s of [-1, 1]) k.add(rbox(0.055, 0.24, 0.07, 0.015), '#ffcf45', { p: [x + 0.06 + s * 0.08, y - 0.31, z + 0.06], bone: LH, gloss: 0.9 });
+    k.add(cyl(0.06, 0.09, 0.14, 8), '#2f3550', { p: [x + 0.06, y + 0.12, z + 0.06], bone: LH });
+    k.add(torus(0.34, 0.05, 5, 16), '#ffb02e', { p: [-0.12, 0.98, -0.4], r: [0, 0, 0.3], bone: T }); k.add(torus(0.27, 0.05, 5, 16), '#ffb02e', { p: [-0.08, 0.94, -0.44], r: [0, 0, -0.4], bone: T });
+  }
+  if (has('hardhat')) {
+    const c = o.hat || '#ffcf2e'; k.add(dome(18, 7, PI * 0.5), c, { p: [0, 2.12, -0.02], r: [-0.08, 0, 0], s: [0.73, 0.62, 0.72], bone: H, gloss: 0.6 });
+    k.add(puck(0.8, 0.07, 0.03, 22), c, { p: [0, 2.12, 0.02], r: [-0.06, 0, 0], s: [1, 1, 1.05], bone: H, gloss: 0.6 });
+    k.add(rbox(0.16, 0.1, 1.3, 0.05), dark(c, 0.85), { p: [0, 2.72, -0.06], bone: H });
+  }
+  if (has('hivis')) for (const s of [-1, 1]) { k.add(rbox(0.2, 0.56, 0.05, 0.02), '#d8f23f', { p: [s * 0.22, 0.9, 0.34], r: [-0.22, s * 0.45, 0], bone: T, glow: 0.35 }); k.add(rbox(0.21, 0.06, 0.055, 0.015), '#ffffff', { p: [s * 0.23, 0.8, 0.37], r: [-0.22, s * 0.45, 0], bone: T, glow: 0.5 }); k.add(rbox(0.24, 0.6, 0.05, 0.02), '#d8f23f', { p: [s * 0.14, 0.9, -0.35], r: [0.2, 0, 0], bone: T, glow: 0.3 }); }
+  if (has('scanner')) { const [x, y, z] = hand; k.add(rbox(0.2, 0.34, 0.14, 0.05), '#2a2c3d', { p: [x + 0.07, y - 0.02, z + 0.1], r: [-0.3, 0, 0], bone: LH }); k.add(rbox(0.34, 0.24, 0.34, 0.08), '#ffcf2e', { p: [x + 0.08, y + 0.2, z + 0.18], bone: LH, gloss: 0.5 }); k.add(rbox(0.26, 0.09, 0.03, 0.01), '#ff3b3b', { p: [x + 0.08, y + 0.2, z + 0.36], bone: LH, glow: 1.6 }); }
+  if (has('crate')) { k.add(rbox(0.78, 0.5, 0.48, 0.04), '#d9a25c', { p: [0, 0.74, 0.58], bone: T }); for (const s of [-1, 1]) k.add(rbox(0.82, 0.09, 0.52, 0.02), '#a5713a', { p: [0, 0.74 + s * 0.19, 0.58], bone: T }); k.add(box(0.1, 0.42, 0.5), '#a5713a', { p: [0, 0.74, 0.58], r: [0, 0, 0.95], bone: T }); for (const [bx, c] of [[-0.2, '#ff7a5c'], [0.04, '#57c08a'], [0.24, '#4aa8ff']]) k.add(rbox(0.2, 0.24, 0.22, 0.05), c, { p: [bx, 1.07, 0.55], r: [0, 0, bx * 0.5], bone: T }); }
+  if (has('checkboard')) { const [x, y, z] = hand; k.add(rbox(0.66, 0.84, 0.06, 0.03), '#2f9e78', { p: [x + 0.2, y + 0.2, z + 0.16], r: [0, 0.25, -0.1], bone: LH }); k.add(rbox(0.56, 0.72, 0.03, 0.01), '#ffffff', { p: [x + 0.2, y + 0.19, z + 0.2], r: [0, 0.25, -0.1], bone: LH, glow: 0.2 }); for (let i = 0; i < 3; i++) { const yy = y + 0.4 - i * 0.2, xx = x + 0.07 - i * 0.02; k.add(box(0.1, 0.1, 0.012), i < 2 ? '#2fae7d' : '#c9cfe0', { p: [xx, yy, z + 0.255], r: [0, 0.25, -0.1], bone: LH }); k.add(box(0.24, 0.045, 0.012), '#8fa0bb', { p: [xx + 0.22, yy - 0.022, z + 0.2], r: [0, 0.25, -0.1], bone: LH }); } }
+  if (has('beret')) { const c = o.hat || '#e8454a'; k.add(dome(18, 6, PI * 0.5), c, { p: [0.1, 2.33, -0.02], r: [-0.06, 0, -0.24], s: [0.82, 0.36, 0.76], bone: H }); k.add(torus(0.6, 0.06, 5, 22), dark(c, 0.8), { p: [0.04, 2.3, -0.02], r: [PI / 2 - 0.06, -0.2, 0], bone: H }); k.add(cyl(0.035, 0.035, 0.14, 6), dark(c, 0.8), { p: [0.18, 2.74, -0.05], r: [0, 0, -0.3], bone: H }); }
+  if (has('radio')) { const [x, y, z] = hand; k.add(rbox(0.24, 0.46, 0.16, 0.05), '#2a2c3d', { p: [x + 0.09, y + 0.08, z + 0.1], bone: LH }); k.add(cyl(0.028, 0.028, 0.4, 6), '#2a2c3d', { p: [x + 0.16, y + 0.5, z + 0.1], bone: LH }); k.add(ball(6, 4), '#ff5148', { p: [x + 0.16, y + 0.72, z + 0.1], s: 0.06, bone: LH, glow: 1 }); k.add(box(0.14, 0.1, 0.02), '#8fe3ff', { p: [x + 0.09, y + 0.18, z + 0.19], bone: LH, glow: 0.9 }); }
+  if (has('clipboard')) {
+    const [x, y, z] = hand; k.add(rbox(0.4, 0.54, 0.05, 0.02), '#a9662f', { p: [x + 0.1, y + 0.08, z + 0.12], r: [0, 0.25, -0.12], bone: LH }); k.add(rbox(0.32, 0.42, 0.02, 0.006), '#ffffff', { p: [x + 0.1, y + 0.06, z + 0.15], r: [0, 0.25, -0.12], bone: LH, glow: 0.15 });
+    k.add(rbox(0.16, 0.07, 0.04, 0.012), '#59607e', { p: [x + 0.13, y + 0.33, z + 0.15], r: [0, 0.25, -0.12], bone: LH });
+    for (let i = 0; i < 3; i++) k.add(box(0.2, 0.025, 0.01), i ? '#8fa0bb' : '#2fae7d', { p: [x + 0.09 - i * 0.012, y + 0.16 - i * 0.1, z + 0.168], r: [0, 0.25, -0.12], bone: LH });
+  }
+  if (has('whistle')) { for (const s of [-1, 1]) strap(s * 0.2, 1.2, 0, 0.86, 0.36, '#2f3550', 0.035); k.add(cyl(0.13, 0.13, 0.2, 12), '#dfe4f2', { p: [0.02, 0.82, 0.42], r: [0, 0, PI / 2], bone: T, gloss: 1 }); k.add(rbox(0.2, 0.11, 0.11, 0.03), '#dfe4f2', { p: [0.18, 0.86, 0.42], bone: T, gloss: 1 }); }
+  if (has('sweatband')) { k.add(torus(0.71, 0.075, 6, 24), '#ffffff', { p: [0, 2.18, -0.02], r: [PI / 2 - 0.22, 0, 0], s: [1.01, 0.96, 1], bone: H }); k.add(torus(0.715, 0.03, 4, 24), '#ff5148', { p: [0, 2.19, -0.02], r: [PI / 2 - 0.22, 0, 0], s: [1.02, 0.97, 1], bone: H }); }
+  if (has('stripes')) for (const s of [-1, 1]) { limb(k, s * (SHX + 0.035), SHY, A1, A2 - 0.08, 0.11, 0.085, '#ffffff', '#ffffff', undefined, s > 0 ? B.aLU : B.aRU, s > 0 ? B.aLF : B.aRF, 0.9); k.add(rbox(0.06, 0.55, 0.05, 0.02), '#ffffff', { p: [s * 0.3, 0.86, 0.25], r: [-0.18, s * 0.8, 0], bone: T }); }
+  if (has('binoculars')) {
+    for (const s of [-1, 1]) { k.add(cyl(0.13, 0.155, 0.34, 12), '#2a2c3d', { p: [s * 0.15, 0.86, 0.48], r: [PI / 2 - 0.25, 0, 0], bone: T, gloss: 0.5 }); k.add(cyl(0.1, 0.1, 0.03, 12), '#8fe3ff', { p: [s * 0.15, 0.9, 0.65], r: [PI / 2 - 0.25, 0, 0], bone: T, gloss: 1, glow: 0.4 }); strap(s * 0.24, 1.22, s * 0.16, 0.96, 0.36, '#2a2c3d', 0.045); }
+    k.add(rbox(0.14, 0.09, 0.14, 0.03), '#4b5170', { p: [0, 0.87, 0.46], bone: T });
+  }
+  if (has('trench')) { k.add(lathe([[0.45, 0.3], [0.43, 0.5], [0.415, 0.66]], 16), o.shirt, { s: [1, 1, 0.9], weigh: () => [HP, HP, 0] }); for (const s of [-1, 1]) k.add(rbox(0.14, 0.34, 0.05, 0.02), dark(o.shirt, 0.82), { p: [s * 0.17, 1.02, 0.34], r: [-0.34, s * 0.35, s * -0.4], bone: T }); k.add(torus(0.42, 0.035, 5, 18), dark(o.shirt, 0.65), { p: [0, 0.66, 0], r: [PI / 2, 0, 0], s: [1, 0.87, 1], bone: HP }); }
+  if (has('ideasboard')) { // a little board of ideas carried high on the back
+    for (const s of [-1, 1]) k.add(cyl(0.03, 0.03, 1.9, 6), '#a9662f', { p: [s * 0.46, 1.9, -0.45], bone: T });
+    k.add(rbox(1.3, 0.92, 0.07, 0.03), '#a9662f', { p: [0, 3.25, -0.62], bone: T }); k.add(rbox(1.18, 0.8, 0.09, 0.02), '#fffdf4', { p: [0, 3.25, -0.62], bone: T, glow: 0.2 });
+    for (const [x, y, c] of [[-0.38, 3.42, '#ffd23f'], [0.0, 3.4, '#ff8fc0'], [0.38, 3.44, '#7dd8f0'], [-0.2, 3.1, '#8fdc62'], [0.22, 3.08, '#ffb13d']]) for (const s of [-1, 1]) k.add(box(0.28, 0.24, 0.02), c, { p: [x, y, -0.62 + s * 0.055], r: [0, 0, x * 0.2], bone: T, glow: 0.3 });
+  }
+  if (has('backpack')) {
+    const c = o.pack || acc; k.add(rbox(0.66, 0.72, 0.36, 0.16, 2), c, { p: [0, 0.94, -0.47], bone: T }); k.add(rbox(0.46, 0.3, 0.14, 0.06), dark(c, 0.82), { p: [0, 0.8, -0.68], bone: T }); k.add(torus(0.12, 0.035, 5, 10, PI), dark(c, 0.7), { p: [0, 1.3, -0.47], bone: T });
+    for (const s of [-1, 1]) { strap(s * 0.3, 1.14, s * 0.24, 0.66, 0.33, dark(c, 0.85), 0.085); k.add(rbox(0.085, 0.06, 0.6, 0.02), dark(c, 0.85), { p: [s * 0.29, 1.17, -0.08], r: [0.12, 0, 0], bone: T }); }
+  }
+  if (has('lanyard')) { for (const s of [-1, 1]) strap(s * 0.14, 1.2, 0, 0.9, 0.365, '#2464b4', 0.045); k.add(rbox(0.22, 0.27, 0.035, 0.012), '#ffffff', { p: [0, 0.77, 0.4], r: [-0.2, 0, 0], bone: T, glow: 0.2 }); k.add(box(0.16, 0.06, 0.012), '#2464b4', { p: [0, 0.85, 0.412], r: [-0.2, 0, 0], bone: T }); k.add(ball(6, 4), '#ffb38a', { p: [0, 0.74, 0.425], s: [0.045, 0.045, 0.012], bone: T }); }
+  if (has('tags')) for (let i = 0; i < 3; i++) k.add(rbox(0.13, 0.19, 0.04, 0.015), ['#ff5148', '#ffc52e', '#3fbf6a'][i], { p: [-0.34 + i * 0.01, 1.08 - i * 0.2, 0.3], r: [-0.15, -0.5, 0.12], bone: T, glow: 0.3 });
+  if (has('keyboard')) { k.add(rbox(0.82, 0.34, 0.08, 0.03), '#eef1fb', { p: [0.02, 0.66, 0.5], r: [-0.35, 0, 0.12], bone: T }); for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) k.add(box(0.09, 0.07, 0.02), '#59607e', { p: [-0.27 + i * 0.116 + r * 0.01, 0.57 + r * 0.088 + i * 0.012, 0.565 - r * 0.031], r: [-0.35, 0, 0.12], bone: T }); }
+  if (has('calendar')) { const [x, y, z] = hand; k.add(rbox(0.52, 0.56, 0.07, 0.025), '#ffffff', { p: [x + 0.14, y + 0.06, z + 0.14], r: [0, 0.3, -0.1], bone: LH, glow: 0.15 }); k.add(rbox(0.53, 0.14, 0.08, 0.02), '#e8454a', { p: [x + 0.165, y + 0.27, z + 0.14], r: [0, 0.3, -0.1], bone: LH }); for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) k.add(box(0.09, 0.09, 0.015), r === 1 && i === 1 ? '#2fae7d' : '#b9c4d6', { p: [x + 0.01 + i * 0.13 - r * 0.01, y + 0.08 - r * 0.14 - i * 0.012, z + 0.21 - i * 0.04], r: [0, 0.3, -0.1], bone: LH }); }
+  if (has('magnifier')) { const [x, y, z] = hand; k.add(cyl(0.035, 0.045, 0.3, 7), '#8a5428', { p: [x + 0.06, y + 0.04, z + 0.12], r: [0, 0, -0.5], bone: LH }); k.add(torus(0.23, 0.045, 6, 20), '#ffcf45', { p: [x + 0.25, y + 0.36, z + 0.12], bone: LH, gloss: 0.9 }); k.add(cyl(0.2, 0.2, 0.025, 18), '#bfeaff', { p: [x + 0.25, y + 0.36, z + 0.12], r: [PI / 2, 0, 0], bone: LH, gloss: 1, glow: 0.3 }); }
+  if (has('clock')) { const [x, y, z] = hand; k.add(cyl(0.22, 0.22, 0.14, 18), '#ff5148', { p: [x + 0.1, y - 0.02, z + 0.14], r: [PI / 2, 0, 0], bone: LH }); k.add(cyl(0.17, 0.17, 0.03, 18), '#ffffff', { p: [x + 0.1, y - 0.02, z + 0.215], r: [PI / 2, 0, 0], bone: LH, glow: 0.2 }); k.add(box(0.03, 0.12, 0.02), '#2a2c3d', { p: [x + 0.1, y + 0.03, z + 0.235], bone: LH }); k.add(box(0.09, 0.03, 0.02), '#2a2c3d', { p: [x + 0.135, y - 0.02, z + 0.235], bone: LH }); for (const s of [-1, 1]) k.add(ball(7, 5), '#ffcf45', { p: [x + 0.1 + s * 0.15, y + 0.2, z + 0.14], s: 0.085, bone: LH }); }
+  if (has('overalls')) {
+    const d = o.pants; k.add(rbox(0.46, 0.4, 0.07, 0.03), d, { p: [0, 0.9, 0.325], r: [-0.22, 0, 0], bone: T }); k.add(rbox(0.22, 0.15, 0.03, 0.01), mixc(d, '#ffffff', 0.18), { p: [0, 0.87, 0.375], r: [-0.22, 0, 0], bone: T });
+    for (const s of [-1, 1]) { strap(s * 0.24, 1.17, s * 0.18, 1.02, 0.31, d, 0.1); k.add(rbox(0.1, 0.06, 0.55, 0.02), d, { p: [s * 0.23, 1.19, -0.02], bone: T }); strap(s * 0.22, 1.18, -s * 0.12, 0.7, -0.34, d, 0.1); k.add(ball(6, 4), '#ffcf45', { p: [s * 0.18, 1.04, 0.365], s: 0.045, bone: T, gloss: 0.8 }); }
+    k.add(lathe([[0.415, 0.6], [0.42, 0.68], [0.405, 0.76]], 16), d, { s: [1, 1, 0.88], weigh: (x, y) => [HP, T, smooth(0.58, 0.86, y)] });
+  }
+  if (has('blueprint')) { k.add(cyl(0.14, 0.14, 1.45, 12), '#2f6fd0', { p: [0.02, 1.3, -0.5], r: [0, 0, -0.85], bone: T }); for (const s of [-1, 1]) { k.add(cyl(0.15, 0.15, 0.1, 12), '#ffffff', { p: [0.02 + s * 0.53, 1.3 + s * 0.47, -0.5], r: [0, 0, -0.85], bone: T }); } k.add(torus(0.145, 0.025, 5, 12), '#ffffff', { p: [0.02, 1.3, -0.5], r: [PI / 2, -0.85, 0], bone: T }); strap(-0.24, 1.18, 0.3, 0.74, 0.36, '#8a5428', 0.07); }
+  if (has('strawhat')) { k.add(puck(1.02, 0.07, 0.03, 28), '#f2cf6a', { p: [0, 2.2, -0.04], r: [-0.14, 0, 0], bone: H }); k.add(dome(18, 7, PI * 0.5), '#f7dc85', { p: [0, 2.23, -0.05], r: [-0.14, 0, 0], s: [0.64, 0.56, 0.62], bone: H }); k.add(torus(0.63, 0.09, 6, 24), '#7a1fd6', { p: [0, 2.31, -0.06], r: [PI / 2 - 0.14, 0, 0], s: [1.02, 0.97, 1], bone: H }); }
+  if (has('apron')) { k.add(lathe([[0.43, 0.32], [0.425, 0.5], [0.412, 0.66]], 16), '#5a12a8', { s: [1, 1, 0.9], weigh: () => [HP, HP, 0] }); k.add(rbox(0.44, 0.4, 0.06, 0.02), '#5a12a8', { p: [0, 0.88, 0.33], r: [-0.22, 0, 0], bone: T }); k.add(rbox(0.3, 0.14, 0.03, 0.01), '#fff4df', { p: [0, 0.5, 0.395], bone: HP }); for (const s of [-1, 1]) strap(s * 0.14, 1.2, s * 0.2, 1.05, 0.32, '#5a12a8', 0.05); }
+  if (has('sugbox')) { // the suggestion box, held in front
+    k.add(rbox(0.66, 0.52, 0.42, 0.06), '#ffb13d', { p: [0, 0.74, 0.55], bone: T }); k.add(rbox(0.7, 0.09, 0.46, 0.03), '#e98a12', { p: [0, 1.02, 0.55], bone: T }); k.add(box(0.32, 0.02, 0.06), '#3a2a1a', { p: [0, 1.072, 0.55], bone: T });
+    k.add(rbox(0.26, 0.2, 0.025, 0.008), '#ffffff', { p: [0.04, 1.13, 0.55], r: [0, 0, 0.16], bone: T, glow: 0.2 }); k.add(extrude('heart', heartShape, 0.3, 0.05), '#ffffff', { p: [0, 0.73, 0.775], s: [0.14, 0.14, 0.08], bone: T, glow: 0.3 });
+  }
+  if (has('robe')) { k.add(lathe([[0.48, 0.14], [0.45, 0.4], [0.42, 0.66], [0.405, 0.9], [0.35, 1.08], [0.26, 1.17]], 18), '#26222f', { s: [1, 1, 0.9], weigh: (x, y) => [HP, T, smooth(0.58, 0.86, y)] }); for (const s of [-1, 1]) { k.add(rbox(0.12, 0.34, 0.05, 0.02), '#ffffff', { p: [s * 0.072, 0.99, 0.375], r: [-0.26, 0, s * 0.1], bone: T }); limb(k, s * SHX, SHY, A1, A2 - 0.1, 0.145, 0.14, '#26222f', '#26222f', undefined, s > 0 ? B.aLU : B.aRU, s > 0 ? B.aLF : B.aRF, 1); k.add(rbox(0.09, 0.8, 0.05, 0.02), o.tie, { p: [s * 0.24, 0.72, 0.385], r: [-0.04, s * 0.45, 0], bone: T }); } }
+  if (has('gavel')) { const [x, y, z] = hand; k.add(cyl(0.04, 0.045, 0.56, 7), '#8a5428', { p: [x + 0.12, y + 0.14, z + 0.14], r: [0, 0, -0.55], bone: LH }); k.add(cyl(0.14, 0.14, 0.36, 12), '#a9662f', { p: [x + 0.28, y + 0.4, z + 0.14], r: [0, 0, PI / 2 - 0.55], bone: LH, gloss: 0.6 }); for (const s of [-1, 1]) k.add(cyl(0.15, 0.15, 0.05, 12), '#ffcf45', { p: [x + 0.28 + s * 0.12, y + 0.4 - s * 0.072, z + 0.14], r: [0, 0, PI / 2 - 0.55], bone: LH, gloss: 0.8 }); }
+  if (has('lawbook')) { k.add(rbox(0.5, 0.62, 0.22, 0.04), '#b8303f', { p: [0.06, 0.82, 0.5], r: [-0.15, 0, -0.1], bone: T }); k.add(rbox(0.44, 0.56, 0.17, 0.02), '#fff4df', { p: [0.085, 0.82, 0.5], r: [-0.15, 0, -0.1], bone: T }); k.add(rbox(0.5, 0.62, 0.05, 0.015), '#b8303f', { p: [0.06, 0.84, 0.61], r: [-0.15, 0, -0.1], bone: T }); k.add(extrude('wedge', (s) => { s.moveTo(-0.17, 0.27); s.lineTo(0.17, 0.27); s.lineTo(0, -0.24); }, 0.05, 0.012), '#ffcf45', { p: [0.06, 0.87, 0.64], s: [0.5, 0.45, 0.6], bone: T, gloss: 0.7 }); }
+  if (has('hood')) { k.add(torus(0.34, 0.15, 7, 18), o.shirt, { p: [0, 1.2, -0.14], r: [PI / 2 + 0.25, 0, 0], bone: T }); k.add(ball(12, 8), dark(o.shirt, 0.88), { p: [0, 1.22, -0.45], s: [0.34, 0.3, 0.2], bone: T }); for (const s of [-1, 1]) k.add(cyl(0.02, 0.02, 0.28, 5), '#ffffff', { p: [s * 0.08, 0.99, 0.37], r: [-0.22, 0, 0], bone: T }); }
+  if (has('laptop')) { const [x, y, z] = hand; k.add(rbox(0.62, 0.44, 0.07, 0.025), '#c9cfe0', { p: [x + 0.1, y + 0.08, z + 0.08], r: [0, 0.5, -0.08], bone: LH, gloss: 0.6 }); k.add(cyl(0.09, 0.09, 0.02, 12), '#38b6c8', { p: [x + 0.117, y + 0.08, z + 0.115], r: [PI / 2, 0, -0.5], bone: LH, glow: 0.8 }); }
+  if (has('carton')) { const [x, y, z] = hand; k.add(rbox(0.56, 0.48, 0.46, 0.05), '#e3ad66', { p: [x + 0.17, y + 0.1, z + 0.14], r: [0, 0.3, -0.06], bone: LH }); k.add(box(0.58, 0.1, 0.48), '#fff0c8', { p: [x + 0.17, y + 0.1, z + 0.14], r: [0, 0.3, -0.06], bone: LH }); k.add(box(0.12, 0.5, 0.48), '#fff0c8', { p: [x + 0.17, y + 0.1, z + 0.14], r: [0, 0.3, -0.06], bone: LH }); k.add(torus(0.11, 0.035, 5, 10, PI * 0.9), '#2fae7d', { p: [x + 0.17, y + 0.34, z + 0.2], r: [-1.2, 0, 0.3], bone: LH, glow: 0.4 }); }
+  if (has('heartpin')) k.add(extrude('heart', heartShape, 0.3, 0.05), '#ff4f72', { p: [-0.19, 0.95, 0.35], s: [0.13, 0.13, 0.09], r: [-0.2, -0.4, 0], bone: T, glow: 0.3 });
+  if (has('tophat')) { k.add(puck(0.66, 0.07, 0.03, 24), o.hat || '#2a2c3d', { p: [0, 2.32, -0.04], r: [-0.1, 0, 0], bone: H }); k.add(cyl(0.4, 0.43, 0.5, 18), o.hat || '#2a2c3d', { p: [0, 2.62, -0.07], r: [-0.1, 0, 0], bone: H }); k.add(cyl(0.44, 0.44, 0.12, 18), '#e8454a', { p: [0, 2.44, -0.05], r: [-0.1, 0, 0], bone: H }); }
 }
 function props(k, o) {
   const marks = { body: k.idx.length };
@@ -513,6 +625,10 @@ function props(k, o) {
   k.add(ball(10, 7), o.scoop, { p: [0, 1.23, 0], s: 0.145, bone: B.ice }); k.add(ball(9, 6), '#fff3dc', { p: [0.01, 1.38, 0], s: 0.115, bone: B.ice });
   k.add(ball(6, 4), '#ff4d4d', { p: [0.02, 1.5, 0], s: 0.045, bone: B.ice });
   marks.icecream = k.idx.length;
+  k.add(cyl(0.12, 0.095, 0.24, 12), '#ffffff', { p: [0, 1.1, 0], bone: B.cup }); k.add(cyl(0.125, 0.115, 0.07, 12), '#e8454a', { p: [0, 1.09, 0], bone: B.cup }); k.add(cyl(0.1, 0.1, 0.02, 12), '#6b3f22', { p: [0, 1.22, 0], bone: B.cup }); k.add(torus(0.07, 0.022, 5, 10, PI), '#ffffff', { p: [0.12, 1.1, 0], r: [0, 0, -PI / 2], bone: B.cup });
+  marks.cup = k.idx.length;
+  k.add(rbox(0.62, 0.46, 0.46, 0.05), '#d9a25c', { p: [0, 1.0, 0], bone: B.parcel }); k.add(box(0.64, 0.1, 0.48), '#fff0c8', { p: [0, 1.0, 0], bone: B.parcel }); k.add(box(0.12, 0.48, 0.48), '#fff0c8', { p: [0, 1.0, 0], bone: B.parcel }); k.add(box(0.2, 0.14, 0.02), '#ffffff', { p: [0.17, 1.1, 0.24], bone: B.parcel });
+  marks.parcel = k.idx.length;
   // jetpack
   for (const s of [-1, 1]) {
     k.add(lathe([[0.001, 0], [0.09, 0], [0.13, 0.05], [0.155, 0.14], [0.155, 0.46], [0.11, 0.6], [0.001, 0.68]], 12), '#ff5f52', { p: [s * 0.18, 0.68, -0.5], top: '#ff8d6e', bone: B.jet, gloss: 0.6 });
@@ -545,6 +661,14 @@ function standIn(k, o) {
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 const tgt = new Float32Array(NCH);
 
+// A caller may adjust a pose before it is blended (person.override): hands, feet and any channel, in the pose's own units.
+let penAt = tgt;
+const NAMED = { squat: HY, shift: HX, lean: HRX, roll: HRZ, turn: HRY, bend: TX, twist: TY, side: TZ, nod: NX, shake: NY, tilt: NZ, stretch: SQ, eyes: EYE, happy: ARC, mouth: MO, smile: SM, brow: BR, look: LOOK };
+const PEN = {
+  arm(left, x, y, z, open) { const i = left ? LHX : RHX; penAt[i] = x; penAt[i + 1] = y; penAt[i + 2] = z; if (open !== undefined) penAt[left ? LEO : REO] = open; },
+  foot(left, x, y, z, pitch = 0) { const i = left ? LFX : RFX; penAt[i] = x; penAt[i + 1] = y; penAt[i + 2] = z; penAt[i + 3] = pitch; },
+  set(name, v) { if (name in NAMED) penAt[NAMED[name]] = v; },
+};
 /** Two-bone IK; all points in the space of the bones' parent. Limbs stretch a little like rubber. */
 function ik(up, lo, sx, sy, sz, tx, ty, tz, l1, l2, px, py, pz, maxS) {
   let dx = tx - sx, dy = ty - sy, dz = tz - sz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4;
@@ -564,10 +688,20 @@ function ik(up, lo, sx, sy, sz, tx, ty, tz, l1, l2, px, py, pz, maxS) {
 const spring = (s, to, k, c, dt) => { s.v += ((to - s.x) * k - s.v * c) * dt; s.x += s.v * dt; return s.x; };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-const PROPS = ['file', 'phone', 'icecream', 'jetpack', 'glider'];
+const PROPS = ['file', 'phone', 'icecream', 'cup', 'parcel', 'jetpack', 'glider'];
 const all = new Set(), _d = new THREE.Vector3();
 /** Small on screen means the simple body; the world calls this every frame. */
-export function peopleDetail(camera, pixels) { const k = 2.7 * pixels / (2 * Math.tan(camera.fov * PI / 360)); for (const p of all) { const h = k / max(0.1, _d.copy(p.root.position).distanceTo(camera.position)); p.setFar(h < (p.wasFar ? 74 : 64)); p.wasFar = h < 70; } }
+export function peopleDetail(camera, pixels, blobs) {
+  const k = 2.7 * pixels / (2 * Math.tan(camera.fov * PI / 360)); let n = 0;
+  for (const p of all) {
+    const h = k * p.scale / max(0.1, _d.copy(p.root.position).distanceTo(camera.position)); p.setFar(h < (p.wasFar ? 74 : 64)); p.wasFar = h < 70;
+    // from far away one soft spot on the ground stands in for each shadow: one drawing for everybody
+    p.mesh.castShadow = !p.wasFar;
+    if (blobs && p.wasFar && p.root.visible && n < blobs.instanceMatrix.count) { const q = p.root.position, s = p.scale * max(0.35, 1 - q.y * 0.08); _m.makeScale(s, 1, s).setPosition(q.x, q.y < 1.5 ? max(0.03, q.y - 0.02) : 0.05, q.z); blobs.setMatrixAt(n++, _m); }
+  }
+  if (blobs) { blobs.count = n; blobs.instanceMatrix.needsUpdate = true; }
+}
+const _m = new THREE.Matrix4();
 let made = 0;
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
@@ -585,6 +719,7 @@ export function createPerson(opt = {}) {
     extras: [].concat(opt.extra || []), pants: opt.pants || (role === 'boss' ? '#2c3350' : pick(['#3f4a73', '#5a4a52', '#40627a', '#6b5a48', '#4d4a66'])),
     shoes: opt.shoes || (role === 'boss' ? '#171a28' : pick(['#ff6b5e', '#ffffff', '#4aa8ff', '#5c3b2e', '#ffd34d', '#4cc9a6'])),
     vest: opt.vest || '#2a8f8a', accent: opt.accent || pick(['#ff5f6d', '#4aa8ff', '#ffc83d', '#4cc9a6', '#ff8a3c']),
+    gear: opt.gear || [], hat: opt.hat, pack: opt.pack, style: opt.style,
     browC: hair === 'bald' ? '#5a4034' : hairColor, scoop: pick(['#ff9ec4', '#a5e6c8', '#c98b5a', '#ffe27a']),
     glider: (() => { const i = n % 6; return [GLIDER_COLS[i], GLIDER_COLS[(i + 1) % 6], GLIDER_COLS[(i + 3) % 6]]; })(),
   };
@@ -605,14 +740,14 @@ export function createPerson(opt = {}) {
   mesh.onBeforeShadow = () => geo.setDrawRange(shadowFrom, mk.end - shadowFrom); mesh.onAfterShadow = () => geo.setDrawRange(from, drawn - from);
   const skel = new THREE.Skeleton(bones); mesh.bind(skel, mesh.matrixWorld);
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.7, 0), 3.2);
-  const S = opt.scale || (role === 'boss' ? 1.16 : role === 'manager' ? 1.07 : 0.95 + rnd() * 0.1);
+  const own = opt.scale || (role === 'boss' ? 1.16 : role === 'manager' ? 1.07 : 0.95 + rnd() * 0.1), S = own * CHAR * (opt.junior ? 0.86 : 1);
   body.scale.setScalar(S); root.add(body);
 
   const cur = new Float32Array(NCH), prev = new Float32Array(NCH), off = new Float32Array(NCH), ov = new Float32Array(NCH);
-  const props = {}; for (const k of ['file', 'phone', 'jetpack', 'glider', 'icecream']) props[k] = { on: false, x: 0, v: 0 };
+  const props = {}; for (const k of PROPS) props[k] = { on: false, x: 0, v: 0 };
   const tieS = { x: 0, v: 0 }, tieZ = { x: 0, v: 0 }, hairX = { x: 0, v: 0 }, hairZ = { x: 0, v: 0 };
   const last = new THREE.Vector3(NaN, 0, 0);
-  let active = null, first = true, blink = 1 + rnd() * 3, talkW = 0, fileW = 0, phoneW = 0, lookY = 0, lookX = 0, lastYaw = 0, lastHipV = 0, eyeS = 1, arcS = 0, time0 = rnd() * 50;
+  let active = null, first = true, blink = 1 + rnd() * 3, talkW = 0, fileW = 0, parcelW = 0, phoneW = 0, lookY = 0, lookX = 0, lastYaw = 0, lastHipV = 0, eyeS = 1, arcS = 0, time0 = rnd() * 50;
 
   const person = {
     root, mesh, options: o, role, scale: S, pose: 'idle', speed: 0, talking: false, look: null,
@@ -641,6 +776,7 @@ export function createPerson(opt = {}) {
       if (name === 'walk') person.ph += dt * PI * 2 * spd / 1.35 * (spd > 3 ? 0.8 : 1);
       else if (name === 'run') person.ph += dt * PI * 2 * min(spd / 2.2, 3.1);
       rest(tgt); POSE[name](tgt, person, t);
+      if (person.override) { penAt = tgt; person.override(PEN, t); }
 
       // blend: keep where we were and how fast we moved, let it melt into the new pose
       if (first) { cur.set(tgt); prev.set(tgt); first = false; }
@@ -654,6 +790,9 @@ export function createPerson(opt = {}) {
       }
       const c = cur;
 
+      // seats are a fixed height, so a bigger body sits a little lower in them
+      body.position.y = damp(body.position.y, SEATED.includes(name) ? -SEAT_HEIGHT * (S - 1) : 0, 14, dt);
+
       // props pop in and out
       const seatedWork = name === 'type';
       for (const k in props) { const p = props[k], on = p.on || (k === 'phone' && name === 'phone') || (k === 'glider' && name === 'glide') || (k === 'jetpack' && name === 'fly' && !props.glider.on); spring(p, on ? 1 : 0, on ? 300 : 500, on ? 19 : 40, min(dt, 0.033)); if (p.x < 0.002 && !on) p.x = 0; }
@@ -664,6 +803,9 @@ export function createPerson(opt = {}) {
       let lhx = c[LHX], lhy = c[LHY], lhz = c[LHZ], rhx = c[RHX], rhy = c[RHY], rhz = c[RHZ], leo = c[LEO], reo = c[REO];
       if (fileW > 0.001) { rhx += (-0.3 - rhx) * fileW; rhy += (0.78 + bob - rhy) * fileW; rhz += (0.46 - rhz) * fileW; reo += (0.8 - reo) * fileW; }
       if (phoneW > 0.001) { lhx += (0.76 - lhx) * phoneW; lhy += (1.6 + bob - lhy) * phoneW; lhz += (0.16 - lhz) * phoneW; leo += (1 - leo) * phoneW; }
+
+      parcelW = damp(parcelW, props.parcel.on && (free || name === 'sit') ? 1 : 0, 12, dt);
+      if (parcelW > 0.001) { lhx += (0.34 - lhx) * parcelW; lhy += (0.8 + bob - lhy) * parcelW; lhz += (0.6 - lhz) * parcelW; rhx += (-0.34 - rhx) * parcelW; rhy += (0.8 + bob - rhy) * parcelW; rhz += (0.6 - rhz) * parcelW; }
 
       // speech
       talkW = damp(talkW, person.talking ? 1 : 0, 14, dt);
@@ -708,6 +850,8 @@ export function createPerson(opt = {}) {
       if (seatedWork) { file.position.set(-0.78, 0.1, 0.72); file.rotation.set(-PI / 2 - 0.13, 0, 0.25); } else { file.position.set(rhx + 0.05, rhy - by, rhz + 0.02); file.rotation.set(-0.12, 0.15, 0.1 + bob); }
       sc(file, props.file.x); ph.position.set(lhx - 0.02, lhy - by + 0.04, lhz); ph.rotation.set(0.12, 0.2 + PI / 2, 0, 'YXZ'); sc(ph, props.phone.x);
       ice.position.set(rhx, rhy - by + 0.1, rhz + 0.06); ice.rotation.set(0.15, 0, -0.1); sc(ice, props.icecream.x);
+      const cup = bones[B.cup], parcel = bones[B.parcel]; cup.position.set(rhx, rhy - by + 0.02, rhz + 0.08); cup.rotation.set(0.12, 0, -0.08); sc(cup, props.cup.x);
+      parcel.position.set(0, 0.2 + bob, 0.66); parcel.rotation.set(0, 0, 0); sc(parcel, props.parcel.x);
       sc(jet, props.jetpack.x); const burn = props.jetpack.x > 0.01 && (name === 'fly' || pos.y > person.groundY + 0.4) ? 1 : 0; fl.scale.set(burn * (0.9 + 0.15 * sin(t * 47)), max(0.001, burn * (0.85 + 0.3 * sin(t * 39) * sin(t * 23) + clamp(person.vy * 0.08, -0.2, 0.5))), burn * (0.9 + 0.15 * sin(t * 53))); if (!burn) fl.scale.setScalar(0.0001);
       sc(gl, props.glider.x); gl.rotation.set(-0.06 + sin(t * 1.8) * 0.03, 0, lean * 1.4 + sin(t * 1.3) * 0.03); gl.position.set(0, 2.1 + sin(t * 1.8) * 0.04, 0);
 

@@ -1,0 +1,26 @@
+# The quick checks for every pull request (docs/security/checklist.md, R2 and R3). No key, no AI, no deploy.
+name: checks
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quick:
+    # The old code is kept for reading only.
+    if: github.head_ref != 'archive/old-engines'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod
+      - run: pnpm typecheck
+      - run: pnpm test:unit

@@ -7,15 +7,15 @@ function sorry(text) { helloText.textContent = text; document.getElementById('he
 
 async function boot() {
   let THREE, mods;
-  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js'), import('./sound.js')]); }
+  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js'), import('./sound.js'), import('./layout.js')]); }
   catch (e) { console.error(e); return sorry('The town could not be loaded. Please check your connection and reload the page.'); }
-  const [{ createWorld }, { createSim }, { createUI }, { createSound }] = mods; let renderer;
+  const [{ createWorld }, { createSim }, { createUI }, { createSound }, { HOMES }] = mods; let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return sorry('This browser cannot draw 3D pictures (WebGL is off), so the town cannot be shown here. Another browser or device should work.'); }
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
   await new Promise((r) => setTimeout(r, 20));
   const world = createWorld(renderer, { mobile }), sound = createSound(), sim = createSim(world, { onEvent: (e) => sound.event(e) }), people = sim.people;
-  const cam = createRig(THREE, world.camera, world.buildings);
+  const cam = createRig(THREE, world.camera, world.buildings, HOMES);
   sim.warm(45); sim.stageOpening();
 
   const app = {
@@ -23,7 +23,7 @@ async function boot() {
     setPaused(p) { app.paused = p; ui.setPaused(p); },
     setHour(h) { app.hour = ((h % 24) + 24) % 24; world.setHour(app.hour); ui.setHour(app.hour); },
     focus(kind, id) { cam.follow = null; cam.turnTo = null; cam.byHand = false; if (kind === 'agent') { cam.follow = sim.byId[id]; cam.flyDist(clamp(cam.goal.d, 24, 40)); } else if (kind === 'building') { const b = world.buildings[id]; if (b) { cam.flyTo(b.x + Math.sin(b.ry) * 5, b.z + Math.cos(b.ry) * 5, innerWidth < 720 ? 62 : 50); cam.turnTo = b.ry * 0.62; } } },
-    show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
+    show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'star') { ui.open('agent', id); cam.flyDist(innerWidth < 720 ? 52 : 42); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'view') { ui.close(); cam.flyTo(id.x, id.z, id.d * (innerWidth < 720 ? 1.25 : 1)); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
   };
   const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile });
   window.town = { sim, world, app, ui, cam, renderer }; app.setHour(app.hour);
@@ -31,7 +31,7 @@ async function boot() {
   opening(); document.fonts?.ready.then(() => { if (cam.atHome) cam.home(); });
   try { window.claude?.use?.('sample')?.then?.((s) => { app.sample = s || null; }, () => {}); } catch { /* not on claude.ai */ }
 
-  function createRig(T3, camera, shown) {
+  function createRig(T3, camera, shown, HOMES) {
     const r = { goal: { x: 0, z: 6, yaw: 0, pitch: 0.74, d: 118 }, now: {}, follow: null, turnTo: null, byHand: false, idle: 0, off: { x: 0, y: 0 } }, look = new T3.Vector3();
     r.size = () => { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = w / h < 0.8 ? 40 : 32; };
     // The opening view is measured, not guessed: the closest view in which all nine houses are on screen and clear of the cards.
@@ -42,8 +42,10 @@ async function boot() {
     };
     function fit() {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new T3.Vector3(); probe.clearViewOffset();
-      const cards = [...document.querySelectorAll('.head, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
+      const cards = [...document.querySelectorAll('.head, .stars, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
       const pts = []; for (const b of Object.values(shown)) { const s = Math.sin(b.ry), c = Math.cos(b.ry), at = (lx, y, lz) => pts.push([b.x + lx * c + lz * s, y, b.z - lx * s + lz * c]); for (const lx of [-b.w / 2, b.w / 2]) { at(lx, 0.6, 8); at(lx, b.h, -4.5); } at(0, b.h + (b.id === 'townhall' ? 6 : 3), -1); }
+      for (const h of Object.values(HOMES)) pts.push([h.x, 0, h.z + 1], [h.x, 7.5, h.z]); // the stars must be seen
+      const o = world.outcome.box; pts.push([o.min.x, 0, o.max.z], [o.max.x, 0, o.max.z], [o.min.x, o.max.y, o.min.z], [o.max.x, o.max.y, o.min.z]); // and the Outcome hall
       const ok = (x, z, d, pitch) => {
         for (const yaw of [-HOME_DRIFT, HOME_DRIFT]) {
           const cp = Math.cos(pitch); probe.position.set(x + Math.sin(yaw) * cp * d, 1.4 + Math.sin(pitch) * d, z + Math.cos(yaw) * cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();
@@ -51,12 +53,12 @@ async function boot() {
         }
         return true;
       };
-      for (let d = 100; d <= 320; d += 4) for (const pitch of [0.74, 0.82, 0.92]) for (const x of [0, -3, -6, -9, -12, 3]) for (let z = -12; z <= 24; z += 3) if (ok(x, z, d, pitch)) return { x, z, d, pitch };
+      for (let d = 100; d <= 320; d += 4) for (const pitch of [0.74, 0.82, 0.92, 1.02]) for (const x of [0, -3, 3, -6, 6, -9, -12]) for (let z = -12; z <= 36; z += 3) if (ok(x, z, d, pitch)) return { x, z, d, pitch };
       return null;
     }
-    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -52, 52); r.goal.z = clamp(z, -46, 58); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
+    r.flyTo = (x, z, d) => { r.atHome = false; r.follow = null; r.goal.x = clamp(x, -55, 55); r.goal.z = clamp(z, -46, 70); if (d) r.goal.d = d; r.idle = 0; }; r.flyDist = (d) => { r.atHome = false; r.goal.d = d; r.idle = 0; };
     r.update = (dt) => {
-      const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { const p = r.follow.pos; g.x = clamp(p.x, -60, 60); g.z = clamp(p.z, -52, 60); r.high = (r.high || 0) + (p.y * 0.92 - (r.high || 0)) * Math.min(1, dt * 4); } else r.high = (r.high || 0) * Math.max(0, 1 - dt * 3);
+      const g = r.goal, n = r.now; r.idle += dt; if (r.follow) { const p = r.follow.pos; g.x = clamp(p.x, -60, 60); g.z = clamp(p.z, -52, 72); r.high = (r.high || 0) + (p.y * 0.92 - (r.high || 0)) * Math.min(1, dt * 4); } else r.high = (r.high || 0) * Math.max(0, 1 - dt * 3);
       // Turn so that whoever sits at a desk is seen from the front, unless the person is steering.
       if (r.follow && !r.byHand) { const b = r.follow.desk && world.buildings[r.follow.desk]; if (b) r.turnTo = b.ry * 0.62; }
       if (r.turnTo !== null && !r.byHand) { let q = r.turnTo - g.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); g.yaw += q * (1 - Math.exp(-dt * 2.2)); if (Math.abs(q) < 0.01) r.turnTo = null; }
@@ -72,7 +74,7 @@ async function boot() {
   // ---- pointer, wheel, keys -----------------------------------------------------------------------------------
   const pts = new Map(); let moved = 0, downAt = 0, pinch = null, lastTap = 0, tapX = 0, tapY = 0;
   const ndc = (e) => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2], touched = (e) => e.pointerType === 'touch';
-  function pan(dx, dy) { const g = cam.goal, s = 2 * Math.tan(world.camera.fov * Math.PI / 360) * cam.now.d / innerHeight, c = Math.cos(cam.now.yaw), n = Math.sin(cam.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(cam.now.pitch)); cam.follow = null; cam.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -52, 52); g.z = clamp(g.z + dx * s * n - fy * c, -46, 58); cam.idle = 0; }
+  function pan(dx, dy) { const g = cam.goal, s = 2 * Math.tan(world.camera.fov * Math.PI / 360) * cam.now.d / innerHeight, c = Math.cos(cam.now.yaw), n = Math.sin(cam.now.yaw), fy = dy * s / Math.max(0.35, Math.sin(cam.now.pitch)); cam.follow = null; cam.atHome = false; g.x = clamp(g.x - dx * s * c - fy * n, -55, 55); g.z = clamp(g.z + dx * s * n - fy * c, -46, 70); cam.idle = 0; }
   const spread = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   canvas.addEventListener('pointerdown', (e) => { try { canvas.setPointerCapture(e.pointerId); } catch { /* gone already */ } pts.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.button === 1 || e.shiftKey }); if (pts.size === 1) { moved = 0; downAt = performance.now(); } else { moved = 99; pinch = pts.size === 2 ? spread() : null; } cam.idle = 0; });
   canvas.addEventListener('pointermove', (e) => {
@@ -86,7 +88,7 @@ async function boot() {
     const now = performance.now(), [x, y] = ndc(e); const twice = now - lastTap < 320 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 24; lastTap = now; tapX = e.clientX; tapY = e.clientY;
     const i = world.pick(x, y, people, touched(e)); if (i >= 0) return ui.open('agent', sim.agents[i].id);
     if (twice) { const g = world.ground ? world.ground(x, y) : null; if (g) { ui.close(); cam.flyTo(g.x, g.z, Math.min(cam.goal.d, Math.max(22, cam.goal.d * 0.55))); } return; }
-    const b = world.pickBuilding(x, y); if (b) return ui.open('building', b); ui.close();
+    if (world.pickOutcome(x, y)) return ui.hall(); const b = world.pickBuilding(x, y); if (b) return ui.open('building', b); ui.close();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; if (e.ctrlKey || !e.shiftKey) cam.atHome = false, cam.goal.d *= Math.exp(clamp(e.deltaY * k, -240, 240) * (e.ctrlKey ? 0.009 : 0.0013)); cam.idle = 0; }, { passive: false });

@@ -1,0 +1,36 @@
+[
+  {
+    "id": "easyappointments",
+    "name": "Easy!Appointments",
+    "need": "Let customers book appointments online",
+    "what": "A booking page where customers choose a service and time, which runs on your own server.",
+    "repo": "https://github.com/alextselegidis/easyappointments",
+    "site": "https://easyappointments.org",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "It needs web hosting and somebody to update it. Reminders go by email, so set up mail sending.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://easyappointments.org/",
+      "https://easyappointments.org/llms.txt",
+      "https://groups.google.com/g/easy-appointments/c/L0VLdgxADXs"
+    ]
+  },
+  {
+    "id": "formbricks",
+    "name": "Formbricks",
+    "need": "Collect enquiries and feedback with forms",
+    "what": "Make forms and surveys, share them by link or on your website, and see the answers.",
+    "repo": "https://github.com/formbricks/formbricks",
+    "site": "https://formbricks.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "The main part is open, but some features, such as removing its branding, need a paid licence. Setting it up on your own server is technical.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://formbricks.com/docs/self-hosting/advanced/license",
+      "https://formbricks.com/blog/formbricks-6-0",
+      "https://formbricks.com/docs/overview/open-source"
+    ]
+  }
+]

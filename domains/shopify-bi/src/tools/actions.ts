@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readStopped, StoppedError } from "../../../../src/core/stop.ts";
 import { z } from "zod";
 import type { TaskServices, ToolAdapter, ToolContext } from "../../../../src/tools/types.ts";
 import * as F from "../compute/functions.ts";
@@ -337,6 +338,8 @@ export function actionTools(host: BiHost): ToolAdapter[] {
           continue;
         }
         const body = renderTemplate(p.template, { first_name: safeFirstName(cust.name), link: `${c.settings.storeUrl}/checkouts/${r.checkoutId ?? ""}`, ...p.params });
+        // ADR-0051: between two recipients is a safe point. Sent ones carry a key, so a later run does not repeat them.
+        if (await readStopped(ctx.services?.stopped)) throw new StoppedError();
         await c.outbound.whatsapp.send({ key: `wa:${approval}:${r.customerId}`, to: cust.phone, body });
         sent++;
       }

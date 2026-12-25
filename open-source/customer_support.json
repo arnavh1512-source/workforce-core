@@ -1,0 +1,53 @@
+[
+  {
+    "id": "chatwoot",
+    "name": "Chatwoot",
+    "need": "Answer customer chats and messages in one inbox",
+    "what": "A shared inbox for website chat, email, WhatsApp and social messages, which can run on your own server.",
+    "repo": "https://github.com/chatwoot/chatwoot",
+    "site": "https://www.chatwoot.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "Some features are paid and under a separate licence. WhatsApp needs a business account, and message charges from the provider are extra.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://developers.chatwoot.com/self-hosted/enterprise-edition",
+      "https://www.chatwoot.com/changelog",
+      "https://www.chatwoot.com/hc/user-guide/articles/1677832735-how-to-setup-a-whats_app-channel",
+      "https://chatwoot.com/pricing/self-hosted-plans"
+    ]
+  },
+  {
+    "id": "freescout",
+    "name": "FreeScout",
+    "need": "Share one support email inbox with my team",
+    "what": "A shared mailbox and help desk so your team can answer customer emails without clashing.",
+    "repo": "https://github.com/freescout-help-desk/freescout",
+    "site": "https://freescout.net",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "Many extras are small paid add-ons. Security fixes come out often, so somebody must keep it updated.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://freescout.net/modules-faq/",
+      "https://freescout.net/modules/",
+      "https://www.eesel.ai/blog/freescout-pricing"
+    ]
+  },
+  {
+    "id": "zammad",
+    "name": "Zammad",
+    "need": "Track every customer complaint until it is solved",
+    "what": "A help desk that turns emails and chats into tickets your team can assign and follow.",
+    "repo": "https://github.com/zammad/zammad",
+    "site": "https://zammad.org",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "It needs a fairly strong server and somebody comfortable with looking after it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://zammad.com/en/releases",
+      "https://en.wikipedia.org/wiki/Zammad"
+    ]
+  }
+]

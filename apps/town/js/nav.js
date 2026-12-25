@@ -3,7 +3,7 @@ const BODY = 0.55;            // how wide a character is, for walking round thin
 const DIAG = Math.SQRT2;
 
 export function createNav(world) {
-  const X0 = -60, Z0 = -52, W = 121, H = 121;
+  const X0 = -60, Z0 = -52, W = 121, H = 133;
   const cost = new Float32Array(W * H);      // 0 = blocked
   const L = world.loopLength, ring = [], tmp = {};
   for (let i = 0; i < 360; i++) {
@@ -40,7 +40,7 @@ export function createNav(world) {
   function build() {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const x = i + X0, z = j + Z0, rd = ringDist(x, z), t = terrace(x, z);
-      let c = t < 0 ? 0 : insideRing(x, z) || rd < 6.2 || t > 0 ? 1 : 0;
+      let c = t < 0 ? 0 : insideRing(x, z) || rd < 6.2 || t > 0 || (z > 46 && z <= 78 && Math.abs(x) <= 42) ? 1 : 0; // the lawn round the south houses
       if (c && rd < 3.9) c = 2.6;            // roads: cross them, do not stroll along them
       cost[j * W + i] = c;
     }

@@ -207,6 +207,33 @@ describe("send tools: approval of the exact action, then at most once", () => {
     for (const d of wa.delivered) expect(d.body).toMatch(/^Hi [A-Za-z]+|^Hi there/);
   });
 
+  it("ADR-0051: stopped between two recipients, no more are sent; after the start the rest go, none twice", async () => {
+    const { registry, host } = world();
+    await objectiveFor(q, "acme", chainPlan([{ key: "only" }]));
+    const a = await claimSession(q, "acme", registry, ALL_NAMES, PERMS);
+    await a.session.invoke("draft_whatsapp_winback", { asOf: "2027-02-15", lapsedDays: 30, offerId: "ten_off" });
+    const head = (await db.pool.query(`SELECT content, version FROM wf.project_documents WHERE project_id = 'acme' AND key = 'winback/2027-02-15' ORDER BY version DESC LIMIT 1`)).rows[0];
+    const args = { proposalKey: "winback/2027-02-15", version: head.version as number };
+    const req = (await a.session.invoke("send_approved_draft", args)) as { approvalId: string };
+    await approve(req.approvalId);
+    await q.resolveBlocked(a.claim.taskId, "retry", "ok");
+    const b = await claimSession(q, "acme", registry, ALL_NAMES, PERMS);
+    const wa = host.forIdentity({ projectId: "acme" }).outbound.whatsapp;
+    const send = wa.send.bind(wa);
+    wa.send = async (m) => {
+      const out = await send(m);
+      await asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.stop_set('acme', 'why', 'op')`));
+      return out;
+    };
+    expect(await b.session.invoke("send_approved_draft", args)).toMatchObject({ status: "refused", refusal: { code: "stopped" } });
+    expect(wa.delivered).toHaveLength(1);
+    wa.send = send;
+    await asRoleCommit(db.pool, "wf_human", (c) => c.query(`SELECT wf.stop_lift('acme', 'owner', '', 'op')`));
+    expect(await b.session.invoke("send_approved_draft", args)).toMatchObject({ status: "ok" });
+    expect(wa.delivered).toHaveLength(head.content.recipients.length);
+    expect(new Set(wa.delivered.map((d) => d.key)).size).toBe(wa.delivered.length);
+  });
+
   it("a tainted task cannot even ask for approval to send; a reader and a sender are never one agent", async () => {
     const { registry, host } = world();
     await objectiveFor(q, "acme", chainPlan([{ key: "only" }]));

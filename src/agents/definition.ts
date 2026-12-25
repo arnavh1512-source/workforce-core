@@ -54,6 +54,8 @@ export const AgentDefinitionFile = z
     instructionsFile: z.string().min(1),
     model: ModelConfig,
     tools: z.array(z.string()).default([]),
+    /** ADR-0046: ids of playbooks (playbooks/<department>/<topic>.md) added after the instructions. */
+    playbooks: z.array(Id).max(4).optional(),
     permissions: z.array(z.string().regex(/^[a-z][a-z0-9_.:-]*$/)).default([]),
     inputSchema: z.record(z.string(), z.unknown()),
     outputSchema: z.record(z.string(), z.unknown()),

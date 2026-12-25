@@ -95,7 +95,7 @@ async function world(ids: string[]) {
   });
   const scheduler = new BiScheduler({ queue: q, clients, host, planFor });
   const loop = new ImprovementLoop({ pool: db.pool, host });
-  return { host, clients, orch, engine, scheduler, loop };
+  return { host, clients, orch, engine, scheduler, loop, definitions };
 }
 
 /** Run the weekly report of `client` for each of the given Mondays (the scheduler makes one objective per week). */
@@ -173,7 +173,10 @@ describe("the self-improvement loop, end to end", () => {
     expect(after.rejectionRate).toBe(0);
     expect(after.firstPassRate).toBe(1);
     const used = (await db.pool.query(`SELECT v.versions FROM wf.task_run_versions v JOIN wf.tasks t ON t.id = v.task_id JOIN wf.objectives o ON o.id = t.objective_id WHERE o.project_id = 'lp' AND t.idempotency_key = 'plan:draft' AND t.agent_definition_id = 'bi-report-agent' AND o.created_at >= $1`, [t1])).rows;
-    expect(used.map((r) => r.versions)).toEqual(Array(3).fill({ "prompt_wording:bi-report-agent": 1 }));
+    // ADR-0046: the playbook versions in the prompt are recorded beside the guidance versions.
+    const books = Object.fromEntries(w.definitions.get("bi-report-agent")!.playbookVersions!.map((p) => [`playbook:${p.id}@${p.sha}`, p.version]));
+    expect(Object.keys(books)).toHaveLength(2);
+    expect(used.map((r) => r.versions)).toEqual(Array(3).fill({ ...books, "prompt_wording:bi-report-agent": 1 }));
     expect(await w.loop.monitor()).toEqual([]); // better, not worse: kept
 
     // A bad candidate (it makes reports say less): evaluated and refused, queued for a person with its reasons.

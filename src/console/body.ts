@@ -1,5 +1,8 @@
 import type { IncomingMessage } from "node:http";
 
+/** The one pattern for an id in an address or a form. */
+export const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
 /** A request body over its limit. The connection is answered 413 and the rest is not read. */
 export class TooLarge extends Error {
   constructor(limit: number) {
@@ -79,4 +82,79 @@ export async function readMultipart(req: IncomingMessage, limit: number): Promis
 
 export function first(form: Map<string, string[]>, key: string): string | undefined {
   return form.get(key)?.[0];
+}
+
+export type UploadedFile = { fileName: string; /** null: over the size one file may have; it was read past, not kept. */ data: Buffer | null };
+
+/**
+ * multipart/form-data with many files, one in memory at a time: each is handed
+ * to `onFile` as it arrives, with the text fields that came before it. The
+ * request is left open on an error, so an answer can still be sent.
+ */
+export async function readUploads(
+  req: IncomingMessage,
+  limits: { perFile: number; total: number; parts: number },
+  onFile: (file: UploadedFile, fields: Map<string, string>) => Promise<void>,
+): Promise<Map<string, string>> {
+  const type = String(req.headers["content-type"] ?? "");
+  const m = /^multipart\/form-data;\s*boundary=(?:"([^"]{1,200})"|([^\s;]{1,200}))$/i.exec(type);
+  if (!m) throw new BadRequest("expected a multipart form upload");
+  if (Number(req.headers["content-length"] ?? "0") > limits.total) throw new TooLarge(limits.total);
+  const chunks = req[Symbol.asyncIterator]();
+  const boundary = Buffer.from(`\r\n--${m[1] ?? m[2]}`);
+  let buf: Buffer = Buffer.from("\r\n"); // so that the first boundary is found like every other
+  let total = 0;
+  const more = async () => {
+    const next = await chunks.next();
+    if (next.done) throw new BadRequest("malformed upload");
+    total += (next.value as Buffer).length;
+    if (total > limits.total) throw new TooLarge(limits.total);
+    buf = Buffer.concat([buf, next.value as Buffer]);
+  };
+  /** Everything up to the marker; null when that is more than `max` bytes. */
+  const until = async (marker: Buffer, max: number): Promise<Buffer | null> => {
+    let kept: Buffer[] | null = [];
+    let size = 0;
+    const keep = (piece: Buffer) => {
+      size += piece.length;
+      if (size > max) kept = null;
+      else kept?.push(piece);
+    };
+    for (let at = buf.indexOf(marker); ; at = buf.indexOf(marker)) {
+      if (at >= 0) {
+        keep(buf.subarray(0, at));
+        buf = buf.subarray(at + marker.length);
+        return kept && Buffer.concat(kept);
+      }
+      const safe = buf.length - marker.length + 1;
+      if (safe > 0) {
+        keep(buf.subarray(0, safe));
+        buf = Buffer.from(buf.subarray(safe));
+      }
+      await more();
+    }
+  };
+  const fields = new Map<string, string>();
+  await until(boundary, 1024);
+  for (let parts = 0; ; parts++) {
+    while (buf.length < 2) await more();
+    const after = buf.subarray(0, 2).toString();
+    if (after === "--") break;
+    if (after !== "\r\n" || parts >= limits.parts) throw new BadRequest("malformed upload");
+    buf = buf.subarray(2);
+    const headers = (await until(Buffer.from("\r\n\r\n"), 8 * 1024))?.toString("utf8");
+    const disp = /content-disposition:\s*form-data;\s*name="([^"]{1,64})"(?:;\s*filename="([^"]{0,1024})")?/i.exec(headers ?? "");
+    if (!disp) throw new BadRequest("malformed upload part");
+    if (disp[2] !== undefined) await onFile({ fileName: disp[2], data: await until(boundary, limits.perFile) }, fields);
+    else {
+      const value = await until(boundary, 64 * 1024);
+      if (!value) throw new BadRequest("malformed upload part");
+      fields.set(disp[1]!, value.toString("utf8"));
+    }
+  }
+  for (let next = await chunks.next(); !next.done; next = await chunks.next()) {
+    total += (next.value as Buffer).length;
+    if (total > limits.total) throw new TooLarge(limits.total);
+  }
+  return fields;
 }

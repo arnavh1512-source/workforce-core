@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { auditSite } from "../../src/audit.ts";
-import { fakeWeb } from "../../src/fakes.ts";
+import type { CheckId } from "../../src/audit.ts";
 import { loadOffer } from "../../src/offer.ts";
-import { fetchLeadSite } from "../../src/tools.ts";
 import { checkDraft, claimsSupported, hasOptOutLine, noFakePersonalisation, noFakeUrgency, type Draft, type DraftContext } from "../../src/verification/checks.ts";
 
 /** Sales batch 4: the four draft checks, on the synthesized dental clinic. */
-const NOW = new Date("2026-12-10T10:00:00Z");
+const AT = "2026-12-10T10:00:00Z", page = { url: "https://smiledental-ahd.in/", fetchedAt: AT };
+const CHECKS: CheckId[] = ["https", "mobile_viewport", "page_title", "meta_description", "online_booking", "whatsapp_link", "hours_listed", "prices_listed", "contact_visible", "copyright_current", "structured_data", "own_ordering"];
 const offer = loadOffer();
 const ctx = async (): Promise<DraftContext> => ({
   businessName: "Smile Dental Care",
-  audit: auditSite(await fetchLeadSite(fakeWeb(() => NOW).fetcher, "smiledental-ahd.in", "a"), NOW),
+  audit: { pages: [page], auditedAt: AT, noSite: false, checks: CHECKS.map((id) => ({ id, result: id === "online_booking" ? "fail" as const : "pass" as const, evidence: [{ ...page, quote: "Call us to book" }], note: "" })) },
   facts: [{ id: 7, kind: "listing_rating", value: "4.6 stars from 212 reviews" }, { id: 8, kind: "owner_name", value: "Dr. Priya Shah" }],
   offer,
 });

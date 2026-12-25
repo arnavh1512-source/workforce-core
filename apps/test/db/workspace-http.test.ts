@@ -1,10 +1,13 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dropLogin, provisionLogin, type BaseRole } from "../../../src/db/logins.ts";
+import { createKeyFile } from "../../../src/workspace/file-crypto.ts";
 import { WorkspaceServer, type WorkspaceOptions } from "../../../src/workspace/server.ts";
 import { memberLoginProblems, tokenHash } from "../../../src/workspace/store.ts";
 import { hashPassword, verifyPassword } from "../../../domains/shopify-bi/src/console/auth.ts";
@@ -142,6 +145,20 @@ beforeAll(async () => {
   bSid = await join(b, "sid", ["hr"]);
 });
 
+// A department's page is its files, so those are asked of a second site that has a key for them.
+let withFiles = "";
+const keyDir = mkdtempSync(resolve(tmpdir(), "wf-http-key-"));
+beforeAll(async () => {
+  createKeyFile(resolve(keyDir, "master.key"));
+  withFiles = (await start({ masterKeyFile: resolve(keyDir, "master.key") })).base;
+});
+afterAll(() => rmSync(keyDir, { recursive: true, force: true }));
+const at = (b: Browser) => {
+  const x = new Browser(withFiles);
+  for (const [k, v] of b.jar) x.jar.set(k, v);
+  return x;
+};
+
 describe("the database login", () => {
   it("accepts a wf_member login and nothing stronger", async () => {
     expect(await memberLoginProblems(pool)).toEqual([]);
@@ -177,35 +194,110 @@ describe("departments on the site", () => {
     const home = await sam.browser.get("/");
     expect(home.text).toContain(`href="/d/sales"`);
     expect(home.text).not.toContain(`href="/d/hr"`);
-    expect((await sam.browser.get("/d/sales")).text).toContain("Files arrive here in the next step");
-    const missing = await sam.browser.get("/d/nope");
+    expect((await at(sam.browser).get("/d/sales")).text).toContain("<h1>Sales</h1>");
+    const missing = await at(sam.browser).get("/d/nope");
     for (const path of ["/d/hr", "/d/finance", "/d/front_desk"]) {
       const res = await sam.browser.get(path);
       expect([res.status, res.text]).toEqual([404, missing.text]);
     }
-    expect((await a.browser.get("/d/hr")).status).toBe(200);
+    expect((await at(a.browser).get("/d/hr")).status).toBe(200);
   });
 
   it("a department only another company has is not found, for its admin too", async () => {
     await db.pool.query(`INSERT INTO wf.ws_departments (company, slug, name, position) VALUES ('beta', 'secret_lab', 'Secret lab', 99)`);
-    expect((await b.browser.get("/d/secret_lab")).status).toBe(200);
-    for (const who of [a.browser, sam.browser, bSid.browser]) expect((await who.get("/d/secret_lab")).status).toBe(404);
+    expect((await at(b.browser).get("/d/secret_lab")).status).toBe(200);
+    for (const who of [a.browser, sam.browser, bSid.browser]) expect((await at(who).get("/d/secret_lab")).status).toBe(404);
     expect((await a.browser.get("/")).text).not.toContain("Secret lab");
   });
 
   it("changing someone's departments changes what they see on their next request", async () => {
     const w = await join(a, "moves", ["legal"]);
     await a.browser.act(`/people/${w.id}/departments`, [["department", "it"], ["department", "hr"]]);
-    expect([(await w.browser.get("/d/legal")).status, (await w.browser.get("/d/it")).status, (await w.browser.get("/d/hr")).status]).toEqual([404, 200, 200]);
+    expect([(await at(w.browser).get("/d/legal")).status, (await at(w.browser).get("/d/it")).status, (await at(w.browser).get("/d/hr")).status]).toEqual([404, 200, 200]);
   });
 });
 
 describe("every signed-in page and action, against other companies and other people", () => {
+  const NONE = "00000000-0000-0000-0000-000000000000";
   // One entry per route of the server. `deny` says what a non-admin and another company's admin get.
   const routes = (): Record<string, { path: string; fields?: Array<[string, string]>; adminOnly?: boolean; foreign?: string }> => ({
     "GET ^\\/$": { path: "/" },
-    "GET ^\\/d\\/([a-z][a-z0-9_]{1,30})$": { path: "/d/hr" },
+    // Outcome (ADR-0055); other companies' and people's results are tried in workspace-outcome-http.test.ts.
+    "GET outcome department": { path: "/d/outcome" },
+    "GET ^/outcome$": { path: "/outcome" },
+    "GET result": { path: `/outcome/results/${NONE}` },
+    "GET evidence": { path: `/outcome/results/${NONE}/evidence/0` },
+    "GET copy": { path: `/outcome/results/${NONE}/copy` },
+    "GET download": { path: `/outcome/results/${NONE}/pdf` },
+    result_accept: { path: `/outcome/results/${NONE}/accept` },
+    result_not_right: { path: `/outcome/results/${NONE}/not-right` },
+    result_change: { path: `/outcome/results/${NONE}/change` },
+    result_ask: { path: `/outcome/results/${NONE}/ask` },
+    result_keep: { path: `/outcome/results/${NONE}/keep` },
+    result_undo: { path: "/outcome/changes/1/undo" },
+    "GET ask": { path: "/d/hr/ask" },
+    ask_send: { path: "/d/hr/ask" },
+    regular: { path: "/d/hr/regular", fields: [["question", "q"], ["when", "week:1"]], adminOnly: true },
+    ask_cancel: { path: `/outcome/asks/${NONE}/cancel` },
+    regular_end: { path: `/outcome/regular/${NONE}/end`, adminOnly: true },
+    "GET ^\\/guide$": { path: "/guide" },
+    // The tour and "Meet your departments" (ADR-0061); their own rules are in workspace-tour-http.test.ts.
+    "GET ^/meet$": { path: "/meet" },
+    "GET meet department": { path: "/meet/sales" },
+    practice_start: { path: "/meet/sales/practice" },
+    practice_remove: { path: "/practice/sales/remove" },
+    tour_next: { path: "/tour/next" },
+    tour_skip: { path: "/tour/skip" },
+    tour_restart: { path: "/tour/restart" },
+    checklist_hide: { path: "/checklist/hide", adminOnly: true },
     "GET ^\\/account$": { path: "/account" },
+    // The company's AI key and the department agents (ADR-0057); their own rules are in workspace-runner-http.test.ts.
+    "GET ^/ai-key$": { path: "/ai-key", adminOnly: true },
+    ai_key_open: { path: "/ai-key/open", adminOnly: true },
+    ai_key_set: { path: "/ai-key/set", adminOnly: true },
+    ai_key_remove: { path: "/ai-key/remove", adminOnly: true },
+    ai_key_test: { path: "/ai-key/test", adminOnly: true },
+    // Connected tools (ADR-0069); their own rules are in workspace-tools-http.test.ts.
+    "GET tools": { path: "/d/hr/tools" },
+    "GET free-tools": { path: "/d/hr/free-tools" },
+    tool_open: { path: "/d/hr/tools/keka/open", adminOnly: true },
+    tool_set: { path: "/d/hr/tools/keka/set", adminOnly: true },
+    tool_read: { path: `/tools/${NONE}/read` },
+    tool_remove: { path: `/tools/${NONE}/remove`, adminOnly: true },
+    // Changes in a connected tool (ADR-0070); their own rules are in workspace-changes-http.test.ts.
+    tool_allow: { path: `/tools/${NONE}/allow`, adminOnly: true },
+    tool_forbid: { path: `/tools/${NONE}/forbid`, adminOnly: true },
+    change_undo: { path: `/tools/changes/${NONE}/undo`, adminOnly: true },
+    // Not found before anything else is said about who may.
+    changes_decide: { path: `/outcome/results/${NONE}/changes`, fields: [["answer", "yes"], ["change", NONE]] },
+    // The AI money page (ADR-0059); who sees what is tried in workspace-money-http.test.ts.
+    "GET ^/ai-money$": { path: "/ai-money" },
+    "GET money excel": { path: "/ai-money/excel" },
+    money_set: { path: "/ai-money/set", fields: [["what", "limit"], ["amount", "5"]], adminOnly: true },
+    // What the work was worth (ADR-0071); who sees what is tried in workspace-worth-http.test.ts.
+    "GET ^/worth$": { path: "/worth" },
+    worth_say: { path: `/outcome/results/${NONE}/worth`, fields: [["minutes", "60"]] },
+    worth_remove: { path: `/outcome/results/${NONE}/worth/remove` },
+    worth_confirm: { path: `/worth/${NONE}/confirm`, fields: [["answer", "yes"]], adminOnly: true },
+    worth_preview: { path: "/worth/share/preview", fields: [["totals", "yes"]], adminOnly: true },
+    worth_share: { path: "/worth/share", fields: [["totals", "yes"]], adminOnly: true },
+    worth_stop: { path: "/worth/share/stop", adminOnly: true },
+    // Goals (ADR-0073); their own rules are in goals-http.test.ts.
+    "GET ^/goals$": { path: "/goals", adminOnly: true },
+    goal_create: { path: "/goals", fields: [["words", "g"], ["how", "hand"]], adminOnly: true },
+    "GET goal": { path: `/goals/${NONE}`, adminOnly: true },
+    goal_split: { path: `/goals/${NONE}/split`, adminOnly: true },
+    goal_give: { path: `/goals/${NONE}/give`, fields: [["department", "hr"], ["task", "x y z"]], adminOnly: true },
+    goal_add: { path: `/goals/${NONE}/add`, fields: [["department", "hr"], ["task", "x y z"]], adminOnly: true },
+    goal_close: { path: `/goals/${NONE}/close`, adminOnly: true },
+    goal_reopen: { path: `/goals/${NONE}/reopen`, adminOnly: true },
+    goal_take_back: { path: `/goal-parts/${NONE}/take-back`, adminOnly: true },
+    goal_send_again: { path: `/goal-parts/${NONE}/send-again`, adminOnly: true },
+    goal_done: { path: `/goal-parts/${NONE}/done` },
+    goal_stuck: { path: `/goal-parts/${NONE}/stuck` },
+    goal_undo: { path: `/goal-parts/${NONE}/undo` },
+    ask_advisor: { path: "/ask", fields: [["question", "what next?"]], adminOnly: true },
+    money_undo: { path: "/ai-money/undo", fields: [["what", "limit"]], adminOnly: true },
     "POST ^\\/logout$": { path: "/logout" },
     "POST ^\\/account\\/sign-out-everywhere$": { path: "/account/sign-out-everywhere" },
     "POST ^\\/account\\/password$": { path: "/account/password" },
@@ -218,10 +310,59 @@ describe("every signed-in page and action, against other companies and other peo
     enable: { path: `/people/${sam.id}/enable`, adminOnly: true, foreign: `/people/${bSid.id}/enable` },
     link: { path: `/people/${sam.id}/link`, adminOnly: true, foreign: `/people/${bSid.id}/link` },
     "GET ^\\/changes$": { path: "/changes", adminOnly: true },
+    "GET ^\\/stop$": { path: "/stop", adminOnly: true },
+    "POST ^\\/stop$": { path: "/stop", fields: [["reason", "why"]], adminOnly: true },
+    "POST ^\\/stop\\/start$": { path: "/stop/start", fields: [["confirm", "yes"]], adminOnly: true },
     "POST ^\\/changes\\/(\\d{1,15})\\/undo$": { path: "/changes/1/undo", adminOnly: true, foreign: "/changes/BETA/undo" },
     "POST ^\\/notices\\/(\\d{1,15})\\/dismiss$": { path: "/notices/1/dismiss" },
+    // What's new and the kind of business (ADR-0075); their own rules are in workspace-news-http.test.ts.
+    "GET ^/news$": { path: "/news" },
+    news_read_all: { path: "/news/read-all" },
+    news_choices: { path: "/news/choices" },
+    "GET ^/business$": { path: "/business", adminOnly: true },
+    business_set: { path: "/business", fields: [["kind", "clinic"]], adminOnly: true },
+    business_hide: { path: "/business/hide", adminOnly: true },
+    "GET ^/feedback$": { path: "/feedback" },
+    "POST ^/feedback/preview$": { path: "/feedback/preview" },
+    "POST ^/feedback/send$": { path: "/feedback/send" },
+    preview_answer: { path: "/feedback/1/answer" },
+    answer: { path: "/feedback/1/answer-send", fields: [["text", "x"]], foreign: "/feedback/BETA/answer-send" },
+    withdraw: { path: "/feedback/1/withdraw", foreign: "/feedback/BETA/withdraw" },
+    // Get help (ADR-0053); other companies' conversations are tried in workspace-help-http.test.ts.
+    "GET ^/help$": { path: "/help" },
+    "GET help thread": { path: `/help/t/${NONE}` },
+    help_preview: { path: "/help/preview" },
+    help_send: { path: "/help/send" },
+    help_reply_preview: { path: `/help/t/${NONE}/preview` },
+    help_reply_send: { path: `/help/t/${NONE}/send` },
+    help_forward: { path: `/help/t/${NONE}/forward` },
+    help_close: { path: `/help/t/${NONE}/close` },
+    help_reopen: { path: `/help/t/${NONE}/reopen` },
+    // The Agent Maker (ADR-0052); other companies' things are tried in workspace-maker-http.test.ts.
+    "GET ^/maker$": { path: "/maker" },
+    "GET ^/maker/new$": { path: "/maker/new" },
+    "GET maker request": { path: `/maker/r/${NONE}` },
+    maker_create: { path: "/maker/create", adminOnly: true },
+    maker_propose: { path: "/maker/propose" },
+    maker_save: { path: `/maker/r/${NONE}/save`, adminOnly: true },
+    maker_confirm: { path: `/maker/r/${NONE}/confirm` },
+    maker_cancel: { path: `/maker/r/${NONE}/cancel` },
+    maker_quote: { path: `/maker/quote/${NONE}/accept`, adminOnly: true },
+    maker_switch: { path: `/maker/a/${NONE}/switch`, adminOnly: true },
+    maker_act: { path: `/maker/a/${NONE}/pause`, adminOnly: true },
+    // Passkeys (ADR-0054). This server's address is an IP, so they are off here; workspace-passkeys-http.test.ts has them on.
+    "GET ^\\/devices$": { path: "/devices" },
+    "GET ^\\/devices\\/first$": { path: "/devices/first" },
+    "GET ^\\/sign-in-rules$": { path: "/sign-in-rules" },
+    devices_add_start: { path: "/devices/add-start" },
+    devices_options: { path: "/devices/options" },
+    devices_add: { path: "/devices/add" },
+    devices_remove: { path: `/devices/${NONE}/remove` },
+    devices_codes: { path: "/devices/codes" },
+    devices_confirm: { path: "/devices/confirm/options" },
+    rules_set: { path: "/sign-in-rules", fields: [["rule", "passkey_only"]] },
   });
-  const method = (k: string, path: string) => (k.startsWith("GET") || path === "/changes" || path === "/people" ? "GET" : "POST");
+  const method = (k: string, path: string) => (k !== "goal_create" && (k.startsWith("GET") || path === "/changes" || path === "/people") ? "GET" : "POST");
 
   it("the table covers every route the server has", () => {
     const served = (server as unknown as { signed: Array<{ method: string; path: RegExp }> }).signed;
@@ -366,6 +507,29 @@ describe("signing in", () => {
     expect((await new Browser(t.base).signIn("beta", "sid@beta.test")).status).toBe(303);
   });
 
+  it("a stranger elsewhere cannot lock a person out, but tries from everywhere together still end", async () => {
+    const t = await start({ passwords: { hash: hashPassword, verify: async (p) => p === "the right password" } });
+    /** One sign-in from another address of this computer: 127.0.0.<n>. */
+    const from = async (n: number, email: string, password: string) => {
+      const x = new Browser(t.base);
+      const token = /name="form_token" value="([^"]+)"/.exec((await x.get("/login")).text)![1]!;
+      const body = new URLSearchParams({ form_token: token, company: "acme", email, password }).toString();
+      return new Promise<number>((done, bad) => {
+        const req = request(`${t.base}/login`, { method: "POST", localAddress: `127.0.0.${n}`, headers: { cookie: [...x.jar].map(([k, v]) => `${k}=${v}`).join("; "), "content-type": "application/x-www-form-urlencoded", "content-length": Buffer.byteLength(body) } }, (res) => { res.resume(); done(res.statusCode!); });
+        req.on("error", bad);
+        req.end(body);
+      });
+    };
+    for (let i = 0; i < 5; i++) expect(await from(9, "sam@acme.test", "wrong")).toBe(401);
+    expect(await from(9, "sam@acme.test", "the right password"), "the stranger's place").toBe(429);
+    expect(await from(1, "sam@acme.test", "the right password"), "the person, from their own").toBe(303);
+    // Their own success does not wipe the stranger's tries. 100 from everywhere, then nobody.
+    expect(await from(9, "sam@acme.test", "wrong")).toBe(429);
+    for (let n = 20; n < 39; n++) for (let i = 0; i < 5; i++) expect(await from(n, "sam@acme.test", "wrong")).toBe(401);
+    expect(await from(50, "sam@acme.test", "the right password")).toBe(429);
+    expect(await from(51, "sid@acme.test", "wrong"), "another person is not touched").toBe(401);
+  });
+
   it("parallel guesses across many accounts from one address stop at twenty", async () => {
     const t = await counted();
     const statuses = await t.many(40, (i) => ["acme", `guess${i}@acme.test`, "wrong password here"]);
@@ -399,6 +563,14 @@ describe("signing in", () => {
     expect((await x.signIn("a".repeat(2000), "b".repeat(2000), "c".repeat(2000))).status).toBe(401);
   });
 });
+
+/** A reset link takes "Confirm it is you" first. */
+async function confirmedLink(admin: Browser, userId: string) {
+  const asked = await admin.act(`/people/${userId}/link`);
+  expect([asked.status, asked.text.includes("Confirm it is you")]).toEqual([403, true]);
+  expect(asked.text).not.toContain("/invite/");
+  return admin.act(`/people/${userId}/link`, [["fresh_action", "reset_link"], ["fresh_target", userId], ["fresh_password", PW]]);
+}
 
 describe("links", () => {
   it("are shown once, work once, and a guessed or used one says only that", async () => {
@@ -436,7 +608,7 @@ describe("links", () => {
 
   it("a reset link replaces the password and signs the person out", async () => {
     const w = await join(a, "forgot", []);
-    const res = await a.browser.act(`/people/${w.id}/link`);
+    const res = await confirmedLink(a.browser, w.id);
     expect(res.text).toContain("Password reset link");
     await new Browser().accept(linkIn(res.text), "another long password");
     expect((await w.browser.get("/")).status).toBe(303);
@@ -496,13 +668,13 @@ describe("the history page", () => {
     expect(page).toContain("No undo");
     const id = /action="\/changes\/(\d+)\/undo"/.exec(page)![1]!;
     expect((await a.browser.act(`/changes/${id}/undo`)).location).toBe("/changes");
-    expect([(await w.browser.get("/d/sales")).status, (await w.browser.get("/d/legal")).status]).toEqual([200, 404]);
+    expect([(await at(w.browser).get("/d/sales")).status, (await at(w.browser).get("/d/legal")).status]).toEqual([200, 404]);
     const again = await a.browser.act(`/changes/${id}/undo`);
     expect([again.status, again.text.includes("already undone")]).toEqual([409, true]);
   });
 
   it("shows an admin's look into a department they are not in", async () => {
-    expect((await a.browser.get("/d/procurement")).status).toBe(200);
+    expect((await at(a.browser).get("/d/procurement")).status).toBe(200);
     const page = (await a.browser.get("/changes")).text;
     expect(page).toContain("Opened a department they are not in");
     expect(page).toContain("department: Procurement");
@@ -531,8 +703,10 @@ describe("hostile text and requests", () => {
     await x.signIn("evil", "boss@evil.test");
     const invited = await x.act("/people/invite", [["email", "<svg/onload=alert(1)>@evil.test"], ["name", HOSTILE]]);
     pages.push(invited.text);
-    for (const path of ["/", "/account", "/people", "/changes", "/d/hr"]) pages.push((await x.get(path)).text);
-    for (const text of pages) {
+    for (const path of ["/", "/account", "/people", "/changes", "/d/hr"]) pages.push((await (path.startsWith("/d/") ? at(x) : x).get(path)).text);
+    for (const page of pages) {
+      // The site's own drawings (hidden from screen readers) and its town picture are set aside first.
+      const text = page.replace(/<svg (?:class="[^"]*" )?viewBox="[^"]*"(?: class="[^"]*")? aria-hidden="true">[\s\S]*?<\/svg>/g, "").replace(/<img src="\/static\/town\.svg" alt="[^"<>]*">/g, "");
       expect(text).not.toMatch(/<script|<img|<svg/i);
     }
     expect(pages.join("")).toContain("&lt;script&gt;");
@@ -541,7 +715,7 @@ describe("hostile text and requests", () => {
   it("every answer carries the security headers and no script", async () => {
     const x = a.browser;
     for (const res of [await new Browser().get("/login"), await x.get("/"), await x.get("/people"), await x.get("/nope"), await new Browser().get("/"), await new Browser().post("/logout"), await x.get("/static/console.css"), await x.get(`/invite/${"z".repeat(43)}`)]) {
-      expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+      expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
       expect(res.headers.get("x-frame-options")).toBe("DENY");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(res.headers.get("referrer-policy")).toBe("same-origin");
@@ -615,7 +789,7 @@ describe("hostile text and requests", () => {
 describe("notices on the site", () => {
   const NEW = "another long password";
   const shown = (text: string) => [...text.matchAll(/action="\/notices\/(\d+)\/dismiss"/g)].map((m) => m[1]!);
-  const resetFor = async (admin: { browser: Browser }, userId: string) => linkIn((await admin.browser.act(`/people/${userId}/link`)).text);
+  const resetFor = async (admin: { browser: Browser }, userId: string) => linkIn((await confirmedLink(admin.browser, userId)).text);
   async function signedIn(company: string, email: string, password: string) {
     const x = new Browser();
     expect((await x.signIn(company, email, password)).location).toBe("/");
@@ -629,7 +803,7 @@ describe("notices on the site", () => {
     expect(shown((await c.browser.get("/")).text)).toEqual([]);
     const x = await signedIn("notes", w.email, NEW);
     for (const path of ["/", "/account", "/d/sales"]) {
-      const text = (await x.get(path)).text;
+      const text = (await (path.startsWith("/d/") ? at(x) : x).get(path)).text;
       expect(text, path).toContain("A company admin (boss@notes.test, Boss) made a password reset link for your account on");
       expect(text, path).toContain("The link was used on");
     }
@@ -654,12 +828,12 @@ describe("notices on the site", () => {
     await api.owner("ws_owner_reset_link", "owner", "locked", boss, why, tokenHash(token));
     for (const path of ["/", "/people", "/changes"]) {
       const text = (await second.browser.get(path)).text;
-      expect(text, path).toContain("The app&#39;s owner made a password reset link for the admin boss@locked.test, Boss on");
+      expect(text, path).toContain("AK, who runs this app, made a password reset link for the admin boss@locked.test, Boss on");
       expect(text, path).not.toMatch(/<img|<b>/);
       expect(text, path).toContain("Forgot it &lt;img");
     }
     const changes = (await second.browser.get("/changes")).text;
-    expect(changes).toContain("The app&#39;s owner made a password reset link for Boss (boss@locked.test). Reason: Forgot it &lt;img");
+    expect(changes).toContain("AK, who runs this app, made a password reset link for Boss (boss@locked.test). Reason: Forgot it &lt;img");
 
     // Whoever holds the link gets in and dismisses both notices; the admin comes back with a second link.
     await new Browser().accept(`${base}/invite/${token}`, NEW);

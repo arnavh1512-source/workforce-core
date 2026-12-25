@@ -1,0 +1,53 @@
+[
+  {
+    "id": "inventree",
+    "name": "InvenTree",
+    "need": "Track parts and spares and find them by scanning a barcode",
+    "what": "A stock record for parts and materials, showing where each is kept, with barcode scanning and a phone app.",
+    "repo": "https://github.com/inventree/InvenTree",
+    "site": "https://inventree.org",
+    "licence": "MIT",
+    "setup": "it_person",
+    "careful": "It is made for parts and making things, not for billing at a shop counter. It needs a server and somebody to update it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://inventree.org/about/",
+      "https://inventree.org/blog/2026/11/03/1.7.0/",
+      "https://docs.inventree.org/en/latest/releases/release_notes/"
+    ]
+  },
+  {
+    "id": "erpnext",
+    "name": "ERPNext",
+    "need": "Know how much stock you have in each store or warehouse",
+    "what": "A business system that records stock coming in and going out, across stores and warehouses, along with buying and selling.",
+    "repo": "https://github.com/frappe/erpnext",
+    "site": "https://frappe.io/erpnext",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "It covers much of a business, so setting it up takes real time and staff training. It needs a server and somebody to update it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://frappe.io/erpnext/pricing",
+      "https://discuss.frappe.io/t/officially-announcing-v16-50-for-frappe-framework-erpnext-and-frappe-hr/165098",
+      "https://cloud.frappe.io/marketplace/apps/erpnext"
+    ]
+  },
+  {
+    "id": "dolibarr",
+    "name": "Dolibarr",
+    "need": "Keep shop stock along with orders and bills",
+    "what": "A business system for small companies that can keep stock in warehouses and suggest orders when stock runs low.",
+    "repo": "https://github.com/Dolibarr/dolibarr",
+    "site": "https://www.dolibarr.org",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "Stock is only as right as what staff enter, so decide who records each thing coming in and going out.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.dolibarr.org/presentation-stocks.php",
+      "https://www.dolibarr.org/",
+      "https://wiki.dolibarr.org/index.php/List_of_releases,_change_log_and_compatibilities"
+    ]
+  }
+]

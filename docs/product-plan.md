@@ -1,11 +1,30 @@
 # Product plan and decisions
 
-**What this is:** infrastructure for running teams of AI agents inside a company. The 3D town, files and dashboards are how people see and direct the agents.
+**What this is:** a company's own AI employees. A person asks in their own words; the agent of that department goes through the company's files and hands over the finished work.
 
-Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real AI model is connected yet.
+"Built" means tested with stand-ins unless it says real AI.
+
+## What comes next
+| | What | State |
+|---|---|---|
+| 1 | Ask any department anything, answered from the files | Built. Real AI: in the exam, and one question through the site |
+| 2 | The model that fits each request | Built. Real AI: once, a quick question on Haiku |
+| 3 | **Ambrose:** one place to ask about the whole company, and asking further under every answer ([ADR-0068](adr/0068-ambrose-and-asking-further.md)) | Built. Real AI: Ambrose once; asking further not yet |
+| 4 | A hard question and a full set of files on the site, and the rest of the exam | Waits for the owner's yes to the cost |
+| 5 | **Connected tools** ([ADR-0069](adr/0069-connected-tools.md)): the customer connects Shopify, Razorpay, Keka, Meta Ads or a Google Drive folder, each in its own department | Built, reading only. Not yet with a real account |
+| 5a | Changing things in a connected tool, with a person's yes, a log and an undo ([ADR-0070](adr/0070-changes-with-a-yes.md)) | Built for Shopify and Meta Ads. Not yet with a real account |
+| 5b | A Connect button and MCP (Razorpay, Meta Ads, Google Ads have official ones); then Google Ads and Instagram | After the final web address |
+| 5c | **What it was worth** ([ADR-0071](adr/0071-what-it-was-worth.md)): what each company says it saved, in time and money, as proof for sales | Built. No real company yet |
+| 5d | **Free tools** for each department ([ADR-0072](adr/0072-free-tools.md)): agents suggest open-source projects from a checked list | Built. Not yet with real AI |
+| 5e | Running such a tool for a company, on its own server, as separate paid work | Planned, after hosting |
+| 6 | Reading scans and photos | Planned |
+| 7 | A live chat, with the whole conversation in mind | Planned |
+| 8 | A pilot with one friendly company | After [before-launch.md](before-launch.md) |
+
+Also decided and still to be built: made agents doing real work (19), late payments (22), automations (28, 30), a key for open models (35).
 
 ## Decisions
-1. **Who makes the agents:** we do. Companies choose ready-made agents, switch them on per department and train them. Letting companies build their own comes later, so nothing we build now should rule it out.
+1. **Who makes the agents:** we do. (Changed by 37: there is nothing to choose or switch on; every department has its agent.) Letting companies build their own comes later, so nothing we build now should rule it out.
    - **Custom agents:** a company can ask the owner to build one for it. It is private to that company, follows the same permissions, log and undo as every other agent, and is tested before it is switched on. It is paid for as separate work.
 2. **Companies** are today's clients: a company id is the existing `project_id`. Each company's data is separate from every other's.
 3. **Departments:** HR, Finance, Sales, Customer Support, Legal/Compliance, IT, Procurement, Marketing, Invoices, Reports, Front Desk, Inventory, Operations. A user sees only their own. A company admin sees every department of their own company, and those views are logged. The database enforces this.
@@ -23,45 +42,72 @@ Decided by the owner on 2026-12-22. "Built" means tested with stand-ins: no real
 
 12. **Four key agents stand out** everywhere, in the town and on every page of the site: the Guide, the File Sorter, the Advisor and the Trainer. Decided 2026-12-23.
 
-## Steps
-The owner decided on 2026-12-22 to build everything first and test at the end. Each step must still pass its automated tests and a review before the next one relies on it.
+13. **The owner's dashboard** (2026-12-23) is a 3D town in anime style that only the owner sees. Each building is a company, with its name on it, and pops up when a company is added. A company's small agents carry only its feedback. The Feedback Agent checks it, the Trainer goes through it with them, and the Feedback Agent brings the owner one final review of what to improve. A Payments building shows what companies have paid (Razorpay, read only, linked later through a secure form). There are playgrounds. It never shows company files. It has the same layout, controls and liveliness as the company town, but is clearly another kind of town: a hill town, where the company town is a seaside island. It is rendered in the same realistic style as the company town (soft light, real materials, no drawn outlines); this replaced the drawn anime look on 2026-12-23.
 
-| Step | What |
-|---|---|
-| 1.0 | Companies, users, departments, admins, change log with undo |
-| 1.1 | Files: open, add, move, duplicate |
-| 1.2 | The town behind the login, with the new buildings |
-| 1.3 | File Sorter and Guide |
-| 1B | Department dashboards and the Courier |
-| 1.4 | Each company's own API key. Needed before any real model is used |
-| 2 | Agent catalogue (ready-made agents, plus custom ones that only their own company sees, and a "request an agent" form), Connector, daily brief, Competitor Analyst, Marketing, entry-level roles, question inbox |
-| 3 | Training agent, learning log, Automation Builder, Advisor |
-| 4 | Feedback, owner dashboard, pricing |
+14. **The screen crawler** (2026-12-23, no longer on hold): a small 3D anime character that walks around the person's own screen. Clicking it opens the dashboard. It shows only how many things are waiting, and never reads the screen, keyboard or files. iPhones do not allow a character over other apps, so there it is a home-screen widget.
 
-Phases 2 to 4 are built without a stop between them. Anything that needs an outside account, money, a real person's data or a decision not covered here is asked first. The character that roams on a PC or phone screen is on hold.
+15. **New files are announced** (2026-12-23). When a department gets a new file, everyone in it and every company admin is told, except the person who put it there. Many files make one notice, and it never names the file.
+
+16. **Many files at once, and files left behind** (2026-12-23). People can drop many files together. When someone leaves, an admin can hand their unsorted files to another person, and looking at them is recorded.
+
+17. **The stop button** (2026-12-23): the owner can stop all agents or one company's; a company admin can stop their own. People keep working. Work continues later without loss.
+18. **The Help Agent** (2026-12-23): when something goes wrong, people in a company can message the owner directly through an agent in their site. It answers what it can, then passes the rest to the owner's dashboard. The system's own alerts arrive in the same place.
+
+19. **The Agent Maker** (2026-12-23): an agent whose only work is making agents for companies. The company explains what the agent is, how it works and what it may touch. It gets a quote. Nothing is made until the payment has arrived, and the database enforces that. The agent gets only the rights the company confirmed, and only that company can see it.
+
+20. **Main characters of the owner's town** (2026-12-23), all original designs: Ryo, a martial-arts hero, is the owner; Kaito, a spirit swordsman, is the Trainer; Noct, a dramatic mastermind, is the Feedback Agent; Mochi, a slime, follows the owner and is also the first screen crawler. Characters from existing anime are never part of the product. The owner can load private skins on their own copy; those stay outside the repository and are never shipped.
+
+21. **Sign-in with a fingerprint** (2026-12-23): passkeys on the companies' site and the owner's dashboard. On a computer without a sensor the browser shows a QR code to scan with a nearby phone. Fingerprints never reach us. The password stays as a backup at first, with one-time backup codes, a device list, and a new check before big actions. The web address must be final before the first company joins, because passkeys belong to it.
+
+22. **Late monthly payments** (2026-12-23): a friendly reminder on the due date, another after 4 days, and after 7 days the company's custom agents pause. Files, people and the rest of the workspace stay open. When it is paid, they go on by themselves. Nobody is paused if our own payment check is not working. The owner can give a company more time. A company's month starts on the day it joins, so everyone always pays a full month.
+23. **Refunds** (2026-12-23): a refund of an agent's setup fee pauses that agent at once.
+
+24. **Expertise** (2026-12-23; since 38 the request decides the level, with the model that fits): every department's agent works with the expertise of an entry-level or mid-level employee in that job, and has a senior level for the hard questions. The job decides the level. Senior is still advice, with no extra rights. Every company gets all three levels; they are never sold as separate plans. Only the expertise: no extra screens or features. Whether a level is reached is known only after a test with a real model.
+
+25. **What is sold** (2026-12-23, the owner's words): a multi-agent infrastructure, a business intelligence that helps the company to save money and time. Every agent's work should lead to one of the two: money saved or time saved. Savings are only stated when they come from the company's own numbers, with the calculation shown.
+
+26. **Monthly savings summary** (2026-12-23): each month a company sees money found, money really saved (confirmed by a person) and time saved, next to what it pays. Every number shows where it comes from. The owner sees totals only if the company shares them.
+
+27. **The Outcome department** (2026-12-23): a department of its own, the 14th, where all finished work arrives. An agent only for this carries each finished result there from the department that made it. People see only results from departments they may open. The owner's console stops showing a company's results.
+
+28. **Automations** (2026-12-23): when something happens, check it, do one thing. Our own system, because clients set these up themselves and n8n's licence does not let clients build on it. Simple ones are included in the monthly fee; AI steps run on the company's own key; special ones cost a setup fee. The owner sees that they run, how often and what failed, never what is in them.
+29. **Keep it simple** (2026-12-23): the basics are checked and cleaned up before anything new is added.
+
+30. **The Automation Agent** (2026-12-23): an n8n expert for heavy automations. A company describes what it needs and gets a quote; nothing is built before payment. The agent works for the owner, not for the client: it drafts, the owner reviews and publishes. n8n's licence allows building for clients for money, but not letting clients build or change workflows, also not through an AI agent. One separate n8n per company. The owner builds and sells the automations (confirmed 2026-12-23).
+
+31. **Infrastructure first** (2026-12-23): done. All departments have an agent since 37; the owner's town stays parked as it is.
+
+32. **The company website's look** (2026-12-23): direction B, "Lobby": a dark list of departments on the left, calm pages beside it, with the town's colours, icons and faces. On a phone the list becomes a menu. The owner is called AK there.
+
+33. **AI money page** (2026-12-24): a company sees what its AI key was spent on, task by task, and how much is left of its limit. What is left of the credit is worked out from the amount the company says it loaded, because Anthropic does not tell an ordinary key its balance.
+34. **The Guide's tour** (2026-12-24): when a company joins, the Guide shows it around, and explains for each department what it can do and which tasks to give it, with one practice task that costs nothing.
+
+35. **A key for open-source models** (2026-12-24): a company may bring one instead of a Claude key. Claude stays the recommended choice. A department works with an open model only after our own tests passed with that model, and requests go only to hosts that do not store or train on the data.
+
+36. **The real AI test comes first** (2026-12-24): done for the department agents in the bench, with made-up companies ([first-runs.md](first-runs.md)).
+
+37. **AI employees** (2026-12-24, the owner's words): "a user comes to my portal, asks something from their files, sorts something out, gets some reports, gets some advices ... They don't have to rely on a person or any department and wait for them to get the answers." An agent knows its role and nothing about steps. The user gives the instruction. This is what the product is; where an older decision says otherwise, this one holds. ([ADR-0065](adr/0065-ai-employees.md); the old fixed jobs are gone, [ADR-0066](adr/0066-old-engines-removed.md).)
+
+38. **The model that fits** (2026-12-24): each request runs on the model that is best for it. ([ADR-0067](adr/0067-the-model-that-fits.md))
+
+39. **The customers connect their tools** (2026-12-24, the owner's words): "any way they can connect their tools will be helpful for them", and "HR tools will be connected to HR only". Reports are made when a person asks; nothing runs by itself unless they set it up. Agents may later change things in a tool, with a person's yes. ([ADR-0069](adr/0069-connected-tools.md))
+
+40. **An admin gives out work, and one page shows it** (2026-12-25, the owner's words): "admin can delegate the work what they want them to do ... the agents will segregate that into the department's dashboard, plus notifying them what the objective is". The admin reads the split before it starts.
+
+41. **The messenger agent** (2026-12-25): a department asks its agent for a file of another department. The agent finds it; somebody of that department says yes; it arrives. An admin may let harmless files go without asking.
+
+42. **Next to build, in this order** (2026-12-25): 40, 41, a "What's new" page with a bell in the dashboard (the owner: "let the dashboard carry the message", so no email and no WhatsApp), ready sets of questions for kinds of business. The screen crawler for companies waits. The site stays in English: the owner decided against Hindi and Gujarati for now.
+
+43. **Security and real AI come first** (2026-12-25): both rounds of the review are done; the real AI tests go on when the owner adds money.
+
+44. **Building goes on before the real company and the real AI** (2026-12-25, the owner's decision). Next, from the owner's orchestration plan: Ambrose's regular report, a company's own playbooks, remembering the answers people give, sorting long lists cheaply. Ambrose on Slack waits for the pilot. Agents asking other agents is measured first. Competitors' ads: only if the official ad libraries allow it.
 
 ## Ready to sell
-No company pays until every line is true and has been checked. The owner makes the final decision.
-
-| Area | The bar | On 2026-12-22 |
-|---|---|---|
-| **Real results** | Agents tested on a real model with real sample files. Accuracy and cost per finished job are written down | Not started: stand-ins only |
-| **Proof of value** | Before and after figures for each company: time per job, jobs done, mistakes found | Not built |
-| **Data separation** | A user or agent of one company can never reach another's data. Checked by someone who did not build it | In progress (step 1.0) |
-| **Security** | All high and medium findings fixed, then an outside security test | Fixes in progress; outside test not arranged |
-| **Sign-in** | Two-step sign-in, invites by email, and a stolen site login cannot open sessions | Not built (decision 11) |
-| **Limits** | Monthly AI cap per company that stops the work, not only a warning | Built, but only warns |
-| **Hosting** | Secure server, encrypted connections, monitoring that alerts the owner | Not built: runs on the owner's machine |
-| **Backups** | Daily encrypted backups, and a restore that has been practised | Not built |
-| **Recovery** | A crash loses no finished work and repeats no action | Built and tested with stand-ins |
-| **Undo and log** | Every agent change can be seen and undone | In progress (step 1.0) |
-| **Support** | A way to report problems, a stated reply time, and a status page | Not started |
-| **Legal** | Contract, privacy terms and consent wording checked by a lawyer | Not started |
+No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
 **Security audits.** The owner approved running the security tools from their starred repositories (2026-12-22), on our own code only.
 - After each step: one security review of that change, with Cloudflare's `security-audit-skill` (MIT).
-- When everything is built: its full audit. On today's code it estimates about 82 agent runs and 1.6 hours. It is repeated after the fixes.
+- Done 2026-12-24: a review of the three riskiest areas with its rules, and the fixes ([review](security/review-2026-12-24.md)).
+- Before going online: its full audit. On today's code it estimates about 149 agent runs and 2.8 hours. It is repeated after the fixes.
 - `pentagi` attacks a running copy with real tools. It needs Docker and a paid model key, so it waits for a separate test server and the owner's go-ahead on cost.
-- None of these replaces the outside security test above.
-
-First comes a pilot with one friendly company, on real but low-risk work, before the first full-price customer.
+- None of these replaces an outside security test.

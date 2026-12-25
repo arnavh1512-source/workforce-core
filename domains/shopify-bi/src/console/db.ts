@@ -164,7 +164,8 @@ export async function approve(pool: Pool, id: string, contentHash: string, opera
 }
 
 // ---- batch 6: the self-improvement loop ------------------------------------------
-export async function improvements(pool: Pool) {
+/** `closed`: companies whose quality and cost are their own; the weekly trends leave them out. */
+export async function improvements(pool: Pool, closed: ReadonlySet<string> = new Set()) {
   return read(pool, async (c) => {
     const changes = (await c.query(`SELECT ch.*, a.sunset_at, a.rejustifications FROM wf.improvement_changes ch LEFT JOIN wf.improvement_artifacts a ON a.id = ch.artifact_id ORDER BY ch.id DESC`)).rows as Array<Record<string, any>>;
     // Add-on C: the notices (failure records) rules rest on; a person can withdraw one.
@@ -181,11 +182,12 @@ export async function improvements(pool: Pool) {
                 EXISTS (SELECT 1 FROM wf.messages m WHERE m.task_id = t.id AND m.type = 'escalation') AS escalated,
                 COALESCE((SELECT sum(u.cost_usd) FROM wf.usage_records u WHERE u.objective_id = o.id), 0)::float8 AS cost
            FROM wf.tasks t JOIN wf.objectives o ON o.id = t.objective_id
-          WHERE t.idempotency_key = 'plan:draft' AND o.statement NOT LIKE 'TEST RUN%')
+          WHERE t.idempotency_key = 'plan:draft' AND o.statement NOT LIKE 'TEST RUN%'
+            AND NOT EXISTS (SELECT 1 FROM unnest($1::text[]) x WHERE x = o.project_id))
        SELECT wk, count(*)::int AS runs, count(*) FILTER (WHERE first = 'pass')::int AS first_pass, count(*) FILTER (WHERE rejected)::int AS rejected,
               count(*) FILTER (WHERE escalated)::int AS escalated, avg(cost)::float8 AS cost,
               (SELECT count(*)::int FROM wf.improvement_failures f WHERE f.source = 'operator_edit' AND date_trunc('week', f.recorded_at) = d.wk) AS edits
-         FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`,
+         FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`, [[...closed]],
     )).rows;
     return { changes, failures, heldout, cases, trends, notices };
   });
@@ -202,6 +204,10 @@ export async function rejustifyRule(pool: Pool, id: number, operator: string, no
   await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.improvement_rejustify($1, $2, $3, $4)`, [id, operator, note, days]));
 }
 
+/** Which company a notice is about. */
+export async function noticeProject(pool: Pool, id: number): Promise<string | null> {
+  return asRole(pool, "wf_human", true, async (c) => (await c.query(`SELECT project_id FROM wf.improvement_failures WHERE id = $1`, [id])).rows[0]?.project_id ?? null);
+}
 /** Add-on C: a person withdraws a notice; every rule resting on it is flagged. Returns how many. */
 export async function withdrawNotice(pool: Pool, id: number, operator: string, reason: string): Promise<number> {
   return asRole(pool, "wf_human", false, async (c) => Number((await c.query(`SELECT wf.withdraw_failure($1, $2, $3) AS n`, [id, operator, reason])).rows[0].n));

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "frappe-hr",
+    "name": "Frappe HR",
+    "need": "Keep staff records, leave, attendance and hiring in one place",
+    "what": "A staff system for employee records, leave, attendance, hiring and salary slips, used in a web browser.",
+    "repo": "https://github.com/frappe/hrms",
+    "site": "https://frappe.io/hr",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "Indian payroll and tax rules come as a separate add-on from the same makers. Check the salary figures with your accountant. It needs a server and somebody to update it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://frappe.io/hr/comparisons/frappe-hr-vs-greythr",
+      "https://discuss.frappe.io/t/introducing-india-payroll-for-frappe-hr/163503",
+      "https://frappe.io/blog/product-updates/announcing-framework-erpnext-and-hrms-v1650",
+      "https://cloud.frappe.io/marketplace/apps/hrms"
+    ]
+  },
+  {
+    "id": "orangehrm",
+    "name": "OrangeHRM Starter",
+    "need": "A simple place for staff details and leave requests",
+    "what": "A staff system for employee details, leave and hiring, where staff can apply for leave themselves.",
+    "repo": "https://github.com/orangehrm/orangehrm",
+    "site": "https://orangehrm.com/orangehrm-starter-open-source-software",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "This is the free edition and the company sells a bigger paid one, so check that what you need is in the free one. Do not expect Indian payroll rules.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://orangehrm.com/orangehrm-starter-open-source-software",
+      "https://orangehrm.com/resources/orangehrm-license",
+      "https://sourceforge.net/projects/orangehrm/files/stable/"
+    ]
+  }
+]

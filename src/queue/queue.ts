@@ -191,6 +191,17 @@ export class Queue {
     return { taskId: row.task_id, fenceToken: String(row.fence_token), objectiveId: row.objective_id, agent: row.agent_definition_id, leaseExpiresAt: row.lease_expires_at };
   }
 
+  /** Is this client's work stopped (ADR-0051)? It throws if that cannot be read: callers read that as stopped. */
+  async stopped(projectId: string): Promise<boolean> {
+    const r = await this.w1(`SELECT wf.is_stopped($1) AS s`, [projectId]);
+    return r.rows[0].s;
+  }
+
+  /** Put a task aside while stopped: no attempt used, its checkpoint stays. */
+  async pause(c: Claim, worker: string): Promise<void> {
+    await this.w1(`SELECT wf.pause_task($1, $2, $3)`, [c.taskId, worker, c.fenceToken]);
+  }
+
   async start(c: Claim, worker: string): Promise<void> {
     await this.w1(`SELECT wf.start_task($1, $2, $3)`, [c.taskId, worker, c.fenceToken]);
   }
@@ -493,7 +504,7 @@ export class Queue {
 
   async tasksInReview(objectiveId?: string): Promise<Array<{ taskId: string; objectiveId: string; projectId: string; method: VerificationMethod }>> {
     const r = await this.o((x) =>
-      x.query(`SELECT id, objective_id, project_id, verification_method FROM wf.tasks WHERE status = 'REVIEW' AND ($1::uuid IS NULL OR objective_id = $1) AND NOT wf.spend_review_held(id) ORDER BY updated_at, id`, [objectiveId ?? null]),
+      x.query(`SELECT id, objective_id, project_id, verification_method FROM wf.tasks WHERE status = 'REVIEW' AND ($1::uuid IS NULL OR objective_id = $1) AND NOT wf.spend_review_held(id) AND NOT wf.is_stopped(project_id) ORDER BY updated_at, id`, [objectiveId ?? null]),
     );
     return r.rows.map((x) => ({ taskId: x.id, objectiveId: x.objective_id, projectId: x.project_id, method: x.verification_method }));
   }

@@ -1,0 +1,92 @@
+{
+  "id": "company-reviewer",
+  "version": 3,
+  "role": "worker",
+  "description": "Reads a finished answer beside what each of its figures really is, and says where the words and the figures do not match. It holds no tool.",
+  "instructionsFile": "instructions/reviewer.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "medium": "claude-sonnet-5-6"
+    },
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 6000
+  },
+  "tools": [],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "judgment",
+  "effort": "medium",
+  "normalRunUsd": 0.06,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "request": {
+        "type": "string",
+        "maxLength": 4000
+      },
+      "today": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "answer": {
+        "type": "string",
+        "maxLength": 60000
+      }
+    },
+    "required": [
+      "request",
+      "today",
+      "answer"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mistakes": {
+        "maxItems": 10,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "quote": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "why": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "quote",
+            "why"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "mistakes"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 2,
+    "maxToolCalls": 1,
+    "maxInputTokens": 120000,
+    "maxOutputTokens": 24000,
+    "maxCostUsd": 0.4
+  },
+  "timeoutMs": 600000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

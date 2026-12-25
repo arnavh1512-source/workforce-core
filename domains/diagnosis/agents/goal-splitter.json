@@ -1,0 +1,133 @@
+{
+  "id": "goal-splitter",
+  "version": 1,
+  "role": "worker",
+  "description": "Reads one goal of a company's admin and proposes a task for each department that has something to do for it. It holds no tool and sees no file.",
+  "instructionsFile": "instructions/goal-splitter.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "medium": "claude-sonnet-5-6"
+    },
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 4000
+  },
+  "tools": [],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "judgment",
+  "effort": "medium",
+  "normalRunUsd": 0.05,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "goal": {
+        "type": "string",
+        "maxLength": 2000
+      },
+      "day": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 10
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "today": {
+        "type": "string",
+        "maxLength": 10
+      },
+      "departments": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "slug": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "does": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "slug",
+            "name",
+            "does"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "goal",
+      "day",
+      "today",
+      "departments"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "parts": {
+        "maxItems": 13,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "department": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "task": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 400
+            }
+          },
+          "required": [
+            "department",
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "left": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "parts",
+      "left"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 2,
+    "maxToolCalls": 1,
+    "maxInputTokens": 40000,
+    "maxOutputTokens": 16000,
+    "maxCostUsd": 0.3
+  },
+  "timeoutMs": 300000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

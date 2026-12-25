@@ -41,7 +41,7 @@ describe("spending caps on the Costs page", () => {
     const page = await c.get("/costs");
     expect(page.status).toBe(200);
     // A registered client with no spend, and a company only a pipeline has spent for.
-    for (const x of ["spa", "sales-only", "$85.00", "$100.00", "85%", "default (a proposal)", "observe"]) expect(page.text).toContain(x);
+    for (const x of ["spa", "sales-only", "$85.00", "$100.00", "85%", "default (a proposal)", "only warns"]) expect(page.text).toContain(x);
     expect((await c.post("/costs/cap", { project: "spa", cap: "40.50", reason: "agreed <b>" })).status).toBe(303);
     expect(await caps()).toEqual([{ project_id: "spa", cap: 40.5, set_by: expect.stringContaining("owner") }]);
     const after = await c.get("/costs");

@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { newDataKey, openBlob, readKeyRing, sealBlob, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
+import { maskAll } from "./extract.ts";
+import { readAndMask } from "./read-file.ts";
+import { newDataKey, openBlob, readKeyRing, sealAiKey, sealBlob, sealToolKey, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
 import { tokenHash, type Department } from "./store.ts";
+import { callFn } from "../console/db.ts";
 
 /**
  * Company files (ADR-0043): the only place content is encrypted and opened.
@@ -30,8 +33,7 @@ export class WorkspaceFiles {
   }
 
   private async call<T>(fn: string, ...args: unknown[]): Promise<T> {
-    const r = await this.pool.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) AS v`, args);
-    return r.rows[0]!.v as T;
+    return callFn<T>(this.pool, fn, args);
   }
 
   list = (session: string, department: string, query: string | null = null, before: string | null = null) => this.call<FilePage>("ws_file_list", tokenHash(session), department, query, before);
@@ -59,6 +61,18 @@ export class WorkspaceFiles {
     return { company: row.company, version: row.version, key: unwrapDataKey(readKeyRing(this.keyFile), row.company, row.wrapped, row.master_version) };
   }
 
+  /** Seals the company's AI key for storing (ADR-0057). Nothing here can read it back from the database. */
+  async sealAiKey(session: string, plain: string): Promise<{ version: number; nonce: Buffer; content: Buffer }> {
+    const { company, version, key } = await this.dataKey(session);
+    return { version, ...sealAiKey(key, company, version, Buffer.from(plain)) };
+  }
+
+  /** Seals a connected tool's key for storing (ADR-0069). The site has no way to get it back. */
+  async sealToolKey(session: string, tool: string, plain: string): Promise<{ version: number; nonce: Buffer; content: Buffer }> {
+    const { company, version, key } = await this.dataKey(session);
+    return { version, ...sealToolKey(key, company, tool, version, Buffer.from(plain)) };
+  }
+
   /** Decides the kind from content and name, encrypts, and stores. Returns the file's id. */
   async add(session: string, department: string, name: string, data: Buffer): Promise<string> {
     if (data.length > MAX_FILE_BYTES) throw new FileTooLarge("a file is 20 MB at most");
@@ -69,11 +83,37 @@ export class WorkspaceFiles {
     return this.call<string>("ws_file_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content);
   }
 
+  /**
+   * Puts a file in the person's Inbox (ADR-0048): encrypted like any file, with
+   * its masked text for the File Sorter. `department` null: dropped on the home page.
+   */
+  async addToInbox(session: string, department: string | null, name: string, data: Buffer): Promise<string> {
+    if (data.length > MAX_FILE_BYTES) throw new FileTooLarge("a file is 20 MB at most");
+    const kind = fileKind(name, data);
+    const read = await readAndMask(kind, data);
+    const { company, version, key } = await this.dataKey(session);
+    const blob = randomUUID();
+    const sealed = sealBlob(key, company, blob, version, data);
+    const safeName = maskAll(name.trim()) ?? `file.${kind}`;
+    return this.call<string>("ws_inbox_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content, safeName.slice(0, 300), read.text, read.unreadable);
+  }
+
+  /** An Inbox file in the clear, for the person who added it. */
+  openItem = (session: string, item: string) => this.opened("ws_inbox_content", session, item);
+
+  /** A file left waiting in someone else's Inbox, for an admin who pressed "Show". */
+  openLeft = (session: string, item: string) => this.opened("ws_left_content", session, item);
+
   /** The content in the clear. For an admin from outside the department the database records this. */
-  async open(session: string, file: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
+  open = (session: string, file: string) => this.opened("ws_file_content", session, file);
+
+  /** A parcel's snapshot in the clear, for the receiving department only (ADR-0047). */
+  openParcel = (session: string, parcel: string) => this.opened("ws_parcel_content", session, parcel);
+
+  private async opened(fn: "ws_file_content" | "ws_parcel_content" | "ws_inbox_content" | "ws_left_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
     const r = (
       await this.pool.query<{ company: string; blob_id: string; key_version: number; wrapped: Buffer; master_version: number; nonce: Buffer; content: Buffer; name: string; kind: Kind }>(
-        `SELECT * FROM wf.ws_file_content($1, $2)`, [tokenHash(session), file])
+        `SELECT * FROM wf.${fn}($1, $2)`, [tokenHash(session), id])
     ).rows[0]!;
     const key = unwrapDataKey(readKeyRing(this.keyFile), r.company, r.wrapped, r.master_version);
     return { name: r.name, kind: r.kind, data: openBlob(key, r.company, r.blob_id, r.key_version, r.nonce, r.content) };

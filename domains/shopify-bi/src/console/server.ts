@@ -14,6 +14,12 @@ import { costSummary, formatUsd, isTestRun, verifierCounts } from "./summaries.t
 import { LoginLimiter, Sessions, sameToken, verifyPassword, type Operator, type Session } from "./auth.ts";
 import { BadRequest, first, readForm, readMultipart, TooLarge } from "./body.ts";
 import { RefusalLog } from "../../../../src/console/refusals.ts";
+import { clientAddress, limitKey } from "../../../../src/console/client-address.ts";
+import { cookieName, HSTS, readCookies } from "../../../../src/console/cookies.ts";
+import { OwnerSignin, type SigninCtx } from "../../../../src/console/owner-signin.ts";
+import { passkeys as passkeysAt, type Passkeys } from "../../../../src/passkeys/config.ts";
+import { PASSKEY_SCRIPT_TAG } from "../../../../src/passkeys/script.ts";
+import { stopBanner, stopPages } from "../../../../src/console/stop-pages.ts";
 import type { ContactSecret } from "../../../../src/core/keyed-hash.ts";
 import { applyReturns, checkCsvFile, combineImports, IMPORT_LIMIT_BYTES, ImportError, importOrders, importReturns, NeedsConfirmation, parseCsv, SOURCE_LABEL, type ImportedOrders, type ImportedReturns, type OrderMapping } from "./csv-import.ts";
 import { FIELD_LABEL, ORDER_FIELDS, REQUIRED_FIELDS, suggestField, type OrderField } from "./csv-values.ts";
@@ -21,6 +27,7 @@ import { sectionAvailability } from "../report/sections.ts";
 import { stampText } from "../../../../src/quality/verification.ts";
 import { cacheDrop, cacheHitRate } from "../../../../src/quality/routing.ts";
 import * as db from "./db.ts";
+import { CLOSED_PAGE, companySight, NOT_SHOWN } from "../../../../src/console/db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
 import type { TestRunner } from "./test-runs.ts";
@@ -43,10 +50,15 @@ export type ConsoleOptions = {
   host: BiHost;
   testRunner: TestRunner;
   secureCookies?: boolean;
+  /** A proxy on this computer stands in front: its X-Forwarded-For says whose request it is. */
+  trustProxy?: boolean;
   /** ADR-0045: the key for customer references. Without it an export with customer ids is refused. */
   customerKey?: ContactSecret | null;
   /** Extra host names the console may be reached under (review C3); the bound address and localhost are always allowed. */
   allowedHosts?: string[];
+  /** ADR-0054: the address the owner types (for passkeys) and, if not its host name, the RP ID. */
+  publicUrl?: string;
+  rpId?: string;
   limiter?: LoginLimiter;
   sessions?: Sessions;
   now?: () => Date;
@@ -54,7 +66,7 @@ export type ConsoleOptions = {
   pages?: DomainPages[];
 };
 
-type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[] };
+type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[]; stopped?: Safe | null };
 type Handler = (c: Ctx) => Promise<void>;
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -69,15 +81,13 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-function cookies(req: IncomingMessage): Map<string, string> {
+function cookies(req: IncomingMessage, secure: boolean): Map<string, string> {
   const out = new Map<string, string>();
-  for (const part of String(req.headers.cookie ?? "").split(";")) {
-    const i = part.indexOf("=");
-    if (i <= 0) continue;
+  for (const [name, value] of readCookies(req, secure)) {
     // Review C4: cookies are not port-scoped, so any program on this machine can
     // set one for 127.0.0.1. A malformed one is ignored, never an error.
     try {
-      out.set(part.slice(0, i).trim(), decodeURIComponent(part.slice(i + 1).trim()));
+      out.set(name, decodeURIComponent(value));
     } catch {
       continue;
     }
@@ -115,17 +125,22 @@ export class ConsoleServer {
   readonly o: Required<Omit<ConsoleOptions, "now">> & { now: () => Date };
   readonly server: Server;
   private hosts = new Set<string>();
+  private passkeys: Passkeys = { on: false, why: "the console is not listening yet" };
+  private readonly signin: OwnerSignin;
   /** Refusals that need no sign-in: counted and summarised, not one audit row each (ADR-0045). */
   private readonly refusals: RefusalLog;
   private readonly routes: Array<{ method: string; path: RegExp; auth: boolean; handler: Handler }> = [];
 
   constructor(o: ConsoleOptions) {
-    this.o = { secureCookies: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter(), sessions: new Sessions(), now: () => new Date(), pages: [], ...o };
+    this.o = { secureCookies: false, trustProxy: false, customerKey: null, allowedHosts: [], limiter: new LoginLimiter({ perNewKey: 1 }), sessions: new Sessions(), now: () => new Date(), pages: [], publicUrl: "", rpId: "", ...o };
+    // ADR-0051: the stop switch is part of every console, whichever domains it hosts.
+    this.o.pages = [stopPages(this.o.pool, { clients: () => this.o.clients.all().map((c) => c.id) }), ...this.o.pages];
     this.refusals = new RefusalLog((action, address, detail) => db.audit(this.o.pool, "-", action, address, detail), { now: () => this.o.now().getTime() });
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((err) => this.fail(res, err));
     });
     this.defineRoutes();
+    this.signin = this.ownerSignin();
     this.registerDomainPages();
   }
 
@@ -142,7 +157,15 @@ export class ConsoleServer {
             operator: this.op(c),
             csrf: c.session!.csrf,
             page: (title, body, status = 200) => this.page(c, title, body, status),
+            json: (body) => {
+              c.res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" });
+              c.res.end(JSON.stringify(body));
+            },
             redirect: (to) => this.redirect(c.res, to),
+            download: (name, data) => {
+              c.res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, "_")}"`, "Content-Security-Policy": "default-src 'none'; sandbox", "Content-Length": String(data.length) });
+              c.res.end(data);
+            },
             form: () => this.form(c),
             multipart: async (limit) => {
               const m = await readMultipart(c.req, limit);
@@ -155,14 +178,46 @@ export class ConsoleServer {
       }
     }
   }
+  /** ADR-0054: passkeys, backup codes and the fresh check for the owner. */
+  private ownerSignin(): OwnerSignin {
+    return new OwnerSignin({
+      pool: this.o.pool,
+      operator: this.o.operator,
+      passkeys: () => this.passkeys,
+      secure: this.o.secureCookies,
+      limiter: this.o.limiter,
+      trustProxy: this.o.trustProxy,
+      verifyPassword,
+      cookies: (req) => cookies(req, this.o.secureCookies),
+      route: (method, path, handler, auth) => this.route(method, path, (c) => handler(c as SigninCtx), auth),
+      page: (c, title, body, status) => this.page(c as Ctx, title, body, status),
+      send: (res, status, body, headers) => this.send(res, status, body, headers),
+      redirect: (res, to, headers) => this.redirect(res, to, headers),
+      form: (c) => this.form(c as Ctx),
+      endOthers: (keepId) => this.o.sessions.destroyOthers(this.o.operator.username, keepId),
+      begin: () => {
+        const s = this.o.sessions.create(this.o.operator.username);
+        return {
+          cookie: this.sessionCookie(s.id, 8 * 3600),
+          sessionId: s.id,
+          keep: async (c, how) => db.audit(this.o.pool, s.username, "login", clientAddress(c.req, this.o.trustProxy), { with: how }),
+          drop: () => this.o.sessions.destroy(s.id),
+        };
+      },
+    });
+  }
+  /** Whether passkeys work at the console's address, and if not why. */
+  passkeyState(): Passkeys {
+    return this.passkeys;
+  }
   private get extraNav() {
-    return this.o.pages.flatMap((p) => p.nav);
+    return [...this.o.pages.flatMap((p) => p.nav), ["/devices", "Sign-in devices"] as const];
   }
 
   /** Listen on loopback unless told otherwise; a non-loopback bind must be explicit. */
   listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
     if (!isLoopback(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the console binds to a loopback address unless allowNonLoopback is set`);
-    return new Promise((resolve) =>
+    return new Promise((resolve, reject) =>
       this.server.listen(port, host, () => {
         const bound = (this.server.address() as { port: number }).port;
         // Review C3: the Host header must name this console, so a DNS-rebinding
@@ -170,6 +225,12 @@ export class ConsoleServer {
         const names = [host.includes(":") ? `[${host}]` : host, "localhost", ...this.o.allowedHosts];
         this.hosts = new Set(names.map((n) => `${n.toLowerCase()}:${bound}`));
         for (const n of this.o.allowedHosts) this.hosts.add(n.toLowerCase());
+        try {
+          this.passkeys = passkeysAt(this.o.publicUrl || `http://${names[0]}:${bound}`, this.o.rpId);
+        } catch (err) {
+          this.server.close();
+          return reject(err);
+        }
         resolve(bound);
       }),
     );
@@ -181,11 +242,13 @@ export class ConsoleServer {
 
   // ---- plumbing ------------------------------------------------------------------
   private send(res: ServerResponse, status: number, body: string, headers: Record<string, string | string[]> = {}): void {
-    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...headers });
+    // Only pages with a passkey button may run the one script.
+    const script = body.includes(PASSKEY_SCRIPT_TAG) ? { "Content-Security-Policy": `${SECURITY_HEADERS["Content-Security-Policy"]}; script-src 'self'; connect-src 'self'` } : {};
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...script, ...headers });
     res.end(body);
   }
   private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number } = {}): void {
-    this.send(c.res, status, layout(title, body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, ...extra }));
+    this.send(c.res, status, layout(title, c.stopped ? html`${c.stopped}${body}` : body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, ...extra }));
   }
   private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
     res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...headers });
@@ -198,13 +261,20 @@ export class ConsoleServer {
     }
     if (err instanceof TooLarge) return this.send(res, 413, layout("Too large", html`<p class="warn">${err.message}.</p>`));
     if (err instanceof BadRequest) return this.send(res, 400, layout("Bad request", html`<p class="warn">${err.message}.</p>`));
+    // A number too big, an id that is none, a null byte: the database refused what was typed, nothing broke.
+    if (["22021", "22P02", "22003"].includes((err as { code?: string }).code ?? "")) return this.send(res, 400, layout("Bad request", html`<p class="warn">Something in the form or the address is not valid. Nothing was changed.</p>`));
     // Review C15: never show internals. The error goes to stderr, phone-masked; the page is generic.
     const ref = randomBytes(4).toString("hex");
     console.error(`console error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
     this.send(res, 500, layout("Error", html`<p class="warn">Something went wrong (reference ${ref}). Nothing was changed by this request unless a page said so. The details are in the console's log.</p>`));
   }
   private sessionCookie(value: string, maxAge: number): string {
-    return `wfc_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+    return `${cookieName("wfc_session", this.o.secureCookies)}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+  }
+  private loginCookie(value: string, maxAge: number): string {
+    const secure = this.o.secureCookies;
+    // A __Host- cookie must have Path=/.
+    return `${cookieName("wfc_login", secure)}=${value}; HttpOnly; SameSite=Strict; Path=${secure ? "/" : "/login"}; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
   }
   private sameOrigin(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
@@ -216,9 +286,15 @@ export class ConsoleServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (this.o.secureCookies) res.setHeader("Strict-Transport-Security", HSTS);
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.send(res, 421, layout("Wrong host", html`<p class="warn">This console is not served under that host name.</p>`));
-    const url = new URL(req.url ?? "/", "http://console.local");
-    const sid = cookies(req).get("wfc_session");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://console.local");
+    } catch {
+      return this.send(res, 400, layout("Bad request", html`<p class="warn">That address could not be read.</p>`));
+    }
+    const sid = cookies(req, this.o.secureCookies).get("wfc_session");
     const session = this.o.sessions.get(sid);
     for (const r of this.routes) {
       if (r.method !== req.method) continue;
@@ -232,6 +308,8 @@ export class ConsoleServer {
           await db.audit(this.o.pool, session.username, "csrf_rejected", url.pathname, { why: "cross-origin request" });
           return this.send(res, 403, layout("Forbidden", html`<p class="warn">Cross-origin request refused.</p>`));
         }
+        // ADR-0051: every page says so while agents are stopped.
+        c.stopped = await stopBanner(this.o.pool);
       }
       return r.handler(c);
     }
@@ -247,7 +325,9 @@ export class ConsoleServer {
   }
   private async form(c: Ctx): Promise<Map<string, string[]> | null> {
     const f = await readForm(c.req);
-    return (await this.checkCsrf(c, first(f, "_csrf"))) ? f : null;
+    if (!(await this.checkCsrf(c, first(f, "_csrf")))) return null;
+    // ADR-0054: a big action may first ask "confirm it is you".
+    return (await this.signin.fresh(c, f)) ? f : null;
   }
   private op(c: Ctx): string {
     return c.session!.username;
@@ -260,7 +340,11 @@ export class ConsoleServer {
    * the limit is reached the rest are refused without hashing.
    */
   private logins: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
   private checkLogin(key: string, user: string, password: string): Promise<"blocked" | { ok: boolean; usernameMatched: boolean }> {
+    // Refused before joining the line, and the line is bounded: new addresses may still try when the overall cap is reached.
+    if (this.o.limiter.blocked(key) || this.waiting >= 100) return Promise.resolve("blocked");
+    this.waiting++;
     const mine = this.logins.then(async () => {
       if (this.o.limiter.blocked(key)) return "blocked" as const;
       // Review C11: the password check always runs, so timing does not reveal the
@@ -272,7 +356,7 @@ export class ConsoleServer {
       else this.o.limiter.fail(key);
       return { ok, usernameMatched };
     });
-    this.logins = mine.catch(() => {});
+    this.logins = mine.catch(() => {}).finally(() => this.waiting--);
     return mine;
   }
 
@@ -286,16 +370,18 @@ export class ConsoleServer {
     // ---- login ----
     this.route("GET", /^\/login$/, async (c) => {
       const token = randomBytes(24).toString("base64url");
-      this.send(c.res, 200, layout("Log in", html`<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
+      const extra = this.signin.loginExtras();
+      this.send(c.res, 200, layout("Log in", html`${extra.before}<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
         <label>Username <input type="text" name="username" autocomplete="username" required></label>
-        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>`), {
-        "Set-Cookie": `wfc_login=${token}; HttpOnly; SameSite=Strict; Path=/login; Max-Age=600${this.o.secureCookies ? "; Secure" : ""}`,
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>${extra.after}`), {
+        "Set-Cookie": this.loginCookie(token, 600),
       });
     }, false);
     this.route("POST", /^\/login$/, async (c) => {
       const f = await readForm(c.req, 8 * 1024);
-      const key = c.req.socket.remoteAddress ?? "unknown";
-      if (!sameToken(first(f, "login_token"), cookies(c.req).get("wfc_login") ?? "\u0000") || !this.sameOrigin(c.req)) {
+      const address = clientAddress(c.req, this.o.trustProxy);
+      const key = limitKey(address);
+      if (!sameToken(first(f, "login_token"), cookies(c.req, this.o.secureCookies).get("wfc_login") ?? "\u0000") || !this.sameOrigin(c.req)) {
         await this.refusals.record("login_csrf_rejected", key);
         return this.send(c.res, 403, layout("Forbidden", html`<p class="warn">The login form expired. <a href="/login">Try again</a>.</p>`));
       }
@@ -309,9 +395,13 @@ export class ConsoleServer {
         await this.refusals.record("login_failed", key, login.usernameMatched);
         return this.send(c.res, 401, layout("Log in", html`<p class="warn">Wrong username or password.</p><p><a href="/login">Try again</a></p>`));
       }
+      if (await this.signin.passkeyRequired()) {
+        await db.audit(this.o.pool, user, "login_needs_passkey", address);
+        return this.send(c.res, 401, layout("Log in", html`<p class="warn">A passkey is registered for this console, so the password alone no longer signs in. Use your passkey or a backup code.</p><p><a href="/login">Back</a></p>`));
+      }
       const s = this.o.sessions.create(user);
-      await db.audit(this.o.pool, user, "login", key);
-      this.redirect(c.res, "/", { "Set-Cookie": [this.sessionCookie(s.id, 8 * 3600), "wfc_login=; Path=/login; Max-Age=0"] });
+      await db.audit(this.o.pool, user, "login", address);
+      this.redirect(c.res, "/", { "Set-Cookie": [this.sessionCookie(s.id, 8 * 3600), this.loginCookie("", 0)] });
     }, false);
     this.route("POST", /^\/logout$/, async (c) => {
       if (!(await this.form(c))) return;
@@ -330,35 +420,44 @@ export class ConsoleServer {
       const proposals = imp.changes.filter((x) => x.status === "queued").length;
       const recommended = imp.changes.filter((x) => x.status === "queued" && (x.eval as { recommended?: boolean } | null)?.recommended === true).length;
       const flagged = imp.changes.filter((x) => (x as { flagged_at?: unknown }).flagged_at).length;
+      const sight = await companySight(this.o.pool);
+      const theirs = sight.closed;
+      const waitingForThem = [...new Set(approvals.filter((a) => theirs.has(a.client)).map((a) => a.client))];
       const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
-      const reports = approvals.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
-      const drafts = approvals.filter((a) => a.tool === "send_approved_draft");
-      const other = approvals.filter((a) => !reports.includes(a) && !drafts.includes(a));
+      const mine = approvals.filter((a) => !theirs.has(a.client));
+      const reports = mine.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
+      const drafts = mine.filter((a) => a.tool === "send_approved_draft");
+      const other = mine.filter((a) => !reports.includes(a) && !drafts.includes(a));
       const esc = blocked.filter((b) => b.reason === "escalated");
       const waiting = blocked.filter((b) => b.reason !== "escalated" && b.reason !== "awaiting_approval");
+      // What companies are waiting on the owner for: each set of pages says its own.
+      const companies = (await Promise.all(this.o.pages.map((p) => p.needsMe?.() ?? []))).flat().filter((w) => w.count > 0);
       this.page(c, "Needs me", html`
-        <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Client", "What would be sent", "Requested"], reports.map(row))}
-        <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Client", "What would be sent", "Requested"], drafts.map(row))}
-        ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Client", "Summary", "Requested"], other.map(row))}` : ""}
+        ${sight.test.size ? html`<p>Your own test companies, shown in full: ${[...sight.test].join(", ")}.</p>` : ""}
+        ${waitingForThem.length ? html`<p>Waiting in companies, not shown to you: ${waitingForThem.map((x) => `${x} (${approvals.filter((a) => a.client === x).length})`).join(", ")}.</p>` : ""}
+        <h2>From companies</h2>${companies.length ? html`<ul>${companies.map((w) => html`<li><a href="${w.href}">${w.label}: ${w.count}</a></li>`)}</ul>` : html`<p class="empty">Nothing waiting.</p>`}
+        <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Company", "What would be sent", "Requested"], reports.map(row))}
+        <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Company", "What would be sent", "Requested"], drafts.map(row))}
+        ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Company", "Summary", "Requested"], other.map(row))}` : ""}
         ${appliedWeek || rolledBack || proposals || flagged ? html`<p class="warn">Self-improvement: ${String(proposals)} proposal(s) wait for you (${String(recommended)} recommended: passed every check); ${String(appliedWeek)} change(s) applied and ${String(rolledBack)} automatic rollback(s) in the last 7 days; ${String(flagged)} rule(s) flagged because a notice they rest on was withdrawn. <a href="/improvements">Review them</a> (any change can be undone).</p>` : ""}
-        <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Client", "Tool", "Attempts", "Decide"], maybe.map((m) => [
+        <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Company", "Tool", "Attempts", "Decide"], maybe.map((m) => [
           html`<a href="/tasks/${m.task_id}">${m.task_id.slice(0, 8)}</a>`, m.project_id, m.tool, m.attempts,
           html`<form method="post" action="/maybe-sent/${m.op_key}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="how you checked (required)" required>
             <button name="outcome" value="sent">It was sent: do not send again</button><button name="outcome" value="not_sent">It was not sent: allow one send</button></form>`,
         ]))}
-        <h2>Problems reported by agents</h2>${table(["Task", "Client", "Kind", "Detail", "Resolve"], problems.map((p) => [
-          html`<a href="/tasks/${p.task_id}">${p.task_id.slice(0, 8)}</a>`, p.project_id, p.kind, untrusted(p.detail),
+        <h2>Problems reported by agents</h2>${table(["Task", "Company", "Kind", "Detail", "Resolve"], problems.map((p) => [
+          html`<a href="/tasks/${p.task_id}">${p.task_id.slice(0, 8)}</a>`, p.project_id, p.kind, theirs.has(p.project_id) ? NOT_SHOWN : untrusted(p.detail),
           html`<form method="post" action="/problems/${String(p.id)}/resolve">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you did (required)" required><button>Resolved</button></form>`,
         ]))}
-        <h2>Escalated tasks</h2>${table(["Task", "Client", "Kind", "Best attempt", "Why"], esc.map((b) => [
-          html`<a href="/tasks/${b.taskId}">${b.description.slice(0, 60)}</a>`, b.projectId, b.escalation?.kind ?? "escalated",
-          b.escalation?.bestVersion ? `output v${b.escalation.bestVersion}` : "-", untrusted((b.escalation?.reasons ?? [b.detail ?? ""]).join("; ").slice(0, 600)),
+        <h2>Escalated tasks</h2>${table(["Task", "Company", "Kind", "Best attempt", "Why"], esc.map((b) => [
+          html`<a href="/tasks/${b.taskId}">${theirs.has(b.projectId) ? "task" : b.description.slice(0, 60)}</a>`, b.projectId, b.escalation?.kind ?? "escalated",
+          b.escalation?.bestVersion ? `output v${b.escalation.bestVersion}` : "-", theirs.has(b.projectId) ? NOT_SHOWN : untrusted((b.escalation?.reasons ?? [b.detail ?? ""]).join("; ").slice(0, 600)),
         ]))}
-        ${waiting.length ? html`<h2>Other blocked tasks</h2>${table(["Task", "Client", "Reason", "Detail"], waiting.map((b) => [html`<a href="/tasks/${b.taskId}">${b.description.slice(0, 60)}</a>`, b.projectId, b.reason, untrusted(b.detail ?? "")]))}` : ""}
-        <h2>Gate promotion requests (observe to enforce)</h2>${table(["Gate", "Evidence", "Requested by", "Decide"], gates.map((g) => [
+        ${waiting.length ? html`<h2>Other blocked tasks</h2>${table(["Task", "Company", "Reason", "Detail"], waiting.map((b) => [html`<a href="/tasks/${b.taskId}">${theirs.has(b.projectId) ? "task" : b.description.slice(0, 60)}</a>`, b.projectId, b.reason, theirs.has(b.projectId) ? NOT_SHOWN : untrusted(b.detail ?? "")]))}` : ""}
+        <h2>Rules that only warn, ready to start blocking</h2>${table(["Rule", "Evidence", "Requested by", "Decide"], gates.map((g) => [
           g.gate, untrusted(g.evidence), g.requestedBy,
           html`<form method="post" action="/gates/${g.id}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="note (required)" required>
-            <button name="decision" value="APPROVED">Promote to enforce</button><button name="decision" value="REJECTED">Keep observing</button></form>`,
+            <button name="decision" value="APPROVED">Start blocking</button><button name="decision" value="REJECTED">Keep only warning</button></form>`,
         ]))}`);
     });
     this.route("POST", /^\/gates\/(\d+)\/decide$/, async (c) => {
@@ -366,7 +465,7 @@ export class ConsoleServer {
       if (!f) return;
       const decision = first(f, "decision");
       const note = (first(f, "note") ?? "").trim();
-      if ((decision !== "APPROVED" && decision !== "REJECTED") || !note) return this.page(c, "Gate decision", html`<p class="warn">Choose a decision and give a note.</p>`, 400);
+      if ((decision !== "APPROVED" && decision !== "REJECTED") || !note) return this.page(c, "Rule decision", html`<p class="warn">Choose a decision and give a note.</p>`, 400);
       await db.decideGate(this.o.pool, Number(c.params[0]), decision, note, this.op(c));
       await db.audit(this.o.pool, this.op(c), "gate_decided", `request ${c.params[0]}`, { decision });
       this.redirect(c.res, "/");
@@ -376,16 +475,17 @@ export class ConsoleServer {
     this.route("GET", /^\/approvals\/([0-9a-f-]{36})$/, async (c) => {
       const a = await db.approvalDetail(this.o.pool, c.params[0]!);
       if (!a) return this.page(c, "Approval", html`<p>No such approval.</p>`, 404);
+      if (await this.closed(c, a.client)) return;
       const v = (a.view ?? {}) as Record<string, unknown>;
       const stale = a.tool === "send_approved_draft" ? await this.proposalStale(a) : null;
       const verifier = a.verifier
-        ? html`<p class="${a.verifier.decision === "pass" ? "ok" : "warn"}">Verifier: <b>${a.verifier.decision}</b> on report output v${a.verifier.outputVersion}</p><ul>${a.verifier.reasons.map((r) => html`<li>${untrusted(r)}</li>`)}</ul>`
-        : html`<p class="warn">No verifier result found for this report.</p>`;
+        ? html`<p class="${a.verifier.decision === "pass" ? "ok" : "warn"}">Check: <b>${a.verifier.decision}</b> on report output v${a.verifier.outputVersion}</p><ul>${a.verifier.reasons.map((r) => html`<li>${untrusted(r)}</li>`)}</ul>`
+        : html`<p class="warn">No check result found for this report.</p>`;
       const recipients = Array.isArray(v.recipients) ? (v.recipients as Array<{ customerId: string; recipient: string; body: string }>) : null;
       const pending = a.status === "PENDING" && !a.voided;
       this.page(c, "Approval", html`
         <table><tbody>
-          <tr><th>Client</th><td>${a.client}</td></tr><tr><th>Action</th><td>${a.tool ?? a.kind}</td></tr>
+          <tr><th>Company</th><td>${a.client}</td></tr><tr><th>Action</th><td>${a.tool ?? a.kind}</td></tr>
           <tr><th>Template</th><td>${String(v.template ?? "-")}</td></tr>
           <tr><th>Recipient</th><td>${maskPhones(String(v.recipient ?? (recipients ? `${v.recipientCount} customers (listed below)` : "-")))}</td></tr>
           <tr><th>Report</th><td>${v.reportType ? `${v.reportType} ${v.period}, report v${v.reportVersion ?? "?"}, page v${v.pageVersion ?? "-"}` : v.proposalKey ? `proposal ${v.proposalKey} v${v.proposalVersion} (latest v${v.latestProposalVersion})` : "-"}</td></tr>
@@ -395,7 +495,7 @@ export class ConsoleServer {
         </tbody></table>
         <h2>Exact message</h2><pre>${untrusted(String(v.body ?? a.summary))}</pre>
         ${recipients ? html`<h2>Recipients (all ${String(recipients.length)})</h2>${table(["Customer", "Recipient", "Message"], recipients.map((r) => [r.customerId, maskPhones(r.recipient), untrusted(r.body)]))}` : ""}
-        <h2>Verifier result for this report</h2>${verifier}
+        <h2>Check result for this report</h2>${verifier}
         ${stale ? html`<p class="warn">${stale}</p>` : ""}
         ${pending && !a.actionApproval ? html`
           <form method="post" action="/approvals/${a.id}/decide">${csrfField(c.session!.csrf)}
@@ -409,6 +509,7 @@ export class ConsoleServer {
     this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/approve$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
+      if (await this.closedApproval(c)) return;
       const hash = first(f, "content_hash") ?? "";
       if (!/^[0-9a-f]{64}$/.test(hash)) return this.page(c, "Approve", html`<p class="warn">Missing content hash. Reload the approval.</p>`, 400);
       let res: { approved: boolean; signoffs: number; required: number };
@@ -427,7 +528,11 @@ export class ConsoleServer {
     });
     // ---- batch 6: the self-improvement loop ----
     this.route("GET", /^\/improvements$/, async (c) => {
-      const d = await db.improvements(this.o.pool);
+      const { closed } = await companySight(this.o.pool);
+      const all = await db.improvements(this.o.pool, closed);
+      const open = <T extends Record<string, any>>(rows: T[]) => rows.filter((x) => !x.project_id || !closed.has(x.project_id));
+      const d = { ...all, changes: open(all.changes), notices: open(all.notices) };
+      const notShown = all.changes.length - d.changes.length;
       const weekStart = new Date(Date.now() - 7 * 86_400_000);
       const prune = await new ImprovementStore(this.o.pool, "wf_human").pruneReport(weekStart, new Date());
       const evalText = (e: Record<string, any>) => {
@@ -450,8 +555,9 @@ export class ConsoleServer {
       const ended = d.changes.filter((x) => ["rolled_back", "undone", "rejected"].includes(x.status));
       const weekAgo = Date.now() - 7 * 86_400_000;
       const recent = d.changes.filter((x) => new Date(x.applied_at ?? x.created_at).getTime() > weekAgo || (x.ended_at && new Date(x.ended_at).getTime() > weekAgo));
-      this.page(c, "Improvements", html`
-        <p>The self-improvement loop may propose only prompt wording, report template wording and client notes. It recommends a change only when it improves both the training and the held-out sets beyond noise. You apply every new rule; a rule needs at least 2 occurrences of evidence, stops being used at its sunset unless you re-justify it, and the number of rules is capped (5 per agent, 12 per client, 10 global). You can undo any change.</p>
+      this.page(c, "Rule changes", html`
+        <p>The self-improvement loop may propose only prompt wording, report template wording and company notes. It recommends a change only when it improves both the training and the held-out sets beyond noise. You apply every new rule; a rule needs at least 2 occurrences of evidence, stops being used at its sunset unless you re-justify it, and the number of rules is capped (5 per agent, 12 per company, 10 global). You can undo any change.</p>
+        ${notShown ? html`<p>${String(notShown)} change(s) about companies' own work are not shown to you.</p>` : ""}
         <h2>Weekly digest</h2><ul>
           <li>Changed: ${String(recent.filter((x) => x.status === "applied").length)} (all applied by a person)</li>
           <li>Reverted: ${String(recent.filter((x) => x.status === "rolled_back" || x.status === "undone").length)}</li>
@@ -459,7 +565,7 @@ export class ConsoleServer {
           <li>Improved: ${String(recent.filter((x) => x.status === "applied" && x.eval?.trainingPass && x.eval.trainingPass.candidate > x.eval.trainingPass.baseline).length)} changes with a measured gain</li></ul>
         <h2>Applied changes</h2>${table(["Change", "What", "Why", "Evaluation", "Live effect", "Sunset", "Undo"], applied.map((x) => [
           html`#${String(x.id)} ${x.applied_by === "system" ? "automatic" : "by a person"} ${new Date(x.applied_at).toISOString()}${x.flagged_at ? html`<p class="warn">Flagged: ${untrusted(x.flag_reason ?? "")}</p>` : ""}`,
-          html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all clients)"}<pre>${x.proposed_text}</pre>`,
+          html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all companies)"}<pre>${x.proposed_text}</pre>`,
           x.reason, evalText(x.eval ?? {}), liveText(x),
           html`${x.sunset_at ? new Date(x.sunset_at).toISOString().slice(0, 10) : "-"}${x.sunset_at && new Date(x.sunset_at).getTime() <= Date.now() ? html`<p class="warn">Past its sunset: not used until re-justified.</p>` : ""}<form method="post" action="/improvements/${String(x.id)}/rejustify">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why it should continue (required)" required><input type="number" name="days" min="1" max="90" value="30"><button>Re-justify</button></form>`,
           form(Number(x.id), "undo", "Undo"),
@@ -472,31 +578,32 @@ export class ConsoleServer {
           <li>Close to the rule cap: ${prune.nearCap.map((r) => `${r.project ?? "global"} ${r.rules} of ${r.cap}`).join(", ") || "none"}</li></ul>
         <h2>Proposals waiting for you</h2>${table(["Change", "What", "Why", "Evaluation and reasons it was not applied", "Decide"], queued.map((x) => [
           `#${x.id} ${x.eval?.recommended ? "Recommended (passed every check) " : ""}${new Date(x.created_at).toISOString()}${x.flagged_at ? " (flagged: a notice it rests on was withdrawn)" : ""}`,
-          html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all clients)"}<pre>${x.proposed_text}</pre>`,
+          html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all companies)"}<pre>${x.proposed_text}</pre>`,
           x.reason, `${evalText(x.eval ?? {})}${(x.eval?.reasons ?? []).length ? `. Not applied: ${(x.eval.reasons as string[]).join("; ")}` : ""}`,
           ["prompt_wording", "report_template", "client_note"].includes(x.class) ? html`${form(Number(x.id), "apply", "Apply")}${form(Number(x.id), "reject", "Reject")}` : html`<p>Not changed through this loop (forbidden class): change it through its own path if you agree.</p>${form(Number(x.id), "reject", "Close")}`,
         ]))}
         <h2>Rolled back, undone or rejected</h2>${table(["Change", "What", "Status", "Why"], ended.map((x) => [`#${x.id}`, `${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : ""}`, x.status, untrusted(x.rollback_reason ?? "")]))}
-        <h2>Weekly trends (report drafts)</h2>${table(["Week", "Runs", "First-pass rate", "Rejection rate", "Escalations", "Operator edits", "Cost per report (USD)"], d.trends.map((t) => [
+        <h2>Weekly trends (report drafts)</h2>${table(["Week", "Runs", "First-pass rate", "Rejection rate", "Escalations", "Your edits", "Cost per report (USD)"], d.trends.map((t) => [
           new Date(t.wk).toISOString().slice(0, 10), t.runs, pct(t.first_pass / t.runs), pct(t.rejected / t.runs), t.escalated, t.edits, Number(t.cost).toFixed(6),
         ]))}
-        <h2>Notices (evidence rules rest on)</h2>${table(["Notice", "Client", "Category", "Source", "Recorded", "Withdraw"], d.notices.map((n) => [
+        <h2>Notices (evidence rules rest on)</h2>${table(["Notice", "Company", "Category", "Source", "Recorded", "Withdraw"], d.notices.map((n) => [
           `#${n.id}`, n.project_id, n.category, n.source, new Date(n.recorded_at).toISOString(),
           n.withdrawn_at ? untrusted(`withdrawn: ${n.withdrawn_reason ?? ""}`) : html`<form method="post" action="/notices/${String(n.id)}/withdraw">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why (required)" required><button>Withdraw</button></form>`,
         ]))}
-        <h2>Failures by client and category</h2>${table(["Client", "Category", "Count", "Last"], d.failures.map((f) => [f.project_id, f.category, f.n, new Date(f.last).toISOString()]))}
-        <h2>Evaluation sets</h2>${table(["Client", "Set", "Cases"], [...d.cases.map((k) => [k.project_id, k.set_name, k.n]), ...d.heldout.map((h) => [h.project_id, "held-out (not shown to the loop)", h.n])])}`);
+        <h2>Failures by company and category</h2>${table(["Company", "Category", "Count", "Last"], d.failures.map((f) => [f.project_id, f.category, f.n, new Date(f.last).toISOString()]))}
+        <h2>Evaluation sets</h2>${table(["Company", "Set", "Cases"], [...d.cases.map((k) => [k.project_id, k.set_name, k.n]), ...d.heldout.map((h) => [h.project_id, "held-out (not shown to the loop)", h.n])])}`);
     });
     this.route("POST", /^\/improvements\/(\d+)\/(undo|reject|apply)$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
+      if (await this.closedChange(c)) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
-      if (!note) return this.page(c, "Improvements", html`<p class="warn">A note is required.</p>`, 400);
+      if (!note) return this.page(c, "Rule changes", html`<p class="warn">A note is required.</p>`, 400);
       const decision = c.params[1] as "undo" | "reject" | "apply";
       try {
         await db.improvementDecide(this.o.pool, Number(c.params[0]), decision, this.op(c), note);
       } catch (err) {
-        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+        return this.page(c, "Rule changes", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), `improvement_${decision}`, c.params[0]!, { note });
       this.redirect(c.res, "/improvements");
@@ -504,13 +611,14 @@ export class ConsoleServer {
     this.route("POST", /^\/improvements\/(\d+)\/rejustify$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
+      if (await this.closedChange(c)) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
       const days = Number(first(f, "days") ?? "30");
-      if (!note || !Number.isInteger(days) || days < 1 || days > 90) return this.page(c, "Improvements", html`<p class="warn">A reason and 1 to 90 days are required.</p>`, 400);
+      if (!note || !Number.isInteger(days) || days < 1 || days > 90) return this.page(c, "Rule changes", html`<p class="warn">A reason and 1 to 90 days are required.</p>`, 400);
       try {
         await db.rejustifyRule(this.o.pool, Number(c.params[0]), this.op(c), note, days);
       } catch (err) {
-        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+        return this.page(c, "Rule changes", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), "rule_rejustify", c.params[0]!, { note, days });
       this.redirect(c.res, "/improvements");
@@ -519,12 +627,14 @@ export class ConsoleServer {
       const f = await this.form(c);
       if (!f) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
-      if (!note) return this.page(c, "Improvements", html`<p class="warn">A reason is required.</p>`, 400);
+      if (!note) return this.page(c, "Rule changes", html`<p class="warn">A reason is required.</p>`, 400);
+      const of = await db.noticeProject(this.o.pool, Number(c.params[0]));
+      if (of && await this.closed(c, of)) return;
       let n: number;
       try {
         n = await db.withdrawNotice(this.o.pool, Number(c.params[0]), this.op(c), note);
       } catch (err) {
-        return this.page(c, "Improvements", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
+        return this.page(c, "Rule changes", html`<p class="warn">Not done: ${maskPhones((err as Error).message)}</p><p><a href="/improvements">Back</a></p>`, 409);
       }
       await db.audit(this.o.pool, this.op(c), "notice_withdraw", c.params[0]!, { note, flagged: n });
       this.redirect(c.res, "/improvements");
@@ -552,6 +662,7 @@ export class ConsoleServer {
     this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/decide$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
+      if (await this.closedApproval(c)) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
       if (!note) return this.page(c, "Approve", html`<p class="warn">A note is required.</p>`, 400);
       let accepted: number | null;
@@ -567,15 +678,21 @@ export class ConsoleServer {
     this.route("POST", /^\/approvals\/([0-9a-f-]{36})\/reject$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
+      if (await this.closedApproval(c)) return;
       const reason = (first(f, "reason") ?? "").trim();
       if (!reason) return this.page(c, "Reject", html`<p class="warn">A reason is required to reject.</p>`, 400);
-      await db.reject(this.o.pool, c.params[0]!, reason.slice(0, 1000), this.op(c));
+      try {
+        await db.reject(this.o.pool, c.params[0]!, reason.slice(0, 1000), this.op(c));
+      } catch (err) {
+        return this.page(c, "Not rejected", html`<p class="warn">Not rejected: ${maskPhones((err as Error).message)}</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 409);
+      }
       await db.audit(this.o.pool, this.op(c), "rejected", c.params[0]!, { reason: reason.slice(0, 200) });
       this.redirect(c.res, `/approvals/${c.params[0]!}`);
     });
     this.route("GET", /^\/approvals\/([0-9a-f-]{36})\/edit$/, async (c) => {
       const a = await db.approvalDetail(this.o.pool, c.params[0]!);
       const v = (a?.view ?? {}) as { proposalKey?: string };
+      if (a && await this.closed(c, a.client)) return;
       if (!a || a.tool !== "send_approved_draft" || !v.proposalKey) return this.page(c, "Edit", html`<p>Only drafted proposals can be edited.</p>`, 400);
       const doc = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
       const p = doc?.content as { recipients: Array<{ customerId: string }>; params: Record<string, string> } | undefined;
@@ -592,6 +709,7 @@ export class ConsoleServer {
       if (!f) return;
       const a = await db.approvalDetail(this.o.pool, c.params[0]!);
       const v = (a?.view ?? {}) as { proposalKey?: string };
+      if (a && await this.closed(c, a.client)) return;
       if (!a || a.tool !== "send_approved_draft" || !v.proposalKey) return this.page(c, "Edit", html`<p>Only drafted proposals can be edited.</p>`, 400);
       const doc = await db.latestDocument(this.o.pool, a.client, "proposal", v.proposalKey);
       if (!doc) return this.page(c, "Edit", html`<p>The proposal was not found.</p>`, 404);
@@ -621,22 +739,29 @@ export class ConsoleServer {
         ts.map((t) => (t.status === "FAILED" ? `failed: ${t.failure?.reason ?? ""} ${t.failure?.detail ?? ""}` : t.status === "CANCELLED" ? `cancelled: ${t.cancel ?? ""}` : t.status === "BLOCKED" ? `blocked: ${t.blocked ?? ""}` : "")).filter(Boolean).join("; ");
       const byClient = new Map<string, typeof rows>();
       for (const r of rows) byClient.set(r.project_id, [...(byClient.get(r.project_id) ?? []), r]);
+      const { closed } = await companySight(this.o.pool);
       this.page(c, "Runs", html`${[...byClient.entries()].map(([client, rs]) => html`<h2>${client}</h2>${table(["Schedule", "Period", "State", "Why", "Task"], rs.map((r) => {
         const open = (r.tasks ?? []).find((t: { status: string }) => !["COMPLETED"].includes(t.status)) ?? (r.tasks ?? [])[0];
-        return [r.schedule_id, r.period_key, state(r), untrusted(why(r.tasks ?? []).slice(0, 400)), open ? html`<a href="/tasks/${open.id}">${open.key}</a>` : "-"];
+        return [r.schedule_id, r.period_key, state(r), closed.has(client) ? (why(r.tasks ?? []) ? NOT_SHOWN : "") : untrusted(why(r.tasks ?? []).slice(0, 400)), open ? html`<a href="/tasks/${open.id}">${open.key}</a>` : "-"];
       }))}`)}${rows.length ? "" : html`<p class="empty">No scheduled runs yet.</p>`}`);
     });
     this.route("GET", /^\/tasks\/([0-9a-f-]{36})$/, async (c) => {
       const d = await db.taskDetail(this.o.pool, c.params[0]!);
       if (!d) return this.page(c, "Task", html`<p>No such task.</p>`, 404);
       const t = d.task;
+      if ((await companySight(this.o.pool)).closed.has(t.client)) {
+        return this.page(c, "Task", html`<p>A company's own work: you see that it ran, failed or waits, not what it says.</p><table><tbody>
+          <tr><th>Company</th><td>${t.client}</td></tr><tr><th>Agent</th><td>${t.agent_definition_id}</td></tr><tr><th>Status</th><td>${t.status} ${t.blocked_reason ? `(${t.blocked_reason})` : ""}</td></tr>
+          <tr><th>Attempts</th><td>task ${t.task_attempt}, corrections ${t.correction_round}, provider ${t.provider_attempt}</td></tr></tbody></table>
+          <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, new Date(e.at).toISOString()]))}`);
+      }
       this.page(c, "Task", html`<table><tbody>
-          <tr><th>Client</th><td>${t.client}</td></tr><tr><th>Task</th><td>${untrusted(t.description)}</td></tr>
+          <tr><th>Company</th><td>${t.client}</td></tr><tr><th>Task</th><td>${untrusted(t.description)}</td></tr>
           <tr><th>Agent</th><td>${t.agent_definition_id}</td></tr><tr><th>Status</th><td>${t.status} ${t.blocked_reason ? `(${t.blocked_reason})` : ""}</td></tr>
           <tr><th>Attempts</th><td>task ${t.task_attempt}, corrections ${t.correction_round}, provider ${t.provider_attempt}</td></tr>
           <tr><th>Failure or block</th><td>${untrusted(JSON.stringify(t.failure ?? t.blocked_detail ?? t.cancel_reason ?? ""))}</td></tr></tbody></table>
-        <h2>Verdicts</h2>${table(["Output", "Gate", "Enforced", "Decision", "Reasons"], d.verdicts.map((v) => [v.output_version, v.gate, v.enforced ? "yes" : "observe", v.decision, untrusted((v.reasons as string[]).join("; "))]))}
-        <h2>How it was verified</h2><ul>${d.stamps.map((s) => html`<li>${stampText(s)}</li>`)}</ul>
+        <h2>Verdicts</h2>${table(["Output", "Rule", "Blocks", "Decision", "Reasons"], d.verdicts.map((v) => [v.output_version, v.gate, v.enforced ? "yes" : "only warns", v.decision, untrusted((v.reasons as string[]).join("; "))]))}
+        <h2>How it was checked</h2><ul>${d.stamps.map((s) => html`<li>${stampText(s)}</li>`)}</ul>
         <h2>Outputs</h2>${table(["Version", "Trust", "Content"], d.outputs.map((o) => [o.version, o.trust, untrusted(JSON.stringify(o.content).slice(0, 2000))]))}
         <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, new Date(e.at).toISOString()]))}`);
     });
@@ -645,40 +770,45 @@ export class ConsoleServer {
     this.route("GET", /^\/verifier$/, async (c) => {
       const rows = await db.verifierRows(this.o.pool);
       const counts = verifierCounts(rows);
+      const { closed } = await companySight(this.o.pool);
       const caught = rows.filter((r) => r.decision !== "pass" && r.enforced);
-      const caughtTable = (xs: typeof caught) => table(["Client", "When", "Decision", "Failed checks", "Reasons", "Task"], xs.map((r) => [
-        r.project_id, new Date(r.created_at).toISOString(), r.decision, (r.failed_criteria as string[]).join(", "), untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
+      const caughtTable = (xs: typeof caught) => table(["Company", "When", "Decision", "Failed checks", "Reasons", "Task"], xs.map((r) => [
+        r.project_id, new Date(r.created_at).toISOString(), r.decision, (r.failed_criteria as string[]).join(", "), closed.has(r.project_id) ? NOT_SHOWN : untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
       ]));
-      this.page(c, "Verifier", html`<h2>Pass and reject counts per client and week (reports)</h2>${table(["Client and week", "Passed", "Rejected"], counts.reports.map(([w, e]) => [w, e.pass, e.reject]))}
+      this.page(c, "Checks", html`<h2>Pass and reject counts per company and week (reports)</h2>${table(["Company and week", "Passed", "Rejected"], counts.reports.map(([w, e]) => [w, e.pass, e.reject]))}
         <h2>What was caught (reports)</h2>${caughtTable(caught.filter((r) => !isTestRun(r.statement)))}
-        <h2>Test runs (not counted above)</h2>${table(["Client and week", "Passed", "Rejected"], counts.testRuns.map(([w, e]) => [w, e.pass, e.reject]))}
+        <h2>Test runs (not counted above)</h2>${table(["Company and week", "Passed", "Rejected"], counts.testRuns.map(([w, e]) => [w, e.pass, e.reject]))}
         ${caughtTable(caught.filter((r) => isTestRun(r.statement)))}`);
     });
 
     // ---- 5. costs ----
     this.route("GET", /^\/costs$/, async (c) => {
-      const sum = costSummary(await db.costRows(this.o.pool), (id) => this.o.clients.get(id)?.billing?.monthlyFeeUsd);
+      // ADR-0059: of a company he only sees the limit and how much of it is used. Amounts are for his own test companies.
+      const { closed } = await companySight(this.o.pool);
+      const sum = costSummary((await db.costRows(this.o.pool)).filter((r) => !closed.has(r.project_id)), (id) => this.o.clients.get(id)?.billing?.monthlyFeeUsd);
       const line = (r: (typeof sum.reports)[number]) => [r.project_id, r.run ?? untrusted(r.statement.slice(0, 80)), formatUsd(r.model), formatUsd(r.tool), formatUsd(r.total)];
       const spend = await db.spendMonth(this.o.pool, this.o.clients.all().map((cl) => cl.id));
       const usd = (x: string) => "$" + Number(x).toFixed(2);
       const capForm = (project: string | null) => html`<form method="post" action="/costs/cap">${csrfField(c.session!.csrf)}${project === null ? html`<input type="text" name="project" placeholder="company id" required>` : html`<input type="hidden" name="project" value="${project}">`}<input type="text" name="cap" placeholder="USD per month" required><input type="text" name="reason" placeholder="why (required)" maxlength="500" required><button>Set cap</button></form>`;
-      const what: Record<string, string> = { month_cap_warning: "80% of the cap reached", month_cap_would_stop: "would have been stopped (observe)", month_cap_stopped: "stopped" };
+      const what: Record<string, string> = { month_cap_warning: "80% of the cap reached", month_cap_would_stop: "would have been stopped (the limit only warns)", month_cap_stopped: "stopped" };
       const spendRows = spend.rows.map((r) => {
         const part = Number(r.cap_usd) > 0 ? (Number(r.used_usd) + Number(r.reserved_usd)) / Number(r.cap_usd) : 1;
         const percent = (part * 100).toFixed(0) + "%";
-        return [r.project_id, usd(r.used_usd), usd(r.reserved_usd), usd(r.cap_usd), part >= 0.8 ? html`<span class="warn">${percent}</span>` : percent,
+        const own = closed.has(r.project_id);
+        return [r.project_id, own ? NOT_SHOWN : usd(r.used_usd), own ? NOT_SHOWN : usd(r.reserved_usd), usd(r.cap_usd), part >= 0.8 ? html`<span class="warn">${percent}</span>` : percent,
           r.set_by === null ? "default (a proposal)" : untrusted(r.set_by + ": " + (r.reason ?? "")), capForm(r.project_id)];
       });
       this.page(c, "Costs", html`<h2>AI spend this month against each company's cap</h2>
-        <p>Every model call counts (calendar month, UTC). Gate spend_caps is in <strong>${spend.mode}</strong> mode: ${spend.mode === "enforce" ? "a call that would pass the cap is refused and the work waits for you." : "nothing is stopped; what would have been is recorded."}</p>
+        <p>Every model call counts (calendar month, UTC). The spending limit <strong>${spend.mode === "enforce" ? "blocks" : "only warns"}</strong>: ${spend.mode === "enforce" ? "a call that would pass the cap is refused and the work waits for you." : "nothing is stopped; what would have been is recorded."}</p>
         ${table(["Company", "Used (USD)", "Held for calls in progress", "Cap (USD)", "Used of cap", "Set by", "Change the cap"], spendRows)}
         <p>Another company:</p>${capForm(null)}
-        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [new Date(e.at).toISOString(), e.project_id, what[e.action] ?? e.action, e.detail.agent ?? "-", String(e.detail.usedUsd ?? "-") + " / " + String(e.detail.capUsd ?? "-")]))}
-        <p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per client on the Clients page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
-        <h2>Per report</h2>${table(["Client", "Report", "Model", "Tools", "Total"], sum.reports.map(line))}
-        <h2>Per week (reports)</h2>${table(["Client", "Week", "Cost"], sum.weeks.map(([client, week, v]) => [client, week, formatUsd(v)]))}
-        <h2>Test runs</h2>${table(["Client", "Test run", "Model", "Tools", "Total"], sum.testRuns.map(line))}
-        <h2>Per month, against your fee</h2>${table(["Client", "Month", "Reports", "Test runs", "Monthly fee", "Margin"], sum.months.map((m) =>
+        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [new Date(e.at).toISOString(), e.project_id, what[e.action] ?? e.action, closed.has(e.project_id) ? NOT_SHOWN : e.detail.agent ?? "-", (closed.has(e.project_id) ? "not shown" : String(e.detail.usedUsd ?? "-")) + " / " + String(e.detail.capUsd ?? "-")]))}
+        <p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per company on the Company settings page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
+        <p>The tables below hold your own test companies and work without a company site. What a company's agents spend on its own key is the company's own.</p>
+        <h2>Per report</h2>${table(["Company", "Report", "Model", "Tools", "Total"], sum.reports.map(line))}
+        <h2>Per week (reports)</h2>${table(["Company", "Week", "Cost"], sum.weeks.map(([client, week, v]) => [client, week, formatUsd(v)]))}
+        <h2>Test runs</h2>${table(["Company", "Test run", "Model", "Tools", "Total"], sum.testRuns.map(line))}
+        <h2>Per month, against your fee</h2>${table(["Company", "Month", "Reports", "Test runs", "Monthly fee", "Margin"], sum.months.map((m) =>
           m.fee === null ? [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), "not entered", "margin unavailable: enter a fee"] : [m.client, m.month, formatUsd(m.reports), formatUsd(m.testRuns), formatUsd(m.fee), formatUsd(m.margin!)],
         ))}`);
     });
@@ -701,19 +831,20 @@ export class ConsoleServer {
     this.route("GET", /^\/alerts$/, async (c) => {
       const a = await db.alertRows(this.o.pool);
       const link = (id: string) => html`<a href="/tasks/${id}">${id.slice(0, 8)}</a>`;
+      const { closed } = await companySight(this.o.pool);
       this.page(c, "Alerts", html`
-        <h2>Security alerts</h2>${a.security.length ? html`<p class="warn">A run reached a place agents must never reach (a honeytoken). Its whole objective was stopped. Check how it got there before running more work for that client.</p>` : ""}${table(["Alert", "Raised", "Client", "Objective", "What", "Acknowledged"], a.security.map((r) => [
+        <h2>Security alerts</h2>${a.security.length ? html`<p class="warn">A run reached a place agents must never reach (a planted trap). Its whole objective was stopped. Check how it got there before running more work for that company.</p>` : ""}${table(["Alert", "Raised", "Company", "Objective", "What", "Acknowledged"], a.security.map((r) => [
           `#${r.id}`, new Date(r.raised_at).toISOString(), r.project_id ?? "-", r.objective_id ? String(r.objective_id).slice(0, 8) : "-",
           `${r.kind}: ${(r.detail as { area?: string }).area ?? ""} ${(r.detail as { hint?: string }).hint ?? ""} in a ${(r.detail as { where?: string }).where ?? ""} (agent ${(r.detail as { agent?: string }).agent ?? "-"})`,
           r.acknowledged_at ? untrusted(`${r.acknowledged_by}: ${r.note ?? ""}`) : html`<form method="post" action="/alerts/${String(r.id)}/acknowledge">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you checked (required)" required><button>Acknowledge</button></form>`,
         ]))}
-        <h2>Ambiguous sends needing a decision</h2>${table(["Task", "Client", "Detail"], a.ambiguous.map((r) => [link(r.id), r.project_id, untrusted(r.blocked_detail ?? "")]))}
-        <h2>Expired leases</h2>${table(["Task", "Client", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
-        <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Client", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.changed_at).toISOString()]))}
-        <h2>Retrying</h2>${table(["Task", "Client", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
-        <h2>Spend caps (per task and per client; gate spend_caps)</h2>${table(["Task", "When", "Mode", "Client", "Agent", "Task spend / cap (USD)", "Client month / cap (USD)", "Stopped"], a.capAlerts.map((r) => {
+        <h2>Ambiguous sends needing a decision</h2>${table(["Task", "Company", "Detail"], a.ambiguous.map((r) => [link(r.id), r.project_id, closed.has(r.project_id) ? NOT_SHOWN : untrusted(r.blocked_detail ?? "")]))}
+        <h2>Work whose agent went quiet</h2>${table(["Task", "Company", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
+        <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Company", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.changed_at).toISOString()]))}
+        <h2>Retrying</h2>${table(["Task", "Company", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
+        <h2>Spend caps (per task and per company)</h2>${table(["Task", "When", "Mode", "Company", "Agent", "Task spend / cap (USD)", "Company month / cap (USD)", "Stopped"], a.capAlerts.map((r) => {
           const x = r.detail as { mode: string; project: string; agent: string; taskUsd: number; taskCapUsd: number | null; projectMonthUsd: number; projectMonthCapUsd: number | null; stopped: boolean };
-          return [link(r.task_id), new Date(r.at).toISOString(), x.mode, x.project, x.agent, `${x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
+          return [link(r.task_id), new Date(r.at).toISOString(), x.mode, x.project, closed.has(x.project) ? NOT_SHOWN : x.agent, `${closed.has(x.project) ? "not shown" : x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${closed.has(x.project) ? "not shown" : x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
         }))}
         <h2>Cache hit rate</h2>${table(["Agent", "Today", "Previous 7 days", "Flag"], a.cache.map((r) => {
           const today = cacheHitRate({ inputTokens: (r.total_today ?? 0) - (r.read_today ?? 0), cacheReadTokens: r.read_today ?? 0, cacheWriteTokens: 0 });
@@ -721,7 +852,7 @@ export class ConsoleServer {
           const fmt = (x: number | null) => (x === null ? "-" : `${(x * 100).toFixed(1)}%`);
           return [r.agent, fmt(today), fmt(before), cacheDrop(today, before) ? html`<span class="warn">dropped by 20 points or more</span>` : ""];
         }))}
-        <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Client", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, r.spent, r.cap]))}`);
+        <h2>Spend at 80% of its cap or more</h2>${table(["Objective", "Company", "Spent (USD)", "Cap (USD)"], a.spend.map((r) => [r.id.slice(0, 8), r.project_id, closed.has(r.project_id) ? NOT_SHOWN : r.spent, r.cap]))}`);
     });
 
     this.route("POST", /^\/alerts\/(\d+)\/acknowledge$/, async (c) => {
@@ -740,11 +871,12 @@ export class ConsoleServer {
 
     // ---- 7. test runs ----
     this.route("GET", /^\/test-runs$/, async (c) => {
+      const { closed } = await companySight(this.o.pool);
       const today = localDay(this.o.now(), "Asia/Kolkata");
       const lastMonday = isoWeek(addDays(today, -7)).monday;
-      this.page(c, "Test runs", html`<p class="ok">A test run drafts and verifies a report from fake data, recorded fixtures or an uploaded export. It can never send anything: its tools cannot act outside and it has no publish step. Sending only happens through the approval flow.</p>
+      this.page(c, "Practice runs", html`<p class="ok">A test run drafts and verifies a report from fake data, recorded fixtures or an uploaded export. It can never send anything: its tools cannot act outside and it has no publish step. Sending only happens through the approval flow.</p>
         <form method="post" action="/test-runs">${csrfField(c.session!.csrf)}
-          <label>Client <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id} (${cl.dataSource.kind})</option>`)}</select></label>
+          <label>Company <select name="client">${this.o.clients.all().filter((cl) => !closed.has(cl.id)).map((cl) => html`<option value="${cl.id}">${cl.id} (${cl.dataSource.kind})</option>`)}</select></label>
           <label>Week starting (Monday) <input type="text" name="weekStart" value="${lastMonday}" pattern="\\d{4}-\\d{2}-\\d{2}" required></label>
           <label><input type="checkbox" name="real" disabled> Use a real source (not available: no real source adapters are built)</label>
           <button>Run</button></form>`);
@@ -754,7 +886,8 @@ export class ConsoleServer {
       if (!f) return;
       const client = first(f, "client") ?? "";
       const day = first(f, "weekStart") ?? "";
-      if (!this.o.clients.get(client) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return this.page(c, "Test run", html`<p class="warn">Choose a client and a date.</p>`, 400);
+      if (!this.o.clients.get(client) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return this.page(c, "Test run", html`<p class="warn">Choose a company and a date.</p>`, 400);
+      if (await this.closed(c, client)) return;
       if (f.has("real")) return this.page(c, "Test run", html`<p class="warn">Real sources are not available.</p>`, 400);
       const id = await this.o.testRunner.run(client, isoWeek(day).monday);
       await db.audit(this.o.pool, this.op(c), "test_run_started", id, { client, weekStart: isoWeek(day).monday });
@@ -773,14 +906,15 @@ export class ConsoleServer {
         return { o, tasks, verdicts, cost, report, approvals };
       });
       if (!d) return this.page(c, "Test run", html`<p>No such test run.</p>`, 404);
+      if (await this.closed(c, d.o.project_id)) return;
       const running = this.o.testRunner.isRunning(id) || d.tasks.some((t) => !["COMPLETED", "FAILED", "CANCELLED", "BLOCKED"].includes(t.status));
       const settings = this.o.clients.settingsFor(d.o.project_id);
       const report = d.report?.content as { type: string; period: string; title: string; sections: Array<{ heading: string; body: string }>; dataUnavailable: string[] } | undefined;
       const wouldSend = report ? renderTemplate("report_ready_v1", { type: report.type, period: report.period, link: "[share link, created only when a verified report is published]" }) : null;
       this.page(c, "Test run", html`<p class="ok">Test run: nothing is sent. Approvals requested: ${d.approvals}.</p>
-        <table><tbody><tr><th>Client</th><td>${d.o.project_id}</td></tr><tr><th>Status</th><td>${running ? "running" : d.o.status}</td></tr>
+        <table><tbody><tr><th>Company</th><td>${d.o.project_id}</td></tr><tr><th>Status</th><td>${running ? "running" : d.o.status}</td></tr>
         <tr><th>Cost</th><td>model $${d.cost.model}, tools $${d.cost.tool}</td></tr><tr><th>Drafted by</th><td>the scripted fixture agent (no model)</td></tr></tbody></table>
-        <h2>Verifier checks</h2>${table(["Report version", "Decision", "Failed", "Every check"], d.verdicts.map((v) => [v.output_version, v.decision, (v.failed_criteria as string[]).join(", ") || "none", html`<ul>${(v.reasons as string[]).map((r) => html`<li>${untrusted(r)}</li>`)}</ul>`]))}
+        <h2>Checks</h2>${table(["Report version", "Decision", "Failed", "Every check"], d.verdicts.map((v) => [v.output_version, v.decision, (v.failed_criteria as string[]).join(", ") || "none", html`<ul>${(v.reasons as string[]).map((r) => html`<li>${untrusted(r)}</li>`)}</ul>`]))}
         <h2>Drafted report</h2>${report ? html`<h3>${untrusted(report.title)}</h3>${report.sections.map((s) => html`<h4>${untrusted(s.heading)}</h4><p>${untrusted(s.body)}</p>`)}${report.dataUnavailable.length ? html`<p>Data unavailable:</p><ul>${report.dataUnavailable.map((x) => html`<li>${untrusted(x)}</li>`)}</ul>` : ""}` : html`<p class="empty">No draft yet.</p>`}
         <h2>The exact message that would be sent after publishing and your approval</h2>${wouldSend ? html`<p>To ${mask(settings.ownerWhatsapp)}, template report_ready_v1:</p><pre>${untrusted(wouldSend)}</pre>` : html`<p class="empty">Not yet drafted.</p>`}`, 200, running ? { refreshSeconds: 2 } : {});
     });
@@ -788,14 +922,15 @@ export class ConsoleServer {
     // ---- 8. import ----
     this.route("GET", /^\/import$/, async (c) => {
       const lists = await Promise.all(this.o.clients.all().map(async (cl) => [cl.id, await db.documentVersions(this.o.pool, cl.id, "import")] as const));
-      this.page(c, "Import an export", html`<p>Upload a CSV order export or return export for one client. It is parsed as data only, stored for that client alone, and labelled "uploaded export, not live". Imported text is untrusted.</p>
+      const { closed } = await companySight(this.o.pool);
+      this.page(c, "Import an export", html`<p>Upload a CSV order export or return export for one company. It is parsed as data only, stored for that company alone, and labelled "uploaded export, not live". Imported text is untrusted.</p>
         <form method="post" action="/import" enctype="multipart/form-data">${csrfField(c.session!.csrf)}
-          <label>Client <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id}</option>`)}</select></label>
+          <label>Company <select name="client">${this.o.clients.all().map((cl) => html`<option value="${cl.id}">${cl.id}</option>`)}</select></label>
           <label>Kind <select name="kind"><option value="orders">orders export</option><option value="returns">returns export</option></select></label>
           <label><input type="checkbox" name="discard_returns" value="yes"> Discard the stored returns (orders export only; use when the new orders no longer match them)</label>
           <label><input type="checkbox" name="review_mapping" value="yes"> Review the column mapping (orders export only; otherwise a saved mapping is applied to a file with exactly the same columns)</label>
           <label>CSV file (at most 2 MB) <input type="file" name="file" accept=".csv,text/csv" required></label><button>Upload</button></form>
-        ${lists.map(([id, docs]) => html`<h2>${id}</h2>${table(["Kind", "Version", "Range", "Rows", "File", "Uploaded"], docs.filter((d) => d.key === "orders" || d.key === "returns").map((d) => {
+        ${lists.map(([id, docs]) => closed.has(id) ? html`<h2>${id}</h2><p>${docs.filter((d) => d.key === "orders" || d.key === "returns").length} upload(s) kept. ${NOT_SHOWN}</p>` : html`<h2>${id}</h2>${table(["Kind", "Version", "Range", "Rows", "File", "Uploaded"], docs.filter((d) => d.key === "orders" || d.key === "returns").map((d) => {
           const x = d.content as { range: { from: string; to: string }; rowCount: number; fileName: string };
           return [d.key, d.version, `${x.range.from} to ${x.range.to}`, x.rowCount, untrusted(x.fileName), d.createdAt.toISOString()];
         }))}${docs.some((d) => d.key === "mapping-orders") ? html`<p>A column mapping is saved for ${id}.</p>` : ""}${this.sectionsTable(id)}`)}`);
@@ -805,7 +940,7 @@ export class ConsoleServer {
       if (!(await this.checkCsrf(c, up.fields.get("_csrf")))) return;
       const client = up.fields.get("client") ?? "";
       const kind = up.fields.get("kind");
-      if (!this.o.clients.get(client) || (kind !== "orders" && kind !== "returns") || !up.file) return this.page(c, "Import", html`<p class="warn">Choose a client, a kind and a file.</p>`, 400);
+      if (!this.o.clients.get(client) || (kind !== "orders" && kind !== "returns") || !up.file) return this.page(c, "Import", html`<p class="warn">Choose a company, a kind and a file.</p>`, 400);
       const bad = checkCsvFile(up.file);
       if (bad) {
         await db.audit(this.o.pool, this.op(c), "import_refused", client, { kind, why: bad });
@@ -872,7 +1007,7 @@ export class ConsoleServer {
     this.route("GET", /^\/clients$/, async (c) => {
       const [last, runs] = await Promise.all([db.lastReports(this.o.pool), db.runs(this.o.pool)]);
       const now = this.o.now();
-      this.page(c, "Clients", html`<p><a href="/clients/new">Add a client</a></p>${table(["Client", "Schedule", "Thresholds", "Data source", "Last report", "Next run", "Fee", ""], this.o.clients.all().map((cl) => {
+      this.page(c, "Company settings", html`<p><a href="/clients/new">Add a company</a></p>${table(["Company", "Schedule", "Thresholds", "Data source", "Last report", "Next run", "Fee", ""], this.o.clients.all().map((cl) => {
         const today = localDay(now, cl.timezone);
         let next = "-";
         if (cl.schedule.weeklyReport.enabled) {
@@ -901,18 +1036,18 @@ export class ConsoleServer {
     this.route("GET", /^\/clients\/new$/, async (c) => this.clientForm(c, null, []));
     this.route("GET", /^\/clients\/([a-z][a-z0-9-]{1,40})\/edit$/, async (c) => {
       const cl = this.o.clients.get(c.params[0]!);
-      if (!cl) return this.page(c, "Client", html`<p>No such client.</p>`, 404);
+      if (!cl) return this.page(c, "Company", html`<p>No such company.</p>`, 404);
       this.clientForm(c, cl, []);
     });
     this.route("POST", /^\/clients\/save$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;
       const mode = first(f, "mode");
-      if (mode !== "create" && mode !== "edit") return this.page(c, "Client", html`<p class="warn">Unknown form.</p>`, 400);
+      if (mode !== "create" && mode !== "edit") return this.page(c, "Company", html`<p class="warn">Unknown form.</p>`, 400);
       const existing = this.o.clients.get(first(f, "id") ?? "");
       // Review C9: creating never replaces a client; editing needs one.
-      if (mode === "create" && existing) return this.clientForm(c, null, [`A client with the id ${existing.id} already exists. Edit it from the Clients page instead.`], 422);
-      if (mode === "edit" && !existing) return this.page(c, "Client", html`<p>No such client.</p>`, 404);
+      if (mode === "create" && existing) return this.clientForm(c, null, [`A company with the id ${existing.id} already exists. Edit it from the Company settings page instead.`], 422);
+      if (mode === "edit" && !existing) return this.page(c, "Company", html`<p>No such company.</p>`, 404);
       const num = (k: string) => Number(first(f, k) ?? "NaN");
       // Offers: one per line, "id|text|code" (review C15: editable).
       const offerLines = (first(f, "offers") ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -970,7 +1105,7 @@ export class ConsoleServer {
   private clientForm(c: Ctx, cl: ClientConfig | null, problems: string[], status = 200): void {
     const v = cl;
     const checked = (b: boolean | undefined) => (b ? html`checked` : "");
-    this.page(c, cl ? `Edit ${cl.id}` : "Add a client", html`${problems.length ? html`<div class="warn"><p>Not saved:</p><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : ""}
+    this.page(c, cl ? `Edit ${cl.id}` : "Add a company", html`${problems.length ? html`<div class="warn"><p>Not saved:</p><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : ""}
       <form method="post" action="/clients/save">${csrfField(c.session!.csrf)}<input type="hidden" name="mode" value="${cl ? "edit" : "create"}">
         <label>Id ${cl ? html`<input type="text" name="id" value="${cl.id}" readonly>` : html`<input type="text" name="id" pattern="[a-z][a-z0-9-]{1,40}" required>`}</label>
         <label>Name <input type="text" name="name" value="${v?.name ?? ""}" required></label>
@@ -1110,7 +1245,7 @@ export class ConsoleServer {
       ${fromSaved ? html`<p>Applied the column mapping saved for ${client} (the file has exactly the same columns). To change it, upload again with "Review the column mapping" ticked.</p>` : ""}
       ${parsed.kind === "orders" && parsed.ignoredColumns?.length ? html`<p class="warn">Columns not used: ${parsed.ignoredColumns.map((x) => untrusted(x))}</p>` : ""}
       ${discarded !== null ? html`<p class="warn">The stored returns were discarded (returns version ${discarded} is empty). Upload a matching returns export.</p>` : ""}
-      ${source !== "export" ? html`<p class="warn">This client's data source is "${source}", so this export is stored but not used until the source is set to "export".</p>` : ""}
+      ${source !== "export" ? html`<p class="warn">This company's data source is "${source}", so this export is stored but not used until the source is set to "export".</p>` : ""}
       ${loadProblem ? html`<p class="warn">Stored, but the data could not be loaded: ${untrusted(loadProblem)}</p>` : ""}
       ${this.sectionsTable(client)}
       <p>File: ${untrusted(fileName)}</p><h2>Preview (first 20)</h2>${preview}`);
@@ -1121,6 +1256,21 @@ export class ConsoleServer {
     if (!rt || this.o.clients.get(client)?.dataSource.kind !== "export") return html``;
     const st = sectionAvailability(rt.sources.shopify?.absentOrderFields?.() ?? [], { courier: !!rt.sources.courier });
     return html`<h2>Report sections for ${client}'s uploaded data</h2>${table(["Section", "Available", "Note"], st.map((x) => [x.section, x.available ? "yes" : "no", x.note]))}`;
+  }
+
+  /** ADR-0055: true when the page or action is about a company the owner does not see; the answer is sent. */
+  private async closed(c: Ctx, project: string): Promise<boolean> {
+    if (!(await companySight(this.o.pool)).closed.has(project)) return false;
+    this.page(c, "Not shown", CLOSED_PAGE, 403);
+    return true;
+  }
+  private async closedApproval(c: Ctx): Promise<boolean> {
+    const a = await db.approvalDetail(this.o.pool, c.params[0]!);
+    return a ? this.closed(c, a.client) : false;
+  }
+  private async closedChange(c: Ctx): Promise<boolean> {
+    const change = (await db.improvements(this.o.pool)).changes.find((x) => String(x.id) === c.params[0]);
+    return change?.project_id ? this.closed(c, change.project_id) : false;
   }
 
   /** For a draft send: has the proposal been edited since this approval was requested? */

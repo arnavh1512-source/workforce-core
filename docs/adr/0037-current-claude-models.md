@@ -1,6 +1,6 @@
 # ADR-0037: Ready for the current Claude models (Opus 5.6, Sonnet 5.6, Haiku 5.5)
 
-**Status:** Implemented with fakes only (2026-12-22). No key, no real call, no spend. At the time no agent had changed model (the owner chose the tiers later: [costs.md](../costs.md)). Extends ADR-0019. The wider plan is in [claude-models-plan.md](../milestones/claude-models-plan.md).
+**Status:** Implemented with fakes only (2026-12-22). No key, no real call, no spend. At the time no agent had changed model (the owner chose the tiers later: [costs.md](../costs.md)). Extends ADR-0019.
 
 ## Decisions
 1. **Effort is sent** as `output_config.effort`, when a run or definition sets it (`low` to `max`). Unset means the model's default, which is `medium` on these three.

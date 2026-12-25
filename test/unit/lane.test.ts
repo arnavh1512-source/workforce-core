@@ -51,6 +51,23 @@ describe("add-on A: the single-owner lane", () => {
     expect(needsLane({ sideEffects: "none" })).toBe(false);
   });
 
+  it("ADR-0051: stopped, or a switch that cannot be read: refused before anything, the lane included", async () => {
+    runs = 0;
+    for (const stopped of [async () => true, async () => Promise.reject(new Error("cannot read"))]) {
+      expect(await session("p1", { stopped }).invoke("mark_sent", { id: "d1" })).toMatchObject({ status: "refused", refusal: { code: "stopped" } });
+    }
+    expect(runs).toBe(0);
+  });
+
+  it("ADR-0051: a stop that comes while waiting for the lane is seen before the step runs", async () => {
+    runs = 0;
+    let stopped = false;
+    const lane = new MemoryLanes().for("p1");
+    const slow: typeof lane = { acquire: async (...a) => (stopped = true, lane.acquire(...a)), renew: (...a) => lane.renew(...a), release: (...a) => lane.release(...a) };
+    expect(await session("p1", { lane: slow, stopped: async () => stopped }).invoke("mark_sent", { id: "d1" })).toMatchObject({ status: "refused", refusal: { code: "stopped" } });
+    expect(runs).toBe(0);
+  });
+
   it("without a lane, an irreversible step is refused and nothing runs (fail closed)", async () => {
     runs = 0;
     expect(await session("p1", {}).invoke("mark_sent", { id: "d1" })).toMatchObject({ status: "refused", refusal: { code: "lane_unavailable" } });

@@ -20,6 +20,7 @@ const rows = async (sql: string, args: unknown[] = []) => (await db.pool.query(s
 const notices = async (token: string) => (await api.member("ws_my_notices", token)) as Notice[];
 const link = async (admin: Who, user: string) => {
   const h = newHash();
+  await api.confirmed(admin.token, "reset_link", user);
   await api.member("ws_new_link", admin.token, user, h);
   return h;
 };

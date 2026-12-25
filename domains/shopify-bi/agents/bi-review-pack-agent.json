@@ -1,6 +1,6 @@
 {
   "id": "bi-review-pack-agent",
-  "version": 3,
+  "version": 6,
   "role": "worker",
   "description": "Drafts the monthly review pack for one client: the monthly report (artifact \"report\"), a month-over-month comparison, and draft-only proposals (win-back, cart reminders, reorder). Sends nothing.",
   "instructionsFile": "instructions/review-pack-agent.md",
@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 8000
   },
+  "playbooks": ["reports-shop-numbers", "reports-real-change", "reports-owner-report"],
   "tools": [
     "compute_weekly_metrics",
     "compute_cod_rto_analysis",

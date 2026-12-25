@@ -1,13 +1,44 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Pool } from "pg";
-import { BadRequest, first, readForm, readMultipart, TooLarge, type Upload } from "../console/body.ts";
-import { html, maskPhones, type Safe } from "../console/html.ts";
+import { BadRequest, first, readForm, readMultipart, readUploads, TooLarge, type Upload, type UploadedFile, UUID_PATTERN } from "../console/body.ts";
+import { clientAddress, limitKey } from "../console/client-address.ts";
+import { cookieName, HSTS, readCookies } from "../console/cookies.ts";
+import { RefusalLog } from "../console/refusals.ts";
+import { csrfField, html, maskPhones, type Safe } from "../console/html.ts";
+import { feedbackRoutes } from "./feedback-routes.ts";
+import { helpRoutes } from "./help-routes.ts";
+import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
-import { WorkspaceFiles } from "./files.ts";
-import { AttemptLimiter, Busy, Gate } from "./limits.ts";
+import { goalRoutes } from "./goal-routes.ts";
+import { makerRoutes } from "./maker-routes.ts";
+import { outcomeRoutes } from "./outcome-routes.ts";
+import { runnerRoutes } from "./runner-routes.ts";
+import { toolRoutes } from "./tool-routes.ts";
+import type { Tool } from "../connectors/types.ts";
+import type { Project } from "../agents/projects.ts";
+import { sitesOf } from "./project-pages.ts";
+import { moneyRoutes } from "./money-routes.ts";
+import { worthRoutes } from "./worth-routes.ts";
+import { afterLine, beforeLine } from "./money-pages.ts";
+import { guidePage } from "./guide-pages.ts";
+import { tourRoutes } from "./tour-routes.ts";
+import { newsRoutes, newsStore } from "./news-routes.ts";
+import { newForYou, newsChoices } from "./news-pages.ts";
+import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
+import { checklist, tourCard } from "./tour-pages.ts";
+import { searchWords } from "./guide-topics.ts";
+import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
+import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
+import { confirmFresh, passkeyRoutes, type PasskeySite } from "./passkey-routes.ts";
+import { confirmPage } from "./passkey-pages.ts";
+import { face, KEY_AGENTS } from "./key-agents.ts";
+import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
+import { ACCOUNT_EVERYWHERE, AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
+import { ownerName } from "../console/owner-name.ts";
 
 /**
  * The company users' site (ADR-0042): its own process, port and cookie, on a
@@ -21,14 +52,30 @@ export type WorkspaceOptions = {
   /** Where the invite links point; defaults to the address the server listens on. */
   publicUrl?: string;
   allowedHosts?: string[];
+  /** How long a request may take to arrive, unless it is a signed-in person's upload. One minute. */
+  arrivalMs?: number;
+  /** The owner's switch for the real AI provider (ADR-0057). The site only says which is on. */
+  realAi?: boolean;
+  /** The tools a company can connect (ADR-0069). */
+  tools?: readonly Tool[];
+  /** Whether this installation may reach outside tools. The site only says so. */
+  toolsOn?: boolean;
+  /** The checked list of free tools (ADR-0072). Without it the pages say there is no list yet. */
+  projects?: readonly Project[];
   secureCookies?: boolean;
+  /** A proxy on this computer stands in front: its X-Forwarded-For says whose request it is. */
+  trustProxy?: boolean;
+  /** ADR-0054: the passkey RP ID, if not the host name of `publicUrl`. */
+  rpId?: string;
   limiter?: AttemptLimiter;
   /** The master key file for company files (ADR-0043). Without it the site has no file pages. */
   masterKeyFile?: string;
+  /** The key file for help attachments (ADR-0053). Without it a message cannot carry a file. */
+  helpKeyFile?: string;
 };
 
 const SECURITY_HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
@@ -36,10 +83,16 @@ const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
+/** Only the pages that use passkeys may run the one script and ask this site for options. */
+const WITH_SCRIPT = `${SECURITY_HEADERS["Content-Security-Policy"]}; script-src 'self'; connect-src 'self'`;
+
 const ACCOUNT_LIMIT = 5;
 const ADDRESS_LIMIT = 20;
 const MIN_PASSWORD = 12;
 const MAX_PASSWORD = 1024;
+
+/** Places (account from address) that have signed in are remembered, at most this many. */
+const KNOWN_PLACES = 10_000;
 
 /** What the database refused, said to a person. */
 const REFUSED: Record<string, [status: number, title: string, text: string]> = {
@@ -51,7 +104,32 @@ const REFUSED: Record<string, [status: number, title: string, text: string]> = {
   WF156: [410, "Link not valid", "This link is unknown, already used, expired or replaced. Ask a company admin for a new one."],
   WF157: [409, "Cannot undo", "Nothing was changed: the person has changed since, or this change was already undone or has no undo."],
   WF158: [409, "Nothing done", "That is not possible as things stand now, or nothing would change. Reload the page."],
+  WF240: [400, "Try again", "That took too long or was already used. Go back and try again."],
+  WF241: [401, "Not accepted", "That was not accepted."],
+  WF242: [409, "Not added", "That device is already registered, or you have ten already."],
+  WF245: [403, "Confirm it is you", "Confirm it is you, then try again."],
+  WF141: [409, "Changed meanwhile", "The lead changed while you were looking. Reload the page. Nothing was removed."],
+  WF142: [409, "Being worked on", "An agent is working on this lead right now. Try again in a few minutes."],
+  WF143: [400, "Leave the name out", "The reason is kept, so it must not name the lead. Nothing was removed."],
+  WF270: [409, "No AI key", "There is no AI key. Nothing was done."],
+  WF271: [409, "Nothing to undo", "There is nothing to undo."],
+  WF273: [404, "Not found", "No such page."],
+  WF290: [404, "Not found", "No such page."],
+  WF291: [409, "Already there", "The practice task is already there. Remove it before starting it again."],
+  WF292: [409, "Nothing to remove", "There is no practice to remove."],
+  WF293: [400, "Check what you entered", "That is not a place in the tour."],
+  WF300: [404, "Not found", "That tool does not belong to that department."],
+  WF302: [409, "Not allowed", "Changes are not allowed for that tool, or the numbers are too old. Nothing was changed."],
+  WF294: [409, "Practice only", "A practice result is not saved, sent or asked about."],
+  WF247: [409, "Shared computer", "This is a shared computer: no passkey is saved here."],
+  WF249: [503, "Busy", "Too many sign-ins at once. Try again in a moment."],
   WF159: [409, "Not done", "The history cannot be changed."],
+  WF190: [409, "Agents are stopped", "Agents are stopped, so that was not done."],
+  WF191: [409, "Nothing done", "Nothing of your company's was stopped. Reload the page."],
+  WF192: [409, "Already stopped", "Your company's agents are already stopped."],
+  get WF193(): [number, string, string] { return [403, "Not allowed", `${ownerName()} stopped the agents. Only ${ownerName()} can start them again.`]; },
+  WF194: [400, "Say why", "Say why, in 1 to 500 characters. Nothing was changed."],
+  WF197: [409, "Cannot undo", "Something was done with these files since they were handed over. Nothing was changed."],
 };
 
 const isLoopback = (host: string) => {
@@ -59,15 +137,6 @@ const isLoopback = (host: string) => {
   const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   return !!m && m.slice(1).every((x) => Number(x) <= 255);
 };
-
-function cookies(req: IncomingMessage): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const part of String(req.headers.cookie ?? "").split(";")) {
-    const eq = part.indexOf("=");
-    if (eq > 0) out.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
-  }
-  return out;
-}
 
 const same = (a: string | undefined, b: string | undefined) => {
   if (!a || !b) return false;
@@ -77,15 +146,21 @@ const same = (a: string | undefined, b: string | undefined) => {
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
-type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"] };
-/** `upload`: the form is multipart with one file, and may be this many bytes. */
-type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | undefined };
+type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
+/** Reads the request's files one at a time, after checking the form token. */
+export type Receive = (onFile: (file: UploadedFile) => Promise<void>) => Promise<void>;
+/** `upload`: the form is multipart; a number: one file, and at most this many bytes; "many": up to 50 files. */
+type SignedRoute = { method: string; path: RegExp; handler: (c: SignedCtx) => Promise<void>; upload?: number | "many" | undefined; /** also for a session that may only add a passkey */ anySession?: boolean };
+class Forged extends Error {}
+/** Bigger than 50 files of the largest size, so that one that is too big is refused alone. */
+const BATCH = { perFile: MAX_FILE_BYTES, total: MAX_BATCH_FILES * MAX_FILE_BYTES + 1024 * 1024, parts: 1000 };
 /** An upload is held in memory while it is read and encrypted, so only so many at once. */
 const UPLOADS_AT_ONCE = 8;
 
 export class WorkspaceServer {
   readonly server: Server;
   private readonly store: WorkspaceStore;
+  private files: WorkspaceFiles | null = null;
   private readonly o: WorkspaceOptions;
   private readonly limiter: AttemptLimiter;
   private readonly gate = new Gate(2);
@@ -95,23 +170,116 @@ export class WorkspaceServer {
   private readonly open: Array<{ method: string; path: RegExp; handler: (c: Ctx) => Promise<void> }> = [];
   private readonly signed: SignedRoute[] = [];
   private uploads = 0;
+  private readonly known = new Set<string>();
+  /** Rate-limited sign-ins need no sign-in, so they are not written one row each (ADR-0045). */
+  private readonly refused: RefusalLog;
+  private passkeys: Passkeys = { on: false, why: "the site is not listening yet" };
 
   constructor(o: WorkspaceOptions) {
     this.o = o;
     this.store = new WorkspaceStore(o.pool);
     this.limiter = o.limiter ?? new AttemptLimiter();
-    this.server = createServer((req, res) => {
-      this.handle(req, res).catch((err) => this.fail(res, err));
+    // The first from an address in a window is a row in the company's log; how many followed goes to this process's log.
+    this.refused = new RefusalLog(async (action, who, detail) => {
+      if (action.endsWith("_summary")) return console.warn(`workspace: ${String(detail.count)} more sign-ins refused by the rate limit`);
+      await this.store.loginFailed(who.slice(who.indexOf("\n") + 1), "rate_limited");
     });
+    this.server = createServer((req, res) => {
+      this.handle(req, res).catch((err) => this.fail(res, err, req));
+    });
+    // A request is read as its files are dealt with, so 50 large ones may take longer than the usual 5 minutes.
+    // Only a signed-in person's upload gets this long: see `arrivalMs` in handle().
+    this.server.requestTimeout = 15 * 60_000;
     this.publicRoutes();
-    if (o.masterKeyFile) this.filePages(new WorkspaceFiles(o.pool, o.masterKeyFile)); // before the plain department page
+    const site = this.passkeySite();
+    passkeyRoutes(site);
+    const files = o.masterKeyFile ? new WorkspaceFiles(o.pool, o.masterKeyFile) : null;
+    this.files = files;
+    this.outcomePages(files); // before the department pages: /d/outcome is its own
+    if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
+    newsRoutes({
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status, refresh) => this.show(c as SignedCtx, title, body, status, refresh),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
+    kindRoutes({
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
+    tourRoutes({
+      store: this.store,
+      kind: async (session) => (await businessStore(this.o.pool).get(session)).kind,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
+    });
+    runnerRoutes({
+      store: this.store,
+      files,
+      realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    toolRoutes({
+      store: this.store,
+      files,
+      tools: o.tools ?? [],
+      toolsOn: o.toolsOn === true,
+      projects: o.projects ?? [],
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    moneyRoutes({
+      store: this.store,
+      realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      bytes: (res, headers, data) => this.bytes(res, headers, data),
+    });
+    worthRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    feedbackRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    helpRoutes({
+      store: this.store,
+      keyFile: o.helpKeyFile ?? null,
+      on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    goalRoutes({
+      store: this.store,
+      realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    makerRoutes({
+      store: this.store,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
   }
 
   /** Loopback unless told otherwise, as the operator console does. */
   listen(port: number, host = "127.0.0.1", opts: { allowNonLoopback?: boolean } = {}): Promise<number> {
     if (!isLoopback(host) && !opts.allowNonLoopback) throw new Error(`refusing to listen on ${host}: the workspace binds to a loopback address unless allowNonLoopback is set`);
-    return new Promise((resolve) =>
+    return new Promise((resolve, reject) =>
       this.server.listen(port, host, () => {
         const bound = (this.server.address() as { port: number }).port;
         const name = host.includes(":") ? `[${host}]` : host;
@@ -119,21 +287,33 @@ export class WorkspaceServer {
         this.hosts = new Set([name, "localhost", ...allowed].map((n) => `${n.toLowerCase()}:${bound}`));
         for (const n of allowed) this.hosts.add(n.toLowerCase());
         this.base = (this.o.publicUrl ?? `http://${name}:${bound}`).replace(/\/+$/, "");
+        try {
+          this.passkeys = passkeysAt(this.base, this.o.rpId);
+        } catch (err) {
+          this.server.close();
+          return reject(err);
+        }
         resolve(bound);
       }),
     );
   }
 
+  /** Whether passkeys work at this site's address, and if not why (for the owner; staff see nothing). */
+  passkeyState(): Passkeys {
+    return this.passkeys;
+  }
+
   close(): Promise<void> {
-    return new Promise((resolve) => {
+    return new Promise<void>((resolve) => {
       this.server.close(() => resolve());
       this.server.closeIdleConnections();
-    });
+    }).then(() => this.refused.flush());
   }
 
   // ---- plumbing ------------------------------------------------------------------
   private send(res: ServerResponse, status: number, body: string, headers: Record<string, string | string[]> = {}): void {
-    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...headers });
+    const script = body.includes(PASSKEY_SCRIPT_TAG) ? { "Content-Security-Policy": WITH_SCRIPT } : {};
+    res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...script, ...headers });
     res.end(body);
   }
   private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
@@ -141,14 +321,48 @@ export class WorkspaceServer {
     res.end();
   }
   private plain(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
-    this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p>`), headers);
+    this.send(res, status, view.signedOut(title, html`<p class="warn">${text}</p><p><a href="/">Back to the start</a></p>`), headers);
+  }
+  /**
+   * What the desk lists, each asked as this person. Recent files only for someone in one to three
+   * departments who is not an admin, so that looking at the desk never counts as an admin opening one.
+   */
+  private async desk(c: SignedCtx): Promise<view.Desk> {
+    const suggestions = (await this.store.suggestions(c.session)).filter((s) => s.state === "waiting");
+    const results = (await this.store.outcome(c.session)).results.filter((r) => r.status === "new").slice(0, 5);
+    const few = this.files && !c.me.isAdmin && c.me.departments.length <= 3 ? c.me.departments : [];
+    const rooms = await Promise.all(few.map(async (d) => ({ slug: d.slug, name: d.name, files: (await this.files!.list(c.session, d.slug, null, null)).files.slice(0, 4) })));
+    return { suggestions, results, rooms };
   }
   /** Every signed-in page carries the person's notices, read as it is made. */
-  private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session)));
+  private async show(c: SignedCtx, title: string, body: Safe, status = 200, refresh?: string): Promise<void> {
+    // ADR-0051: every page says so while agents are stopped, and when that cannot be read.
+    const stop = await this.store.stopStatus(c.session).catch((err) => {
+      if ((err as { code?: string }).code === "WF150") throw err;
+      return null;
+    });
+    const from = c.url.pathname.startsWith("/help") ? undefined : (safePage(c.url.pathname) ?? undefined);
+    const help = await this.store.helpStatus(c.session);
+    const rail = {
+      path: c.url.pathname,
+      waiting: await this.store.parcelCounts(c.session),
+      results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
+    };
+    this.send(c.res, status, view.signedIn(c.me, title, body, (await newsStore(this.o.pool).list(c.session)).new, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh));
   }
-  private cookie(name: string, value: string, maxAge: number): string {
-    return `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${this.o.secureCookies ? "; Secure" : ""}`;
+  /** maxAge null: gone when the browser closes (a shared computer). */
+  private cookie(name: string, value: string, maxAge: number | null): string {
+    return `${cookieName(name, !!this.o.secureCookies)}=${value}; HttpOnly; SameSite=Strict; Path=/${maxAge === null ? "" : `; Max-Age=${maxAge}`}${this.o.secureCookies ? "; Secure" : ""}`;
+  }
+  private cookies(req: IncomingMessage): Map<string, string> {
+    return readCookies(req, !!this.o.secureCookies);
+  }
+  /** The sender's address as the limits count it. */
+  private address(req: IncomingMessage): string {
+    return limitKey(clientAddress(req, !!this.o.trustProxy));
+  }
+  private async refuseSignIn(req: IncomingMessage, company: string): Promise<void> {
+    await this.refused.record("workspace_login_refused", `${this.address(req)}\n${company}`);
   }
   private sameOrigin(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
@@ -156,7 +370,7 @@ export class WorkspaceServer {
     return origin === `${this.o.secureCookies ? "https" : "http"}://${req.headers.host}`;
   }
 
-  private fail(res: ServerResponse, err: unknown): void {
+  private fail(res: ServerResponse, err: unknown, req?: IncomingMessage): void {
     if (res.headersSent) {
       res.destroy();
       return;
@@ -171,12 +385,25 @@ export class WorkspaceServer {
     // Never show internals: the details go to this process's log, the page only a reference.
     const ref = randomBytes(4).toString("hex");
     console.error(`workspace error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
-    this.plain(res, 500, "Error", `Something went wrong (reference ${ref}). The details are in the site's log.`);
+    // For the owner's alerts: that it happened and its reference, nothing of what was asked for.
+    const session = req ? this.cookies(req).get("wfw_session") : undefined;
+    if (session) this.store.helpSiteError(session, ref).catch(() => {});
+    this.send(res, 500, view.signedOut("Error", html`<p class="warn">Something went wrong (reference ${ref}). The details are in the site's log.</p><p><a href="/help?ref=${ref}">Get help</a></p>`));
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // Someone sending a byte at a time does not hold a connection for long, even after an early
+    // answer: the timer always runs, and does nothing to a request that has fully arrived.
+    const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, this.o.arrivalMs ?? 60_000);
+    slow.unref();
+    if (this.o.secureCookies) res.setHeader("Strict-Transport-Security", HSTS);
     if (!this.hosts.has(String(req.headers.host ?? "").toLowerCase())) return this.plain(res, 421, "Wrong host", "This site is not served under that host name.");
-    const url = new URL(req.url ?? "/", "http://workspace.local");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://workspace.local");
+    } catch {
+      return this.plain(res, 400, "Bad request", "That request could not be read.");
+    }
     for (const r of this.open) {
       const m = r.method === req.method ? r.path.exec(url.pathname) : null;
       if (m) return r.handler({ req, res, url, params: m.slice(1) });
@@ -184,22 +411,49 @@ export class WorkspaceServer {
     for (const r of this.signed) {
       const m = r.method === req.method ? r.path.exec(url.pathname) : null;
       if (!m) continue;
-      const session = cookies(req).get("wfw_session") ?? "";
+      const session = this.cookies(req).get("wfw_session") ?? "";
       const signIn = () => (req.method === "GET" ? this.redirect(res, "/login") : this.plain(res, 401, "Sign in", "Sign in first."));
       if (!session) return signIn();
       if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
       try {
-        const me = await this.store.me(session);
+        const me: Me = r.anySession ? await this.anyMe(session) : await this.store.me(session);
+        me.passkeys = this.passkeys.on;
+        // Outcome holds no files, Courier or agents, and being in it gives nothing (ADR-0055): it is never offered as a choice.
+        me.departments = me.departments.filter((d) => d.slug !== "outcome");
         const ctx: SignedCtx = { req, res, url, params: m.slice(1), me, session, form: new Map() };
         const forged = () => this.plain(res, 403, "Forbidden", "The form token is missing or wrong. Reload the page and try again.");
         if (req.method !== "POST") return await r.handler(ctx);
         if (r.upload === undefined) {
           ctx.form = await readForm(req);
-          return same(first(ctx.form, "_csrf"), me.csrf) ? await r.handler(ctx) : forged();
+          if (!same(first(ctx.form, "_csrf"), me.csrf)) return forged();
+          return await this.withFresh(ctx, r);
         }
         if (this.uploads >= UPLOADS_AT_ONCE) return this.plain(res, 503, "Busy", "Too many uploads at once. Try again in a moment.", { "Retry-After": "5" });
         this.uploads++;
+        clearTimeout(slow); // signed in, and one of the few uploads at once
         try {
+          if (r.upload === "many") {
+            let trusted = false;
+            const check = (fields: Map<string, string>) => {
+              if (!same(fields.get("_csrf"), me.csrf)) throw new Forged();
+              trusted = true;
+            };
+            ctx.receive = async (onFile) => {
+              const fields = await readUploads(req, BATCH, async (file, sent) => {
+                if (!trusted) check(sent); // the form sends its token before its files
+                await onFile(file);
+              });
+              if (!trusted) check(fields);
+            };
+            try {
+              return await r.handler(ctx);
+            } catch (err) {
+              if (err instanceof Forged) return forged();
+              throw err;
+            } finally {
+              req.resume(); // whatever was not read is thrown away, so the answer arrives
+            }
+          }
           const upload = await readMultipart(req, r.upload).catch((err) => {
             if (err instanceof TooLarge) return null;
             throw err;
@@ -212,11 +466,71 @@ export class WorkspaceServer {
           this.uploads--;
         }
       } catch (err) {
-        if ((err as { code?: string }).code === "WF150") return signIn();
+        const code = (err as { code?: string }).code;
+        if (code === "WF150") return signIn();
+        if (code === "WF243") return req.method === "GET" ? this.redirect(res, "/devices/first") : this.plain(res, 403, "Add a passkey", "Add a passkey before anything else.");
         throw err;
       }
     }
     this.plain(res, 404, "Not found", "No such page.");
+  }
+
+  // ---- passkeys and the fresh check (ADR-0054) ---------------------------------------
+  /** A session that may only add a passkey has no ws_me; its own function says who and which form token. */
+  private async anyMe(session: string): Promise<Me> {
+    const mine = await this.store.passkeyMine(session);
+    return { userId: "", company: "", companyName: "", email: mine.email, name: mine.name, isAdmin: false, csrf: mine.csrf, departments: [] };
+  }
+  private passkeySite(): PasskeySite {
+    return {
+      store: this.store,
+      limiter: this.limiter,
+      passwords: this.o.passwords,
+      passkeys: () => this.passkeys,
+      run: (job) => this.gate.run(job),
+      open: (method, path, handler) => this.open.push({ method, path, handler }),
+      signed: (method, path, handler, anySession) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], ...(anySession ? { anySession } : {}) }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      bare: (c, title, body, status = 200) => this.send(c.res, status, view.signedOut(title, html`${body}<form method="post" action="/logout">${csrfField(c.me.csrf)}<button>Sign out</button></form>`)),
+      formPage: (res, status, title, body) => this.formPage(res, status, title, body),
+      openForm: (c) => this.openForm(c),
+      send: (res, status, type, body, headers = {}) => {
+        res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type, ...headers });
+        res.end(body);
+      },
+      redirect: (res, to, headers) => this.redirect(res, to, headers),
+      plain: (res, status, title, text, headers) => this.plain(res, status, title, text, headers),
+      cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
+      cookies: (req) => this.cookies(req),
+      address: (req) => this.address(req),
+      refuse: (req, company) => this.refuseSignIn(req, company),
+      known: (here) => this.remember(here),
+    };
+  }
+  /**
+   * A submitted form, with the confirmation it may carry. If the database then asks for one
+   * (WF245 names the action and the thing), the person is shown "Confirm it is you", which
+   * sends the same form again.
+   */
+  private async withFresh(c: SignedCtx, r: SignedRoute): Promise<void> {
+    // The script's request for options sends these fields too, with the answer still empty.
+    const confirming = !!first(c.form, "fresh_response") || c.form.has("fresh_password");
+    const ask = async (action: string, target: string, problem?: string) => {
+      const keep = [...c.form].filter(([k]) => k !== "_csrf" && k !== "ai_key" && !k.startsWith("secret_") && !k.startsWith("fresh_")).flatMap(([k, vs]) => vs.map((v) => [k, v] as [string, string]));
+      const byPasskey = this.passkeys.on && (await this.store.passkeyMine(c.session)).exclude.length > 0;
+      await this.show(c, "Confirm it is you", confirmPage(c.me, c.url.pathname, action, target, keep, byPasskey, problem), 403);
+    };
+    if (confirming && !(await confirmFresh(this.passkeySite(), c))) {
+      return ask(first(c.form, "fresh_action") ?? "", first(c.form, "fresh_target") ?? "", "That did not confirm it is you. Try again.");
+    }
+    try {
+      await r.handler(c);
+    } catch (err) {
+      const e = err as { code?: string; detail?: string };
+      if (e.code !== "WF245" || c.res.headersSent) throw err;
+      const [action = "", target = ""] = (e.detail ?? "").split(" ");
+      await ask(action, target);
+    }
   }
 
   // ---- before sign-in ------------------------------------------------------------
@@ -227,7 +541,7 @@ export class WorkspaceServer {
   }
   private async openForm(c: Ctx): Promise<Map<string, string[]> | null> {
     const f = await readForm(c.req, 8 * 1024);
-    if (same(first(f, "form_token"), cookies(c.req).get("wfw_form")) && this.sameOrigin(c.req)) return f;
+    if (same(first(f, "form_token"), this.cookies(c.req).get("wfw_form")) && this.sameOrigin(c.req)) return f;
     this.plain(c.res, 403, "Forbidden", "The form expired. Go back, reload the page and try again.");
     return null;
   }
@@ -238,16 +552,33 @@ export class WorkspaceServer {
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/css; charset=utf-8", "Cache-Control": "max-age=300" });
       res.end(view.STYLE);
     });
+    // The sign-in picture and the two typefaces (OFL, look/fonts): the only files served from disk, named here.
+    for (const file of ["town.svg", ...readdirSync(new URL("./look/fonts/", import.meta.url)).filter((f) => f.endsWith(".woff2")).map((f) => `fonts/${f}`)]) {
+      const data = readFileSync(new URL(`./look/${file}`, import.meta.url));
+      const type = file.endsWith(".svg") ? "image/svg+xml" : "font/woff2";
+      on("GET", new RegExp(`^\\/static\\/${file.replaceAll(".", "\\.")}$`), async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": type, "Cache-Control": "max-age=86400" });
+        res.end(data);
+      });
+    }
+    for (const a of KEY_AGENTS) {
+      on("GET", new RegExp(`^\\/static\\/agent-${a.id}\\.svg$`), async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "max-age=300" });
+        res.end(face(a));
+      });
+    }
     on("GET", /^\/login$/, async (c) => {
-      const done = c.url.searchParams.has("set") ? html`<p class="ok">Your password is saved. Sign in with it.</p>` : undefined;
-      this.formPage(c.res, 200, "Sign in", (t) => view.loginPage(t, done));
+      const set = c.url.searchParams.has("set");
+      const done = set ? html`<p class="ok">Your password is saved. Sign in with it.</p>` : undefined;
+      this.formPage(c.res, 200, "Sign in", (t) => view.loginPage(t, done, this.passkeys.on, set));
     });
     on("POST", /^\/login$/, (c) => this.login(c));
 
     const link = /^\/invite\/([A-Za-z0-9_-]{43})$/;
     on("GET", link, async (c) => {
       const who = await this.store.invitePeek(c.params[0]!);
-      this.formPage(c.res, 200, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who));
+      const lost = who.purpose === "reset" ? await this.store.invitePasskeys(c.params[0]!) : undefined;
+      this.formPage(c.res, 200, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, undefined, lost));
     });
     on("POST", link, async (c) => {
       const f = await this.openForm(c);
@@ -255,9 +586,14 @@ export class WorkspaceServer {
       const who = await this.store.invitePeek(c.params[0]!); // a dead link costs no password hashing
       const password = first(f, "password") ?? "";
       const problem = this.passwordProblem(password, first(f, "again") ?? "");
-      if (problem) return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem));
+      if (problem) {
+        const lost = who.purpose === "reset" ? await this.store.invitePasskeys(c.params[0]!) : undefined;
+        return this.formPage(c.res, 400, "Set your password", (t) => view.setPasswordPage(c.url.pathname, t, who, problem, lost));
+      }
       const hash = await this.gate.run(() => this.o.passwords.hash(password));
-      await this.store.inviteAccept(c.params[0]!, hash);
+      const remove = (f.get("remove") ?? []).filter((id) => new RegExp(`^${UUID_PATTERN}$`).test(id));
+      if (remove.length) await this.store.inviteAcceptRemoving(c.params[0]!, hash, remove);
+      else await this.store.inviteAccept(c.params[0]!, hash);
       this.redirect(c.res, "/login?set=1", { "Set-Cookie": this.cookie("wfw_form", "", 0) });
     });
   }
@@ -272,51 +608,94 @@ export class WorkspaceServer {
   private async login(c: Ctx): Promise<void> {
     const f = await this.openForm(c);
     if (!f) return;
-    const company = (first(f, "company") ?? "").trim().toLowerCase().slice(0, 64);
-    const email = (first(f, "email") ?? "").trim().toLowerCase().slice(0, 300);
+    // Cleaned before anything is counted: the database never sees a null byte, so with one in it the same account would have a new count.
+    const clean = (s: string) => s.replaceAll("\u0000", "").trim().toLowerCase();
+    const company = clean(first(f, "company") ?? "").slice(0, 64);
+    const email = clean(first(f, "email") ?? "").slice(0, 300);
     const password = (first(f, "password") ?? "").slice(0, MAX_PASSWORD + 1);
-    const address = `address ${c.req.socket.remoteAddress ?? "unknown"}`;
+    const address = `address ${this.address(c.req)}`;
     const account = `account ${JSON.stringify([company, email])}`;
-    const clean = (s: string) => s.replaceAll("\u0000", "");
-    if (!this.limiter.take([[address, ADDRESS_LIMIT], [account, ACCOUNT_LIMIT]])) {
-      await this.store.loginFailed(clean(company), "rate_limited");
+    const here = `${account} from ${address}`;
+    // Tries from everywhere together end at a high cap, so anyone who knows an email could keep that account
+    // shut. A place that has signed in to it before is not held to that cap, only to its own.
+    const known = this.known.has(here);
+    const keys: Array<[string, number]> = [[address, ADDRESS_LIMIT], [here, ACCOUNT_LIMIT]];
+    if (!known) keys.push([account, ACCOUNT_EVERYWHERE]);
+    if (!this.limiter.take(keys)) {
+      await this.refuseSignIn(c.req, company);
       return this.plain(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
     }
     this.dummy ??= this.o.passwords.hash(newToken());
     const dummy = await this.dummy;
     const session = newToken();
+    const shared = first(f, "shared") === "yes";
+    let needsPasskey = false as boolean;
     const signedIn = await this.gate.run(async () => {
-      const found = await this.store.loginLookup(clean(company), clean(email));
+      const found = await this.store.loginLookup(company, email);
       // The check always runs, against a stand-in when there is nobody, so the time taken says nothing.
       const matches = await this.o.passwords.verify(password, found.passwordHash ?? dummy);
       if (!matches || !found.userId || !found.passwordHash || password.length > MAX_PASSWORD) return false;
       try {
         await this.store.sessionCreate(found.userId, found.passwordHash, session, newToken());
+        if (shared) await this.store.sessionShare(session);
+        if (!this.passkeys.on) await this.store.passkeysOff(session);
         return true;
       } catch (err) {
         if ((err as { code?: string }).code === "WF150") return false; // disabled or changed while we looked
+        if ((err as { code?: string }).code === "WF246") return (needsPasskey = true); // said only after the right password
         throw err;
       }
     });
     if (!signedIn) {
-      await this.store.loginFailed(clean(company), "wrong");
+      await this.store.loginFailed(company, "wrong");
       return this.formPage(c.res, 401, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Wrong company, email or password.</p>`));
     }
-    this.limiter.forget(account);
+    this.limiter.forget(here);
+    if (!known) this.limiter.giveBack(account); // others' wrong tries stay counted
+    this.remember(here);
     this.limiter.giveBack(address);
-    this.redirect(c.res, "/", { "Set-Cookie": [this.cookie("wfw_session", session, 8 * 3600), this.cookie("wfw_form", "", 0)] });
+    if (needsPasskey) return this.formPage(c.res, 403, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Your company signs you in with your fingerprint, face or PIN, not with a password. Use the button, or a backup code.</p>`, this.passkeys.on));
+    const offer = this.passkeys.on && !shared && first(f, "new") === "1";
+    this.redirect(c.res, offer ? "/devices?offer=1" : "/", { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
+  }
+
+  private remember(here: string): void {
+    this.known.delete(here);
+    this.known.add(here);
+    if (this.known.size > KNOWN_PLACES) this.known.delete(this.known.values().next().value!);
+  }
+
+  private outcomePages(files: WorkspaceFiles | null): void {
+    outcomeRoutes({
+      files,
+      store: this.store,
+      tools: this.o.tools ?? [],
+      sites: sitesOf(this.o.projects ?? []),
+      // What the work cost, or will about cost (ADR-0059).
+      before: async (session, department) => beforeLine(await this.store.moneyEstimate(session, department), this.o.realAi === true),
+      after: async (session, result) => afterLine(await this.store.moneyResult(session, result)),
+      kind: async (session) => (await businessStore(this.o.pool).get(session)).kind,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      bytes: (res, headers, data) => this.bytes(res, headers, data),
+      notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
+    });
+  }
+
+  private bytes(res: ServerResponse, headers: Record<string, string>, data: Buffer): void {
+    res.writeHead(200, { ...SECURITY_HEADERS, ...headers, "Content-Length": String(data.length) });
+    res.end(data);
   }
 
   private filePages(files: WorkspaceFiles): void {
     fileRoutes({
       files,
+      store: this.store,
       on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
-      bytes: (res, headers, data) => {
-        res.writeHead(200, { ...SECURITY_HEADERS, ...headers, "Content-Length": String(data.length) });
-        res.end(data);
-      },
+      bytes: (res, headers, data) => this.bytes(res, headers, data),
       notFound: (res) => this.plain(res, 404, "Not found", "No such page."),
     });
   }
@@ -326,23 +705,31 @@ export class WorkspaceServer {
     const on = (method: string, path: RegExp, handler: (c: SignedCtx) => Promise<void>) => this.signed.push({ method, path, handler });
     const gone = () => this.cookie("wfw_session", "", 0);
 
-    on("GET", /^\/$/, (c) => this.show(c, "Home", view.homePage(c.me)));
-    on("POST", /^\/notices\/(\d{1,15})\/dismiss$/, async (c) => {
-      await this.store.dismissNotice(c.session, Number(c.params[0]));
-      this.redirect(c.res, "/");
+    on("GET", /^\/$/, async (c) => {
+      // "Getting started", the question of the kind of business under it, and the first files to add (ADR-0075).
+      const list = checklist(c.me, await this.store.tour(c.session));
+      const business = c.me.isAdmin ? await businessStore(this.o.pool).get(c.session) : null;
+      const files = business ? firstFiles(c.me, business) : "";
+      const ask = list && business && !business.kind ? chooseKind : "";
+      // One thing stands beside the desk by itself; with more they share one column.
+      const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
+      const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
+      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news));
     });
-    on("GET", /^\/d\/([a-z][a-z0-9_]{1,30})$/, async (c) => {
-      const d = await this.store.department(c.session, c.params[0]!);
-      await this.show(c, d.name, view.departmentPage(d));
+    on("GET", /^\/guide$/, async (c) => {
+      const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
+      const words = searchWords(q);
+      await this.show(c, "Guide", guidePage(c.me, q, words.length ? await this.store.guideSearch(c.session, words) : null));
     });
     on("GET", /^\/account$/, async (c) => {
-      const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
-      await this.show(c, "My account", view.accountPage(c.me, done));
+      const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>`
+        : c.url.searchParams.has("saved") ? html`<p class="ok">Saved.</p>` : undefined;
+      await this.show(c, "My account", view.accountPage(c.me, done, newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))));
     });
-    on("POST", /^\/logout$/, async (c) => {
-      await this.store.sessionEnd(c.session);
+    this.signed.push({ method: "POST", path: /^\/logout$/, anySession: true, handler: async (c) => {
+      await this.store.passkeyLeave(c.session);
       this.redirect(c.res, "/login", { "Set-Cookie": gone() });
-    });
+    } });
     on("POST", /^\/account\/sign-out-everywhere$/, async (c) => {
       await this.store.sessionEndAll(c.session);
       this.redirect(c.res, "/login", { "Set-Cookie": gone() });
@@ -363,7 +750,8 @@ export class WorkspaceServer {
       this.redirect(c.res, "/account?changed=1");
     });
 
-    const people = async (c: SignedCtx, notice?: Safe) => await this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice));
+    const people = async (c: SignedCtx, notice?: Safe) =>
+      await this.show(c, "People", view.peoplePage(c.me, await this.store.listUsers(c.session), notice, this.passkeys.on ? await this.store.passkeyCounts(c.session) : undefined));
     on("GET", /^\/people$/, (c) => people(c));
     on("POST", /^\/people\/invite$/, async (c) => {
       const invite = newToken();
@@ -371,7 +759,7 @@ export class WorkspaceServer {
       await this.store.inviteUser(c.session, email, first(c.form, "name") ?? "", c.form.get("department") ?? [], first(c.form, "admin") === "yes", invite);
       await people(c, view.linkNotice(`${this.base}/invite/${invite}`, "invite", email.trim().toLowerCase()));
     });
-    const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
+    const UUID = `(${UUID_PATTERN})`;
     const person = (what: string, act: (c: SignedCtx, id: string) => Promise<unknown>) =>
       on("POST", new RegExp(`^\\/people\\/${UUID}\\/${what}$`), async (c) => {
         await act(c, c.params[0]!);
@@ -391,6 +779,21 @@ export class WorkspaceServer {
       const purpose = await this.store.newLink(c.session, c.params[0]!, invite);
       const email = (await this.store.listUsers(c.session)).find((p) => p.id === c.params[0])?.email ?? "them";
       await people(c, view.linkNotice(`${this.base}/invite/${invite}`, purpose, email));
+    });
+
+    const stopping = async (c: SignedCtx, notice?: Safe, status = 200) => {
+      if (!c.me.isAdmin) return this.plain(c.res, 403, "Not allowed", "Only a company admin may do this.");
+      await this.show(c, "Stop agents", view.stopPage(c.me, await this.store.stopStatus(c.session), notice), status);
+    };
+    on("GET", /^\/stop$/, (c) => stopping(c));
+    on("POST", /^\/stop$/, async (c) => {
+      await this.store.stopAgents(c.session, first(c.form, "reason") ?? "");
+      this.redirect(c.res, "/stop");
+    });
+    on("POST", /^\/stop\/start$/, async (c) => {
+      if (first(c.form, "confirm") !== "yes") return stopping(c, html`<p class="warn">Tick the box to confirm. Nothing was started.</p>`, 400);
+      await this.store.startAgents(c.session, first(c.form, "note") ?? "");
+      this.redirect(c.res, "/stop");
     });
 
     on("GET", /^\/changes$/, async (c) => {

@@ -8,11 +8,17 @@ import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
 import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
-import { seedDemoFiles } from "../src/workspace/demo-files.ts";
+import { seedDemoAgents, seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
+import { seedDemoFeedback } from "../src/feedback/demo.ts";
 import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
+import { sortOnce } from "../src/workspace/sorter.ts";
 import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
+import { Runner } from "../src/workspace/runner.ts";
+import { departmentAdapters } from "./agent-adapters.ts";
+import { carryOnce, makeRegular } from "../src/workspace/carrier.ts";
+import { fetchOnce } from "../src/workspace/messenger.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
 import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
 import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
@@ -27,11 +33,11 @@ import { domainPages } from "./pages.ts";
  * It never touches a database that is already there, and removes only ones it
  * marked itself. Needs an admin PG* connection that may create databases and
  * roles. The demo logins connect over TCP with passwords kept only in memory.
- * WF_DEMO_PORT (4810), WF_DEMO_CONSOLE_PORT (4800), WF_DEMO_PG_HOST (PostgreSQL's TCP host).
+ * WF_DEMO_PASSKEYS=1 to try passkeys; WF_DEMO_PORT (4810), WF_DEMO_CONSOLE_PORT (4800), WF_DEMO_PG_HOST (PostgreSQL's TCP host).
  */
 const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
 const MARK = "throwaway database made by pnpm workspace:demo";
-const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c` });
+const logins = (db: string) => ({ member: `${db}_m`, console: `${db}_c`, agent: `${db}_a`, carrier: `${db}_d`, runner: `${db}_r` });
 
 class Refused extends Error {}
 
@@ -86,11 +92,14 @@ async function demo(name: string): Promise<void> {
   try {
     const admin = new pg.Pool(adminConfig(name));
     admin.on("error", () => {});
-    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url") };
+    const passwords = { member: randomBytes(24).toString("base64url"), console: randomBytes(24).toString("base64url"), agent: randomBytes(24).toString("base64url"), carrier: randomBytes(24).toString("base64url"), runner: randomBytes(24).toString("base64url") };
     let port: number;
     try {
       await migrateUp(admin, resolve(import.meta.dirname, "../migrations"));
       await provisionLogin(admin, { name: logins(name).member, memberOf: "wf_member", password: passwords.member });
+      await provisionLogin(admin, { name: logins(name).agent, memberOf: "wf_agent", password: passwords.agent });
+      await provisionLogin(admin, { name: logins(name).carrier, memberOf: "wf_carrier", password: passwords.carrier });
+      await provisionLogin(admin, { name: logins(name).runner, memberOf: ["wf_runner", "wf_worker", "wf_orchestrator"], password: passwords.runner });
       await provisionLogin(admin, { name: logins(name).console, memberOf: CONSOLE_ROLES, password: passwords.console });
       port = Number((await admin.query(`SHOW port`)).rows[0].port);
     } finally {
@@ -106,14 +115,22 @@ async function demo(name: string): Promise<void> {
     };
     const memberPool = poolFor(logins(name).member, passwords.member);
     const consolePool = poolFor(logins(name).console, passwords.console);
+    const agentPool = poolFor(logins(name).agent, passwords.agent);
+    const carrierPool = poolFor(logins(name).carrier, passwords.carrier);
+    const runnerPool = poolFor(logins(name).runner, passwords.runner);
+    // Made up and thrown away with the demo: Sales hashes the leads' phone numbers with it.
 
-    const bind = platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
+    // WF_DEMO_PASSKEYS=1: both sites on http://localhost, the only local address a browser allows passkeys on (ADR-0054).
+    const bind = process.env.WF_DEMO_PASSKEYS === "1" ? { workspace: "localhost", console: "localhost" }
+      : platform() === "linux" ? { workspace: "127.78.0.1", console: "127.77.0.1" } : { workspace: "127.0.0.1", console: "127.0.0.1" };
     // A key of its own, thrown away when the demo stops: never the real one.
     const keyDir = await mkdtemp(join(tmpdir(), "wf-demo-key-"));
     cleanups.push(() => rm(keyDir, { recursive: true, force: true }));
     const masterKeyFile = join(keyDir, "master.key");
     createKeyFile(masterKeyFile);
-    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile });
+    const helpKeyFile = join(keyDir, "help.key");
+    createKeyFile(helpKeyFile);
+    const workspace = new WorkspaceServer({ pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile, helpKeyFile });
     const workspaceUrl = `http://${bind.workspace}:${await listening(workspace, () => workspace.listen(Number(process.env.WF_DEMO_PORT ?? 4810), bind.workspace))}`;
     cleanups.push(() => workspace.close());
 
@@ -125,8 +142,8 @@ async function demo(name: string): Promise<void> {
     cleanups.push(() => testRunner.stop());
     const operatorPassword = randomBytes(12).toString("base64url");
     const console_ = new ConsoleServer({
-      pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "operator", passwordHash: await hashPassword(operatorPassword) },
-      pages: domainPages(consolePool, { clients: () => [], workspaceUrl }),
+      pool: consolePool, clients, clientsDir, host: biHost, testRunner, operator: { username: "owner", passwordHash: await hashPassword(operatorPassword) },
+      pages: domainPages(consolePool, { workspaceUrl, helpKeyFile }),
     });
     const consoleUrl = `http://${bind.console}:${await listening(console_, () => console_.listen(Number(process.env.WF_DEMO_CONSOLE_PORT ?? 4800), bind.console))}`;
     cleanups.push(() => console_.close());
@@ -150,8 +167,35 @@ async function demo(name: string): Promise<void> {
       await store.inviteUser(session, email, person, [...departments], false, token);
       people.push({ email, name: person, departments: [...departments], link: `${workspaceUrl}/invite/${token}` });
     }
-    const seeded = await seedDemoFiles(new WorkspaceFiles(memberPool, masterKeyFile), session);
+    const demoFiles = new WorkspaceFiles(memberPool, masterKeyFile);
+    const seeded = await seedDemoFiles(demoFiles, session);
+    const parcels = await seedDemoParcels(store, demoFiles, session);
+    const inbox = await seedDemoInbox(demoFiles, session);
+    await sortOnce(agentPool);
+    // One made-up finished result, carried to Outcome as `pnpm workspace:carrier` would.
+    const worker = await consolePool.connect();
+    try {
+      await worker.query("SET ROLE wf_worker");
+      const week = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+      // Only the reasons that happened are listed.
+      const summary = { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: slow service" }], feedback: ["1 complaint went to a person."] };
+      await worker.query(`SELECT wf.frontdesk_hand($1, $2, $3)`, [company, week, JSON.stringify(summary)]);
+    } finally {
+      await worker.query("RESET ROLE").catch(() => {});
+      worker.release();
+    }
+    await carryOnce(carrierPool);
+    // The department agents, ready to try: a made-up AI key (never sent anywhere: real AI is off) and files to read.
+    const demoKey = `made-up-demo-key-${randomBytes(12).toString("hex")}`;
+    await store.passwordConfirmed(session, await store.myPasswordHash(session), "ai_key", "", true);
+    const sealed = await demoFiles.sealAiKey(session, demoKey);
+    await store.aiKeySet(session, sealed.version, sealed.nonce, sealed.content, demoKey.slice(-4));
+    await seedDemoAgents(demoFiles, session);
+    const runner = new Runner({ pool: runnerPool, masterKeyFile, adapters: departmentAdapters(), log: (line) => console.error(line) });
+    const made = await seedDemoFeedback(store, session, consolePool, company);
+    await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});
     const reset = newToken();
+    await store.passwordConfirmed(session, await store.myPasswordHash(session), "reset_link", found.userId!, true);
     await store.newLink(session, found.userId!, reset);
     await store.sessionEnd(session);
 
@@ -159,19 +203,49 @@ async function demo(name: string): Promise<void> {
 Workspace (company users):  ${workspaceUrl}
 Company id:                 ${company}
 Sample files:               ${seeded} made-up files, spread over the departments
+Courier:                    ${parcels} made-up parcels: waiting, accepted, returned and withdrawn
+File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
+                            suggestions and questions wait for the admin. It runs every 3 seconds.
+Outcome:                    1 made-up result from the Front desk, carried by Dash, who looks every 3 seconds
+Department agents:          Every department has one. As admin, open a department, "Ask for work",
+                            and type anything: the result arrives in Outcome in a few seconds,
+                            marked "Test result made without real AI".
+Feedback and payments:      ${made.feedback} made-up feedback items and ${made.payments} made-up payments
 
 Each link works once. Open it, choose a password (12 characters or more), then sign in.
   Admin   ${admin_.email}   ${workspaceUrl}/invite/${reset}   (valid 1 day)
 ${people.map((p) => `  User    ${p.email} (${p.departments.join(", ")})   ${p.link}`).join("\n")}
 
-Operator console:           ${consoleUrl}
-  username operator   password ${operatorPassword}
-  The company is under Companies.
+Owner's console:            ${consoleUrl}
+  username owner   password ${operatorPassword}
+  The company is under Companies; the final review and payments under Feedback.
+  Messages from Get help, and the system's alerts, are under Help messages.
 
 This is a throwaway database: ${name}
 Stop both sites with Ctrl-C, then remove it with:
   ${howToRemove}
 Ready.`);
+
+    // The File Sorter, as `pnpm workspace:sorter` runs it, on its own login.
+    let sorting: Promise<unknown> = Promise.resolve();
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy) return;
+      busy = true;
+      sorting = sortOnce(agentPool, { log: (line) => console.error(line) })
+        .then(async () => {
+          await runner.runOnce();
+          await makeRegular(carrierPool);
+          await fetchOnce(carrierPool, (line) => console.error(line));
+          await carryOnce(carrierPool, { log: (line) => console.error(line) });
+        })
+        .catch(() => {}).finally(() => (busy = false));
+    }, 3000);
+    // Cleanups run last first: the Sorter stops before its pool closes.
+    cleanups.push(async () => {
+      clearInterval(timer);
+      await sorting;
+    });
 
     let stopping = false;
     const stop = async () => {

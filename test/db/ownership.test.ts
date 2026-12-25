@@ -26,7 +26,6 @@ describe("one owner per lead, and the client's single-owner lane", () => {
     const effects = new Map<string, number>();
     const active = new Map<string, number>(PROJECTS.map((p) => [p, 0]));
     const maxActive = new Map<string, number>(PROJECTS.map((p) => [p, 0]));
-    let bothAtOnce = false;
     const stale: string[] = [];
     let stalled: { project: string; key: string } | null = null;
     let reassigned = false;
@@ -63,7 +62,6 @@ describe("one owner per lead, and the client's single-owner lane", () => {
             } else {
               active.set(l.project, active.get(l.project)! + 1);
               maxActive.set(l.project, Math.max(maxActive.get(l.project)!, active.get(l.project)!));
-              if ([...active.values()].every((n) => n > 0)) bothAtOnce = true;
               effects.set(id, (effects.get(id) ?? 0) + 1);
               await sleep(8);
               active.set(l.project, active.get(l.project)! - 1);
@@ -98,8 +96,17 @@ describe("one owner per lead, and the client's single-owner lane", () => {
     expect(moved.rows[0].detail).toMatchObject({ from: "agent-3" });
     // One irreversible step at a time per client, while the two clients ran in parallel.
     expect([...maxActive.values()]).toEqual([1, 1]);
-    expect(bothAtOnce).toBe(true);
   }, 60_000);
+
+  it("one client's irreversible step holds up nobody else's: the other client's lane is free at that moment", async () => {
+    const a = await databaseLane(q, "lane-a", "holder-a").acquire(20_000, 0);
+    expect(a).not.toBeNull();
+    const b = await databaseLane(q, "lane-b", "holder-b").acquire(20_000, 0);
+    expect(b, "lane-a is still held").not.toBeNull();
+    expect(await databaseLane(q, "lane-a", "second").acquire(20_000, 0), "and lane-a takes no second").toBeNull();
+    await databaseLane(q, "lane-a", "holder-a").release(a!.fence);
+    await databaseLane(q, "lane-b", "holder-b").release(b!.fence);
+  });
 
   it("the database refuses a stale owner, a second completion, and changes to completions; only agent roles may claim", async () => {
     const f1 = (await q.ownClaim("lead", "own-c", "x", "a1", 1))!;

@@ -1,0 +1,32 @@
+How to try the screen helper on Windows 10 or 11
+
+1. Right click crawler-windows.zip and choose Properties. If there is an "Unblock" box, tick it and press OK.
+2. Right click the zip again, choose "Extract All", then Extract.
+3. Open the folder Crawler-win-x64 and double click Crawler.exe (it may show as just "Crawler").
+4. Windows will likely say "Windows protected your PC", because the app is not signed.
+   Press "More info", then "Run anyway". Only do this for the file you got from us.
+5. Mochi appears at the bottom right of your screen, and a small face by the clock
+   (press the little ^ arrow if you do not see it).
+
+Things to try
+- Click Mochi: it opens the example dashboard.
+- Drag it up and let go. Right click it for the menu (ask, quiet, size, character, hide, quit).
+- It shows no number until it is connected to your dashboard.
+- Size: right click it, "Smaller or bigger".
+- It does something new every 20 to 60 seconds. Right click, "Do something", to see one now.
+- Right click, "Invite", "Play" or "Fight (friendly)" to bring a friend over, and "Send friends home".
+- Right click, "Calm or lively". Calm does less and costs less. Settings has a special day (month-day).
+- Big moves wait until you have not touched mouse or keyboard for 5 seconds.
+- Speed check: open Task Manager (Ctrl+Shift+Esc), leave the mouse alone for a few minutes and look at
+  "Crawler". It should stay at about 3 percent or less, and at most about 5 during a big scene.
+- Right click the face by the clock, "Try with made-up numbers", "5 waiting, 2 urgent".
+- Play a full screen video or a slideshow: Mochi should disappear, then come back afterwards.
+
+If the dashboard does not open: right click the face by the clock and choose "Open the dashboard".
+
+To close it: right click Mochi or the face, and choose Quit.
+To remove it: Quit, then delete the folder. Its settings are in %APPDATA%\Crawler.
+If it starts with your computer: untick "Start when my computer starts" in its Settings first.
+If you move the folder, start it once by hand from the new place.
+
+Every number you see is made up: it is not connected to your dashboard yet.

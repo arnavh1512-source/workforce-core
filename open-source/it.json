@@ -1,0 +1,72 @@
+[
+  {
+    "id": "vaultwarden",
+    "name": "Vaultwarden",
+    "need": "Keep company passwords safe and share them with staff",
+    "what": "A password safe that runs on your own server and works with the Bitwarden apps on phones and computers.",
+    "repo": "https://github.com/dani-garcia/vaultwarden",
+    "site": "https://hub.docker.com/r/vaultwarden/server",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "It is not made or supported by Bitwarden. Somebody must update it quickly and back it up, or you can lose or expose every password.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://hub.docker.com/r/vaultwarden/server/tags",
+      "https://alternativeto.net/software/vaultwarden/about/",
+      "https://community.bitwarden.com/t/bitwarden-vs-vaultwarden/15382"
+    ]
+  },
+  {
+    "id": "kopia",
+    "name": "Kopia",
+    "need": "Take backups of office computers automatically",
+    "what": "A backup tool that copies your files on a schedule to another disk or online storage, locked with your password.",
+    "repo": "https://github.com/kopia/kopia",
+    "site": "https://kopia.io",
+    "licence": "Apache-2.0",
+    "setup": "easy",
+    "careful": "If you lose the backup password, the files cannot be got back. Try restoring a file now and then. Online storage is paid to whoever provides it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://kopia.io/docs/features/",
+      "https://kopia.io/docs/release-notes/",
+      "https://korben.info/en/download/kopia-encrypted-backups-gui-cli/",
+      "https://www.softpedia.com/get/System/Back-Up-and-Recovery/Kopia.shtml"
+    ]
+  },
+  {
+    "id": "uptime-kuma",
+    "name": "Uptime Kuma",
+    "need": "Get told when your website or a service stops working",
+    "what": "It keeps checking your website and other services and sends you a message when one stops answering.",
+    "repo": "https://github.com/louislam/uptime-kuma",
+    "site": "https://uptime.kuma.pet",
+    "licence": "MIT",
+    "setup": "it_person",
+    "careful": "Run it somewhere other than the thing it watches, or both can stop together and nobody is told.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://uptime.kuma.pet/docs/Reverse-Proxy",
+      "https://linuxiac.com/uptime-kuma-2-5-adds-ntp-monitoring-and-rootless-docker-support/",
+      "https://releasebot.io/updates/louislam/uptime-kuma",
+      "https://alternativeto.net/software/uptime-kuma/about/"
+    ]
+  },
+  {
+    "id": "glpi",
+    "name": "GLPI",
+    "need": "Keep a list of computers and track IT complaints",
+    "what": "A record of computers, software and who has what, with a help desk where staff can report problems.",
+    "repo": "https://github.com/glpi-project/glpi",
+    "site": "https://glpi-project.org",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "It has many screens and settings, so somebody must spend time setting it up and keeping it updated.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.glpi-project.org/en/glpi-gpl-3-0/",
+      "https://www.glpi-project.org/en/downloads/",
+      "https://forum.glpi-project.org/t/glpi-12-0-0-stable/67763"
+    ]
+  }
+]

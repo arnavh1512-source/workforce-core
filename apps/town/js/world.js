@@ -8,12 +8,13 @@ import { createCars } from './cars.js';
 import { createBuildings } from './buildings.js';
 import { createPark } from './park.js';
 import { peopleDetail } from './people.js';
+import { createOutcomeHall } from './outcome.js';
 
 const V = THREE.Vector3;
 
 /** Lamp light (rgb) and ground shade (a) for the whole town, baked into one small texture. */
 function makeLightMap() {
-  const N = 512, W = 140, cx = 0, cz = 2, d = new Float32Array(N * N * 4), px = N / W;
+  const N = 512, W = 156, cx = 0, cz = 11, d = new Float32Array(N * N * 4), px = N / W;
   const splat = (x, z, r, fn) => {
     const i0 = Math.max(0, Math.floor((x - r - cx) * px + N / 2)), i1 = Math.min(N - 1, Math.ceil((x + r - cx) * px + N / 2)), j0 = Math.max(0, Math.floor((z - r - cz) * px + N / 2)), j1 = Math.min(N - 1, Math.ceil((z + r - cz) * px + N / 2));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn((j * N + i) * 4, (i + 0.5 - N / 2) / px + cx - x, (j + 0.5 - N / 2) / px + cz - z);
@@ -37,12 +38,13 @@ export function createWorld(renderer, { mobile = false } = {}) {
   const map = makeLightMap(), obstacles = [], ctx = { mobile, obstacles, light: map.light, shade: map.shade };
 
   const sky = createSky(scene, camera, ctx), fx = createEffects(scene, ctx), cars = createCars(scene, fx, ctx);
-  const houses = createBuildings(scene, ctx), park = createPark(scene, ctx); map.bake();
+  const houses = createBuildings(scene, ctx), park = createPark(scene, ctx), outcome = createOutcomeHall(scene, ctx); map.bake();
 
   const buildings = {}, seatOf = (p, x, z = SEAT_Z) => ({ pos: toWorld(p, x, 0, z), ry: p.ry, desk: toWorld(p, x, 1.08, z + DESK_Z - SEAT_Z), building: p.id });
   for (const p of PLACES) {
     const front = toWorld(p, 0, 0, 13);
     buildings[p.id] = {
+      post: houses.posts[p.id] || null, setParcels: (states) => houses.setParcels(p.id, states),
       id: p.id, name: p.name, color: p.color, x: p.x, z: p.z, ry: p.ry, w: p.w, d: 9, h: p.h, curb: nearestS(front.x, front.z), door: toWorld(p, 0, 0, 5.4), gate: toWorld(p, 0, 0, 9.4),
       seats: deskXs(p.id).map((x) => seatOf(p, x)), roof: toWorld(p, 0, p.h, 0), labelPos: toWorld(p, 0, p.h + (p.id === 'townhall' ? 7.5 : 4.6), 0), busy: 0,
       setBusy(n) { this.busy = n; houses.setBusy(p.id, n); },
@@ -51,17 +53,21 @@ export function createWorld(renderer, { mobile = false } = {}) {
   const hall = PLACES.find((p) => p.id === 'townhall');
   const boxes = PLACES.map((p) => { const a = toWorld(p, -p.w / 2, 0, -4.6), b = toWorld(p, p.w / 2, p.h + 2.5, 9); return { id: p.id, box: new THREE.Box3().setFromPoints([a, b]) }; });
 
+  // soft spots under people who are too far away for a real shadow
+  const spot = (() => { const n = 64, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const q = Math.max(0, 1 - Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2)); d[(y * n + x) * 4 + 3] = Math.min(1, q * 1.8) * 140; } const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
+  const blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spot, transparent: true, depthWrite: false }), 64); blobs.count = 0; blobs.frustumCulled = false; blobs.renderOrder = 1; scene.add(blobs);
+
   let tick = false; const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new V(), a = new V(), b = new V();
   const world = {
     scene, camera, mobile, hour: 10, night: 0, buildings, bossSpot: seatOf(hall, -3.6), managerSpot: seatOf(hall, 3.6),
     loopLength: LOOP, loop, curbOf, obstacles, play: park.play || {}, cars: cars.cars, takeCar: cars.takeCar, freeCar: cars.freeCar,
-    links: fx.links, link: fx.link, fx: { burst: fx.burst, jet: fx.jet }, sky,
+    links: fx.links, link: fx.link, fx: { burst: fx.burst, jet: fx.jet }, sky, outcome,
     setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(world.hour); },
     update(dt, time) {
       dt = Math.min(dt, 0.1); U.uTime.value = time;
       sky.update(dt, time); if (sky.wide()) { renderer.shadowMap.autoUpdate = false; if ((tick = !tick)) renderer.shadowMap.needsUpdate = true; } else renderer.shadowMap.autoUpdate = true; // far away, shadows at half rate are enough
-      houses.update(dt, time, world.night, world.hour); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time, camera);
-      peopleDetail(camera, size.y * Math.min(renderer.getPixelRatio(), 1.5));
+      houses.update(dt, time, world.night, world.hour, camera); outcome.update(dt, time); park.update(dt, time, world.night, size.y * renderer.getPixelRatio()); cars.update(dt, world.night); fx.update(dt, time, camera);
+      peopleDetail(camera, size.y * Math.min(renderer.getPixelRatio(), 1.5), blobs);
       renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
     },
     pick(x, y, people, touch = mobile) {
@@ -75,6 +81,7 @@ export function createWorld(renderer, { mobile = false } = {}) {
       }
       return best;
     },
+    pickOutcome(x, y) { ndc.set(x, y); ray.setFromCamera(ndc, camera); return !!ray.ray.intersectBox(outcome.box, hit); },
     pickBuilding(x, y) { ndc.set(x, y); ray.setFromCamera(ndc, camera); let id = null, bd = 1e9; for (const k of boxes) { if (ray.ray.intersectBox(k.box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < bd) { bd = d; id = k.id; } } } return id; },
     /** Where a screen point meets the ground. */
     ground(x, y, out = new V()) { ndc.set(x, y); ray.setFromCamera(ndc, camera); const k = -ray.ray.origin.y / ray.ray.direction.y; return out.copy(ray.ray.direction).multiplyScalar(k > 0 ? k : 0).add(ray.ray.origin); },

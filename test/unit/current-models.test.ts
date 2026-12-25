@@ -114,7 +114,8 @@ const write: ToolAdapter<{ to: string }> = {
 const registry = new ToolRegistry().register(write);
 const defs = await loadDefinitions(join(import.meta.dirname, "../../definitions/agents"), { registry });
 const w = defs.get("worker")!;
-const def: AgentDefinition = Object.freeze({ ...w, model: { ...w.model, tiers: { small: FAKE_MODEL }, defaultTier: "small" as const, maxOutputTokensPerCall: 1000 }, limits: { ...w.limits, maxOutputTokens: 100_000 }, tools: ["write_it"], resolvedTools: [write] as never });
+// Its playbooks are left off: these tests are sized around a small prompt.
+const def: AgentDefinition = Object.freeze({ ...w, playbookText: undefined, playbookVersions: undefined, model: { ...w.model, tiers: { small: FAKE_MODEL }, defaultTier: "small" as const, maxOutputTokensPerCall: 1000 }, limits: { ...w.limits, maxOutputTokens: 100_000 }, tools: ["write_it"], resolvedTools: [write] as never });
 const input = { objective: "o", hardConstraints: ["c"], task: "t", acceptanceCriteria: [{ id: "c1", text: "x" }], inputs: [] };
 const submit = { name: "submit_result", input: { status: "completed", result: "fine" } };
 type Reply = { stop: StopReason; call?: { name: string; input: unknown }; out?: number; cached?: number };

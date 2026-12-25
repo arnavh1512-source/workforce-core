@@ -31,6 +31,13 @@ describe("add-on E: dev setup", () => {
     expect(script).toMatch(/STOP_CHECK_MAX_RETRIES:-3/);
   });
 
+  it("GitHub runs the same quick checks on every pull request, with read rights and no secret", () => {
+    const yml = read(".github/workflows/checks.yml");
+    for (const run of ["pnpm install --frozen-lockfile", "pnpm audit --prod", "pnpm typecheck", "pnpm test:unit"]) expect(yml).toContain(`- run: ${run}`);
+    expect(yml).toMatch(/permissions:\n  contents: read/);
+    expect(yml).not.toMatch(/secrets\.|pull_request_target/);
+  });
+
   it("CODEOWNERS covers the stop check, golden sets, migrations and console sign-in", () => {
     const owners = read(".github/CODEOWNERS");
     for (const p of ["/scripts/stop-check.sh", "/test/fixtures/", "/domains/shopify-bi/fixtures/", "/migrations/", "/domains/shopify-bi/src/console/auth.ts"]) {

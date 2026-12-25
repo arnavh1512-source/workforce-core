@@ -1,6 +1,6 @@
 {
   "id": "worker",
-  "version": 5,
+  "version": 6,
   "role": "worker",
   "description": "Does one self-contained piece of work and returns a compact result.",
   "instructionsFile": "instructions/worker.md",
@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 8000
   },
+  "playbooks": ["general-plain-writing", "general-research-sources"],
   "tools": [],
   "permissions": [],
   "stepType": "judgment",

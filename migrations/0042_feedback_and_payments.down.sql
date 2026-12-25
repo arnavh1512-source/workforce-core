@@ -1,0 +1,24 @@
+-- Rollback of 0042. All feedback, reviews, decisions, plans and payments are dropped.
+DROP FUNCTION wf.ws_owner_dashboard();
+DROP FUNCTION wf.ws_owner_payment_record(text, text, bigint, text, text, bigint, text, timestamptz);
+DROP FUNCTION wf.ws_owner_plan_undo(text, bigint);
+DROP FUNCTION wf.ws_owner_plan_set(text, text, bigint, bigint, integer, text);
+DROP FUNCTION wf._ws_plan_write(text, jsonb);
+DROP FUNCTION wf._ws_plan_json(text);
+DROP FUNCTION wf.ws_owner_decision_undo(text, bigint);
+DROP FUNCTION wf.ws_owner_decide(text, bigint, text, text);
+DROP FUNCTION wf.ws_owner_proposal_set(text, bigint, jsonb);
+DROP FUNCTION wf.ws_owner_review_make(text, text);
+DROP FUNCTION wf.ws_owner_feedback_check(text, bigint, boolean, text, text, text, text, bigint, text);
+DROP FUNCTION wf.ws_owner_feedback_items();
+DROP FUNCTION wf.ws_feedback_answer(text, bigint, text);
+DROP FUNCTION wf.ws_feedback_withdraw(text, bigint);
+DROP FUNCTION wf.ws_feedback_company(text);
+DROP FUNCTION wf.ws_feedback_mine(text);
+DROP FUNCTION wf.ws_feedback_send(text, integer, text, text);
+DROP FUNCTION wf._ws_decision(bigint);
+DROP FUNCTION wf._ws_feedback_visible();
+DROP FUNCTION wf._ws_day(timestamptz);
+DROP FUNCTION wf._ws_feedback_mine(wf.ws_users, bigint);
+DROP FUNCTION wf._ws_feedback_text(text);
+DROP TABLE wf.ws_payments, wf.ws_plan_changes, wf.ws_plans, wf.ws_decisions, wf.ws_improvement_items, wf.ws_improvements, wf.ws_reviews, wf.ws_feedback;

@@ -219,7 +219,7 @@ describe("approvals in the console", () => {
     expect(page.text).toContain("+xxxxxxxx0001");
     expect(page.text).not.toContain("910000000001");
     expect(page.text).toContain("report v3");
-    expect(page.text).toMatch(/Verifier: <b>pass<\/b>/);
+    expect(page.text).toMatch(/Check: <b>pass<\/b>/);
     const hash = /name="content_hash" value="([0-9a-f]{64})"/.exec(page.text)![1]!;
     // A different hash (content the operator was not shown) is refused by the database.
     expect((await c.post(`/approvals/${approvalId}/approve`, { content_hash: "f".repeat(64) })).status).toBe(409);
@@ -332,6 +332,15 @@ describe("approvals in the console", () => {
     const v = (await db.pool.query(`SELECT output_version, decision FROM wf.verdicts WHERE task_id = $1 AND gate = 'human'`, [task])).rows;
     expect(v).toEqual([{ output_version: 2, decision: "accepted_with_caveats" }]);
     expect((await audits("approved")).some((d) => d.note === "numbers checked by hand; c1 accepted")).toBe(true);
+  });
+
+  it("what was already decided, or is not valid, is said plainly and is no error of ours", async () => {
+    const { approvalId } = await reportSendApproval();
+    const c = await loggedIn();
+    await c.get(`/approvals/${approvalId}`);
+    expect((await c.post(`/approvals/${approvalId}/reject`, { reason: "no" })).status).toBe(303);
+    expect((await c.post(`/approvals/${approvalId}/reject`, { reason: "again" })).status).toBe(409);
+    expect((await c.get(`/tasks/${"-".repeat(36)}`)).status).toBe(400);
   });
 
   it("rejecting needs a reason; a rejected send cannot happen", async () => {

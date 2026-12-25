@@ -1,26 +1,35 @@
 import type { ServerResponse } from "node:http";
-import { BadRequest, first, type Upload } from "../console/body.ts";
+import { BadRequest, first, type Upload, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
 import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
-import { FileTooLarge, MAX_FILE_BYTES, type WorkspaceFiles } from "./files.ts";
-import type { Me } from "./store.ts";
+import { FileTooLarge, type WorkspaceFiles } from "./files.ts";
+import { panel } from "./agent-pages.ts";
+import { agentRoutes, sorterNow } from "./agent-routes.ts";
+import { courierRoutes } from "./courier-routes.ts";
+import { tasksSection } from "./goal-pages.ts";
+import { wantedParts, wantedRoutes } from "./wanted-routes.ts";
+import { openSection } from "./wanted-pages.ts";
+import { departmentLinks } from "./outcome-pages.ts";
+import { summary } from "./courier-pages.ts";
+import type { Receive } from "./server.ts";
+import type { Me, WorkspaceStore } from "./store.ts";
 
 /** The file pages of the workspace site (ADR-0043). Sign-in, origin and the form token are checked before these run. */
-export type FileCtx = { res: ServerResponse; url: URL; params: string[]; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"] };
+export type FileCtx = { res: ServerResponse; url: URL; params: string[]; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
 export type FileSite = {
   files: WorkspaceFiles;
-  /** `upload` is the most bytes a multipart body may have. */
-  on(method: "GET" | "POST", path: RegExp, handler: (c: FileCtx) => Promise<void>, upload?: number): void;
+  store: WorkspaceStore;
+  /** `upload` is the most bytes a multipart body with one file may have, or "many" files read one by one. */
+  on(method: "GET" | "POST", path: RegExp, handler: (c: FileCtx) => Promise<void>, upload?: number | "many"): void;
   show(c: FileCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
   bytes(res: ServerResponse, headers: Record<string, string>, data: Buffer): void;
   notFound(res: ServerResponse): void;
 };
 
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const SLUG = "[a-z][a-z0-9_]{1,30}";
-export const UPLOAD_LIMIT = MAX_FILE_BYTES + 64 * 1024;
+export const UUID = UUID_PATTERN;
+export const SLUG = "[a-z][a-z0-9_]{1,30}";
 
 const REFUSED: Record<string, [status: number, text: string]> = {
   WF153: [400, "A file name is 1 to 200 characters, without line breaks, / or \\, and the file may not be empty."],
@@ -30,18 +39,23 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF161: [409, "Your company has no space left for files. Nothing was added."],
   WF162: [413, "A file may be 20 MB at most."],
   WF163: [400, "The name must keep the ending that fits the file's kind, for example .pdf."],
+  WF185: [409, "That file went back to the Inbox when the filing was undone. File it from there. Nothing was changed."],
+  WF175: [409, "That copy went back with the Courier when its acceptance was undone. Accept the parcel again to have it. Nothing was changed."],
 };
 
-const attachment = (name: string) =>
+export const attachment = (name: string) =>
   `attachment; filename="${name.replace(/[^A-Za-z0-9 ._-]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
 /** Browsers write a quote or a line break in an uploaded file's name this way. */
-const uploadedName = (s: string) => s.replace(/%22/g, '"').replace(/%0D/g, "\r").replace(/%0A/g, "\n");
-const uuidOr = (s: string | null) => (s && new RegExp(`^${UUID}$`).test(s) ? s : null);
+export const uploadedName = (s: string) => s.replace(/%22/g, '"').replace(/%0D/g, "\r").replace(/%0A/g, "\n");
+export const uuidOr = (s: string | null) => (s && new RegExp(`^${UUID}$`).test(s) ? s : null);
 
 export function fileRoutes(site: FileSite): void {
   const { files } = site;
+  courierRoutes(site);
+  wantedRoutes(site);
+  agentRoutes(site);
   /** A refusal is shown inside the site, with the way back. */
-  const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>, upload?: number) =>
+  const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>) =>
     site.on(method, new RegExp(`^${path}$`), async (c) => {
       try {
         await handler(c);
@@ -49,20 +63,29 @@ export function fileRoutes(site: FileSite): void {
         const code = (err as { code?: string }).code ?? "";
         const refused = err instanceof KindRefused ? ([400, err.message] as const) : err instanceof FileTooLarge ? REFUSED.WF162 : REFUSED[code];
         if (!refused) throw err;
-        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p><p><a href="/">Back to your departments</a></p>`, refused[0]);
+        // A move to a department one is not in: the Courier sends it there instead.
+        const send = code === "WF160" && c.url.pathname.endsWith("/move") ? await files.info(c.session, c.params[0]!) : null;
+        await site.show(c, "Not done", html`<p class="warn">${refused[1]}</p>${send ? html`<p><a href="/d/${send.department}/courier/send?file=${send.id}">Send it to another department with the Courier</a></p>` : ""}<p><a href="/">Back to your departments</a></p>`, refused[0]);
       }
-    }, upload);
+    });
 
   on("GET", `/d/(${SLUG})`, async (c) => {
     const query = (c.url.searchParams.get("q") ?? "").slice(0, 200);
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
-    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query));
+    // Under the department's page itself, not a search or an older page of files.
+    let below, top;
+    if (!query && !c.url.searchParams.has("before")) {
+      const { counts, activity } = summary(await site.store.dashboard(c.session, c.params[0]!));
+      const { waiting, permissions } = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!), await sorterNow(site.store, c.session));
+      const wanted = await wantedParts(site, c, c.params[0]!);
+      top = html`${tasksSection(c.me, await site.store.goalTasks(c.session, c.params[0]!))}${wanted.incoming}`;
+      below = html`${wanted.ask}<h2>Waiting</h2>${counts}${waiting}${activity}${permissions}`;
+    }
+    // Only the page that lists the newest files counts as having seen them.
+    if (below) await site.store.filesSeen(c.session, c.params[0]!);
+    const links = query || c.url.searchParams.has("before") ? undefined : departmentLinks(c.params[0]!);
+    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links, top));
   });
-  on("POST", `/d/(${SLUG})/files`, async (c) => {
-    if (!c.file || !c.file.fileName) throw new BadRequest("choose a file");
-    await files.add(c.session, c.params[0]!, uploadedName(c.file.fileName), c.file.data);
-    site.redirect(c.res, `/d/${c.params[0]}`);
-  }, UPLOAD_LIMIT);
   on("GET", `/d/(${SLUG})/bin`, async (c) => {
     const page = await files.bin(c.session, c.params[0]!, uuidOr(c.url.searchParams.get("before")));
     await site.show(c, `${page.department.name}: bin`, view.binPage(c.me, page));
@@ -71,7 +94,8 @@ export function fileRoutes(site: FileSite): void {
   on("GET", `/files/(${UUID})`, async (c) => {
     const f = await files.info(c.session, c.params[0]!);
     const preview = f.state === "active" && view.TEXT_KINDS.has(f.kind) ? view.textPreview((await files.open(c.session, f.id)).data) : null;
-    await site.show(c, "File", view.filePage(c.me, f, preview));
+    const open = c.me.isAdmin && f.state === "active" ? openSection(c.me, f.id, await site.store.wantedAllowed(c.session, f.id)) : undefined;
+    await site.show(c, "File", view.filePage(c.me, f, preview, open));
   });
   on("GET", `/files/(${UUID})/download`, async (c) => {
     const f = await files.open(c.session, c.params[0]!);

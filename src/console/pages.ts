@@ -21,7 +21,11 @@ export type PageContext = {
   operator: string;
   csrf: string;
   page(title: string, body: Safe, status?: number): void;
+  /** Answers with data instead of a page, behind the same sign-in and host checks. */
+  json(body: unknown): void;
   redirect(to: string): void;
+  /** Sends bytes as a download that the browser never opens or runs. `name`: plain letters, digits, dot and dash. */
+  download?(name: string, data: Buffer): void;
   /** Reads a form and checks its CSRF token; on a bad token the 403 is already sent and this returns null. */
   form(): Promise<Map<string, string[]> | null>;
   /** Reads a multipart upload (text fields and at most one file) and checks its CSRF token, as form(). */
@@ -30,7 +34,9 @@ export type PageContext = {
 };
 
 export type DomainRoute = { method: "GET" | "POST"; path: RegExp; handler: (c: PageContext) => Promise<void> };
-export type DomainPages = { domain: string; nav: readonly NavItem[]; routes: readonly DomainRoute[] };
+/** One line of the console's "Needs me" page: something waits for the owner. */
+export type Waiting = { label: string; count: number; href: string };
+export type DomainPages = { domain: string; nav: readonly NavItem[]; routes: readonly DomainRoute[]; needsMe?: () => Promise<Waiting[]> };
 
 const SLUG = /^[a-z][a-z0-9-]{1,30}$/;
 const esc = (s: string) => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");

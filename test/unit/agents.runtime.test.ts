@@ -190,6 +190,14 @@ describe("generic runtime", () => {
     expect(seen).toEqual(["high", "low", undefined]);
   });
 
+  it("ADR-0051: a stop that comes while waiting for a turn is seen before the model is called", async () => {
+    let waited = false;
+    const allocator = { acquire: async () => void (waited = true) };
+    const { p: result, provider: p } = run(() => ({ submit: ok }), { allocator, stopped: async () => waited });
+    expect((await result).status).toBe("stopped");
+    expect(p.calls).toBe(0);
+  });
+
   it("add-on B: takes one model_api unit from the shared allocator before each model call, with the task's priority", async () => {
     const seen: string[] = [];
     const allocator = { acquire: async (r: string, agent: string, o: { priority?: string }) => void seen.push(`${r}:${agent}:${o.priority}`) };

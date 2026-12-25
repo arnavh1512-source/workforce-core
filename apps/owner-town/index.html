@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Owner Town</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="../town/town.css">
+<link rel="stylesheet" href="owner.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="ui"></div>
+<main id="stage" aria-label="Your town">
+  <canvas id="view" tabindex="0" aria-label="Map of your town. Arrow keys move, plus and minus zoom, Q and E turn, Home shows the start view. The buttons below list every building."></canvas>
+  <div id="over"></div>
+</main>
+<div id="hello"><div class="hello-card"><h1>Owner Town</h1><p id="hello-text">Waking the town up.</p><div class="hello-bar" id="hello-bar"><i></i></div></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

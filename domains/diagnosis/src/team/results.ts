@@ -107,10 +107,17 @@ export class RunResults {
     } catch (err) {
       if (!missing.length || !/division by zero/.test((err as Error).message)) throw err;
     }
+    // No surer than the weakest figure that went in; the report's check holds the writer to the same rule.
+    const inputs = q.inputs.map((x) => this.map.get(x.resultId)!.confidence);
+    const weakest = inputs.find((c) => c.level === "low") ?? inputs.find((c) => c.level === "medium");
+    const confidence: StoredResult["confidence"] = weakest?.level === "low" ? { level: "low", reason: `rests on a low-confidence figure: ${weakest.reason}`.slice(0, 300) }
+      : q.assumptions.length ? { level: "medium", reason: "rests on stated assumptions" }
+      : weakest ? { level: "medium", reason: `rests on a medium-confidence figure: ${weakest.reason}`.slice(0, 300) }
+      : { level: "high", reason: "arithmetic on recorded figures" };
     return {
       tool: "calculate", params: { expression: q.expression, unit: q.unit },
       figures: [{ key: "value", label: q.label, value: missing.length ? null : value, unit: q.unit, recordIds: [...new Set(recordIds)].sort((a, b) => a - b), ...(missing.length ? { unknown: missing.join("; ") } : {}) }],
-      confidence: { level: q.assumptions.length ? "medium" : "high", reason: q.assumptions.length ? "rests on stated assumptions" : "arithmetic on recorded figures" },
+      confidence,
       assumptions: q.assumptions.map((a) => `${a.name} = ${a.value}: ${a.reason}`), skipped: [], notes: [], calc: structuredClone(q),
     };
   }

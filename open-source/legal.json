@@ -1,0 +1,55 @@
+[
+  {
+    "id": "docuseal",
+    "name": "DocuSeal",
+    "need": "Send a document to someone and get it signed online",
+    "what": "You upload a form or agreement, mark where to sign, and send a link to the people who must sign.",
+    "repo": "https://github.com/docusealco/docuseal",
+    "site": "https://www.docuseal.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "Some functions are paid. Some kinds of papers in India cannot be signed this way, so ask a lawyer before relying on it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.docuseal.com/pricing",
+      "https://www.docuseal.com/on-premises",
+      "https://www.docuseal.com/changelog",
+      "https://leegality.com/blog/first-schedule"
+    ]
+  },
+  {
+    "id": "documenso",
+    "name": "Documenso",
+    "need": "Collect signatures on agreements and see who has signed",
+    "what": "A signing tool that sends agreements to people, reminds them and keeps a record of who signed and when.",
+    "repo": "https://github.com/documenso/documenso",
+    "site": "https://documenso.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "Some functions are paid. Some kinds of papers in India cannot be signed this way, so ask a lawyer before relying on it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.documenso.com/docs/policies/licenses",
+      "https://docs.documenso.com/docs/policies/community-edition",
+      "https://documenso.com/changelog",
+      "https://leegality.com/blog/first-schedule"
+    ]
+  },
+  {
+    "id": "paperless-ngx",
+    "name": "Paperless-ngx",
+    "need": "Keep contracts and papers where you can find them again",
+    "what": "You scan or upload papers, and it reads the words in them so you can search, tag and sort them later.",
+    "repo": "https://github.com/paperless-ngx/paperless-ngx",
+    "site": "https://docs.paperless-ngx.com",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "Files are not locked with a secret code on the server, so protect that computer and keep a separate backup.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.paperless-ngx.com/changelog/",
+      "https://docs.paperless-ngx.com/",
+      "https://www.mrtechking.com/paperless-ngx-github/"
+    ]
+  }
+]

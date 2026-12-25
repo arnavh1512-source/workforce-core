@@ -12,8 +12,13 @@
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { compareEffort, saturatedCases, verifierEval, type EvalReport, type VerifierEvalReport } from "../quality/evals.ts";
+import { comparePlaybooks, compareEffort, saturatedCases, verifierEval, type EvalReport, type VerifierEvalReport } from "../quality/evals.ts";
 import { SynthesizingProvider } from "../quality/fold.ts";
+import { loadDefinitions } from "../agents/loader.ts";
+import { tokensOf } from "../agents/playbooks.ts";
+import { runAgent } from "../agents/runtime.ts";
+import { MemoryEventSink, ToolGateway } from "../tools/gateway.ts";
+import { ToolRegistry } from "../tools/registry.ts";
 import { fakeVoters, quorumDecision } from "../quality/verification.ts";
 import type { Effort, GenerateRequest, ModelProvider } from "../providers/types.ts";
 import { FAKE_MODEL, FAKE_PRICES, FakeAgentProvider } from "../testing/fake-agents.ts";
@@ -47,7 +52,30 @@ const answer = async (p: ModelProvider, c: EffortCase, effort: Effort) => {
   return { passed: text.includes(`Total: ${t}.`) && text.includes(t > 100 ? "above 100" : "not above 100"), costUsd: FAKE_PRICES.cost(FAKE_MODEL, r.usage), toolCalls: 1 }; // one model call
 };
 
-export async function coreEvals(): Promise<{ verifier: VerifierEvalReport[]; effort: Array<{ effort: Effort; report: EvalReport }>; saturated: string[] }> {
+/** ADR-0046: the worker with and without its playbooks, on fakes. Never a real model. */
+export async function playbookEval(dir: string = join(import.meta.dirname, "../../definitions/agents")) {
+  const registry = new ToolRegistry();
+  const load = async (enabled: boolean) => (await loadDefinitions(dir, { registry, playbooks: { enabled, off: [] } })).get("worker")!;
+  const defs = { on: await load(true), off: await load(false) };
+  const promptChars = { on: 0, off: 0 };
+  const report = await comparePlaybooks({
+    name: "worker", cases: EFFORT_CASES,
+    run: async (on, c) => {
+      const def = on ? defs.on : defs.off;
+      const fake = new FakeAgentProvider((t) => {
+        promptChars[on ? "on" : "off"] = t.request.system!.length;
+        return { submit: { status: "completed", result: `Total: ${sum(c.numbers)}.` } };
+      });
+      const session = new ToolGateway(registry, new MemoryEventSink()).openSession({ agentId: def.id, projectId: "eval", objectiveId: "eval", taskId: c.id, grantedPermissions: new Set(), quarantined: false }, def.tools, def.outputSchema);
+      const input = { objective: "Add the numbers", hardConstraints: ["Be exact"], task: JSON.stringify(c.numbers), acceptanceCriteria: [{ id: "c1", text: "The total is right" }], inputs: [] };
+      const r = await runAgent({ definition: def, input, provider: fake, session, model: { provider: "fake", model: FAKE_MODEL, tier: "medium", justification: null }, prices: FAKE_PRICES });
+      return { passed: r.status === "submitted", costUsd: r.state.costUsd, toolCalls: r.state.turns };
+    },
+  });
+  return { ...report, promptChars, versions: defs.on.playbookVersions ?? [] };
+}
+
+export async function coreEvals(): Promise<{ verifier: VerifierEvalReport[]; effort: Array<{ effort: Effort; report: EvalReport }>; saturated: string[]; playbooks: Awaited<ReturnType<typeof playbookEval>> }> {
   const basic = (d: Deliverable, cr: Criterion[]) => evaluateBasic(d.content, cr, "acceptance_checks", new Map(d.artifacts.map((a) => [a.name, a.content])));
   const verifier = [
     await verifierEval({ name: "acceptance checks (deterministic)", cases: SEEDED_CASES, judgeFor: () => ({ judge: basic, meter: () => ({ costUsd: 0, toolCalls: 0 }) }) }),
@@ -72,7 +100,7 @@ export async function coreEvals(): Promise<{ verifier: VerifierEvalReport[]; eff
     levels.push({ effort, cassette: p.cassette(`worker at effort ${effort} (synthesized from a fake)`) });
   }
   const effort = await compareEffort({ role: "worker", cases: EFFORT_CASES, levels, run: (p, e, c) => answer(p, c, e) });
-  return { verifier, effort, saturated: saturatedCases(effort.map((x) => x.report)) };
+  return { verifier, effort, saturated: saturatedCases(effort.map((x) => x.report)), playbooks: await playbookEval() };
 }
 
 export function renderEvalLog(r: Awaited<ReturnType<typeof coreEvals>>, when: string): string {
@@ -97,6 +125,14 @@ export function renderEvalLog(r: Awaited<ReturnType<typeof coreEvals>>, when: st
     `## Saturated cases (every effort level passed them in every run)`,
     "",
     `${r.saturated.join(", ") || "none"}. They no longer tell the levels apart; a person may retire them (database sets: wf.retire_eval_case; file sets: edit the golden file, which needs the owner's review).`,
+    "",
+    "## Playbooks on and off (worker role, fake provider)",
+    "",
+    "A fake cannot tell whether know-how makes answers better, and its cost does not count the system prompt: this shows that both arms run and how much longer the prompt is.",
+    "",
+    "| Playbooks | Runs | Pass rate | System prompt (characters) | About (tokens) |",
+    "| --- | --- | --- | --- | --- |",
+    ...(["on", "off"] as const).map((k) => `| ${k} | ${r.playbooks[k].runs} | ${s(r.playbooks[k].passRate)} | ${r.playbooks.promptChars[k]} | ${tokensOf("x".repeat(r.playbooks.promptChars[k]))} |`),
     "",
   ].join("\n");
 }

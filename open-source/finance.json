@@ -1,0 +1,37 @@
+[
+  {
+    "id": "erpnext",
+    "name": "ERPNext",
+    "need": "Keep my accounts, stock and bills in one place",
+    "what": "Business software with bookkeeping, sales, purchases and stock, which runs on your own server.",
+    "repo": "https://github.com/frappe/erpnext",
+    "site": "https://frappe.io/erpnext",
+    "licence": "GPL-3.0",
+    "setup": "it_person",
+    "careful": "Big to set up and learn. GST comes from a separate add-on called India Compliance, and on your own server you buy credits for its online GST services.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.frappe.io/legal/others/license-and-trademark",
+      "https://frappe.io/releases/version-16",
+      "https://docs.frappe.io/erpnext/india-compliance-app",
+      "https://docs.frappe.io/erpnext/india-gst-help"
+    ]
+  },
+  {
+    "id": "akaunting",
+    "name": "Akaunting",
+    "need": "Track money coming in and going out",
+    "what": "Bookkeeping software for small businesses to record income, expenses and bills.",
+    "repo": "https://github.com/akaunting/akaunting",
+    "site": "https://akaunting.com",
+    "licence": "BUSL-1.1",
+    "setup": "it_person",
+    "careful": "Free only for very small use: past a limit on users, companies or invoices you must buy a licence. Some add-ons, like staff expense claims, are paid.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://akaunting.com/license",
+      "https://akaunting.com/blog/june-2026-round-up",
+      "https://akaunting.com/apps/expenses"
+    ]
+  }
+]

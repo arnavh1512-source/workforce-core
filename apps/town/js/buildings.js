@@ -1,21 +1,23 @@
-// The nine houses. Each is drawn in its own space: front +z, body z -4.5..4.5, terrace z 4.5..9.
+// The houses, and the Courier posts beside the departments. Each is drawn in its own space: front +z, body z -4.5..4.5, terrace z 4.5..9.
 // One merged mesh per house, plus one small moving piece on most roofs.
 import * as THREE from 'three';
-import { Kit, toy, rbox, box, ball, dome, cyl, cone, torus, puck, capsule, lathe, tube, extrude, heartShape, rng, U } from './build.js';
-import { PLACES, SEAT_Z, DESK_Z, deskXs, toWorld } from './layout.js';
+import { Kit, toy, rbox, box, ball, dome, cyl, cone, torus, puck, capsule, lathe, tube, extrude, heartShape, rng, U, litMaterial, clamp } from './build.js';
+import { PLACES, SEAT_Z, DESK_Z, deskXs, toWorld, POSTS, postAt } from './layout.js';
 
 const PI = Math.PI, CREAM = '#fff4df', WHITE = '#ffffff', WOOD = '#d79a5e', GLASS = '#7cc3ea', GLASS2 = '#d2f0ff', LEAF = '#5db84b', LEAF2 = '#8fdc62';
 const FLOWERS = ['#ff6f7d', '#ffd23f', '#ffffff', '#ff9ed0', '#ff9a3d'];
 const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 const dk = (c, t = 0.25) => mix(c, '#2a2440', t), lt = (c, t = 0.25) => mix(c, '#ffffff', t);
 
-function helpers(k, rnd) {
+export function helpers(k, rnd, lights) { // also used by the owner's town
   const h = {
+    /** a pane that lights up while the house is busy, in the current local space */
+    lit(x, y, z, w, ht) { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, ht, 1)).premultiply(k.stack[k.stack.length - 1]); lights.push(m); },
     /** window on the wall whose outside faces local direction `face` (0 front, 1 right, 2 back, 3 left) */
     on(face, x, y, off, fn) { const r = [0, PI / 2, PI, -PI / 2][face]; const c = Math.cos(r), s = Math.sin(r); k.at(x * c + off * s, y, -x * s + off * c, r, fn); },
     win(face, x, y, off, w = 1.3, ht = 1.6, { frame = WHITE, box: fb = false, round = false } = {}) {
       h.on(face, x, y, off, () => {
-        const lit = rnd() < 0.78 ? -(0.65 + rnd() * 0.5) : -0.08;
+        const lit = rnd() < 0.78 ? -(0.65 + rnd() * 0.5) : -0.08; h.lit(0, 0, round ? 0.19 : 0.145, round ? w * 0.66 : w * 0.92, round ? w * 0.66 : ht * 0.92);
         if (round) { k.add(puck(w / 2 + 0.14, 0.16, 0.06, 18), frame, { r: [PI / 2, 0, 0], p: [0, 0, -0.04] }); k.add(cyl(w / 2, w / 2, 0.06, 18), GLASS, { r: [PI / 2, 0, 0], p: [0, 0, 0.12], glow: lit, gloss: 0.9 }); k.add(box(w, 0.08, 0.05), frame, { p: [0, 0, 0.15] }); k.add(box(0.08, w, 0.05), frame, { p: [0, 0, 0.15] }); return; }
         k.add(rbox(w + 0.28, ht + 0.28, 0.18, 0.06), frame, { cast: false }); k.add(box(w, ht, 0.05), GLASS, { p: [0, 0, 0.09], top: GLASS2, glow: lit, gloss: 0.9 });
         k.add(box(0.07, ht, 0.05), frame, { p: [0, 0, 0.115] }); k.add(box(w, 0.07, 0.05), frame, { p: [0, ht * 0.12, 0.115] });
@@ -150,7 +152,7 @@ const HOUSE = {
     const c = p.color;
     k.add(rbox(17.6, 5.4, 8.4, 0.5, 2), '#ffe3c4', { p: [0, 2.7, -0.3], top: '#fff3e2' }); k.add(rbox(18, 0.55, 8.8, 0.14), dk(c, 0.1), { p: [0, 0.22, -0.3] });
     k.add(rbox(18, 0.7, 8.8, 0.25, 2), c, { p: [0, 5.5, -0.3], top: lt(c, 0.15) }); k.add(rbox(17, 0.2, 7.8, 0.08), '#ffd7ae', { p: [0, 5.86, -0.3] });
-    for (const x of [-6.4, -3.6, 3.6, 6.4]) { k.add(rbox(2.5, 2.6, 0.2, 0.08), WHITE, { p: [x, 1.95, 3.92] }); k.add(box(2.2, 2.3, 0.06), GLASS, { p: [x, 1.95, 4.02], top: GLASS2, glow: -1.1, gloss: 1 }); k.add(box(0.07, 2.3, 0.08), WHITE, { p: [x, 1.95, 4.05] }); for (let i = 0; i < 3; i++) k.add(rbox(0.4, 0.3 + i * 0.22, 0.12, 0.04), [c, '#4cc9a6', '#ffcf45'][i], { p: [x - 0.6 + i * 0.6, 1.0 + (0.3 + i * 0.22) / 2, 4.06], glow: 0.35 }); }
+    for (const x of [-6.4, -3.6, 3.6, 6.4]) { k.add(rbox(2.5, 2.6, 0.2, 0.08), WHITE, { p: [x, 1.95, 3.92] }); k.add(box(2.2, 2.3, 0.06), GLASS, { p: [x, 1.95, 4.02], top: GLASS2, glow: -1.1, gloss: 1 }); h.lit(x, 1.95, 4.07, 2.1, 2.2); k.add(box(0.07, 2.3, 0.08), WHITE, { p: [x, 1.95, 4.05] }); for (let i = 0; i < 3; i++) k.add(rbox(0.4, 0.3 + i * 0.22, 0.12, 0.04), [c, '#4cc9a6', '#ffcf45'][i], { p: [x - 0.6 + i * 0.6, 1.0 + (0.3 + i * 0.22) / 2, 4.06], glow: 0.35 }); }
     h.door(0, 3.92, 2.1, 2.9, dk(c, 0.05)); h.awning(0, 4.55, 3.8, 17, 1.5, c);
     for (const f of [1, 3]) for (const x of [-2.1, 0.9]) h.win(f, x, 2.7, 8.82, 1.7, 1.9, { box: true });
     // target on an easel, facing the sky a little so it reads from above
@@ -233,7 +235,7 @@ const HOUSE = {
     const c = p.color, wall = '#d6f1f3';
     k.add(rbox(17.6, 5.2, 8.4, 0.5, 2), wall, { p: [0, 2.6, -0.3], top: '#f0fcfc' }); k.add(rbox(18, 0.5, 8.8, 0.14), dk(c, 0.3), { p: [0, 0.2, -0.3] }); k.add(rbox(18, 0.6, 8.8, 0.24, 2), c, { p: [0, 5.3, -0.3], top: lt(c, 0.15) }); k.add(rbox(17, 0.2, 7.8, 0.08), lt(c, 0.62), { p: [0, 5.6, -0.3] });
     // ribbon windows
-    for (const y of [1.75, 3.85]) for (const s of [-1, 1]) { k.add(rbox(6.9, 1.4, 0.2, 0.1), WHITE, { p: [s * 5.05, y, 3.92] }); for (let i = 0; i < 4; i++) k.add(box(1.52, 1.12, 0.06), GLASS, { p: [s * 5.05 - 2.5 + i * 1.66, y, 4.02], top: GLASS2, glow: (i + (y > 2 ? 1 : 0) + (s > 0 ? 1 : 0)) % 4 ? -1 : -0.15, gloss: 1 }); }
+    for (const y of [1.75, 3.85]) for (const s of [-1, 1]) { k.add(rbox(6.9, 1.4, 0.2, 0.1), WHITE, { p: [s * 5.05, y, 3.92] }); for (let i = 0; i < 4; i++) k.add(box(1.52, 1.12, 0.06), GLASS, { p: [s * 5.05 - 2.5 + i * 1.66, y, 4.02], top: GLASS2, glow: (i + (y > 2 ? 1 : 0) + (s > 0 ? 1 : 0)) % 4 ? -1 : -0.15, gloss: 1 }); for (let i = 0; i < 4; i++) h.lit(s * 5.05 - 2.5 + i * 1.66, y, 4.07, 1.4, 1.0); }
     for (const f of [1, 3]) for (const y of [1.75, 3.85]) h.on(f, -0.3, y, 8.82, () => { k.add(rbox(6.6, 1.4, 0.2, 0.1), WHITE); for (let i = 0; i < 4; i++) k.add(box(1.45, 1.12, 0.06), GLASS, { p: [-2.4 + i * 1.6, 0, 0.1], top: GLASS2, glow: (i + y) % 3 < 0.8 ? -0.12 : -1, gloss: 1 }); });
     h.door(0, 3.92, 2, 2.8, '#ff9a3d'); k.add(rbox(3.2, 0.3, 1.5, 0.12), c, { p: [0, 3.3, 4.7] });
     // roof: a chart board with axis and grid, bars stand on it (moving piece), a pie and a magnifier
@@ -270,6 +272,114 @@ const HOUSE = {
     const r = new Kit(); for (let i = 0; i < 5; i++) r.add(cyl(0.48 - i * 0.055, 0.54 - i * 0.055, 0.62, 12), i % 2 ? WHITE : '#ff7a3d', { p: [0, -0.02 * i, 0.4 + i * 0.6], r: [PI / 2, 0, 0], sway: i * 0.03, glow: 0.35 }); r.add(torus(0.56, 0.06, 5, 14), '#59607e', { p: [0, 0, 0.1] });
     return { kit: r, at: [-8.2, 8.9, -3.6], ry: 1.2, tilt: 0.16, move: (o, t) => { o.rotation.y = 1.2 + Math.sin(t * 0.5) * 0.5 + Math.sin(t * 1.9) * 0.08; o.rotation.x = 0.16 + Math.sin(t * 2.3) * 0.08; } };
   },
+  support(k, h, p) { // a round help desk with two low wings and a giant headset
+    const c = p.color, wall = '#eaf7d6';
+    for (const s of [-1, 1]) { k.add(rbox(6.4, 4.2, 7.4, 1, 2), wall, { p: [s * 5.2, 2.1, -0.6], top: '#f8fdee' }); k.add(rbox(6.8, 0.5, 7.8, 0.22, 2), c, { p: [s * 5.2, 4.3, -0.6], top: lt(c, 0.2) }); for (const x of [3.9, 6.6]) h.win(0, s * x, 2.2, 3.12, 1.7, 1.8, { box: true }); }
+    k.add(rbox(17, 0.5, 8.2, 0.16), dk(c, 0.25), { p: [0, 0.2, -0.6] });
+    k.add(cyl(3.9, 3.9, 6.4, 26), '#fbfff4', { p: [0, 3.2, 0.3] }); k.add(puck(4.2, 0.55, 0.2, 30), c, { p: [0, 6.2, 0.3] }); k.add(dome(24, 8, PI / 2), lt(c, 0.12), { p: [0, 6.7, 0.3], s: [3.5, 1.7, 3.5], top: lt(c, 0.4) }); k.add(puck(4.05, 0.3, 0.12, 30), c, { p: [0, 3.5, 0.3] });
+    for (const a of [-0.62, 0.62]) { k.at(0, 0, 0.3, a, () => { k.add(rbox(1.3, 1.5, 0.18, 0.08), WHITE, { p: [0, 1.9, 3.9] }); k.add(box(1.06, 1.26, 0.06), GLASS, { p: [0, 1.9, 4.0], top: GLASS2, glow: -1, gloss: 0.9 }); h.lit(0, 1.9, 4.04, 1.0, 1.2); }); }
+    for (const a of [-0.55, 0, 0.55]) k.at(0, 0, 0.3, a, () => { k.add(puck(0.62, 0.16, 0.05, 18), WHITE, { p: [0, 4.85, 3.82], r: [PI / 2, 0, 0] }); k.add(cyl(0.46, 0.46, 0.06, 18), GLASS, { p: [0, 4.85, 4.02], r: [PI / 2, 0, 0], glow: -1, gloss: 0.9 }); h.lit(0, 4.85, 4.08, 0.66, 0.66); });
+    h.door(0, 4.1, 2, 2.7, '#ffb13d', {});
+    for (const f of [1, 3]) for (const x of [-1.8, 1.6]) h.win(f, x, 2.2, 8.42, 1.5, 1.6, { box: true });
+    h.garden(-5.6, 4.5, -0.8, 3.4, 3.4); h.skylight(5.6, 4.5, 0.4, 2.4, 1.6); h.ac(5.8, 4.5, -2.8);
+    h.terrace(p, c, '#e6e6c2');
+    const r = new Kit(); // the headset
+    r.add(torus(2.5, 0.28, 8, 30, PI), '#2f3550', { gloss: 0.6 }); r.add(torus(2.5, 0.34, 8, 14, PI * 0.36), c, { r: [0, 0, PI * 0.32], glow: 0.3 });
+    for (const s of [-1, 1]) { r.add(puck(1.05, 0.75, 0.3, 22), c, { p: [s * 2.9, -0.1, 0], r: [0, 0, s * PI / 2], glow: 0.35, gloss: 0.7 }); r.add(puck(0.85, 0.35, 0.15, 20), '#2f3550', { p: [s * 2.3, -0.1, 0], r: [0, 0, s * PI / 2] }); }
+    r.add(tube([[-2.9, -0.7, 0.2], [-2.6, -1.7, 1], [-1.4, -2, 1.5], [-0.4, -1.9, 1.6]], 0.14, 12, 7), '#2f3550'); r.add(ball(10, 8), '#ff6b5e', { p: [-0.25, -1.9, 1.6], s: [0.45, 0.32, 0.32], glow: 0.6 });
+    return { kit: r, at: [0, 10.2, 0.3], move: (o, t, b) => { o.rotation.y = Math.sin(t * 0.6) * 0.4; o.rotation.z = Math.sin(t * 2.2) * 0.05 * (1 + b); o.position.y = 10.2 + Math.sin(t * 1.6) * 0.14; } };
+  },
+  legal(k, h, p) { // a tall old stone house with two turrets and the scales on top
+    const c = p.color, st = '#efe3d6';
+    k.add(rbox(12, 6.4, 8, 0.2, 2), st, { p: [0, 3.2, -0.6], top: '#fbf4ea' }); k.add(rbox(16.6, 0.6, 8.4, 0.16), '#b9a797', { p: [0, 0.24, -0.6] });
+    for (const s of [-1, 1]) { k.add(cyl(2.1, 2.2, 7.6, 16), st, { p: [s * 6.2, 3.8, 0.4] }); k.add(puck(2.4, 0.4, 0.14, 18), '#fffaf0', { p: [s * 6.2, 7.5, 0.4] }); k.add(cone(2.5, 3, 16), c, { p: [s * 6.2, 9.4, 0.4], top: lt(c, 0.25) }); k.add(ball(9, 7), '#ffcf45', { p: [s * 6.2, 11.05, 0.4], s: 0.26, gloss: 0.9, glow: 0.5 }); for (const y of [2.1, 4.9]) { h.win(0, s * 6.2, y, 2.55, 0.9, 1.5, { frame: '#fffaf0' }); } }
+    k.add(rbox(12.4, 0.45, 8.4, 0.14), '#fffaf0', { p: [0, 6.45, -0.6] });
+    k.at(0, 0, -0.6, 0, () => h.gable(11.4, 8, 6.55, 2.3, c, 0.45));
+    for (const x of [-3.9, -1.9, 1.9, 3.9]) { k.add(lathe([[0.01, 0], [0.36, 0], [0.36, 0.2], [0.26, 0.3], [0.24, 3.6], [0.36, 3.8], [0.01, 3.8]], 10), WHITE, { p: [x, 0, 3.75] }); }
+    k.add(rbox(9, 0.5, 1.3, 0.1), '#fffaf0', { p: [0, 4.05, 3.7] });
+    for (const x of [-2.9, 2.9]) h.win(0, x, 2.1, 3.42, 1.3, 2.1, { frame: '#fffaf0' }); for (const x of [-2.9, 0, 2.9]) h.win(0, x, 5.35, 3.42, 1.1, 1.3, { frame: '#fffaf0' });
+    h.door(0, 3.42, 1.9, 2.9, '#6b2b48', { arch: true });
+    for (const f of [1, 3]) h.win(f, f === 1 ? 2.3 : -2.3, 4.4, 8.2, 1, 1.5, { frame: '#fffaf0' });
+    h.terrace(p, c, '#e4d3c4');
+    k.add(cyl(0.2, 0.3, 2.2, 8), '#c99a2e', { p: [0, 9.9, -0.6], gloss: 0.8 });
+    const r = new Kit(); // the scales
+    r.add(capsule(0.17, 5.6, 3, 8), '#ffc52e', { r: [0, 0, PI / 2], gloss: 0.9, glow: 0.4 }); r.add(ball(12, 9), '#ffdf70', { s: 0.42, gloss: 1, glow: 0.5 }); r.add(cone(0.26, 0.6, 8), '#ffc52e', { p: [0, 0.6, 0], glow: 0.4 });
+    for (const s of [-1, 1]) { for (const d of [-1, 0, 1]) r.add(tube([[s * 2.9, 0, 0], [s * 2.9 + d * 0.95, -2, d === 0 ? 0.8 : -0.2]], 0.045, 1, 5), '#e9a51c'); r.add(lathe([[0.01, -0.45], [0.7, -0.35], [1.15, 0], [1.2, 0.08], [1.05, 0.08], [0.01, -0.2]], 20), '#ffc52e', { p: [s * 2.9, -2, 0], gloss: 0.9, glow: 0.4 }); }
+    return { kit: r, at: [0, 11.2, -0.6], move: (o, t) => { o.rotation.z = Math.sin(t * 0.9) * 0.09; o.rotation.y = Math.sin(t * 0.35) * 0.25; } };
+  },
+  it(k, h, p) { // stacked modern boxes, server lights and a big dish
+    const c = p.color, wall = '#d9dff2';
+    k.add(rbox(17.4, 3.6, 8.4, 0.25, 2), wall, { p: [0, 1.8, -0.3], top: '#eef1fb' }); k.add(rbox(18, 0.45, 8.8, 0.12), '#2f3550', { p: [0, 0.2, -0.3] }); k.add(rbox(17.9, 0.4, 8.9, 0.12), c, { p: [0, 3.75, -0.3] });
+    k.add(rbox(9.6, 3.2, 6.4, 0.25, 2), c, { p: [-3.1, 5.5, -0.9], top: lt(c, 0.25) }); k.add(rbox(10, 0.35, 6.8, 0.1), WHITE, { p: [-3.1, 7.2, -0.9] });
+    for (let i = 0; i < 5; i++) { const x = -6.7 + i * 1.8; k.add(box(1.45, 1.9, 0.08), GLASS, { p: [x, 5.5, 2.34], top: GLASS2, glow: -1, gloss: 1 }); h.lit(x, 5.5, 2.4, 1.3, 1.75); }
+    for (const x of [-6.8, -4.4, 4.4, 6.8]) { k.add(box(2, 2.2, 0.08), GLASS, { p: [x, 1.95, 3.92], top: GLASS2, glow: -1, gloss: 1 }); k.add(box(0.07, 2.2, 0.1), WHITE, { p: [x, 1.95, 3.95] }); h.lit(x, 1.95, 3.98, 1.8, 2); }
+    h.door(0, 3.92, 2, 2.6, '#38b6c8', {});
+    for (const f of [1, 3]) h.on(f, -0.3, 1.9, 8.72, () => { k.add(rbox(5.6, 2.2, 0.2, 0.08), '#2f3550'); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) k.add(box(0.7, 0.14, 0.06), '#59607e', { p: [-1.95 + i * 1.3, -0.8 + j * 0.4, 0.12] }); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) k.add(box(0.12, 0.1, 0.06), (i + j) % 3 ? '#7dffb0' : '#ffd23f', { p: [-1.68 + i * 1.3, -0.8 + j * 0.4, 0.16], glow: 1.4 }); });
+    k.add(cyl(0.09, 0.14, 4.2, 7), '#59607e', { p: [-6.6, 9.4, -2.6] }); for (const y of [10.2, 11.1]) k.add(torus(0.5 - (y - 10.2) * 0.18, 0.05, 5, 16), '#59607e', { p: [-6.6, y, -2.6], r: [PI / 2, 0, 0] }); k.add(ball(8, 6), '#ff4438', { p: [-6.6, 11.6, -2.6], s: 0.22, glow: 2 });
+    h.skylight(-1.6, 7.3, -0.6, 2.4, 1.6); h.ac(-4.4, 7.3, -0.6); h.garden(6.4, 3.9, 2, 2.8, 1.6); h.ac(7, 3.9, -2.8);
+    k.add(puck(1.4, 0.4, 0.12, 18), WHITE, { p: [4.6, 3.95, -1.4] }); k.add(cyl(0.3, 0.45, 2, 9), '#59607e', { p: [4.6, 5.2, -1.4] });
+    h.terrace(p, c, '#d3d8ea');
+    const r = new Kit(); // dish facing +z and up
+    r.add(lathe([[0.01, -0.35], [1.1, -0.15], [2, 0.3], [2.55, 0.95], [2.7, 1], [2.45, 1.05], [1.9, 0.55], [1, 0.12], [0.01, -0.05]], 28), WHITE, { gloss: 0.5 }); r.add(torus(2.62, 0.12, 6, 30), c, { p: [0, 1, 0], r: [PI / 2, 0, 0], glow: 0.4 });
+    r.add(tube([[0, 0, 0], [0, 1.7, 0]], 0.09, 1, 6), '#59607e'); r.add(ball(10, 8), '#ff6b5e', { p: [0, 1.75, 0], s: 0.34, glow: 1 }); r.add(puck(0.9, 0.15, 0.05, 16), c, { p: [0, -0.3, 0], glow: 0.3 });
+    return { kit: r, at: [4.6, 6.6, -1.4], tilt: 0.72, move: (o, t, b) => { o.rotation.y = Math.sin(t * (0.3 + b * 0.1)) * 0.9; o.rotation.x = 0.72 + Math.sin(t * 0.7) * 0.08; } };
+  },
+  procurement(k, h, p) { // a warehouse with a saw-tooth roof, crates and a little crane
+    const c = p.color, wall = '#f6e2bf';
+    k.add(rbox(14.6, 4.8, 8.4, 0.2, 2), wall, { p: [-1.5, 2.4, -0.3], top: '#fcf0d8' }); k.add(rbox(15, 0.5, 8.8, 0.12), dk(c, 0.3), { p: [-1.5, 0.22, -0.3] }); k.add(rbox(15, 0.4, 8.8, 0.12), c, { p: [-1.5, 4.85, -0.3] });
+    for (let i = 0; i < 3; i++) { const x = -6.4 + i * 4.9; k.add(extrude('saw', (s) => { s.moveTo(-2.4, 0); s.lineTo(2.4, 0); s.lineTo(-2.4, 2.5); }, 8, 0.06), c, { p: [x, 5.05, -0.3], top: lt(c, 0.3) }); k.add(box(0.1, 1.8, 7.2), GLASS, { p: [x - 2.45, 6.1, -0.3], glow: -1, gloss: 1, top: GLASS2 }); }
+    for (const x of [-6.2, 3.2]) { h.win(0, x, 2.3, 3.92, 1.6, 1.6, { box: true }); }
+    for (const x of [-3, 0.1]) { k.add(rbox(2.7, 3.1, 0.2, 0.08), WHITE, { p: [x, 1.65, 3.92] }); for (let i = 0; i < 6; i++) k.add(rbox(2.4, 0.4, 0.12, 0.04), i % 2 ? '#8b93ad' : '#a7aec6', { p: [x, 0.4 + i * 0.44, 4.02] }); k.add(box(2.5, 0.22, 0.1), '#ffcf45', { p: [x, 3.3, 4.04] }); }
+    for (const x of [-7, -3.6, -0.2]) h.win(0, x, 4.1, 3.92, 0.9, 0.7); 
+    for (const f of [3]) for (const x of [-2, 1.4]) h.win(f, x, 2.4, 8.92, 1.6, 1.6, { box: true });
+    const crate = (x, y, z, s, ry = 0) => k.at(x, y, z, ry, () => { k.add(rbox(s, s, s, 0.05), '#d9a25c', { p: [0, s / 2, 0] }); for (const q of [-1, 1]) { k.add(box(s * 1.02, s * 0.12, s * 1.02), '#a5713a', { p: [0, s / 2 + q * s * 0.38, 0] }); } k.add(box(s * 0.14, s * 0.9, s * 1.03), '#a5713a', { p: [0, s / 2, 0], r: [0, 0, 0.7] }); });
+    crate(6.9, 0, 0.6, 1.9, 0.2); crate(6.7, 0, -2, 1.9, -0.1); crate(7, 1.9, -0.5, 1.6, 0.5); crate(7.3, 0, 2.9, 1.2, -0.3);
+    k.add(cyl(0.22, 0.3, 9.6, 8), '#ffcf45', { p: [7.6, 4.8, -3.4] }); k.add(rbox(0.3, 0.3, 4.4, 0.08), '#ffcf45', { p: [7.6, 9.5, -1.4] }); k.add(rbox(1, 0.8, 1, 0.1), '#59607e', { p: [7.6, 9.2, -3.6] });
+    h.terrace(p, c, '#e8cfa4');
+    const r = new Kit(); // the parcel on the crane hook
+    r.add(cyl(0.05, 0.05, 2.6, 5), '#3a3556', { p: [0, -1.3, 0] }); r.add(torus(0.2, 0.07, 5, 10, PI * 1.5), '#59607e', { p: [0, -2.65, 0] });
+    for (const s of [-1, 1]) r.add(tube([[0, -2.8, 0], [s * 0.95, -3.45, 0]], 0.035, 1, 5), '#3a3556');
+    r.add(rbox(2.2, 1.8, 2, 0.12), '#e3ad66', { p: [0, -4.3, 0], glow: 0.25 }); r.add(box(2.26, 0.3, 2.06), '#fff0c8', { p: [0, -4.3, 0], glow: 0.3 }); r.add(box(0.34, 1.86, 2.06), '#fff0c8', { p: [0, -4.3, 0], glow: 0.3 });
+    return { kit: r, at: [7.6, 9.4, 0.6], move: (o, t, b) => { o.rotation.z = Math.sin(t * 1.1) * 0.08 * (1 + b * 0.5); o.rotation.x = Math.sin(t * 0.83) * 0.05; } };
+  },
+  inventory(k, h, p) { // a stockroom: open racking full of boxes between two round silos, a barcode on top
+    const c = p.color, wall = '#d9f2ec', boxes = ['#d9a25c', '#e3ad66', '#c98f52', '#f2c27a'];
+    for (const s of [-1, 1]) { k.add(cyl(2.3, 2.3, 7.4, 18), wall, { p: [s * 6.5, 3.7, -0.6], top: '#f2fffb' }); for (const y of [1.4, 4, 6.6]) k.add(torus(2.33, 0.14, 5, 26), c, { p: [s * 6.5, y, -0.6], r: [PI / 2, 0, 0] }); k.add(dome(20, 7, PI / 2), c, { p: [s * 6.5, 7.4, -0.6], s: [2.45, 1.5, 2.45], top: lt(c, 0.3) }); k.add(ball(8, 6), '#ffcf45', { p: [s * 6.5, 9, -0.6], s: 0.24, glow: 0.6 }); h.win(0, s * 6.5, 2.6, 1.8, 0.9, 1.3, {}); }
+    k.add(rbox(9.4, 5, 6, 0.2, 2), wall, { p: [0, 2.5, -1.5] }); k.add(rbox(17.4, 0.5, 8.4, 0.14), dk(c, 0.3), { p: [0, 0.22, -0.4] });
+    k.add(rbox(9.8, 0.45, 7.8, 0.14), c, { p: [0, 5.2, -0.6], top: lt(c, 0.2) });
+    for (const x of [-4.6, -1.55, 1.55, 4.6]) k.add(rbox(0.22, 5, 0.22, 0.05), '#ff9a3d', { p: [x, 2.5, 3.1] });
+    for (const y of [1.7, 3.4]) k.add(rbox(9.4, 0.18, 1.7, 0.05), '#ff9a3d', { p: [0, y, 2.35] });
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) { const x = -4.1 + i * 1.02, y = [0.5, 1.8, 3.5][row]; if (row === 0 && Math.abs(x) < 1.3) continue; if ((i * 7 + row * 3) % 9 === 4) continue; const sz = 0.62 + ((i + row) % 3) * 0.14; k.add(rbox(0.86, sz, 0.9, 0.05), boxes[(i + row * 2) % 4], { p: [x, y + sz / 2, 2.35] }); k.add(box(0.3, 0.18, 0.03), '#ffffff', { p: [x, y + sz / 2, 2.82] }); }
+    h.door(0, 1.6, 1.8, 1.55, '#38b6c8', { double: false });
+    for (const x of [-3, 3]) h.lit(x, 4.45, 3.0, 2.6, 0.55);
+    for (const f of [1, 3]) h.win(f, -0.3, 2.6, 8.85, 1.4, 1.5, { box: true });
+    h.terrace(p, c, '#cfe8dd');
+    for (const x of [-3.4, -1.4, 1.4, 3.4]) k.add(cyl(0.1, 0.1, 0.9, 6), '#59607e', { p: [x, 5.8, 0.6] });
+    k.add(rbox(8, 3.2, 0.35, 0.14, 2), '#2f3550', { p: [0, 7.8, 0.6] }); k.add(rbox(7.5, 2.75, 0.1, 0.05), WHITE, { p: [0, 7.8, 0.8], glow: 0.3 });
+    { let x = -3.3; const w = [0.14, 0.3, 0.1, 0.22, 0.1, 0.36, 0.14, 0.1, 0.28, 0.12, 0.3, 0.1, 0.2, 0.14, 0.34, 0.1, 0.22, 0.12]; for (let i = 0; x < 3.25; i++) { const d = w[i % w.length]; k.add(box(d, 1.9, 0.06), '#2a2c3d', { p: [x + d / 2, 7.95, 0.88] }); x += d + 0.17; } for (let i = 0; i < 9; i++) k.add(box(0.2, 0.3, 0.05), '#2a2c3d', { p: [-2.4 + i * 0.6, 6.65, 0.87] }); }
+    const r = new Kit(); // the scanner's red line
+    r.add(rbox(0.14, 2.6, 0.08, 0.03), '#ff3b3b', { glow: 1.6 }); r.add(rbox(0.5, 0.3, 0.3, 0.08), '#2f3550', { p: [0, 1.5, 0] }); r.add(ball(8, 6), '#ff3b3b', { p: [0, 1.5, 0.18], s: 0.11, glow: 2 });
+    return { kit: r, at: [0, 7.9, 1.02], move: (o, t, b) => { o.position.x = Math.sin(t * (1.1 + b * 0.4)) * 3.4; } };
+  },
+  operations(k, h, p) { // the control room: a low block with a lookout, a giant checklist and turning cogs
+    const c = p.color, wall = '#e4e9f0';
+    k.add(rbox(17.4, 4.2, 8.4, 0.9, 2), wall, { p: [0, 2.1, -0.3], top: '#f4f7fb' }); k.add(rbox(17.8, 0.5, 8.8, 0.18), dk(c, 0.3), { p: [0, 0.22, -0.3] }); k.add(rbox(17.9, 0.55, 8.9, 0.24, 2), c, { p: [0, 4.4, -0.3], top: lt(c, 0.2) });
+    for (let i = 0; i < 17; i++) k.add(box(0.55, 0.3, 0.05), i % 2 ? '#2a2c3d' : '#ffcf45', { p: [-8 + i, 4.4, 4.19], r: [0, 0, -0.5] });
+    for (const x of [-6.8, -4.6, 4.6, 6.8]) h.win(0, x, 2.3, 3.92, 1.6, 1.7, {});
+    h.door(0, 3.92, 2.2, 2.7, '#ff8a3c', {});
+    for (const f of [1, 3]) for (const x of [-2, 1.4]) h.win(f, x, 2.3, 8.72, 1.5, 1.5, {});
+    // the lookout
+    k.add(cyl(2.5, 2.9, 2.6, 8), c, { p: [4.8, 5.9, -0.8] }); k.add(cyl(2.75, 2.45, 1.2, 8), GLASS, { p: [4.8, 7.8, -0.8], glow: -1.1, gloss: 1, top: GLASS2 }); k.add(cyl(3, 3, 0.4, 8), WHITE, { p: [4.8, 8.6, -0.8] }); k.add(dome(16, 5, PI / 2), '#ff8a3c', { p: [4.8, 8.75, -0.8], s: [1.4, 0.8, 1.4] });
+    // the checklist, ticked line by line
+    k.at(-4.2, 4.6, -0.6, 0.12, () => { for (const s of [-1, 1]) k.add(cyl(0.14, 0.14, 1.2, 6), '#59607e', { p: [s * 1.6, 0.5, 0] }); k.add(rbox(4.6, 5, 0.3, 0.14, 2), '#a9662f', { p: [0, 3.3, 0], r: [-0.12, 0, 0] }); k.add(rbox(4.1, 4.4, 0.1, 0.05), WHITE, { p: [0, 3.25, 0.2], r: [-0.12, 0, 0], glow: 0.3 }); k.add(rbox(1.4, 0.5, 0.4, 0.14), '#59607e', { p: [0, 5.75, -0.28] });
+      for (let i = 0; i < 4; i++) { const y = 4.65 - i * 0.95, z = 0.29 - (y - 3.3) * 0.12; k.add(rbox(0.6, 0.6, 0.06, 0.04), i < 3 ? '#2fae7d' : '#d5dbe8', { p: [-1.35, y, z], glow: i < 3 ? 0.4 : 0 }); if (i < 3) { k.add(box(0.14, 0.3, 0.05), WHITE, { p: [-1.47, y - 0.05, z + 0.05], r: [0, 0, 0.7] }); k.add(box(0.14, 0.46, 0.05), WHITE, { p: [-1.25, y + 0.02, z + 0.05], r: [0, 0, -0.6] }); } k.add(box(2.1 - (i % 2) * 0.4, 0.22, 0.05), '#8fa0bb', { p: [0.45 - (i % 2) * 0.2, y, z] }); } });
+    h.garden(0.6, 4.7, 1.8, 3, 1.6); h.ac(1, 4.7, -2.8);
+    h.terrace(p, c, '#d9dee6');
+    const cog = (r, col, teeth) => { const q = new Kit(); q.add(torus(r, r * 0.22, 8, 24), col, { gloss: 0.6, glow: 0.25 }); for (let i = 0; i < teeth; i++) { const a = i / teeth * PI * 2; q.add(rbox(r * 0.3, r * 0.34, r * 0.4, 0.06), col, { p: [Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3, 0], r: [0, 0, a + PI / 2], glow: 0.25 }); } for (let i = 0; i < 3; i++) q.add(rbox(r * 1.9, r * 0.16, r * 0.16, 0.04), col, { r: [0, 0, i * PI / 3] }); q.add(ball(10, 8), '#2f3550', { s: r * 0.24 }); return q; };
+    const r = cog(1.35, '#ffb13d', 9);
+    k.add(cyl(0.14, 0.14, 2.6, 7), '#59607e', { p: [0.8, 5.9, 1.4] });
+    return { kit: r, at: [0.8, 7.5, 1.4], move: (o, t, b) => { o.rotation.z = t * (0.6 + b * 0.5); } };
+  },
 };
 // where the name boards hang: [x, y, z, width, face 0 front 1 right 3 left, tilt]
 const SIGNS = {
@@ -277,6 +387,7 @@ const SIGNS = {
   invoice: [[0, 6.95, 4.1, 6.4, 0], [-0.3, 6.95, 8.7, 6, 3]], hr: [[0, 3.95, 4.55, 3.4, 0], [-0.4, 4.35, 8.6, 4, 3]],
   frontdesk: [[0, 5.65, 4.35, 7, 0], [-0.3, 6.2, 8.8, 6, 3]], marketing: [[-3.4, 5.9, 4.25, 7, 0], [0.3, 4.75, 8.9, 6, 1]],
   reports: [[0, 5.35, 4.25, 6.6, 0], [0.3, 5.75, 8.8, 6, 1]], skyport: [[-4.9, 4.2, 4.25, 6, 0], [0.3, 3.4, 8.95, 6, 1]],
+  support: [[0, 6.35, 4.55, 6, 0]], legal: [[0, 4.3, 4.55, 6.2, 0]], it: [[0, 3.6, 4.4, 5.2, 0]], procurement: [[-1.5, 5.3, 4.25, 8, 0]], inventory: [[0, 5.3, 3.5, 6.6, 0]], operations: [[0, 3.75, 4.3, 6.6, 0]],
 };
 
 function signAtlas() {
@@ -286,10 +397,34 @@ function signAtlas() {
   return t;
 }
 
+/** A little parcel hut with a flag, its shelf facing the same way as the house. Drawn in the house's space. */
+function post(k, x, z, c) {
+  k.at(x, 0, z, 0, () => {
+    k.add(rbox(2.1, 0.14, 2.3, 0.05), '#d9bd84', { p: [0, 0.06, 0] });
+    k.add(rbox(1.8, 2.1, 0.16, 0.05), '#fff4df', { p: [0, 1.15, -0.75] }); for (const s of [-1, 1]) k.add(rbox(0.16, 2.1, 1.5, 0.05), '#fff4df', { p: [s * 0.86, 1.15, -0.05] });
+    k.add(rbox(1.66, 0.1, 1.2, 0.03), WOOD, { p: [0, 1.25, -0.12] }); k.add(rbox(1.66, 0.1, 1.3, 0.03), WOOD, { p: [0, 0.5, -0.05] });
+    k.add(extrude('postroof', (s) => { s.moveTo(-1.2, 0); s.lineTo(1.2, 0); s.lineTo(0, 0.85); }, 2.1, 0.06), c, { p: [0, 2.2, -0.05], top: lt(c, 0.25) });
+    k.add(rbox(1.1, 0.3, 0.1, 0.04), WHITE, { p: [0, 2.42, 1.02], glow: 0.3 }); k.add(box(0.34, 0.2, 0.04), '#c9793f', { p: [0, 2.43, 1.09] });
+    k.add(cyl(0.05, 0.05, 2.2, 6), '#59607e', { p: [-0.86, 3.3, -0.05] }); k.add(extrude('postflag', (s) => { s.moveTo(0, 0); s.lineTo(0.95, -0.28); s.lineTo(0, -0.58); }, 0.05, 0.01), c, { p: [-0.83, 4.36, -0.05], sway: 0.06, glow: 0.25 });
+  });
+}
+const PARCELS = 6; // shown per shelf
+const PARCEL_COLORS = { new: '#d9a25c', accepted: '#57c08a', returned: '#ff6b5e' };
+function parcelGeometry() { const k = new Kit(); k.add(rbox(0.46, 0.4, 0.42, 0.04), '#ffffff', { p: [0, 0.2, 0] }); k.add(box(0.1, 0.41, 0.43), '#fff6dc', { p: [0, 0.2, 0] }); k.add(box(0.47, 0.41, 0.08), '#fff6dc', { p: [0, 0.2, 0] }); return k.build(); }
+
+function busyTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const paint = () => { g.clearRect(0, 0, 256, 96); g.fillStyle = '#2c2a3b'; g.beginPath(); g.roundRect(2, 2, 252, 92, 46); g.fill(); g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(48, 48, 18, 0, 7); g.fill(); g.fillStyle = '#fffaf0'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = '700 56px Fredoka, "Baloo 2", "Trebuchet MS", sans-serif'; g.fillText('Busy', 86, 52); t.needsUpdate = true; };
+  paint(); try { document.fonts?.load('700 56px Fredoka').then(paint, () => {}); } catch { /* fallback font stays */ }
+  return t;
+}
+
 export function createBuildings(scene, ctx) {
   const moving = [], pos = [], uv = [], idx = [], nor = [], v = new THREE.Vector3(), busy = {}; let clock = null; const smokes = [];
+  const posts = {}, postKit = new Kit(); postKit.minShadow = 0.4;
+  const panes = [], paneAt = {}, signAt = {};
   PLACES.forEach((p, pi) => {
-    const k = new Kit(); k.minShadow = 0.9; const rnd = rng(pi * 31 + 5), h = helpers(k, rnd), piece = HOUSE[p.id](k, h, p);
+    const k = new Kit(); k.minShadow = 0.9; const lights = [], rnd = rng(pi * 31 + 5), h = helpers(k, rnd, lights), piece = HOUSE[p.id](k, h, p);
     // name boards
     for (const [x, y, z, w, f] of SIGNS[p.id]) {
       const ht = w * 0.17, tilt = -0.22;
@@ -298,11 +433,19 @@ export function createBuildings(scene, ctx) {
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const ly = sy * ht / 2, lx = x + sx * w / 2, lz = z + 0.135 * Math.cos(tilt) + ly * Math.sin(tilt), yy = y + ly * Math.cos(tilt) - 0.135 * Math.sin(tilt); toWorld(p, lx * cr + lz * sr, yy, -lx * sr + lz * cr, v); pos.push(v.x, v.y, v.z); toWorld({ x: 0, z: 0, ry: p.ry }, sr, 0, cr, v); nor.push(v.x, 0.2, v.z); uv.push(sx < 0 ? 0 : 1, 1 - (pi + (sy < 0 ? 1 : 0)) / PLACES.length); }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
-    const m = k.mesh(); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.name = p.id; scene.add(m);
+    // each house has its own material, so its windows glow at night only while someone works there
+    const material = litMaterial(), m = k.mesh({ material }); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.name = p.id; scene.add(m);
+    paneAt[p.id] = [panes.length, lights.length]; for (const l of lights) panes.push(l.premultiply(m.matrixWorld));
+    { const [x, y, z] = SIGNS[p.id][0]; signAt[p.id] = { pos: toWorld(p, x, y + 2.3, z + 0.8), ry: p.ry }; }
     if (piece) {
-      const g = new THREE.Group(); g.position.copy(m.position); g.rotation.y = p.ry; const o = piece.kit.mesh(); o.position.set(...piece.at); o.rotation.set(piece.tilt || 0, piece.ry || 0, 0, 'YXZ'); g.add(o); scene.add(g); moving.push({ o, move: piece.move, id: p.id });
+      const g = new THREE.Group(); g.position.copy(m.position); g.rotation.y = p.ry; const o = piece.kit.mesh({ cast: !!piece.clock || p.id === 'finance' || p.id === 'hr' }); o.position.set(...piece.at); o.rotation.set(piece.tilt || 0, piece.ry || 0, 0, 'YXZ'); g.add(o); scene.add(g); moving.push({ o, move: piece.move, id: p.id, material });
       if (piece.clock) { const hk = new Kit(); hk.add(rbox(0.16, 0.95, 0.06, 0.02), '#3a3556', { p: [0, 0.38, 0] }); const mk = new Kit(); mk.add(rbox(0.11, 1.35, 0.06, 0.02), '#3a3556', { p: [0, 0.55, 0.05] }); mk.add(ball(8, 6), '#ff5f52', { p: [0, 0, 0.06], s: [0.14, 0.14, 0.08] }); clock = { h: hk.mesh({ cast: false }), m: mk.mesh({ cast: false }) }; for (const q of [clock.h, clock.m]) { q.position.set(...piece.clock); g.add(q); } }
       if (piece.smoke) smokes.push(toWorld(p, ...piece.smoke));
+    }
+    if (POSTS[p.id]) {
+      const q = postAt(p); postKit.at(p.x, 0, p.z, p.ry, () => post(postKit, q.x, q.z, p.color));
+      posts[p.id] = { id: p.id, ry: p.ry, stand: toWorld(p, q.x, 0, q.z + 2.3), slot: (i) => toWorld(p, q.x + (i % 3 - 1) * 0.5, i < 3 ? 1.3 : 0.55, q.z + (i < 3 ? 0.2 : 0.35)), states: [] };
+      const c = toWorld(p, q.x, 0, q.z - 0.1); ctx.obstacles.push({ x: c.x, z: c.z, r: 1.15 }); ctx.shade(c.x, c.z, 1, 1, 0, 0.45, 1);
     }
     ctx.shade(p.x, p.z, p.ry ? 4.5 : p.w / 2, p.ry ? p.w / 2 : 4.5, 0, 0.55, 2.4);
     toWorld(p, 0, 0, 6.8, v); ctx.light(v.x, v.z, 5.5, '#ffc06a', 0.5); for (const x of deskXs(p.id)) { toWorld(p, x, 0, 6.6, v); ctx.light(v.x, v.z, 3.8, '#ffcf8a', 0.42); toWorld(p, x, 0, DESK_Z, v); ctx.shade(v.x, v.z, p.ry ? 0.4 : 0.9, p.ry ? 0.9 : 0.4, 0, 0.35, 0.8); ctx.obstacles.push({ x: v.x, z: v.z, r: 0.5 }); }
@@ -310,10 +453,32 @@ export function createBuildings(scene, ctx) {
   });
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx);
   const tex = signAtlas(), sm = new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0 }), signs = new THREE.Mesh(sg, sm); signs.receiveShadow = true; scene.add(signs);
+  scene.add(postKit.mesh());
+
+  // one instanced mesh each for: lit windows of busy houses, their "Busy" signs, and the parcels on the shelves
+  const HIDE = new THREE.Matrix4().makeScale(0, 0, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), S = new THREE.Vector3(), tint = new THREE.Color();
+  const lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffd873', transparent: true, opacity: 0.82, depthWrite: false, toneMapped: false }), panes.length);
+  const flags = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.7, 1.02), new THREE.MeshBasicMaterial({ map: busyTexture(), transparent: true, toneMapped: false, depthTest: false, depthWrite: false }), PLACES.length);
+  const parcels = new THREE.InstancedMesh(parcelGeometry(), toy, PLACES.length * PARCELS);
+  for (let i = 0; i < panes.length; i++) lamps.setMatrixAt(i, HIDE); for (let i = 0; i < PLACES.length; i++) flags.setMatrixAt(i, HIDE); for (let i = 0; i < parcels.count; i++) { parcels.setMatrixAt(i, HIDE); parcels.setColorAt(i, tint.set('#ffffff')); }
+  lamps.frustumCulled = flags.frustumCulled = parcels.frustumCulled = false; lamps.renderOrder = 2; flags.renderOrder = 9; parcels.castShadow = false; scene.add(lamps, flags, parcels);
+  const shown = {};
+  function showBusy(id, on) {
+    if (shown[id] === on) return; shown[id] = on; const [from, n] = paneAt[id];
+    for (let i = from; i < from + n; i++) lamps.setMatrixAt(i, on ? panes[i] : HIDE); lamps.instanceMatrix.needsUpdate = true;
+  }
   const cur = {}; return {
-    smokes, setBusy(id, n) { busy[id] = n; },
-    update(dt, time, night, hour) {
-      for (const m of moving) { cur[m.id] = (cur[m.id] || 0) + (Math.min(busy[m.id] || 0, 3) - (cur[m.id] || 0)) * Math.min(1, dt * 2); m.t = (m.t || 0) + dt * (1 + cur[m.id] * 0.3); m.move(m.o, m.t, 0); }
+    smokes, posts, setBusy(id, n) { busy[id] = n; showBusy(id, n > 0); },
+    /** what lies on a shelf: a list of 'new' | 'accepted' | 'returned' */
+    setParcels(id, states) {
+      const post_ = posts[id], at = PLACES.findIndex((p) => p.id === id); if (!post_) return; post_.states = states.slice(0, PARCELS);
+      for (let i = 0; i < PARCELS; i++) { const k = at * PARCELS + i, s = post_.states[i]; if (s) { M.compose(post_.slot(i), Q.setFromEuler(E.set(0, post_.ry + (i % 3 - 1) * 0.18, 0)), S.set(1, 1, 1)); parcels.setColorAt(k, tint.set(PARCEL_COLORS[s] || PARCEL_COLORS.new)); } else M.copy(HIDE); parcels.setMatrixAt(k, M); }
+      parcels.instanceMatrix.needsUpdate = true; parcels.instanceColor.needsUpdate = true;
+    },
+    update(dt, time, night, hour, camera) {
+      for (const m of moving) { cur[m.id] = (cur[m.id] || 0) + (Math.min(busy[m.id] || 0, 3) - (cur[m.id] || 0)) * Math.min(1, dt * 2); m.t = (m.t || 0) + dt * (1 + cur[m.id] * 0.3); m.move(m.o, m.t, 0); const u = m.material.userData.lit; u.value += ((busy[m.id] ? 1.35 : 0.12) - u.value) * Math.min(1, dt * 3); }
+      lamps.material.opacity = 0.62 + night * 0.3 + Math.sin(time * 2.4) * 0.05;
+      PLACES.forEach((p, i) => { const s = signAt[p.id]; if (busy[p.id]) { const k = clamp(camera.position.distanceTo(s.pos) / 75, 0.75, 2); M.compose(v.copy(s.pos).setY(s.pos.y + Math.sin(time * 2.2 + i) * 0.1), camera.quaternion, S.set(k, k, 1)); } else M.copy(HIDE); flags.setMatrixAt(i, M); }); flags.instanceMatrix.needsUpdate = true;
       if (clock) { clock.m.rotation.z = -(hour % 1) * PI * 2; clock.h.rotation.z = -(hour % 12) / 12 * PI * 2; }
       sm.emissiveIntensity = 0.12 + night * 0.62;
     },

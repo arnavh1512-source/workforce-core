@@ -1,6 +1,6 @@
 {
   "id": "bi-report-agent",
-  "version": 3,
+  "version": 6,
   "role": "worker",
   "description": "Drafts a weekly or monthly business report for one client from compute-tool results only, as the shared artifact \"report\". Reads no raw outside text.",
   "instructionsFile": "instructions/report-agent.md",
@@ -12,6 +12,7 @@
     "defaultTier": "medium",
     "maxOutputTokensPerCall": 8000
   },
+  "playbooks": ["reports-shop-numbers", "reports-real-change"],
   "tools": [
     "compute_weekly_metrics",
     "compute_cod_rto_analysis",

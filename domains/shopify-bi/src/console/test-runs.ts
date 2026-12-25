@@ -177,7 +177,7 @@ export class TestRunner {
   async run(client: string, weekStart: string): Promise<string> {
     const c = this.o.clients.get(client);
     if (!c) throw new Error(`unknown client ${client}`);
-    if (c.dataSource.kind === "live") throw new Error("this client is set to live data, and no real source is built; switch it to fake, fixtures or export first");
+    if (c.dataSource.kind === "live") throw new Error("this company is set to live data, and no real source is built; switch it to fake, fixtures or export first");
     const { orch, queue } = await this.start();
     const label = this.o.host.forIdentity({ projectId: client }).dataLabel;
     const o = await queue.createObjective({ projectId: client, statement: `TEST RUN (nothing is sent): weekly report for ${client}, week from ${weekStart}`, hardConstraints: ["This is a test run: nothing is sent."], maxCostUsd: 1, maxTasks: 2, maxConcurrentAgents: 2, maxAgentSpawns: 10, maxApprovalRequests: 1 });

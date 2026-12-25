@@ -1,8 +1,10 @@
+import { makers } from "./outcome-helpers.ts";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
-import { calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
+import { agents, calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
+import { maker, rights, SPEC } from "./maker-helpers.ts";
 
 let db: TestDb;
 let api: ReturnType<typeof calls>;
@@ -60,19 +62,265 @@ const SIGNED: Record<string, Signed> = {
   ws_file_history: { args: () => [bFile.id, null], cross: () => [bFile.id, null] },
   ws_file_undo: { args: () => [1], cross: () => [bFile.change] },
   ws_my_notices: { args: () => [] },
+  ws_files_seen: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_dismiss_notice: { args: () => [1], cross: () => [bNotice] },
+  // 0039: department dashboards and the Courier.
+  ws_parcel_send_file: { args: () => [bFile.id, "hr", ""], cross: () => [bFile.id, "hr", ""] },
+  ws_parcel_send_request: { args: () => ["sales", "hr", "t", ""], cross: () => ["secret_lab", "hr", "t", ""] },
+  ws_parcel_targets: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_courier: { args: () => ["sales", "inbox", null], cross: () => ["secret_lab", "inbox", null] },
+  ws_parcel: { args: () => [bParcel.id], cross: () => [bParcel.id] },
+  ws_parcel_content: { args: () => [bParcel.id], cross: () => [bParcel.id] },
+  ws_parcel_accept: { args: () => [bParcel.id, null], cross: () => [bParcel.id, null] },
+  ws_parcel_return: { args: () => [bParcel.id, "no"], cross: () => [bParcel.id, "no"] },
+  ws_parcel_withdraw: { args: () => [bParcel.id], cross: () => [bParcel.id] },
+  ws_parcel_undo: { args: () => [1], cross: () => [bParcel.change] },
+  ws_parcel_counts: { args: () => [] },
+  ws_dashboard: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  // 0041: the Inbox, suggestions, questions, a department's agents and the Guide.
+  ws_inbox_add: { args: () => inboxArgs("sales"), cross: () => inboxArgs("secret_lab") },
+  ws_inbox: { args: () => [null], cross: () => ["secret_lab"] },
+  ws_inbox_item: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_inbox_content: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_inbox_place: { args: () => [bAgent.item, "hr", null], cross: () => [bAgent.item, "hr", null] },
+  ws_inbox_remove: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_inbox_restore: { args: () => [bAgent.item], cross: () => [bAgent.item] },
+  ws_suggestions: { args: () => [null], cross: () => ["secret_lab"] },
+  ws_suggestion_accept: { args: () => [bAgent.suggestion], cross: () => [bAgent.suggestion] },
+  ws_suggestion_decline: { args: () => [bAgent.suggestion], cross: () => [bAgent.suggestion] },
+  ws_suggestion_undo: { args: () => [bAgent.suggestion], cross: () => [bAgent.suggestion] },
+  ws_questions: { args: () => [] },
+  ws_question_answer: { args: () => [bAgent.question, "hr"], cross: () => [bAgent.question, "hr"] },
+  ws_question_later: { args: () => [bAgent.question], cross: () => [bAgent.question] },
+  ws_question_not_needed: { args: () => [bAgent.question], cross: () => [bAgent.question] },
+  ws_agent_panel: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_agent_permission_set: { args: () => ["sales", "file_sorter", "file_place", true], adminOnly: true, cross: () => ["secret_lab", "file_sorter", "file_place", true] },
+  ws_question_limit_set: { args: () => ["sales", 5], adminOnly: true, cross: () => ["secret_lab", 5] },
+  ws_agent_counts: { args: () => [] },
+  ws_guide_search: { args: () => [["beta"]] },
+  // 0052: the tour and practice tasks; their own rules are in workspace-tour.test.ts.
+  ws_tour: { args: () => [] },
+  ws_tour_set: { args: () => ["active", "home"] },
+  ws_checklist_dismiss: { args: () => [], adminOnly: true },
+  ws_practice_start: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_practice_remove: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  // 0053: any request, for the department's agent; its own rules are in workspace-roles.test.ts.
+  ws_ask_role: { args: () => ["sales", "what next?"], cross: () => ["secret_lab", "what next?"] },
+  // 0055: Ambrose.
+  ws_ask_advisor: { args: () => ["what next?"], adminOnly: true },
+  // 0061: goals; their own rules are in goals.test.ts.
+  ws_goal_create: { args: () => ["a made-up goal", null, false], adminOnly: true },
+  ws_goal_split: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_list: { args: () => [], adminOnly: true },
+  ws_goal: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_give: { args: () => [bGoal.id, "[]"], adminOnly: true, cross: () => [bGoal.id, "[]"] },
+  ws_goal_add: { args: () => [bGoal.id, "sales", "x y z"], adminOnly: true, cross: () => [bGoal.id, "sales", "x y z"] },
+  ws_goal_take_back: { args: () => [bGoal.part], adminOnly: true, cross: () => [bGoal.part] },
+  ws_goal_send_again: { args: () => [bGoal.part], adminOnly: true, cross: () => [bGoal.part] },
+  ws_goal_close: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_reopen: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_department: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_goal_done: { args: () => [bGoal.part, ""], cross: () => [bGoal.part, ""] },
+  ws_goal_stuck: { args: () => [bGoal.part, "why"], cross: () => [bGoal.part, "why"] },
+  ws_goal_undo: { args: () => [bGoal.part], cross: () => [bGoal.part] },
+  // 0042: feedback; its own rules are in workspace-feedback.test.ts.
+  ws_feedback_send: { args: () => [3, "files", "text"] },
+  ws_feedback_mine: { args: () => [] },
+  ws_feedback_company: { args: () => [], adminOnly: true },
+  ws_feedback_withdraw: { args: () => [bFeedback], cross: () => [bFeedback] },
+  ws_feedback_answer: { args: () => [bFeedback, "answer"], cross: () => [bFeedback, "answer"] },
+  // 0043: the Agent Maker; its own rules are in workspace-maker.test.ts.
+  ws_maker_propose: { args: () => makerArgs("sales"), cross: () => makerArgs("secret_lab") },
+  ws_maker_save: { args: () => [null, ...makerArgs("sales")], adminOnly: true, cross: () => [bMade.request, ...makerArgs("sales")] },
+  ws_maker_confirm: { args: () => [bMade.request, 1], adminOnly: true, cross: () => [bMade.request, 1] },
+  ws_maker_cancel: { args: () => [bMade.request], cross: () => [bMade.request] },
+  ws_maker_requests: { args: () => [] },
+  ws_maker_request: { args: () => [bMade.request], cross: () => [bMade.request] },
+  ws_maker_agents: { args: () => [] },
+  ws_maker_quote_decide: { args: () => [bMade.quote, true], adminOnly: true, cross: () => [bMade.quote, true] },
+  ws_maker_switch_on: { args: () => [bMade.agent, "sales"], adminOnly: true, cross: () => [bMade.agent, "sales"] },
+  ws_maker_act: { args: () => [bMade.agent, "pause"], adminOnly: true, cross: () => [bMade.agent, "remove"] },
+  // 0044: stop everything. They name no company or department: the session says whose.
+  ws_stop_status: { args: () => [] },
+  // 0047: whether a File Sorter checked in; names no company: the session says whose.
+  ws_sorter_running: { args: () => [] },
+  ws_stop: { args: () => ["why"], adminOnly: true },
+  ws_start: { args: () => [""], adminOnly: true },
+  // 0044: files left behind.
+  ws_left: { args: () => [], adminOnly: true },
+  ws_left_person: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
+  ws_left_show: { args: () => [aSales.id], adminOnly: true, cross: () => [bSales.id] },
+  ws_left_content: { args: () => [bAgent.item], adminOnly: true, cross: () => [bAgent.item] },
+  ws_left_handover: { args: () => [aSales.id, aHr.id], adminOnly: true, cross: () => [bSales.id, aHr.id] },
+  // 0045: the Help Agent; its own rules are in workspace-help.test.ts.
+  ws_help_send: { args: () => ["question", "made-up", "other", "other", null, [], "{}"] },
+  ws_help_reply: { args: () => [bHelp, "more"], cross: () => [bHelp, "more"] },
+  ws_help_forward: { args: () => [bHelp], cross: () => [bHelp] },
+  ws_help_state: { args: () => [bHelp, false], cross: () => [bHelp, false] },
+  ws_help_file_add: { args: () => [bHelp, bHelp, "png", 1, Buffer.alloc(12), Buffer.alloc(20)], cross: () => [bHelp, bHelp, "png", 1, Buffer.alloc(12), Buffer.alloc(20)] },
+  ws_help_list: { args: () => [] },
+  ws_help_thread: { args: () => [bHelp], cross: () => [bHelp] },
+  ws_help_status: { args: () => [] },
+  ws_help_site_error: { args: () => ["0a1b2c3d"] },
+  // 0046: passkeys, backup codes, sign-in rules; their own rules are in workspace-passkeys.test.ts.
+  ws_session_share: { args: () => [] },
+  ws_passkey_mine: { args: () => [] },
+  ws_passkey_may_add: { args: () => [] },
+  ws_passkey_challenge: { args: () => ["fresh", newHash(), "stop", ""] },
+  ws_passkey_take_register: { args: () => [newHash()] },
+  ws_passkey_add: { args: () => [newHash(), "c".repeat(20), Buffer.alloc(40), 0, [], "Phone"] },
+  ws_passkey_remove: { args: () => [bKey], cross: () => [bKey] },
+  ws_codes_make: { args: () => [Array.from({ length: 10 }, newHash)] },
+  ws_passkey_confirm_key: { args: () => [newHash(), "c".repeat(20)] },
+  ws_passkey_confirmed: { args: () => [newHash(), "c".repeat(20), 1, "stop", ""] },
+  ws_password_confirmed: { args: () => [X().pw, "stop", "", false] },
+  ws_passkey_leave: { args: () => [] },
+  ws_passkeys_off: { args: () => [] },
+  ws_passkey_counts: { args: () => [], adminOnly: true },
+  ws_signin_rules_get: { args: () => [], adminOnly: true },
+  ws_signin_rules_set: { args: () => ["passkey_only"], adminOnly: true },
+  // 0047: the Outcome department; its own rules are in workspace-outcome.test.ts.
+  ws_outcome: { args: () => [null, null, null, null, null, null], cross: () => ["secret_lab", null, null, null, null, null] },
+  ws_result: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_result_evidence: { args: () => [bResult.id, 0], cross: () => [bResult.id, 0] },
+  ws_result_accept: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_result_not_right: { args: () => [bResult.id, "no"], cross: () => [bResult.id, "no"] },
+  ws_result_change: { args: () => [bResult.id, "x", null, null], cross: () => [bResult.id, "x", null, null] },
+  ws_result_undo: { args: () => [1], cross: () => [bResult.change] },
+  ws_result_taken: { args: () => [bResult.id, "saved"], cross: () => [bResult.id, "saved"] },
+  ws_result_ask: { args: () => [bResult.id, "why"], cross: () => [bResult.id, "why"] },
+  ws_ask: { args: () => ["sales", "q"], cross: () => ["secret_lab", "q"] },
+  ws_ask_cancel: { args: () => [bResult.ask], cross: () => [bResult.ask] },
+  ws_schedule_set: { args: () => ["sales", "q", "week", 1], adminOnly: true, cross: () => ["secret_lab", "q", "week", 1] },
+  ws_schedule_end: { args: () => [bResult.schedule], adminOnly: true, cross: () => [bResult.schedule] },
+  ws_schedules: { args: () => [] },
+  // 0048: the company's AI key and what each agent works from; their own rules are in workspace-runner.test.ts.
+  ws_ai_key: { args: () => [], adminOnly: true },
+  ws_ai_key_open: { args: () => [], adminOnly: true },
+  ws_ai_key_set: { args: () => [1, Buffer.alloc(12), Buffer.alloc(60), "abcd"], adminOnly: true },
+  ws_ai_key_remove: { args: () => [], adminOnly: true },
+  ws_ai_key_test: { args: () => [], adminOnly: true },
+  ws_runner_setup: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_runner_setup_set: { args: () => ["sales", [], "info", ""], adminOnly: true, cross: () => ["secret_lab", [], "info", ""] },
+  ws_runner_setup_undo: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
+  ws_sales_leads: { args: () => [], adminOnly: true },
+  ws_sales_lead_dnc: { args: () => [noLead, "why"], adminOnly: true, cross: () => [noLead, "why"] },
+  ws_sales_lead_remove: { args: () => [noLead, "why"], adminOnly: true, cross: () => [noLead, "why"] },
+  // 0051: the AI money page; its own rules are in workspace-money.test.ts.
+  ws_money: { args: () => [null] },
+  ws_money_result: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_money_estimate: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_money_set: { args: () => ["limit", 1000000, null], adminOnly: true },
+  ws_money_undo: { args: () => ["limit"], adminOnly: true },
+  // 0056: connected tools; their pages are tried in workspace-tools-http.test.ts.
+  ws_links: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_link_open: { args: () => ["sales", "shopify"], adminOnly: true, cross: () => ["secret_lab", "google_drive"] },
+  ws_link_set: { args: () => ["sales", "shopify", "{}", 1, Buffer.alloc(12), Buffer.alloc(20)], adminOnly: true, cross: () => ["secret_lab", "google_drive", "{}", 1, Buffer.alloc(12), Buffer.alloc(20)] },
+  ws_link_remove: { args: () => [bTool.id], adminOnly: true, cross: () => [bTool.id] },
+  ws_link_read: { args: () => [bTool.id], cross: () => [bTool.id] },
+  // 0057: changes in a connected tool; the rules are in tool-changes.test.ts.
+  ws_link_allow: { args: () => [bTool.id, true], adminOnly: true, cross: () => [bTool.id, true] },
+  ws_result_changes: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_tool_change_list: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_change_decide: { args: () => [[bTool.change], true], adminOnly: true, cross: () => [[bTool.change], true] },
+  ws_change_undo: { args: () => [bTool.change], adminOnly: true, cross: () => [bTool.change] },
+  // 0058: what the work was worth; the rules are in worth.test.ts.
+  ws_worth_of: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_worth_set: { args: () => [bResult.id, 60, null, null, null], cross: () => [bResult.id, 60, null, null, null] },
+  ws_worth_remove: { args: () => [bResult.id], cross: () => [bResult.id] },
+  ws_worth_confirm: { args: () => [bWorth, true], adminOnly: true, cross: () => [bWorth, true] },
+  ws_worth: { args: () => [] },
+  ws_worth_share: { args: () => [false, false, null], adminOnly: true },
+  // 0063: What's new and the kind of business; their own rules are in workspace-news.test.ts.
+  ws_news: { args: () => [] },
+  ws_news_read: { args: () => [bNotice], cross: () => [bNotice] },
+  ws_news_read_all: { args: () => [] },
+  ws_news_prefs: { args: () => [] },
+  ws_news_prefs_set: { args: () => [true, true, true] },
+  ws_business: { args: () => [] },
+  ws_business_set: { args: () => ["clinic"], adminOnly: true },
+  ws_business_hide: { args: () => [], adminOnly: true },
+  // 0062: asking another department for a file; the rules are in messenger.test.ts.
+  ws_wanted_ask: { args: () => ["sales", "hr", "a file"], cross: () => ["secret_lab", "hr", "a file"] },
+  ws_wanted_mine: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_wanted_withdraw: { args: () => [bWanted], cross: () => [bWanted] },
+  ws_wanted_incoming: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_wanted_unplaced: { args: () => [], adminOnly: true },
+  ws_wanted_files: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_wanted_send: { args: () => [bWanted, bFile.id], cross: () => [bWanted, bFile.id] },
+  ws_wanted_answer: { args: () => [bWanted, "hr", "none", null], cross: () => [bWanted, "hr", "none", null] },
+  ws_wanted_undo: { args: () => [bWanted], cross: () => [bWanted] },
+  ws_wanted_allow: { args: () => [bFile.id, true], adminOnly: true, cross: () => [bFile.id, true] },
+  ws_wanted_allowed: { args: () => [bFile.id], adminOnly: true, cross: () => [bFile.id] },
 };
-const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept"];
-const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals"];
+/** A lead id that is not the asker's: "not found", like one that is not there. */
+const noLead = "00000000-0000-4000-8000-000000000000";
+const bResult = { id: "", change: 0, ask: "", schedule: "" };
+const bTool = { id: "", change: "" };
+const bGoal = { id: "", part: "" };
+let bWorth = "";
+let bWanted = "";
+let bHelp = "";
+const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
+const bMade = { request: "", quote: "", agent: "" };
+const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
+const bAgent = { item: "", suggestion: "", question: "" };
+const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept",
+  "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing", "ws_spend_cap_enforced"];
+const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals", "ws_owner_ai_keys", "ws_owner_ai_money",
+  "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
+  "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
+  "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",
+  "ws_owner_maker_waive", "ws_owner_maker_unwaive", "ws_owner_maker_build", "ws_owner_maker_check", "ws_owner_maker_approve", "ws_owner_maker_overview",
+  "ws_owner_help_box", "ws_owner_help_thread", "ws_owner_help_reply", "ws_owner_help_take_back", "ws_owner_help_state", "ws_owner_help_known", "ws_owner_help_unknown",
+  "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages",
+  "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
+  "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
+  "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth"];
+let bFeedback: number;
+let bKey: string;
 let bChange: number;
 let bNotice: number;
 const bFile = { id: "", change: 0 };
+const bParcel = { id: "", change: 0 };
 beforeAll(async () => {
   bFile.id = await files(api).add(b.token, "sales", "beta.txt");
   bFile.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_file_changes WHERE company = 'beta'`))[0].id);
   bNotice = Number((await rows(`SELECT wf._ws_notify($1, 'file_arrived', 'for sid') AS id`, [bSales.id]))[0].id);
+  bParcel.id = (await api.member("ws_parcel_send_file", b.token, bFile.id, "hr", "")) as string;
+  bParcel.change = Number((await rows(`SELECT max(id) AS id FROM wf.ws_parcel_changes WHERE company = 'beta'`))[0].id);
+  const x = agents(db.pool, api);
+  bAgent.item = await x.drop(b.token, "sales", "beta-inbox.txt");
+  bAgent.suggestion = (await x.suggest((await x.claim())!, "sales")).suggestion;
+  await x.drop(b.token, "sales", "beta-asked.txt");
+  bAgent.question = await x.ask((await x.claim())!, ["sales", "hr"]);
+  bFeedback = Number(await api.member("ws_feedback_send", b.token, 2, "files", "made-up complaint"));
+  bHelp = ((await api.member("ws_help_send", bSales.token, "annoying", "made-up trouble", "other", "other", null, [], "{}")) as { thread: string }).thread;
+  const made = maker(db.pool, api);
+  await made.prices();
+  const paid = await made.paid(b);
+  bMade.request = paid.id;
+  bMade.quote = paid.quote.id;
+  bMade.agent = (await made.build(paid.id)).agent;
+  const out = makers(db.pool);
+  await out.draft("beta");
+  await out.dash.run();
+  bResult.id = (await rows(`SELECT id FROM wf.ws_results WHERE company = 'beta' AND department = 'sales' LIMIT 1`))[0].id;
+  bResult.change = Number(await api.member("ws_result_accept", bSales.token, bResult.id));
+  bResult.ask = (await api.member("ws_ask", bSales.token, "sales", "made-up request")) as string;
+  bResult.schedule = (await api.member("ws_schedule_set", b.token, "sales", "made-up regular request", "week", 1)) as string;
+  bTool.id = (await rows(`INSERT INTO wf.ws_links (company, department, tool, settings, key_version, nonce, sealed, set_by)
+     SELECT company, 'sales', 'shopify', '{}', version, $2, $3, $1 FROM wf.ws_file_keys WHERE company = 'beta' LIMIT 1 RETURNING id`, [b.id, Buffer.alloc(12), Buffer.alloc(20)]))[0].id;
+  bTool.change = (await rows(`INSERT INTO wf.ws_tool_changes (company, link_id, department, job_id, position, tool, action, target, from_value, to_value, why, admins_only)
+     SELECT company, $1, 'sales', id, 1, 'shopify', 'set_price', '{}', '100', '90', '', false FROM wf.ws_jobs WHERE company = 'beta' LIMIT 1 RETURNING id`, [bTool.id]))[0].id;
+  bWorth = (await rows(`INSERT INTO wf.ws_worth (company, result_id, who, minutes, money_paise, money_kind, how) VALUES ('beta', $1, $2, 60, 100, 'saved', 'made-up') RETURNING id`, [bResult.id, bSales.id]))[0].id;
+  bGoal.id = (await api.member("ws_goal_create", b.token, "made-up goal", null, false)) as string;
+  await api.member("ws_goal_give", b.token, bGoal.id, JSON.stringify([{ department: "sales", task: "made-up task" }]));
+  bGoal.part = (await rows(`SELECT id FROM wf.ws_goal_parts WHERE company = 'beta'`))[0].id;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
+  bWanted = (await api.member("ws_wanted_ask", bSales.token, "sales", "hr", "made-up need")) as string;
+  bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
 });
 
 describe("which role can call what", () => {
@@ -176,8 +424,8 @@ describe("the session token is the only proof of who is asking", () => {
 describe("departments", () => {
   const slugs = async (w: Who) => (await api.member("ws_me", w.token)).departments.map((d: { slug: string }) => d.slug);
 
-  it("each company is seeded with its thirteen departments", async () => {
-    expect(await slugs(a)).toEqual(["hr", "finance", "sales", "customer_support", "legal", "it", "procurement", "marketing", "invoices", "reports", "front_desk", "inventory", "operations"]);
+  it("each company is seeded with its thirteen departments and Outcome", async () => {
+    expect(await slugs(a)).toEqual(["hr", "finance", "sales", "customer_support", "legal", "it", "procurement", "marketing", "invoices", "reports", "front_desk", "inventory", "operations", "outcome"]);
   });
 
   it("a person sees only their own; another department is not found; an admin sees all of their company only", async () => {
@@ -322,6 +570,7 @@ describe("links", () => {
   it("a reset link lasts a day, changes the password, and ends the old sessions", async () => {
     const w = await api.person(a, "reset", ["sales"]);
     const h = newHash();
+    await api.confirmed(a.token, "reset_link", w.id);
     expect(await api.member("ws_new_link", a.token, w.id, h)).toBe("reset");
     expect((await rows(`SELECT round(extract(epoch FROM expires_at - created_at) / 3600) AS h FROM wf.ws_invites WHERE token_hash = $1`, [h]))[0].h).toBe("24");
     await api.member("ws_me", w.token); // nothing changes until it is used
@@ -337,6 +586,7 @@ describe("links", () => {
       const boss2 = await api.person(a, n, [], true);
       const w = await api.person(a, `${n}-victim`, ["sales"]);
       const h = newHash();
+      await api.confirmed(boss2.token, "reset_link", w.id);
       await api.member("ws_new_link", boss2.token, w.id, h);
       await api.member(stop, a.token, boss2.id, ...(stop === "ws_set_admin" ? [false] : []));
       await dead(h);
@@ -632,7 +882,7 @@ describe("the operator", () => {
   it("gets counts and its own invites, never the company's people, departments or history", async () => {
     const list = await api.owner("ws_owner_companies");
     const acme = list.find((c: { id: string }) => c.id === "acme");
-    expect(acme).toMatchObject({ name: "Company acme", departments: 13, admins: 1, disabled: false });
+    expect(acme).toMatchObject({ name: "Company acme", departments: 14, admins: 1, disabled: false });
     expect(acme.active).toBeGreaterThan(2);
     expect(acme.invitedAdmins).toEqual([{ email: "boss@acme.test", name: "Boss", status: "active" }]);
     const text = JSON.stringify(list);

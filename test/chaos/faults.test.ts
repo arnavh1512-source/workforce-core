@@ -3,11 +3,10 @@ import type { Orchestrator } from "../../src/orchestrator/orchestrator.ts";
 import type { Queue } from "../../src/queue/queue.ts";
 import { EffectService } from "../../src/testing/effect-service.ts";
 import { FakeAnthropicServer } from "../../src/testing/fake-anthropic-server.ts";
-import { TcpFaultProxy } from "../../src/testing/tcp-proxy.ts";
 import { createPool } from "../../src/db/pool.ts";
 import { Queue as QueueClient } from "../../src/queue/queue.ts";
 import type { TestDb } from "../db/helpers.ts";
-import { chaosDb, newObjective, orchestratorFor, planOf, project, sleep, waitUntil, WorkerProc, type PgSettings } from "./harness.ts";
+import { chaosDb, ClaimTrapProxy, newObjective, orchestratorFor, planOf, project, sleep, waitUntil, WorkerProc, type PgSettings } from "./harness.ts";
 
 let db: TestDb;
 let workerPg: PgSettings;
@@ -16,7 +15,7 @@ let q: Queue;
 let orch: Orchestrator;
 const effects = new EffectService();
 const model = new FakeAnthropicServer();
-let proxy: TcpFaultProxy;
+let proxy: ClaimTrapProxy;
 const procs: WorkerProc[] = [];
 const start = (cfg: ConstructorParameters<typeof WorkerProc>[0], via: "direct" | "proxy" = "direct") => {
   const p = new WorkerProc({ effectUrl: effects.url, modelUrl: model.url, ...cfg }, via === "proxy" ? { ...workerPg, port: proxy.port } : workerPg);
@@ -29,7 +28,7 @@ beforeAll(async () => {
   ({ queue: q, orch } = await orchestratorFor(db));
   await effects.start();
   await model.start();
-  proxy = new TcpFaultProxy({ host: workerPg.host, port: workerPg.port }); // the same server the workers reach directly
+  proxy = new ClaimTrapProxy({ host: workerPg.host, port: workerPg.port }); // the same server the workers reach directly
   await proxy.start();
 });
 afterEach(async (ctx) => {
@@ -39,6 +38,7 @@ afterEach(async (ctx) => {
     for (const p of procs) console.log(`--- ${p.pid} last events:\n${p.events.slice(-25).map((e) => JSON.stringify(e)).join("\n")}\n--- stderr: ${p.stderr.slice(-1500)}`);
   }
   proxy.resume();
+  proxy.blackholeAtClaim(0);
   proxy.blackhole(false);
   proxy.latencyMs = 0;
   await Promise.all(procs.splice(0).map((p) => p.stop()));
@@ -111,9 +111,12 @@ describe("database faults through the TCP proxy", () => {
     for (let i = 0; i < 4; i++) spec[`p${i}`] = [];
     spec.synth = Object.keys(spec);
     await q.persistPlan(o, planOf("worker", spec));
+    // From the worker's second claim on, every open connection silently loses its
+    // traffic: one task is in hand, and the claim loop's query is certainly hung.
+    proxy.blackholeAtClaim(2);
     const w = start({ workerId: "half-open", project: proj, concurrency: 2, behavior: "echo", delayMs: 300, leaseSeconds: 1, heartbeatMs: 300, ...(queryTimeoutMs !== undefined ? { queryTimeoutMs } : {}) }, "proxy");
     await w.waitFor((e) => e.type === "claimed", 15_000, "claim");
-    proxy.blackhole(true); // every open connection silently loses its traffic
+    await waitUntil(() => proxy.swallowedClaim, 15_000, "a claim query lost in the black hole");
     await sleep(1500);
     proxy.blackhole(false); // the network is back, but the connections that lost bytes are broken
     return { o, w };
@@ -133,9 +136,11 @@ describe("database faults through the TCP proxy", () => {
   it("half-open connections: with client-side deadlines the dead connections time out, are discarded, and the work completes", async () => {
     const { o, w } = await halfOpen(undefined);
     const s = await orch.runUntilSettled(o, { timeoutMs: 60_000 });
+    expect(s.status).toBe("COMPLETED");
+    // The lost claim must have ended in its deadline; the line may still be on its way from the worker.
+    await w.waitFor((e) => e.message === "claim failed: Query read timeout", 10_000, "the lost claim to time out");
     const timeouts = w.events.filter((e) => String(e.message ?? "").includes("Query read timeout")).length;
     console.log(`half-open with deadlines: objective ${s.status}; timeout errors ${timeouts}; pool errors ${w.count("pool_error")}`);
-    expect(s.status).toBe("COMPLETED");
     expect(timeouts).toBeGreaterThan(0);
     healthy(w);
   });

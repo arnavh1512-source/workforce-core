@@ -215,13 +215,25 @@ describe("adding, listing, opening and downloading", () => {
     expect((await sam.browser.upload("sales", "big.txt", Buffer.alloc(20 * 1024 * 1024 + 1, 0x61))).status).toBe(413);
     // Over the body limit too, told from the declared length alone.
     const status = await new Promise<number>((done, failed) => {
-      const req = request(`${base}/d/sales/files`, { method: "POST", headers: { cookie: `wfw_session=${sam.browser.jar.get("wfw_session")}`, "content-type": "multipart/form-data; boundary=x", "content-length": String(30 * 1024 * 1024) } }, (res) => done(res.statusCode!));
+      const req = request(`${base}/d/sales/files`, { method: "POST", headers: { cookie: `wfw_session=${sam.browser.jar.get("wfw_session")}`, "content-type": "multipart/form-data; boundary=x", "content-length": String(2 * 1024 * 1024 * 1024) } }, (res) => done(res.statusCode!));
       req.on("error", failed);
       req.write("--x\r\n");
     });
     expect(status).toBe(413);
     expect(await count("ws_blobs")).toBe(before);
     expect((await sam.browser.upload("sales", "just.txt", Buffer.alloc(20 * 1024 * 1024, 0x61))).status).toBe(303);
+  });
+
+  it("a department's page takes the same drop as Home, several files at once", async () => {
+    const page = (await sam.browser.get("/d/sales")).text;
+    expect(page).toContain('<form class="drop" method="post" action="/d/sales/files"');
+    expect(page).toContain('<input type="file" name="file" multiple required>');
+    const form = new FormData();
+    form.set("_csrf", await sam.browser.csrf());
+    for (const n of ["two-a.txt", "two-b.txt"]) form.append("file", new Blob([new Uint8Array(Buffer.from("x"))]), n);
+    const res = await fetch(`${base}/d/sales/files`, { method: "POST", body: form, headers: { cookie: `wfw_session=${sam.browser.jar.get("wfw_session")}` } });
+    expect(await res.text()).toContain("2 added, 0 refused.");
+    for (const n of ["two-a.txt", "two-b.txt"]) expect(await fileId(n)).toBeTruthy();
   });
 
   it("the search stays in the department", async () => {
@@ -308,7 +320,7 @@ describe("changing files", () => {
 
     const history = (await s.get(`/files/${id}/history`)).text;
     for (const word of ["Added", "Renamed", "Moved", "Removed to the bin", "Undid a change", "Legal/Compliance", "Sales", "sam"]) expect(history).toContain(word);
-    const oldRename = [...history.matchAll(/<td>(\d+)<\/td><td>[^<]*<\/td><td>sam<\/td><td>Renamed/g)][0]![1]!;
+    const oldRename = [...history.matchAll(/<td[^>]*>(\d+)<\/td><td[^>]*>(?:<time[^>]*>[^<]*<\/time>|[^<]*)<\/td><td[^>]*>sam<\/td><td[^>]*>Renamed/g)][0]![1]!;
     // It was moved since, but the name is as the rename left it: that can still be undone.
     expect((await s.act(`/files/changes/${oldRename}/undo`, { from: "https://evil.example/" })).location).toBe("/");
     expect((await s.get("/d/legal")).text).toContain("deal.txt");
@@ -376,5 +388,41 @@ describe("damage and what is written down", () => {
     const log = JSON.stringify((await db.pool.query(`SELECT * FROM wf.audit_log`)).rows);
     expect(printed.join("\n")).toContain("workspace error");
     for (const text of [log, printed.join("\n")]) expect(text).not.toMatch(/SECRETNAME|CONTENT-|secret-marker|notes\.txt|about pay/);
+  });
+});
+
+describe("slow requests", () => {
+  it("one that trickles in is cut off, signed in or not; only a signed-in person's upload may take longer", async () => {
+    const quick = new WorkspaceServer({ pool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile: keyFile, arrivalMs: 400 });
+    const port = await quick.listen(0);
+    const cookie = `wfw_session=${sam.browser.jar.get("wfw_session")}`;
+    /** Send the head and one byte, then nothing. How long until the server ends it (or 1.5 s)? */
+    const held = (path: string, headers: Record<string, string>) =>
+      new Promise<number>((done) => {
+        const t0 = Date.now();
+        const req = request({ host: "127.0.0.1", port, path, method: "POST", headers: { "content-length": "5000", ...headers } });
+        const end = () => { clearTimeout(limit); done(Date.now() - t0); };
+        const limit = setTimeout(() => { req.off("close", end); req.destroy(); done(1500); }, 1500);
+        req.on("error", () => {});
+        req.on("close", end);
+        req.write("-");
+      });
+    try {
+      const form = { "content-type": "application/x-www-form-urlencoded" };
+      const [login, account, upload, strangerUpload, wrongHost] = await Promise.all([
+        held("/login", form),
+        held("/account/password", { ...form, cookie }),
+        held("/d/sales/files", { "content-type": "multipart/form-data; boundary=x", cookie }),
+        held("/d/sales/files", { "content-type": "multipart/form-data; boundary=x", cookie: "wfw_session=made-up" }),
+        held("/login", { ...form, host: "elsewhere.example" }),
+      ]);
+      expect(login).toBeLessThan(1200);
+      expect(account).toBeLessThan(1200);
+      expect(strangerUpload).toBeLessThan(1200);
+      expect(wrongHost).toBeLessThan(1200);
+      expect(upload).toBe(1500);
+    } finally {
+      await quick.close();
+    }
   });
 });

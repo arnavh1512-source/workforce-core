@@ -1,60 +1,29 @@
-# Workforce operations guide
+# Running and changing Workforce
 
-Reusable infrastructure for coordinating AI agents: a durable task queue in PostgreSQL, an orchestrator, parallel workers, a generic agent runtime, a tool gateway, and verification. It is built on Node.js, PostgreSQL and the Anthropic SDK, with no orchestration framework.
+For whoever runs the programs or changes the code. What the product is: [README.md](README.md).
 
-## Status
+## How a request travels
+1. The company site (`apps/workspace.ts`, `src/workspace/`) takes the request. The database decides what this person may ask and see.
+2. The runner (`apps/workspace-agents.ts`, `src/workspace/runner.ts`) takes the job, opens that company's own AI key and the files the person may see.
+3. The department's agent does the work (`domains/diagnosis/src/advisor/`): `roles.ts` says who it is, `size.ts` picks the model, `run.ts` runs it, `tables.ts` and `tools.ts` read files and do the arithmetic, `answer.ts` checks every figure.
+4. The carrier (`apps/workspace-carrier.ts`) takes the finished answer to Outcome.
 
-| Milestone | State |
-|---|---|
-| M0 / M0.1: providers, agent definitions, tool gateway, schema, state machine | Done; review findings fixed |
-| **M1: real-provider runs** | **Open.** Blocked until an API key is supplied. See the [M1 checklist](docs/milestones/m1-checklist.md) and the [offline rehearsal](docs/quality/provider-rehearsal.md) |
-| M2: durable queue, orchestrator, basic acceptance checks | Done |
-| M3: parallel workers, recovery, invariants, chaos tests | Infrastructure done; **benchmarks open** (need a real model) |
-| M4: shared artifacts, messaging, full verification | Done with fake agents, approved 2026-12-17. Verifier quality needs M1 ([report](docs/milestones/m4-report.md)) |
-| Shopify BI tool set (batches 0-7) | Built with fakes only ([report](docs/milestones/bi-tools-report.md), [catalogue](docs/bi-tools-catalogue.md)) |
-| Operator console | Built with fakes, fixtures and uploaded exports; review findings C1–C15 fixed, awaiting approval ([review](docs/reviews/console-review.md), [report](docs/milestones/console-report.md), ADR-0025) |
-| Improvement pass (batches 1–8) | Built with fakes and fixtures only; every new gate in observe mode ([report](docs/milestones/improvement-pass-report.md), ADR-0026, ADR-0027, [gates](docs/gates-catalogue.md), [never-break rules](docs/security/never-break.md)) |
-| Business diagnosis domain (batches 0–9): a small business hands in its own files and gets evidence-backed advice | Built with fakes and synthetic files only; advice, never an action; all new gates in observe ([report](docs/milestones/diagnosis-report.md), ADR-0036) |
-| Sales domain (batches 0–9): draft-only outreach for the owner's freelance business | Built with fakes only; nothing is sent; send gate off by default; all new gates in observe ([report](docs/milestones/sales-report.md), ADR-0033 to ADR-0035) |
-| Add-on (batches A–H): ownership, shared limits, rule hygiene, lean concurrency, honeytokens, evals, inbound responder | Built with fakes and fixtures only; no new engine gate ([report](docs/milestones/addon-report.md), ADR-0028 to ADR-0032, [compliance assumptions](docs/compliance-assumptions.md)) |
-
-**Everything so far is tested with scripted fake agents and a fake Messages API. No real model has been called.** Nothing here measures model quality, speed or cost (ADR-0019). The Anthropic adapter has only been tested against synthesized fixtures and the fake API.
-
-## What is here
-
+## What is where
 | Area | Where |
 |---|---|
-| Vendor-neutral provider interface (text, tool calls, opaque thinking blocks) | `src/providers/types.ts` |
-| Anthropic adapter (SDK retries off; errors classified; thinking blocks carried back unchanged) | `src/providers/anthropic.ts` |
-| Mock, replay and recording providers (provenance-labelled cassettes) | `src/providers/mock.ts`, `replay.ts`, `cassette.ts` |
-| Price table (verified Haiku 5.5 rates; unknown models refused) | `src/providers/pricing.ts` |
-| Agent definitions as data; one generic loader | `definitions/agents/`, `src/agents/loader.ts` |
-| Generic runtime: budgets shown to the agent, worst-case spend guard, retries, bounded re-ask, checkpoints | `src/agents/runtime.ts` |
-| Tool registry and gateway: permissions, quarantine, taint, approvals, idempotency ledger; shared-artifact and message tools | `src/tools/` |
-| Durable queue: fenced SECURITY DEFINER functions, leases, reaper, caps | `migrations/0004`–`0008`, `src/queue/queue.ts` |
-| Shared artifacts, typed messages, version-bound verdicts, gates, correction-loop escalation | `migrations/0009`, `src/queue/queue.ts`, `src/orchestrator/` |
-| Task state machine enforced by a trigger | `migrations/0001_core_schema.up.sql` |
-| Database roles and login provisioning | `migrations/0002_roles.up.sql`, `src/db/logins.ts` |
-| Orchestrator (plans, validates and persists; reviews; never does the work) | `src/orchestrator/` |
-| Worker engine (concurrency cap, heartbeats, crash-safe) | `src/workers/engine.ts` |
-| Verification: acceptance checks (incl. on artifacts), verifier boundary, seeded-recall harness | `src/verification/` |
-| Test infrastructure: fake agents, fake Messages API, effect service, database fault proxy, worker process, synthetic seeded corpus | `src/testing/` |
-| CLIs: migrations, blocked-task list | `src/cli/` |
-| Core for actions and clients: approval-gated tools bound to the exact action and single use, project-scoped documents, tool costs, once-per-period schedules, registered checks, per-project permissions | `migrations/0010`–`0013`, `src/tools/gateway.ts`, `src/workers/engine.ts` |
-| Operator console (localhost, one operator): approvals, runs, verifier, costs, alerts, test runs, CSV import, clients | `domains/shopify-bi/src/console/`, `migrations/0014` |
-| Quality: finding tags, quorum, independence, harness audit, routing, spend caps, review timeout and fail-closed judging, locked verifier rules | `src/quality/`, `src/orchestrator/orchestrator.ts`, `migrations/0016`–`0018`, `0021` |
-| Bounded self-improvement: failure capture, golden, must-pass and held-out sets, versioned wording and client notes, auto-apply rules, rollback (console `/improvements`) | `src/improve/`, `domains/shopify-bi/src/improve/`, `migrations/0020` |
-| Sandbox startup check | `src/core/sandbox.ts` (ADR-0027) |
-| One owner per lead and task (leases with fences), single-owner lane for irreversible steps, per-client concurrency cap | `migrations/0022`, `0024`, `src/tools/lane.ts` (ADR-0028) |
-| Shared-limit allocator (model API, fetches, per host) | `src/core/allocator.ts` (ADR-0029) |
-| Rule hygiene: evidence minimum, caps, sunset, withdrawn notices, raw-evidence board | `migrations/0023`, `src/improve/` (ADR-0030) |
-| Honeytokens: per-client tokens, every prompt and tool result scanned, trips cancel and alert | `src/core/honeytokens.ts`, `migrations/0025` (ADR-0031) |
-| Evals over 3+ runs, verifier eval, golden sets, effort comparison, case retirement | `src/quality/evals.ts`, `golden.ts`, `evals/golden/`, `migrations/0026` |
-| **Shopify BI domain** (separate from the core): read, compute, report, action tools; fakes with hostile text and fixture mode; client registry; scheduler; report checks; agents | `domains/shopify-bi/` ([catalogue](docs/bi-tools-catalogue.md)) |
-| **Business diagnosis domain** (separate from the core): nine file readers with masking, ten deterministic computations (two look for duplicate invoices and payments), a six-step team with verdicts, five checks, console upload with preview, findings with evidence, reports | `domains/diagnosis/` (ADR-0036) |
-| **Sales domain** (separate from the core): lead search and import, polite page reading, deterministic site audit and score, draft-only outreach with four checks, send gate off by default, console board, lead detail and digest | `domains/sales/` (ADR-0034) |
-| Shared ingest (CSV, Indian amounts, dates and phones, column mapping, row reports) and per-domain console pages | `src/ingest/` (ADR-0035), `src/console/` (ADR-0033), `apps/` |
-| **Inbound responder domain** (clinics, cafes; separate from the core): answers from the business's knowledge base, books or hands off; urgent symptoms to a person; fake web chat and WhatsApp | `domains/inbound/` (ADR-0032) |
+| The company site: sign-in, files, Courier, Outcome, AI money, tour | `src/workspace/`, `apps/workspace*.ts` |
+| The department agents | `domains/diagnosis/src/advisor/`, `domains/diagnosis/agents/` |
+| Their know-how, in short notes | `playbooks/` ([how](docs/playbooks.md)) |
+| Reading files: Excel, CSV, PDF, Word, masking of numbers | `src/ingest/`, `domains/diagnosis/src/ingest/` |
+| The exam with owners' questions | `evals/company/`, `apps/agent-exam.ts` |
+| Your console, and the shop reports built into it | `domains/shopify-bi/`, `src/console/`, `apps/console.ts` |
+| Calling the AI: one adapter, prices, retries | `src/providers/` |
+| Running an agent: limits, tools, checks | `src/agents/`, `src/tools/`, `src/quality/` |
+| The queue, several agents on one job, review | `src/queue/`, `src/orchestrator/`, `src/workers/`, `src/verification/` |
+| Backups and restore | `src/backup/` |
+| The database: tables, roles, rules | `migrations/` |
+| The towns and the screen helper | `apps/town/`, `apps/owner-town/`, `apps/crawler/` |
+| Tests, stand-ins for the AI, broken networks | `test/`, `src/testing/` |
 
 ## Requirements
 - Node.js ≥ 22.12 and pnpm 10.28 (exact versions are pinned in `package.json`).
@@ -70,8 +39,8 @@ Check `pnpm migrate status` against the intended database before `pnpm migrate u
 
 To roll back, stop the updated workers first, then run `pnpm migrate down 1` once per migration.
 
-## Operator console
-The console is for one trusted operator on this machine. It binds to a loopback address (127.77.0.1 on Linux, 127.0.0.1 elsewhere) and uses fakes, recorded fixtures and uploaded exports only.
+## The owner's console
+The console is for you, the owner: companies, costs, alerts, messages, feedback, payments, backups and the stop button. It also holds the older shop reports, which it is built together with. It binds to a loopback address (127.77.0.1 on Linux, 127.0.0.1 elsewhere) .
 
 Create the database login the console runs as. Run this with an admin connection (`PG*` variables). The login is a member of `wf_human`, `wf_orchestrator` and `wf_worker` only. Its generated password is written only to a pgpass file with mode 0600 outside the repository, and is never printed:
 ```bash
@@ -97,68 +66,25 @@ Settings:
 
 Then open http://127.77.0.1:4800 (or http://127.0.0.1:4800 outside Linux) and log in. Unfinished test runs are resumed at startup.
 
+## Backups
+`pnpm backup`, `backup:keys`, `backup:keys-back`, `backup:drill`, `backup:restore`, `backup:timer`, `backup:login`. Set `WF_BACKUP_DIR` (and `WF_BACKUP_COPY_DIR` for a second disk; `WF_PG_BIN` if PostgreSQL's programs are elsewhere). What to do once, and when something breaks: [docs/when-it-breaks.md](docs/when-it-breaks.md).
+
 ## Commands
-```bash
-pnpm install --frozen-lockfile
-```
-```bash
-pnpm typecheck
-```
-```bash
-pnpm test
-```
-```bash
-pnpm test:unit
-```
-```bash
-pnpm test:db
-```
-```bash
-pnpm test:chaos
-```
-```bash
-PGDATABASE=mydb pnpm migrate up
-```
-```bash
-PGDATABASE=mydb pnpm blocked --project my-project
-```
-```bash
-pnpm harness:audit
-```
-```bash
-pnpm harness:audit -- --db --write
-```
-```bash
-pnpm evals:run
-```
-```bash
-pnpm bi:evals
-```
-```bash
-pnpm inbound:evals
-```
-```bash
-pnpm diagnosis:evals
-```
-```bash
-pnpm allocator:sim
-```
-```bash
-pnpm console
-```
-```bash
-pnpm console:bi-only
-```
-```bash
-PGDATABASE=mydb pnpm honeytokens:rotate -- --client my-client
-```
+| Command | What it does |
+|---|---|
+| `pnpm workspace:demo` | The whole site with a made-up company, in a throwaway database |
+| `pnpm workspace:up` | The site, the agents, the carrier and the File Sorter together |
+| `pnpm console` | Your console |
+| `pnpm agent:exam` | The agents' exam; `--dry-run` lists the questions, `--model fit` lets the work pick the model. Real AI only with `WF_AGENTS_REAL_AI=1` and a key, under the session's money limit |
+| `pnpm stop:drill` | Practises the stop button |
+| `pnpm backup`, `pnpm backup:drill` | Makes a backup; practises a restore |
+| `pnpm playbooks` | Lists the know-how notes and their review dates |
+| `pnpm typecheck`, `pnpm test:unit` | The quick checks (they also run on GitHub for every pull request) |
+| `pnpm test:db`, `pnpm test:chaos` | Against a real database, and with processes and connections that break |
 
-- `pnpm test` runs all three projects: unit (no database), db, and chaos (real worker processes, signals, fault injection; about 2 minutes).
-- The db and chaos projects build a migrated template database, give each test file its own database, and drop everything at the end.
-- A run is clean only with **no failed tests and no "Unhandled Errors"** in Vitest's output.
-- `pnpm harness:audit` runs the fixture A/B of each review step (quorum, real check, shadow verifier) and prints which steps changed outcomes and at what cost. `-- --db` adds per-gate numbers from the database you point it at; `-- --write` writes `docs/quality/harness-log.md`. Fake mode measures wiring, not a model; nothing is removed automatically.
+The rest are in `package.json`. The database tests make their own databases and drop them at the end. A run is clean only with no failed test and no "Unhandled Errors".
 
-### Improvements page
+## Improvements page
 The console's `/improvements` page lists:
 - every automatic change, with why it was made, its evaluation (training and held-out, three runs each), its live effect, and an **Undo** button;
 - proposals waiting for a person (apply or reject);
@@ -166,26 +92,15 @@ The console's `/improvements` page lists:
 - weekly trends and the weekly digest.
 The loop may only change versioned prompt wording, report-template wording and client notes. It makes at most one automatic change in 24 hours, for one client. It never touches checks, thresholds, test sets, permissions, caps or tools (ADR-0026).
 
-### Rules for coding agents in this repository
+## Rules for coding agents in this repository
 `.claude/settings.json` denies:
 - reading `.env` files;
 - hard resets, force pushes and merges;
 - edits to fixtures, checks, the verifier, and the settings and hook files.
 Its Stop hook (`scripts/stop-check.sh`) will not let an agent stop while the typecheck or unit tests fail; after 3 failed tries it tells the person what blocks. `.github/CODEOWNERS` marks the files that need the owner's review.
 
-## Documentation
-- `docs/adr/`: one decision record per decision (`README.md` indexes them).
-- `docs/milestones/`: the M0, M2 and M3 reports with actual test output, and the M1 checklist.
-- `docs/reviews/m0-review.md`: the M0 review and its resolution.
-- `docs/security/never-break.md`: every rule that must never break, how it is enforced, and its test.
-- `docs/gates-catalogue.md`: every gate, its mode, and the step a person takes to promote it.
-- `docs/quality/provider-rehearsal.md`: the offline checks to finish before the first real model call.
-- `docs/quality/harness-log.md`: the harness audit (fake mode until M1).
-- `docs/quality/eval-log.md`, `bi-eval-log.md`, `inbound-eval-log.md`, `allocator-log.md`: eval and allocator logs (fakes).
-- `docs/compliance-assumptions.md`: consent, opt-out and data-kept assumptions (assumed and flagged, not legal advice).
-
 ## Security notes
-- Agent processes are **not sandboxed**: agents, tools and credentials share a Node process. That is acceptable only with fake and fixture data. Real client data needs an attested sandbox (`WF_SANDBOX`), and gate `sandbox_required` refuses to start without one once a person promotes it (ADR-0027). This is an M1 blocker.
-- Review fails closed: an error, a timeout or an unknown verdict never passes a task (ADR-0026).
-- Permissions, identity, fencing, caps and approvals are enforced outside the model, in the gateway and the database. No approval is granted automatically.
-- No secrets are stored in this repository. `.env` and `.env.*` are ignored. Test passwords are generated per run and never logged.
+- **Agents are not sandboxed yet:** agents, tools and keys share one Node process. That is fine for made-up data only. Real files need an isolated server (`WF_SANDBOX`, gate `sandbox_required`, ADR-0027).
+- Rights, identity, limits and approvals are enforced by the database and the tool gateway, never by a prompt. Nothing is approved automatically.
+- No secret is in this repository. `.env` files are ignored, and test passwords are made for each run.
+- Every rule with its test: [docs/security/never-break.md](docs/security/never-break.md).

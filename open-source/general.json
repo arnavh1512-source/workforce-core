@@ -1,0 +1,70 @@
+[
+  {
+    "id": "nextcloud",
+    "name": "Nextcloud",
+    "need": "Share company files and folders without a paid online drive",
+    "what": "Your own online drive for files, with sharing, calendars and contacts, on computers and phones.",
+    "repo": "https://github.com/nextcloud/server",
+    "site": "https://nextcloud.com",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "You must look after the storage, backups and updates yourself. Paid support is sold separately.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://nextcloud.com/faq/",
+      "https://nextcloud.com/pricing/",
+      "https://nextcloud.com/blog/open-sourcing-talk-back-end-rc-of-talk-9-brings-lots-of-improvements/"
+    ]
+  },
+  {
+    "id": "n8n",
+    "name": "n8n",
+    "need": "Make one tool pass information to another by itself",
+    "what": "You join steps on a screen so that something happening in one tool makes something happen in another.",
+    "repo": "https://github.com/n8n-io/n8n",
+    "site": "https://n8n.io",
+    "licence": "Sustainable-Use",
+    "setup": "it_person",
+    "careful": "Free for your own company's work but not to sell to others as a service, and some functions are paid. Check each automation, as a mistake repeats by itself.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.n8n.io/n8n-community-license",
+      "https://docs.n8n.io/choose-n8n/faircode-license/",
+      "https://docs.n8n.io/changelog/release-notes-1.x"
+    ]
+  },
+  {
+    "id": "stirling-pdf",
+    "name": "Stirling PDF",
+    "need": "Join, split, shrink and fix PDF files without uploading them",
+    "what": "A set of tools for working on PDF files that runs on your own computer or server.",
+    "repo": "https://github.com/Stirling-Tools/Stirling-PDF",
+    "site": "https://www.stirling.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "The core is free and open, but some parts have their own licence and larger teams must pay. Check the current limit on free users.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.stirling.com/open-core",
+      "https://www.stirling.com/changelog",
+      "https://www.stirling.com/compare/pdf24"
+    ]
+  },
+  {
+    "id": "bookstack",
+    "name": "BookStack",
+    "need": "Keep shared notes and office rules in one searchable place",
+    "what": "A shared notebook for the whole company, arranged like books with chapters and pages, used in a web browser.",
+    "repo": "https://codeberg.org/bookstack/bookstack",
+    "site": "https://www.bookstackapp.com",
+    "licence": "MIT",
+    "setup": "it_person",
+    "careful": "It needs a server and somebody to update it, and pages go stale unless someone is in charge of them.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.bookstackapp.com/about/project-faq/",
+      "https://www.bookstackapp.com/blog/bookstack-release-v26-09/",
+      "https://www.bookstackapp.com/blog/bookstack-release-v26-12-1/"
+    ]
+  }
+]

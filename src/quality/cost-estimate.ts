@@ -1,6 +1,7 @@
 import type { PriceTable } from "../providers/pricing.ts";
 import type { Effort } from "../providers/types.ts";
 import type { AgentDefinition } from "../agents/loader.ts";
+import { PLAYBOOK_TOKEN_CAP } from "../agents/playbooks.ts";
 
 /**
  * What one agent run is likely to cost, and the room its caps must leave
@@ -10,6 +11,8 @@ import type { AgentDefinition } from "../agents/loader.ts";
 
 /** Thinking is billed as output, and is sent back on later turns. A guess per turn. */
 export const THINKING_TOKENS_PER_TURN: Record<Effort, number> = { low: 300, medium: 1000, high: 2000, xhigh: 4000, max: 8000 };
+/** ADR-0046: what one playbook adds to the prompt, rounded up (they measure about 375 to 470 tokens). */
+export const TOKENS_PER_PLAYBOOK = 500;
 /** For replies asked for again and work the guess misses. */
 export const ESTIMATE_MARGIN = 1.25;
 /** The runtime's own margin and overhead on a counted prompt, and its limit for a regrown reply (agents/runtime.ts). */
@@ -40,18 +43,11 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
   planner: p(1, 5000, 0, 2000),
   worker: p(3, 5000, 3000, 1500),
   verifier: p(1, 8000, 0, 800),
-  "diagnosis-analyst": p(5, 3500, 4000, 300),
-  "diagnosis-consolidator": p(3, 3500, 4000, 800),
-  "diagnosis-challenger": p(3, 2500, 3500, 500),
-  "diagnosis-verifier": p(4, 2500, 3000, 500),
-  "diagnosis-synthesiser": p(3, 3500, 7000, 1200),
-  "inbound-responder": p(3, 2000, 700, 200),
-  "sales-auditor": p(2, 800, 800, 100),
-  "sales-scorer": p(2, 800, 500, 50),
-  "sales-researcher": p(4, 1500, 2000, 250),
-  "sales-drafter": p(3, 2000, 1000, 500),
-  "sales-reviewer": p(2, 2000, 1500, 300),
-  "sales-followup-planner": p(2, 1500, 800, 300),
+  "company-sizer": p(1, 1500, 0, 60),
+  "company-reviewer": p(1, 9000, 0, 500),
+  "goal-splitter": p(1, 3000, 0, 700),
+  "company-briefing": p(7, 6000, 4000, 900),
+  "company-advisor": p(7, 6000, 4000, 900),
   "bi-report-agent": p(6, 5000, 3000, 900),
   "bi-review-pack-agent": p(7, 6000, 3000, 900),
   "bi-test-report-agent": p(6, 5000, 3000, 900),
@@ -73,11 +69,11 @@ export type AgentEstimate = {
   retryNeedOutputTokens: number;
 };
 
-export function estimateAgent(def: Pick<AgentDefinition, "id" | "model" | "effort">, profile: Profile, prices: PriceTable): AgentEstimate {
+export function estimateAgent(def: Pick<AgentDefinition, "id" | "model" | "effort" | "playbooks">, profile: Profile, prices: PriceTable): AgentEstimate {
   const model = def.model.tiers[def.model.defaultTier]!;
   const thinking = THINKING_TOKENS_PER_TURN[def.effort ?? "medium"];
   const out = profile.output + thinking;
-  const steps = Array.from({ length: profile.turns }, (_, i): Step => ({ grown: i ? profile.growth + thinking : profile.firstPrompt, out }));
+  const steps = Array.from({ length: profile.turns }, (_, i): Step => ({ grown: i ? profile.growth + thinking : profile.firstPrompt + Math.min(PLAYBOOK_TOKEN_CAP, (def.playbooks?.length ?? 0) * TOKENS_PER_PLAYBOOK), out }));
   const run = runCost(model, steps, prices);
   const per = def.model.maxOutputTokensPerCall;
   const regrown = Math.min(per * 2, MAX_GROWN_OUTPUT_TOKENS);

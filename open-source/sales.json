@@ -1,0 +1,70 @@
+[
+  {
+    "id": "espocrm",
+    "name": "EspoCRM",
+    "need": "Follow up leads and customers",
+    "what": "A customer record and sales pipeline tool, which runs on your own server.",
+    "repo": "https://github.com/espocrm/espocrm",
+    "site": "https://www.espocrm.com",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "It needs a server and somebody to update it. Some official add-ons, including extra sales and automation tools, are paid.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://www.espocrm.com/blog/espocrm-license/",
+      "https://www.espocrm.com/download/",
+      "https://www.espocrm.com/blog/espocrm-v10-0-released/"
+    ]
+  },
+  {
+    "id": "twenty",
+    "name": "Twenty",
+    "need": "Keep track of leads, customers and deals",
+    "what": "A customer record and sales pipeline tool, which can run on your own server.",
+    "repo": "https://github.com/twentyhq/twenty",
+    "site": "https://twenty.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "The main part is open, but some features are under a paid commercial licence. It needs a server and somebody to update it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.twenty.com/user-guide/legal/how-tos/legal-faq",
+      "https://twenty.com/releases",
+      "https://docs.twenty.com/developers/self-host/self-host"
+    ]
+  },
+  {
+    "id": "frappe-crm",
+    "name": "Frappe CRM",
+    "need": "Collect leads, including from WhatsApp",
+    "what": "A tool to keep leads and deals and follow them up, which can run on your own server.",
+    "repo": "https://github.com/frappe/crm",
+    "site": "https://frappe.io/crm",
+    "licence": "AGPL-3.0",
+    "setup": "it_person",
+    "careful": "WhatsApp needs an extra add-on and your own WhatsApp Business account. Running it yourself needs a server and somebody to update it.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://docs.frappe.io/legal/others/license-and-trademark",
+      "https://frappe.io/crm",
+      "https://frappe.io/blog/frappe-crm/frappe-crm-in-2026"
+    ]
+  },
+  {
+    "id": "invoice-ninja",
+    "name": "Invoice Ninja",
+    "need": "Send a price quote and turn it into a bill",
+    "what": "A tool for quotes, invoices and payment tracking, which can run on your own server.",
+    "repo": "https://github.com/invoiceninja/invoiceninja",
+    "site": "https://invoiceninja.com",
+    "licence": "Elastic-2.0",
+    "setup": "it_person",
+    "careful": "You may not sell it to others as a service. Removing its name from your invoices costs a yearly fee. GST invoices may need setting up.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://invoiceninja.github.io/docs/legal/license",
+      "https://invoiceninja.com/self-hosting-terms/",
+      "https://invoiceninja.com/pricing-update-january-1-2026/"
+    ]
+  }
+]

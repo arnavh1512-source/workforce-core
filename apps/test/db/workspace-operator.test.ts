@@ -81,6 +81,13 @@ describe("Companies pages in the operator console", () => {
     expect((await c.get("/companies/nope")).status).toBe(404);
   });
 
+  it("shows of a company's AI money only the limit and the percent used (ADR-0059)", async () => {
+    await db.pool.query(`INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cost_usd) VALUES ('acme', 'made-up-agent', 'claude-haiku-5-5', 1, 1, 12.3456)`);
+    const page = (await (await signIn()).get("/companies/acme")).text;
+    expect(page).toContain("monthly limit $100.00, 12% used this month");
+    for (const not of ["12.34", "made-up-agent", "claude-haiku"]) expect(page, not).not.toContain(not);
+  });
+
   it("make the first admin's link, cancel it, and never show the company's people", async () => {
     const c = await signIn();
     const first = await c.post("/companies/acme/invite-admin", { email: "typo@acme.test", name: "Typo" });

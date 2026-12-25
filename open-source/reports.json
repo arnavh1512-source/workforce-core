@@ -1,0 +1,35 @@
+[
+  {
+    "id": "metabase",
+    "name": "Metabase",
+    "need": "See charts and reports from my business data",
+    "what": "Connects to your database and lets you make charts and dashboards by clicking.",
+    "repo": "https://github.com/metabase/metabase",
+    "site": "https://www.metabase.com",
+    "licence": "mixed",
+    "setup": "it_person",
+    "careful": "Some features are paid and under a commercial licence. Your data must be in a database it can connect to.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://metabase.com/license",
+      "https://www.metabase.com/releases"
+    ]
+  },
+  {
+    "id": "superset",
+    "name": "Apache Superset",
+    "need": "Build detailed dashboards on large data",
+    "what": "A dashboard tool that draws charts from your databases and runs on your own server.",
+    "repo": "https://github.com/apache/superset",
+    "site": "https://superset.apache.org",
+    "licence": "Apache-2.0",
+    "setup": "developer",
+    "careful": "Harder to set up and use than it looks; you need somebody who knows databases.",
+    "checked": "2026-12-24",
+    "sources": [
+      "https://superset.apache.org/user-docs/6.1.0/",
+      "https://downloads.apache.org/superset/6.1.0/",
+      "https://preset.io/blog/apache-superset-6-1-release/"
+    ]
+  }
+]

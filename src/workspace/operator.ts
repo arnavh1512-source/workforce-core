@@ -1,8 +1,9 @@
 import type { Pool } from "pg";
-import { humanAct, humanRead } from "../console/db.ts";
+import { companySight, humanRead, humanCall } from "../console/db.ts";
 import { csrfField, html, table, type Safe } from "../console/html.ts";
 import type { DomainPages, PageContext } from "../console/pages.ts";
 import { newToken, tokenHash } from "./store.ts";
+import { UUID_PATTERN } from "../console/body.ts";
 
 /**
  * The operator console's pages for companies (ADR-0042, registered as ADR-0033
@@ -25,27 +26,43 @@ type Company = {
 };
 
 const companies = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.ws_owner_companies() AS v`)).rows[0].v as Company[]);
-const act = (pool: Pool, fn: string, args: unknown[]) => humanAct(pool, async (c) => void (await c.query(`SELECT wf.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")})`, args)));
+const act = (pool: Pool, fn: string, args: unknown[]) => humanCall<unknown>(pool, fn, args);
 const field = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 
+const MAKERS: Record<string, string> = { diagnosis: "Business check-up", sales: "Sales drafts", shop_reports: "Shop reports", front_desk: "Front desk", ask: "Asked work" };
+type Work = { maker: string; waiting: number; arrived: number; sentBack: number };
+
 async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200): Promise<void> {
-  const rows = (await companies(pool)).map((x) => [html`<a href="/companies/${x.id}">${x.id}</a>`, x.name, x.disabled ? "disabled" : "open", x.admins, x.active, x.invited, x.switchedOff]);
+  const { test } = await companySight(pool);
+  const rows = (await companies(pool)).map((x) => [html`<a href="/companies/${x.id}">${x.id}</a>${test.has(x.id) ? " (your test company)" : ""}`, x.name, x.disabled ? "disabled" : "open", x.admins, x.active, x.invited, x.switchedOff]);
   c.page("Companies", html`${notice ?? ""}
     <p>Companies on the workspace site. You see counts only: not their people, departments or changes.</p>
     ${table(["Company id", "Name", "State", "Admins", "Active people", "Invited", "Disabled people"], rows)}
     <h2>New company</h2><form method="post" action="/companies">${csrfField(c.csrf)}
-      <label>Company id (the same as the client id, if they are one) <input type="text" name="id" required maxlength="41"></label>
-      <label>Name <input type="text" name="name" required maxlength="100"></label><button>Create company</button></form>`, status);
+      <label>Company id (the same as the id under Company settings, if both are the same company) <input type="text" name="id" required maxlength="41"></label>
+      <label>Name <input type="text" name="name" required maxlength="100"></label>
+      <label><input type="checkbox" name="test" value="yes"> My own test company: I will see its work. This cannot be chosen later, and its people are told.</label><button>Create company</button></form>`, status);
 }
 
 async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe, status = 200): Promise<void> {
   const x = (await companies(pool)).find((y) => y.id === id);
   if (!x) return c.page("No such company", html`<p class="warn">No such company.</p>`, 404);
+  const own = (await companySight(pool)).test.has(x.id);
+  const work = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_work($1) AS v`, [id])).rows[0].v as Work[]);
+  // Set or not, working or not: never the key or any part of it.
+  const keys = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_keys() AS v`)).rows[0].v as Record<string, string>);
+  const aiKey = keys[id] === undefined ? "not set" : keys[id] === "working" ? "set, working" : keys[id] === "not_working" ? "set, not working" : "set, not tested";
+  // The limit, how much of it is used, and nothing else: never a job or an amount spent (ADR-0059).
+  const money = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_money() AS v`)).rows[0].v as Record<string, { capMicro: number; percent: number }>);
+  const limit = money[id] ? `, monthly limit $${(money[id].capMicro / 1_000_000).toFixed(2)}, ${money[id].percent}% used this month` : "";
   const admins = x.invitedAdmins.map((a) => [a.name, a.email, a.status, a.status === "invited"
     ? html`<form class="inline" method="post" action="/companies/${x.id}/cancel-invite">${csrfField(c.csrf)}<input type="hidden" name="email" value="${a.email}"><button>Cancel invite</button></form>`
     : "-"]);
   c.page(`Company: ${x.name}`, html`${notice ?? ""}
     <p>Company id <code>${x.id}</code> · ${x.disabled ? "DISABLED: nobody can sign in" : "open"} · ${x.departments} departments · ${x.admins} active admin(s), ${x.active} active, ${x.invited} invited, ${x.switchedOff} disabled.</p>
+    <p>Their AI key: ${aiKey}${limit}.</p>
+    ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p>You see of its work only whether it ran, failed or waits.</p>`}
+    <h2>Work carried to Outcome</h2>${table(["Made by", "Waiting", "Arrived", "Sent back as incomplete"], work.map((w) => [MAKERS[w.maker] ?? w.maker, w.waiting, w.arrived, w.sentBack]))}
     <h2>Admins you invited</h2>${table(["Name", "Email", "State", "Undo"], admins)}
     ${x.admins > 0 || x.disabled
       ? html`<p>${x.disabled ? "Enable the company before inviting." : "The company has an active admin, who invites everyone else."}</p>`
@@ -60,7 +77,7 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
         <label>Type the company id to confirm <input type="text" name="confirm" required></label><button>Disable company</button></form>`}`, status);
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const UUID = new RegExp(`^${UUID_PATTERN}$`);
 const RESET_WHY: Record<string, [number, string]> = {
   WF151: [404, "Choose an active admin of this company from the list."],
   WF153: [400, "Give a reason: 1 to 500 characters, on one line."],
@@ -124,8 +141,9 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
           if (!f) return;
           const id = field(f, "id").trim();
           await change(c, async () => {
-            await act(pool, "ws_owner_create_company", [c.operator, id, field(f, "name")]);
-            await c.audit("company_create", id, {});
+            const test = field(f, "test") === "yes";
+            await act(pool, test ? "ws_owner_create_test_company" : "ws_owner_create_company", [c.operator, id, field(f, "name")]);
+            await c.audit("company_create", id, test ? { test: true } : {});
             c.redirect(`/companies/${id}`);
           }, (n, s) => listPage(pool, c, n, s));
         },
