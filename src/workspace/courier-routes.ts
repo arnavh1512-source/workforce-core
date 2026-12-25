@@ -2,6 +2,7 @@ import { BadRequest, first } from "../console/body.ts";
 import { html } from "../console/html.ts";
 import * as view from "./courier-pages.ts";
 import * as fileView from "./file-pages.ts";
+import { wantedParts } from "./wanted-routes.ts";
 import { attachment, SLUG, UUID, uuidOr, type FileCtx, type FileSite } from "./file-routes.ts";
 import { checkImage } from "./file-kind.ts";
 
@@ -34,7 +35,9 @@ export function courierRoutes(site: FileSite): void {
   on("GET", `/d/(${SLUG})/courier`, async (c) => {
     const box = c.url.searchParams.get("box") === "sent" ? "sent" : "inbox";
     const list = await store.courier(c.session, c.params[0]!, box, uuidOr(c.url.searchParams.get("before")));
-    await site.show(c, `${list.department.name}: Courier`, view.courierPage(list, box));
+    // On the inbox's first page: what is asked of this department, and asking (ADR-0074).
+    const wanted = box === "inbox" && !c.url.searchParams.has("before") ? await wantedParts(site, c, c.params[0]!) : null;
+    await site.show(c, `${list.department.name}: Courier`, view.courierPage(list, box, wanted?.incoming, wanted?.ask));
   });
   on("GET", `/d/(${SLUG})/courier/send`, async (c) => {
     const slug = c.params[0]!;

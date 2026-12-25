@@ -86,11 +86,11 @@ export const roleAdapter: Adapter = async (c) => {
   }
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   // Asked just before the work: an admin may have allowed or forbidden changes while the job waited.
-  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed() }, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
+  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed(), mayAsk: (await c.asking?.departments()) ?? [] }, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   if (out.status === "failed") return { status: "failed", reason: reasonOf(out.reason) };
   const work = toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) });
-  return { status: "answer", work: out.changes ? { ...work, nextStep: `Look at the ${out.changes.length === 1 ? "change" : `${out.changes.length} changes`} below. A company admin says yes or no.` } : work, ...(out.changes ? { changes: out.changes } : {}) };
+  return { status: "answer", work: out.changes ? { ...work, nextStep: `Look at the ${out.changes.length === 1 ? "change" : `${out.changes.length} changes`} below. A company admin says yes or no.` } : work, ...(out.changes ? { changes: out.changes } : {}), ...(out.requests ? { requests: out.requests } : {}) };
 };
 
 /** An admin's goal, proposed as a part for each department (ADR-0073). It reads the goal and no file. */

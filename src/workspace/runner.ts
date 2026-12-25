@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { PreparedChange } from "../connectors/types.ts";
 import { guardLoader, type HoneytokenGuard } from "../core/honeytokens.ts";
 import { isStoppedError } from "../core/stop.ts";
@@ -35,7 +35,7 @@ export type Reason = "bad_file" | "bad_info" | "no_data" | "no_contact_key" | "n
 export type AdapterResult =
   | { status: "done" }
   /** Finished work that no domain table carries to Outcome: it goes as the answer to what was asked. */
-  | { status: "answer"; work: Record<string, unknown>; /** Prepared, not made: each waits for a company admin (ADR-0070). */ changes?: PreparedChange[] }
+  | { status: "answer"; work: Record<string, unknown>; /** Prepared, not made: each waits for a company admin (ADR-0070). */ changes?: PreparedChange[]; /** Files to ask other departments for, in the asker's name (ADR-0074). */ requests?: Array<{ department: string | null; what: string }> }
   | { status: "failed"; reason: Reason }
   /** A proposed split of a goal (ADR-0073): kept with the goal, for its admin to change and give out. */
   | { status: "split"; split: { parts: Array<{ department: string; task: string }>; left: string } }
@@ -70,6 +70,8 @@ export type JobContext = {
   briefing: { get(): Promise<unknown>; set(body: object): Promise<void> };
   /** The connected tools a change may be prepared in for this job. Preparing is all an agent can do. */
   changes: { allowed(): Promise<Array<{ link: string; tool: string; department: string }>> };
+  /** The departments this job's agent may ask for a file (ADR-0074). Asking is all it can do. */
+  asking?: { departments(): Promise<Array<{ slug: string; name: string }>> };
   /** A new objective of this job, for a pipeline that plans its own tasks. */
   objective(statement?: string): Promise<string>;
   /** A claimed task, for a pipeline that runs in this program and stores through it. */
@@ -325,6 +327,7 @@ export class Runner {
           goal: () => this.call<JobGoal>("wr_goal", job.job, job.fence),
           briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },
           changes: { allowed: () => this.call<Array<{ link: string; tool: string; department: string }>>("wr_can_change", job.job, job.fence) },
+          asking: { departments: () => this.call<Array<{ slug: string; name: string }>>("wr_wanted_can", job.job, job.fence) },
           objective: newObjective,
           task: async () => {
             const objective = await newObjective();
@@ -389,23 +392,28 @@ export class Runner {
   }
 
   /**
-   * The finished work and what was prepared with it, in one transaction: a crash leaves neither.
-   * If an admin forbade changes meanwhile, the answer arrives without them.
+   * The finished work, what was prepared with it and the files to ask for, in one transaction: a
+   * crash leaves none of it. If an admin forbade changes meanwhile, the answer arrives without them.
    */
   private async finish(job: Job, result: Extract<AdapterResult, { status: "done" | "answer" }>): Promise<void> {
-    const work = result.status === "answer" ? JSON.stringify(result.work) : null;
+    const work = result.status === "answer" ? result.work : null;
     const changes = result.status === "answer" ? (result.changes ?? []) : [];
-    if (!changes.length) return void (await this.call("wr_finish", job.job, job.fence, work));
+    const requests = result.status === "answer" ? (result.requests ?? []) : [];
+    if (!changes.length && !requests.length) return void (await this.call("wr_finish", job.job, job.fence, work && JSON.stringify(work)));
     const db = await this.o.pool.connect();
     try {
       await db.query("BEGIN");
-      await db.query("SAVEPOINT prepared");
-      await db.query("SELECT wf.wr_prepare($1, $2, $3)", [job.job, job.fence, JSON.stringify(changes)]).catch(async (err: { code?: string }) => {
-        if (err.code !== "WF302") throw err;
-        await db.query("ROLLBACK TO SAVEPOINT prepared");
-        this.o.log?.(`job ${job.job}: changes are no longer allowed; the answer goes without them`);
-      });
-      await db.query("SELECT wf.wr_finish($1, $2, $3)", [job.job, job.fence, work]);
+      const asked = await this.ask(db, job, requests);
+      if (changes.length) {
+        await db.query("SAVEPOINT prepared");
+        await db.query("SELECT wf.wr_prepare($1, $2, $3)", [job.job, job.fence, JSON.stringify(changes)]).catch(async (err: { code?: string }) => {
+          if (err.code !== "WF302") throw err;
+          await db.query("ROLLBACK TO SAVEPOINT prepared");
+          this.o.log?.(`job ${job.job}: changes are no longer allowed; the answer goes without them`);
+        });
+      }
+      const sections = [...((work?.sections ?? []) as unknown[]), ...(asked.length ? [{ heading: "Asked for you", text: asked.join("\n") }] : [])];
+      await db.query("SELECT wf.wr_finish($1, $2, $3)", [job.job, job.fence, work && JSON.stringify(asked.length ? { ...work, sections } : work)]);
       await db.query("COMMIT");
     } catch (err) {
       await db.query("ROLLBACK").catch(() => {});
@@ -413,6 +421,24 @@ export class Runner {
     } finally {
       db.release();
     }
+  }
+
+  /** Records each request, and says in code's own words what became of it. */
+  private async ask(db: PoolClient, job: Job, requests: ReadonlyArray<{ department: string | null; what: string }>): Promise<string[]> {
+    const said: string[] = [];
+    for (const r of requests.slice(0, 3)) {
+      await db.query("SAVEPOINT asked");
+      try {
+        const out = (await db.query("SELECT wf.wr_wanted_ask($1, $2, $3, $4) AS v", [job.job, job.fence, r.department, r.what])).rows[0]!.v as { asked: string | null };
+        said.push(out.asked ? `I asked ${out.asked} for a file in your name; you will be told when it arrives.` : "I asked around for a file in your name; you will be told when it arrives.");
+      } catch (err) {
+        // Too many open, or the right to ask is gone: the answer still arrives.
+        if (!["WF151", "WF153", "WF313", "WF314", "WF316"].includes((err as { code?: string }).code ?? "")) throw err;
+        await db.query("ROLLBACK TO SAVEPOINT asked");
+        said.push("A request for a file could not be made: too many are open already, or you may no longer ask. Ask on your department's page.");
+      }
+    }
+    return [...new Set(said)];
   }
 
   /** The engine task that carried the store calls is closed; the finished work is already elsewhere. */

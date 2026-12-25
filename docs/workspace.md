@@ -75,6 +75,8 @@ The **Courier** is how departments send each other files and requests. The other
 
 A parcel is a copy as of the moment you sent it. Changing or removing your file later does not change it. Withdrawing cannot make anyone forget what they already read.
 
+**Asking for a file** ([ADR-0074](adr/0074-messenger.md)). On your department's page or its Courier, press **Ask Dash to fetch a file** and say what you need; choose the department, or "I do not know which". The other department sees your request with the files that may fit and presses **Send this**, **We do not have it** or **No** with a reason. You see only that you asked, and then the answer; a file that arrives is in your department's files. The department's agent can ask for you while it works. An admin can mark a single file, on its page, **Other departments may have this without asking** (not for HR, Finance, Legal/Compliance or Invoices). Requests close after 14 days. Dash (`pnpm workspace:carrier`) must be running for unnamed requests and for sending without asking.
+
 ## The agents
 Home is: drop files, your departments, what waits for you. **Guide** and **File Sorter** are one small line at the top of every page, with a number when something waits for you.
 

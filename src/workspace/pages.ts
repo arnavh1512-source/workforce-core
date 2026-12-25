@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { uploadForm } from "./agent-pages.ts";
+import { goalForm } from "./goal-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, askForm } from "./key-agents.ts";
 import { ASK } from "./guide-words.ts";
-import { goalForm } from "./goal-pages.ts";
 import { TOWN_ORDER } from "./look/art.ts";
 import { csrfField, html, postForm, Safe } from "../console/html.ts";
 import { avatar, building, face, fileIcon, icon, key, sign, table, tag, when } from "./ui.ts";
@@ -51,7 +51,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.kind === "worth_ask" ? html` <a href="/worth">Tell us</a>` : ""}${n.kind === "goal_stuck" || n.kind === "goal_done" ? html` <a href="/goals">Open Goals</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.kind === "worth_ask" ? html` <a href="/worth">Tell us</a>` : ""}${n.kind === "goal_stuck" || n.kind === "goal_done" ? html` <a href="/goals">Open Goals</a>` : ""}${n.kind === "file_wanted" && !n.department ? html` <a href="/wanted">Open</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
   const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
@@ -225,6 +225,9 @@ const what = (): Record<string, string> => ({
   tool_connected: "Connected a tool", tool_replaced: "Replaced a tool's key", tool_disconnected: "Disconnected a tool",
   tool_changes_allowed: "Allowed changes in a tool", tool_changes_forbidden: "Set a tool back to only reading", tool_change_approved: "Said yes to a change in a tool", tool_change_declined: "Said no to a change in a tool", tool_change_undone: "Asked to undo a change in a tool",
   worth_shared: "Changed what is shared about the worth",
+  goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
+  goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
+  wanted_open: "Let other departments have a file without asking", wanted_closed: "Stopped a file going without asking",
   lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
@@ -232,8 +235,6 @@ const what = (): Record<string, string> => ({
   help_file_sent: `Sent a file with a help message to ${ownerName()}`, help_file_opened: `${ownerName()} opened a file sent with a help message`, help_file_deleted: "A file sent with a help message was deleted",
   signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
   backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
-  goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
-  goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 });
 

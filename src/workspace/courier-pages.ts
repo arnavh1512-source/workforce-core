@@ -30,17 +30,17 @@ export function summary(d: Dashboard): { counts: Safe; activity: Safe } {
 
 const tabs = (slug: string) => html`<p><a href="/d/${slug}/courier">Inbox</a> · <a href="/d/${slug}/courier?box=sent">Sent</a> · <a href="/d/${slug}/courier/send">Send</a> · <a href="/d/${slug}">Back to the department</a></p>`;
 
-export function courierPage(c: Courier, box: "inbox" | "sent"): Safe {
+export function courierPage(c: Courier, box: "inbox" | "sent", asked?: Safe, ask?: Safe): Safe {
   const slug = c.department.slug;
   const what = (p: ParcelRow) => html`<a href="/parcels/${p.id}">${name(p.title)}</a> (${p.kind})`;
   const rows = c.parcels.map((p) => box === "inbox"
     ? [STATUS[p.status], what(p), p.from, p.sender, when(p.sentAt), name(p.note)]
     : [STATUS[p.status], what(p), p.to, p.sender, when(p.sentAt), name(p.note), p.decidedBy ?? "", name(p.reason ?? p.answer ?? "")]);
   const last = c.parcels.at(-1);
-  return html`${tabs(slug)}<h2>${box === "inbox" ? "Inbox" : "Sent"}</h2>
+  return html`${tabs(slug)}${asked ?? ""}<h2>${box === "inbox" ? "Inbox" : "Sent"}</h2>
     ${box === "inbox" ? html`<p>Only what other departments sent here.</p>` : ""}
     ${table(box === "inbox" ? ["Status", "What", "From", "By", "Sent", "Note"] : ["Status", "What", "To", "By", "Sent", "Note", "Decided by", "Reason or answer"], rows)}
-    ${c.more && last ? html`<p><a href="/d/${slug}/courier?${new URLSearchParams({ box, before: last.id }).toString()}">Older parcels</a></p>` : ""}`;
+    ${c.more && last ? html`<p><a href="/d/${slug}/courier?${new URLSearchParams({ box, before: last.id }).toString()}">Older parcels</a></p>` : ""}${ask ?? ""}`;
 }
 
 /** `only`: the file the person came from; otherwise they choose among the department's newest files. */

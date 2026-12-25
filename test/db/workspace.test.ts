@@ -231,6 +231,18 @@ const SIGNED: Record<string, Signed> = {
   ws_worth_confirm: { args: () => [bWorth, true], adminOnly: true, cross: () => [bWorth, true] },
   ws_worth: { args: () => [] },
   ws_worth_share: { args: () => [false, false, null], adminOnly: true },
+  // 0062: asking another department for a file; the rules are in messenger.test.ts.
+  ws_wanted_ask: { args: () => ["sales", "hr", "a file"], cross: () => ["secret_lab", "hr", "a file"] },
+  ws_wanted_mine: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_wanted_withdraw: { args: () => [bWanted], cross: () => [bWanted] },
+  ws_wanted_incoming: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_wanted_unplaced: { args: () => [], adminOnly: true },
+  ws_wanted_files: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_wanted_send: { args: () => [bWanted, bFile.id], cross: () => [bWanted, bFile.id] },
+  ws_wanted_answer: { args: () => [bWanted, "hr", "none", null], cross: () => [bWanted, "hr", "none", null] },
+  ws_wanted_undo: { args: () => [bWanted], cross: () => [bWanted] },
+  ws_wanted_allow: { args: () => [bFile.id, true], adminOnly: true, cross: () => [bFile.id, true] },
+  ws_wanted_allowed: { args: () => [bFile.id], adminOnly: true, cross: () => [bFile.id] },
 };
 /** A lead id that is not the asker's: "not found", like one that is not there. */
 const noLead = "00000000-0000-4000-8000-000000000000";
@@ -238,6 +250,7 @@ const bResult = { id: "", change: 0, ask: "", schedule: "" };
 const bTool = { id: "", change: "" };
 const bGoal = { id: "", part: "" };
 let bWorth = "";
+let bWanted = "";
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
 const bMade = { request: "", quote: "", agent: "" };
@@ -297,6 +310,7 @@ beforeAll(async () => {
   bGoal.part = (await rows(`SELECT id FROM wf.ws_goal_parts WHERE company = 'beta'`))[0].id;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
+  bWanted = (await api.member("ws_wanted_ask", bSales.token, "sales", "hr", "made-up need")) as string;
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
 });
 

@@ -96,7 +96,7 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 41. **The messenger agent** (2026-12-25): a department asks its agent for a file of another department. The agent finds it; somebody of that department says yes; it arrives. An admin may let harmless files go without asking.
 
-42. **Next to build, in this order** (2026-12-25): 40, 41, a "What's new" page with a bell in the dashboard (the owner: "let the dashboard carry the message", so no email and no WhatsApp), ready sets of questions for kinds of business, the site in Hindi and Gujarati. The screen crawler for companies waits.
+42. **Next to build, in this order** (2026-12-25): 40, 41, a "What's new" page with a bell in the dashboard (the owner: "let the dashboard carry the message", so no email and no WhatsApp), ready sets of questions for kinds of business. The screen crawler for companies waits. The site stays in English: the owner decided against Hindi and Gujarati for now.
 
 43. **Security and real AI come first** (2026-12-25): both rounds of the review are done; the real AI tests go on when the owner adds money.
 

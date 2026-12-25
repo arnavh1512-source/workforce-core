@@ -1,4 +1,5 @@
 import type { ResultData } from "./export/document.ts";
+import type { Findable } from "./messenger.ts";
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import type { Quote } from "../maker/owner.ts";
@@ -34,6 +35,11 @@ export type Parcel = ParcelFacts & { from: Department; to: Department; file: { n
 export type Courier = { department: Department; parcels: ParcelRow[]; more: boolean };
 export type Activity = { at: string; action: string; title: string | null; file: string | null; parcel: string | null; by: string };
 export type Dashboard = { department: Department; files: number; waiting: number; sentWaiting: number; activity: Activity[] };
+/** Asking another department for a file (ADR-0074). `to`: the department named; `from`: where it came from. */
+export type WantedState = "open" | "arrived" | "declined" | "none" | "withdrawn" | "expired" | "gone";
+export type Wanted = { id: string; what: string; byAgent: boolean; at: string; state: WantedState; reason: string | null; to: string | null; from: string | null; parcel: string | null; file: string | null };
+export type WantedWaiting = { id: string; from: string; asker: string; what: string; byAgent: boolean; at: string; around: boolean; fromSlug?: string };
+export type WantedSent = { id: string; from: string; asker: string; what: string; at: string; name: string; parcel: string; undo: boolean };
 export type StopStatus = { stopped: boolean; byOwner: boolean; byCompany: boolean; at: string | null; reason: string | null };
 export type Notice = { id: number; at: string; kind: string; security: boolean; text: string; department: string | null };
 export type Device = { id: string; name: string; added: string; lastUsed: string | null };
@@ -238,6 +244,19 @@ export class WorkspaceStore {
   returnParcel = (session: string, parcel: string, reason: string) => this.call<void>("ws_parcel_return", tokenHash(session), parcel, reason);
   withdrawParcel = (session: string, parcel: string) => this.call<void>("ws_parcel_withdraw", tokenHash(session), parcel);
   undoParcel = (session: string, change: number) => this.call<string>("ws_parcel_undo", tokenHash(session), change);
+
+  // ---- asking another department for a file (ADR-0074) ----
+  wantedAsk = (session: string, from: string, to: string, what: string) => this.call<string>("ws_wanted_ask", tokenHash(session), from, to, what);
+  wantedMine = (session: string, from: string) => this.call<Wanted[]>("ws_wanted_mine", tokenHash(session), from);
+  wantedWithdraw = (session: string, id: string) => this.call<void>("ws_wanted_withdraw", tokenHash(session), id);
+  wantedIncoming = (session: string, department: string) => this.call<{ waiting: WantedWaiting[]; sent: WantedSent[] }>("ws_wanted_incoming", tokenHash(session), department);
+  wantedUnplaced = (session: string) => this.call<WantedWaiting[]>("ws_wanted_unplaced", tokenHash(session));
+  wantedFiles = (session: string, department: string) => this.call<Findable[]>("ws_wanted_files", tokenHash(session), department);
+  wantedSend = (session: string, id: string, file: string) => this.call<{ sent: boolean; from: string }>("ws_wanted_send", tokenHash(session), id, file);
+  wantedAnswer = (session: string, id: string, department: string | null, how: string, reason: string | null) => this.call<void>("ws_wanted_answer", tokenHash(session), id, department, how, reason);
+  wantedUndo = (session: string, id: string) => this.call<void>("ws_wanted_undo", tokenHash(session), id);
+  wantedAllow = (session: string, file: string, allow: boolean) => this.call<void>("ws_wanted_allow", tokenHash(session), file, allow);
+  wantedAllowed = (session: string, file: string) => this.call<{ allowed: boolean; possible: boolean }>("ws_wanted_allowed", tokenHash(session), file);
 
   // ---- the tour and practice tasks (ADR-0061) ----
   tour = (session: string) => this.call<Tour>("ws_tour", tokenHash(session));

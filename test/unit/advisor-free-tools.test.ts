@@ -66,7 +66,7 @@ describe("free_tools", () => {
   });
   it("is in the advisor's definition, with its rules, and the bench offers it", () => {
     expect(advisorJson().tools).toContain("free_tools");
-    expect(advisorJson().version).toBe(7);
+    expect(advisorJson().version).toBe(8);
     expect(ADVISOR_INSTRUCTIONS).toContain("free_tools");
     expect(ADVISOR_INSTRUCTIONS).toContain("at most three");
     expect(BENCH_TOOLS.has("free_tools")).toBe(true);

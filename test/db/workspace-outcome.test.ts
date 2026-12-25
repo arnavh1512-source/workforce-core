@@ -347,7 +347,7 @@ describe("who sees what", () => {
       }
     }
     const callable = async (role: string) => (await rows(`SELECT proname FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND has_function_privilege($1, oid, 'EXECUTE') ORDER BY 1`, [role])).map((r) => r.proname);
-    expect(await callable("wf_carrier")).toEqual(["wc_check", "wc_claim", "wc_deliver", "wc_return", "wc_schedules", "wc_worth_ask"]);
+    expect(await callable("wf_carrier")).toEqual(["wc_check", "wc_claim", "wc_deliver", "wc_return", "wc_schedules", "wc_wanted_close", "wc_wanted_next", "wc_wanted_place", "wc_worth_ask"]);
     expect((await callable("wf_human")).filter((f) => /^_rs_|^wc_|^ws_result|^ws_outcome/.test(f))).toEqual([]);
     expect(await asRole(db.pool, "wf_member", (c) => code(c.query(`SELECT wf._rs_hand('acme', 'ask', 'x', 'hr')`)))).toBe("42501");
     expect(await asRole(db.pool, "wf_member", (c) => code(c.query(`SELECT wf.frontdesk_hand('acme', '2026-01-01', '{}')`)))).toBe("42501");

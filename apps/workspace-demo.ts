@@ -18,6 +18,7 @@ import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
 import { Runner } from "../src/workspace/runner.ts";
 import { departmentAdapters } from "./agent-adapters.ts";
 import { carryOnce, makeRegular } from "../src/workspace/carrier.ts";
+import { fetchOnce } from "../src/workspace/messenger.ts";
 import { ClientRegistry } from "../domains/shopify-bi/src/clients.ts";
 import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/auth.ts";
 import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
@@ -235,6 +236,7 @@ Ready.`);
         .then(async () => {
           await runner.runOnce();
           await makeRegular(carrierPool);
+          await fetchOnce(carrierPool, (line) => console.error(line));
           await carryOnce(carrierPool, { log: (line) => console.error(line) });
         })
         .catch(() => {}).finally(() => (busy = false));

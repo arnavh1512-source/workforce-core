@@ -1,4 +1,5 @@
 import { createPool } from "../src/db/pool.ts";
+import { fetchOnce } from "../src/workspace/messenger.ts";
 import { carryOnce, askWorth, makeRegular } from "../src/workspace/carrier.ts";
 import { carrierLoginProblems } from "../src/workspace/store.ts";
 
@@ -24,6 +25,7 @@ do {
   try {
     await makeRegular(pool);
     await askWorth(pool);
+    await fetchOnce(pool, (line) => console.error(line));
     const n = await carryOnce(pool, { log: (line) => console.error(line) });
     if (n.delivered || n.returned || once) console.log(`delivered ${n.delivered}, sent back ${n.returned}`);
   } catch (err) {

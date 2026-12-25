@@ -16,6 +16,7 @@ import type { PreparedChange, Tool } from "../../../../src/connectors/types.ts";
 import { Answer, renderAnswer, renderLines, Review, URGENT_HERE } from "./answer.ts";
 import { alertsFor, BriefingDraft, fingerprint, isStale, keepAgreed, ruleProblems, type Audience, type Briefing, type Rule } from "./briefing.ts";
 import { changeBook, type MayChange } from "./changes.ts";
+import { requestBook, type Askable, type WantedFile } from "./requests.ts";
 import { ADVISOR } from "./roles.ts";
 import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
 import { maskLines, readLibrary, type Upload } from "./tables.ts";
@@ -48,9 +49,11 @@ export type AdvisorDeps = {
   mayChange?: readonly MayChange[];
   /** The checked list of free tools (ADR-0072). Not given: the files in open-source/. Null: it cannot be read. */
   projects?: readonly Project[] | null;
+  /** The departments that may be asked for a file in the asker's name (ADR-0074). Empty or not given: no such tool. */
+  mayAsk?: readonly Askable[];
 };
 export type AdvisorOutcome =
-  | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[]; /** How hard the work was taken to be; "normal" where nobody looked. */ size: Size; /** Prepared, not made: a company admin says yes or no. */ changes?: PreparedChange[] }
+  | { status: Answer["kind"]; text: string; answer: Answer; /** Still wrong after the last round: a person must look first. */ problems: string[]; rounds: number; /** Everything the reviewer sent back. */ reviewed: string[]; /** How hard the work was taken to be; "normal" where nobody looked. */ size: Size; /** Prepared, not made: a company admin says yes or no. */ changes?: PreparedChange[]; /** Files to ask other departments for; the caller records them (ADR-0074). */ requests?: WantedFile[] }
   | { status: "failed"; reason: string };
 
 /** `extra`: tools only some jobs have, on top of the ones the definition file names. */
@@ -184,9 +187,11 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
   const state = advisorState(d.project, lib, { prepared_change: book.compute as never });
   const registry = new ToolRegistry();
   const listed: string[] = [], programs: string[] = [];
+  const asking = requestBook(d.mayAsk ?? []);
   for (const t of advisorTools(state, lib, rules, { projects: d.projects, listed, programs })) registry.register(t);
   if (book.offered) registry.register(book.tool(state));
-  const base = await advisorDefinition(registry, book.offered ? ["prepare_change"] : []);
+  if (asking.offered) registry.register(asking.tool(d.project));
+  const base = await advisorDefinition(registry, [...(book.offered ? ["prepare_change"] : []), ...(asking.offered ? ["request_file"] : [])]);
   const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
   const stopped = d.stopped ?? (async () => false);
   const expertise = [...knowHow().values()].filter((p) => !base.playbooks?.includes(p.id)).map((p) => ({ id: p.id, title: `${p.department.replaceAll("_", " ")}: ${p.title}` }));
@@ -204,7 +209,7 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
       def.tools, def.outputSchema, { services: { stopped } as TaskServices, honeytokens: d.honeytokens },
     );
     const run = await runAgent({
-      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, problems: [...problems, ...(round > 1 ? book.noted() : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
+      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, problems: [...problems, ...(round > 1 ? [...book.noted(), ...asking.noted()] : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
@@ -222,7 +227,7 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
       const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files)) + counted;
       // A refused answer says so before anything else, and nothing it prepared goes on.
       const text = problems.length ? refused(body, problems, r.problems.length > 0, changes.length > 0) : body;
-      return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}) };
+      return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}), ...(asking.list().length ? { requests: asking.list() } : {}) };
     }
     previous = JSON.stringify(answer).slice(0, 40_000);
   }

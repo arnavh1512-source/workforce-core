@@ -7,8 +7,10 @@ import { FileTooLarge, type WorkspaceFiles } from "./files.ts";
 import { panel } from "./agent-pages.ts";
 import { agentRoutes, sorterNow } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
-import { departmentLinks } from "./outcome-pages.ts";
 import { tasksSection } from "./goal-pages.ts";
+import { wantedParts, wantedRoutes } from "./wanted-routes.ts";
+import { openSection } from "./wanted-pages.ts";
+import { departmentLinks } from "./outcome-pages.ts";
 import { summary } from "./courier-pages.ts";
 import type { Receive } from "./server.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
@@ -50,6 +52,7 @@ export const uuidOr = (s: string | null) => (s && new RegExp(`^${UUID}$`).test(s
 export function fileRoutes(site: FileSite): void {
   const { files } = site;
   courierRoutes(site);
+  wantedRoutes(site);
   agentRoutes(site);
   /** A refusal is shown inside the site, with the way back. */
   const on = (method: "GET" | "POST", path: string, handler: (c: FileCtx) => Promise<void>) =>
@@ -74,8 +77,9 @@ export function fileRoutes(site: FileSite): void {
     if (!query && !c.url.searchParams.has("before")) {
       const { counts, activity } = summary(await site.store.dashboard(c.session, c.params[0]!));
       const { waiting, permissions } = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!), await sorterNow(site.store, c.session));
-      below = html`<h2>Waiting</h2>${counts}${waiting}${activity}${permissions}`;
-      top = tasksSection(c.me, await site.store.goalTasks(c.session, c.params[0]!));
+      const wanted = await wantedParts(site, c, c.params[0]!);
+      top = html`${tasksSection(c.me, await site.store.goalTasks(c.session, c.params[0]!))}${wanted.incoming}`;
+      below = html`${wanted.ask}<h2>Waiting</h2>${counts}${waiting}${activity}${permissions}`;
     }
     // Only the page that lists the newest files counts as having seen them.
     if (below) await site.store.filesSeen(c.session, c.params[0]!);
@@ -90,7 +94,8 @@ export function fileRoutes(site: FileSite): void {
   on("GET", `/files/(${UUID})`, async (c) => {
     const f = await files.info(c.session, c.params[0]!);
     const preview = f.state === "active" && view.TEXT_KINDS.has(f.kind) ? view.textPreview((await files.open(c.session, f.id)).data) : null;
-    await site.show(c, "File", view.filePage(c.me, f, preview));
+    const open = c.me.isAdmin && f.state === "active" ? openSection(c.me, f.id, await site.store.wantedAllowed(c.session, f.id)) : undefined;
+    await site.show(c, "File", view.filePage(c.me, f, preview, open));
   });
   on("GET", `/files/(${UUID})/download`, async (c) => {
     const f = await files.open(c.session, c.params[0]!);
