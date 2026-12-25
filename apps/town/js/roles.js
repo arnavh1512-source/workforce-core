@@ -220,7 +220,7 @@ export function createRoles(c) {
     const h = HOMES[a.id]; a.label = `going back to ${goingTo[a.id]}`;
     if (Math.hypot(a.pos.x - h.x, a.pos.z - h.z) > 0.8 && !(yield* goTo(a, h.x, h.z, { run: true, near: 0.5, max: 60 }))) { yield* wait(1); return; }
     a.label = atHome[a.id]; const end = c.time() + 14 + rnd() * 8; let wave = 2 + rnd() * 4;
-    while (c.time() < end && !a.wantStop) { face(a, h.x, h.z + 30); wave -= c.dt(); pose(a, wave < 0 ? 'wave' : 'idle'); if (wave < -1.8) { wave = 6 + rnd() * 7; if (rnd() < 0.2) say(a, pick(CALLS[a.id]), 2); } yield; }
+    while (c.time() < end && !a.wantStop) { face(a, h.x, h.z + 30); wave -= c.dt(); pose(a, wave < 0 ? 'wave' : 'idle'); if (wave < -1.8) { wave = 6 + rnd() * 7; if (rnd() < 0.2 && !c.company) say(a, pick(CALLS[a.id]), 2); } yield; }
   }
   function* feedback(a) {
     const b = pick(agents.filter((x) => x !== a && c.idle(x) && x.mode === 'ground' && !x.hard && x.pos.y < 0.3 && Math.abs(x.pos.x) < 24 && x.pos.z > -18 && x.pos.z < 38)); if (!b) return;
@@ -283,7 +283,7 @@ export function createRoles(c) {
   ].map(([id, first, every, body, kind]) => ({ id, t: first, every, body, kind }));
   function update(dt) {
     const h = world.hour; if (h < lastHour - 1) { done.length = 0; briefed = false; } lastHour = h;
-    if (!evening()) briefed = false; else if (!briefed && c.idle(byId.boss) && !byId.boss.locked && byId.boss.mode === 'ground') { briefed = true; const body = evebrief(byId.boss); run(byId.boss, (function* () { byId.boss.duty = 'evebrief'; try { yield* body; } finally { byId.boss.duty = null; } })(), { kind: 'play', label: 'giving the end-of-day brief', max: 80 }); }
+    if (!evening()) briefed = false; else if (!briefed && !c.company && c.idle(byId.boss) && !byId.boss.locked && byId.boss.mode === 'ground') { briefed = true; const body = evebrief(byId.boss); run(byId.boss, (function* () { byId.boss.duty = 'evebrief'; try { yield* body; } finally { byId.boss.duty = null; } })(), { kind: 'play', label: 'giving the end-of-day brief', max: 80 }); }
     const live = c.live();
     if (!live) { nextParcel -= dt; if (nextParcel < 0) { nextParcel = 14 + rnd() * 12; if (parcels.filter(waits).length < 3) { const from = pick(DEPTS); addParcel(from, pick(DEPTS.filter((d) => d !== from))); } } }
     for (let i = parcels.length - 1; i >= 0; i--) { const p = parcels[i]; if (p.live || p.state === 'new' || !p.where) continue; p.age += dt; if (p.age > 40) { parcels.splice(i, 1); shelves(); } }
@@ -293,6 +293,8 @@ export function createRoles(c) {
       if (live && (d.body === sorter || d.body === courier && !parcels.some(waits) || d.body === advisor)) continue;
       if (d.body === courier && !parcels.some(waits)) continue;
       if (live && d.id === 'dash' && !carrier.waiting()) continue;
+      // In a company's town only the two who carry real things have rounds; lessons, ideas and the rest are acted out.
+      if (c.company && d.id !== 'pip' && d.id !== 'dash') continue;
       if (d.body === advisor && !canOffer()) continue;
       d.t = live && d.id === 'dash' ? 2 : d.every * (0.7 + rnd() * 0.6); a.duty = d.body.name;
       const body = d.body(a); run(a, (function* () { try { yield* body; } finally { a.duty = null; } })(), { kind: 'play', label: 'busy with a round', max: 120 });

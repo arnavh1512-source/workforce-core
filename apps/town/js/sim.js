@@ -2,7 +2,7 @@
 // Nothing here is real work: until a live feed calls applyEvent(), all jobs are made up.
 import * as THREE from 'three';
 import { createPerson } from './people.js';
-import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, LINKS, STARS, fill, CONNECTED } from './data.js';
+import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, CHATS, LINKS, STARS, fill, CONNECTED } from './data.js';
 import { HOMES, WORKSHOP } from './layout.js';
 import { createNav } from './nav.js';
 import { createTraffic } from './traffic.js';
@@ -16,9 +16,10 @@ const hypot = Math.hypot, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => t * t * (3 - 2 * t);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createSim(world, { onEvent = () => {}, random = Math.random } = {}) {
+// `company`: the town of a company on its site (ADR-0083). It is live before its first frame, and nothing in it is made up.
+export function createSim(world, { onEvent = () => {}, random = Math.random, company = false } = {}) {
   const rnd = random, pick = (l) => l[Math.floor(rnd() * l.length)];
-  let DT = 0.016, T = 0, warming = false, live = false, jobNo = 0;
+  let DT = 0.016, T = 0, warming = false, live = company, jobNo = 0;
   const agents = [], byId = {}, jobs = [], calls = [], slots = new Map();
   const health = { stuck: [], failedCalls: 0, replans: 0 };
   const emit = (type, data) => { if (!warming) onEvent({ type, ...data }); };
@@ -150,7 +151,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   function* social(a, b) {
     const c = yield* phoneOut(a, b, pick(PHONE_CHATS), { kind: 'social' }); if (c && !c.failed) { if (rnd() < 0.5) b.prefer = a.recent[a.recent.length - 1]; pose(a, 'cheer'); yield* wait(0.5); }
   }
-  const idle = (a) => a.kind === 'play' && !a.locked && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
+  const idle = (a) => a.kind === 'play' && !a.away && !a.rest && !a.locked && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
   const day = { job: 0.5, chat: 3, target: 10, retarget: 0 };
   function direct(dt) {
     day.job -= dt; day.chat -= dt; day.retarget -= dt; if (day.retarget < 0) { day.retarget = 25 + rnd() * 20; day.target = 10 + Math.floor(rnd() * 3); }
@@ -186,10 +187,34 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     for (const a of agents) if (a.def.star) { if (a.gen) { const g = a.gen; a.gen = null; g.return(); } a.job = a.step = a.desk = null; a.inbox.length = 0; a.mode = 'ground'; a.pos.set(HOMES[a.id].x, 0, HOMES[a.id].z); a.ry = 0; a.vel.x = a.vel.z = 0; a.say = null; nextThing(a); }
     roles.settle(); for (const a of agents) a.person.update(0.05, T);
   }
-  const roles = createRoles({ world, agents, byId, jobs, nav, rnd, pick, wait, goTo, say, prop, pose, face, run, idle, log, emit, promote, makeJob, burst, time: () => T, dt: () => DT, live: () => live });
-  const play = createPlay({ world, nav, traffic, rnd, pick, wait, goTo, hop, land, face, take, drop, count, say, prop, pose, setHard, steer, route, follow, burst, yawOf, drive, flyLaps, dt: () => DT, time: () => T, vec: () => new THREE.Vector3() });
+  const roles = createRoles({ world, agents, byId, jobs, nav, rnd, pick, wait, goTo, say, prop, pose, face, run, idle, log, emit, promote, makeJob, burst, time: () => T, dt: () => DT, live: () => live, company });
+  const play = createPlay({ world, nav, traffic, rnd, pick, wait, goTo, hop, land, face, take, drop, count, say, prop, pose, setHard, steer, route, follow, burst, yawOf, drive, flyLaps, dt: () => DT, time: () => T, vec: () => new THREE.Vector3(),
+    // a joke about a paid invoice could be taken for news
+    chats: company ? CHATS.filter((c) => !/invoice|file/i.test(c.join(' '))) : CHATS });
+
+  // ---- who is in a company's town (ADR-0083) ---------------------------------------------------------
+  /** `ids` are not in this town: hidden, taken out of every game and call, until a later call leaves them out. */
+  function setAway(ids) {
+    for (const a of agents) {
+      const away = ids.has(a.id); if (!!a.away === away) continue;
+      a.away = away; a.person.root.visible = !away;
+      if (away) {
+        for (const c of [...calls]) if (c.from === a || c.to === a) { c.then = null; endCall(c); }
+        if (a.gen) { const g = a.gen; a.gen = null; g.return(); }
+        cleanup(a); a.job = a.step = a.desk = a.call = a.ringing = a.reserved = a.say = null; a.inbox.length = 0; a.mode = 'ground'; a.pos.set(0, -200, 0);
+      } else { const p = play.randomPark(); a.pos.set(p.x, 0, p.z); nextThing(a); }
+    }
+  }
+  /** `ids` cannot work just now: they go to their own door and sleep there until a later call leaves them out. */
+  function setResting(ids) { for (const a of agents) { const rest = ids.has(a.id); if (!!a.rest === rest) continue; a.rest = rest; if (rest && a.kind === 'play') a.wantStop = true; } }
+  function* resting(a) {
+    const gate = world.buildings[a.def.home].gate; yield* goTo(a, gate.x, gate.z, { near: 1.2, max: 60 });
+    face(a, gate.x, gate.z + 40); pose(a, 'sleep'); let z = 1;
+    while (a.rest) { a.t = 0; z -= DT; if (z < 0) { z = 5 + rnd() * 6; say(a, 'Zzz', 2.2, 'soft'); } yield; }
+  }
 
   function nextThing(a) {
+    if (a.rest && !a.ringing) return run(a, resting(a), { kind: 'play', label: 'resting until there is an AI key', max: 90 });
     if (a.ringing) { const c = a.ringing; return run(a, answer(a, c), { kind: 'answer', label: 'answering the phone', max: 90 }); }
     if (a.party) { const p = a.party; a.party = null; return run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); }
     if (a.def.star) return run(a, roles.home(a), { kind: 'play', label: 'going back to its place', max: 120 });
@@ -262,6 +287,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
     for (let i = calls.length - 1; i >= 0; i--) if (calls[i]) updateCall(calls[i], DT);
     play.machines(DT); roles.update(DT);
     for (const a of agents) {
+      if (a.away) continue;
       a.t += DT; if (a.reserved && (a.reserved.kind === 'play' || a.reserved.kind === 'answer')) a.reserved = null;
       if (a.inbox.length && a.kind === 'play' && !a.call && !a.ringing && !a.reserved && !a.job) takeInbox(a);
       if (a.ringing && a.kind === 'play') { if (a.hard) a.wantStop = true; else nextThing(a); }
@@ -329,5 +355,5 @@ export function createSim(world, { onEvent = () => {}, random = Math.random } = 
   // Everyone starts somewhere in the park.
   for (const a of agents) { if (a.def.star) { a.pos.set(HOMES[a.id].x, 0, HOMES[a.id].z); a.ry = 0; nextThing(a); continue; } let p = play.randomPark(); for (let k = 0; k < 30 && agents.some((b) => b !== a && hypot(b.pos.x - p.x, b.pos.z - p.z) < 1.6); k++) p = play.freeNear(p.x, p.z, 8); a.pos.set(p.x, 0, p.z); nextThing(a); }
 
-  return { starNow: roles.starNow, guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
+  return { starNow: roles.starNow, guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, setAway, setResting, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
 }

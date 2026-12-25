@@ -2,34 +2,41 @@
 const canvas = document.getElementById('view'), hello = document.getElementById('hello'), helloText = document.getElementById('hello-text');
 const mobile = matchMedia('(pointer: coarse)').matches || innerWidth <= 720, calm = matchMedia('(prefers-reduced-motion: reduce)');
 const HOME_DRIFT = 0.04;
+// On a company's site (ADR-0083) the town shows that company's real activity and nothing made up.
+const company = document.documentElement.dataset.town === 'company';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function sorry(text) { helloText.textContent = text; document.getElementById('hello-bar').remove(); }
+function sorry(text) { helloText.textContent = text; document.getElementById('hello-bar').remove(); if (company) helloText.append(' ', Object.assign(document.createElement('a'), { href: '/', textContent: 'Open the simple page' })); }
 
 async function boot() {
   let THREE, mods;
-  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), import('./ui.js'), import('./sound.js'), import('./layout.js')]); }
+  const screen = () => import(company ? './live.js' : './ui.js'), reading = company ? import('./live.js').then((m) => m.readFeed()) : null;
+  try { [THREE, ...mods] = await Promise.all([import('three'), import('./world.js'), import('./sim.js'), screen(), import('./sound.js'), import('./layout.js')]); }
   catch (e) { console.error(e); return sorry('The town could not be loaded. Please check your connection and reload the page.'); }
   const [{ createWorld }, { createSim }, { createUI }, { createSound }, { HOMES }] = mods; let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { return sorry('This browser cannot draw 3D pictures (WebGL is off), so the town cannot be shown here. Another browser or device should work.'); }
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
   await new Promise((r) => setTimeout(r, 20));
-  const world = createWorld(renderer, { mobile }), sound = createSound(), sim = createSim(world, { onEvent: (e) => sound.event(e) }), people = sim.people;
+  const world = createWorld(renderer, { mobile }), sound = createSound(), sim = createSim(world, { company, onEvent: (e) => sound.event(e) }), people = sim.people;
   const cam = createRig(THREE, world.camera, world.buildings, HOMES);
-  sim.warm(45); sim.stageOpening();
+  sim.warm(45); if (!company) sim.stageOpening();
+  const first = await reading; // read before the first frame, so that no other company's picture is ever shown
 
+  const now = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
   const app = {
-    sim, world, sound, paused: false, hour: 9.2, sample: null, hover: null,
+    sim, world, sound, paused: false, hour: company ? now() : 9.2, sample: null, hover: null,
     setPaused(p) { app.paused = p; ui.setPaused(p); },
     setHour(h) { app.hour = ((h % 24) + 24) % 24; world.setHour(app.hour); ui.setHour(app.hour); },
     focus(kind, id) { cam.follow = null; cam.turnTo = null; cam.byHand = false; if (kind === 'agent') { cam.follow = sim.byId[id]; cam.flyDist(clamp(cam.goal.d, 24, 40)); } else if (kind === 'building') { const b = world.buildings[id]; if (b) { cam.flyTo(b.x + Math.sin(b.ry) * 5, b.z + Math.cos(b.ry) * 5, innerWidth < 720 ? 62 : 50); cam.turnTo = b.ry * 0.62; } } },
     show(kind, id) { if (kind === 'agent') ui.open('agent', id); else if (kind === 'building') ui.open('building', id); else if (kind === 'ok') ui.showOks(true); else if (kind === 'star') { ui.open('agent', id); cam.flyDist(innerWidth < 720 ? 52 : 42); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'view') { ui.close(); cam.flyTo(id.x, id.z, id.d * (innerWidth < 720 ? 1.25 : 1)); cam.turnTo = 0; cam.byHand = false; } else if (kind === 'stage') { ui.close(); const s = sim.play.stage(); cam.flyTo(s.x, s.z + 2.5, innerWidth < 720 ? 58 : 46); cam.turnTo = 0; cam.byHand = false; } },
   };
-  const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile });
+  const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile, first });
   window.town = { sim, world, app, ui, cam, renderer }; app.setHour(app.hour);
+  // A company's town keeps the time of the person's own clock, unless they move the slider.
+  if (company) setInterval(() => { if (!app.ownHour) app.setHour(now()); }, 60_000);
   const opening = () => { cam.home(); Object.assign(cam.now, cam.goal, { d: cam.goal.d * 1.18, pitch: cam.goal.pitch + 0.1 }); };
   opening(); document.fonts?.ready.then(() => { if (cam.atHome) cam.home(); });
-  try { window.claude?.use?.('sample')?.then?.((s) => { app.sample = s || null; }, () => {}); } catch { /* not on claude.ai */ }
+  try { if (!company) window.claude?.use?.('sample')?.then?.((s) => { app.sample = s || null; }, () => {}); } catch { /* not on claude.ai */ }
 
   function createRig(T3, camera, shown, HOMES) {
     const r = { goal: { x: 0, z: 6, yaw: 0, pitch: 0.74, d: 118 }, now: {}, follow: null, turnTo: null, byHand: false, idle: 0, off: { x: 0, y: 0 } }, look = new T3.Vector3();
@@ -42,7 +49,7 @@ async function boot() {
     };
     function fit() {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new T3.Vector3(); probe.clearViewOffset();
-      const cards = [...document.querySelectorAll('.head, .stars, .clock, .ask, .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
+      const cards = [...document.querySelectorAll('.head, .stars, .clock, .ask, .chips, .begin, .need, #notices > *')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
       const pts = []; for (const b of Object.values(shown)) { const s = Math.sin(b.ry), c = Math.cos(b.ry), at = (lx, y, lz) => pts.push([b.x + lx * c + lz * s, y, b.z - lx * s + lz * c]); for (const lx of [-b.w / 2, b.w / 2]) { at(lx, 0.6, 8); at(lx, b.h, -4.5); } at(0, b.h + (b.id === 'townhall' ? 6 : 3), -1); }
       for (const h of Object.values(HOMES)) pts.push([h.x, 0, h.z + 1], [h.x, 7.5, h.z]); // the stars must be seen
       const o = world.outcome.box; pts.push([o.min.x, 0, o.max.z], [o.max.x, 0, o.max.z], [o.min.x, o.max.y, o.min.z], [o.max.x, o.max.y, o.min.z]); // and the Outcome hall
@@ -104,7 +111,7 @@ async function boot() {
   let last = performance.now(), time = 0, slow = 0, seen = 0;
   function frame(nowMs) {
     const raw = Math.max(0, (nowMs - last) / 1000), real = Math.min(0.1, raw); last = nowMs; const dt = app.paused ? 0 : real; time += dt;
-    if (dt) { app.hour = (app.hour + dt * 24 / 300) % 24; world.setHour(app.hour); ui.setHour(app.hour); }
+    if (dt && !company) { app.hour = (app.hour + dt * 24 / 300) % 24; world.setHour(app.hour); ui.setHour(app.hour); }
     handleKeys(real); cam.update(real); world.update(dt, time); if (dt) sim.update(dt, time);
     hoverT -= real; if (hoverAt && hoverT <= 0 && !pts.size) { hoverT = 0.08; const i = world.pick(...ndc(hoverAt), people, false); app.hover = i >= 0 ? sim.agents[i] : null; canvas.classList.toggle('point', i >= 0); }
     renderer.render(world.scene, world.camera); ui.update(real);

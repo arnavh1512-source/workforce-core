@@ -29,6 +29,13 @@ Three.js comes from jsDelivr, the fonts from Google Fonts. Sound is off until th
 - `js/ui.js`, `js/chat.js`, `js/main.js`: the panels, the town's own answers, the camera and the frame loop.
 - `js/world.js` and the files it imports: the 3D town. `js/people.js`: the characters.
 
+## On the company site
+The site serves this same folder at `/town` (ADR-0083), with `data-town="company"` on the page. Then `main.js` loads `js/live.js` in place of `ui.js` and `chat.js`, the simulation is live before its first frame (`createSim(world, { company: true })`), and nothing is made up. `js/live.js` reads `/town/feed`; `js/feed-events.js` turns two readings into the events below; `js/bubbles.js` (the speech bubbles and name tags) is used by both screens; `live.css` adds to `town.css`. A new module must be named in `apps/town-files.ts`, or the site does not serve it. The page allows no inline script or style and no other host, so there is no import map there: the server rewrites `from 'three'`.
+
+Seasons: `town.world.setSeason({ season: 'winter', night: true })`. A new one is one entry in `SEASONS` in `js/season.js`. Unknown ids do nothing; with reduced motion nothing falls.
+
+To serve the same kind of page from another server (the owner's town): `loadScene('/owner-town-files', folders)` of `src/console/scene.ts`, with the folders handed in by the app, gives the addresses, content types, packed bytes and `SCENE_CSP`.
+
 ## Connect real activity
 
 Call `window.town.sim.applyEvent(event)` for each thing that happens. The first event ends the made-up jobs; from then on the town only shows work you report. `agent` is an agent id from the repository (`company-advisor`) or a town id (`ana`). `job` is your own id for the run, and joins its events together. Unknown agents or types are ignored and return `false`. All text is shown as plain text.

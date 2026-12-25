@@ -83,5 +83,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0078](0078-sorting-long-lists.md) | A long list of written texts is sorted into buckets by a small model; code checks the shape, counts, adds up and shows a sample | Built, tested with scripted answers. Not yet with real AI |
 | [0079](0079-competitor-ads.md) | Competitors' ads: no official way to read ordinary ads of India by program | Closed. No code |
 | [0080](0080-owner-runs-the-companies.md) | The owner's Companies page, adding a company in one form, switching departments off (hidden, never deleted), counts of each company's work | Built, made-up companies only |
+| [0083](0083-town-is-the-dashboard.md) | The town is what a company sees after signing in: only its own real activity, read only, with the simple page one click away | Built, tested with made-up data. Not tried on a real computer |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

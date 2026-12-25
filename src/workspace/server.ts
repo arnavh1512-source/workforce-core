@@ -41,6 +41,9 @@ import { face, KEY_AGENTS } from "./key-agents.ts";
 import { MAX_FILE_BYTES, WorkspaceFiles } from "./files.ts";
 import { ACCOUNT_EVERYWHERE, AttemptLimiter, Busy, Gate, MAX_BATCH_FILES } from "./limits.ts";
 import * as view from "./pages.ts";
+import { startOf, townRoutes, type TownFiles } from "./town-routes.ts";
+import { startChoice, startPanel, townNote } from "./town-pages.ts";
+import { townFeed } from "./town-feed.ts";
 import { newToken, WorkspaceStore, type Me, type Passwords } from "./store.ts";
 import { ownerName } from "../console/owner-name.ts";
 
@@ -76,6 +79,8 @@ export type WorkspaceOptions = {
   masterKeyFile?: string;
   /** The key file for help attachments (ADR-0053). Without it a message cannot carry a file. */
   helpKeyFile?: string;
+  /** The town's files, named by the app (ADR-0083). With them a person lands in the town after sign-in. */
+  town?: TownFiles;
 };
 
 const SECURITY_HEADERS = {
@@ -282,6 +287,21 @@ export class WorkspaceServer {
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     }, o.pool);
+    if (o.town) {
+      townRoutes({
+        pool: o.pool,
+        store: this.store,
+        open: (method, path, handler) => this.open.push({ method, path, handler }),
+        on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+        send: (res, status, type, body, headers = {}) => {
+          res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type, ...headers });
+          res.end(body);
+        },
+        redirect: (res, to, headers) => this.redirect(res, to, headers),
+        cookies: (req) => this.cookies(req),
+        cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
+      }, o.town);
+    }
     makerRoutes({
       store: this.store,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
@@ -432,6 +452,7 @@ export class WorkspaceServer {
       try {
         const me: Me = r.anySession ? await this.anyMe(session) : await this.store.me(session);
         me.passkeys = this.passkeys.on;
+        me.town = !!this.o.town;
         // Outcome holds no files, Courier or agents, and being in it gives nothing (ADR-0055): it is never offered as a choice.
         me.departments = me.departments.filter((d) => d.slug !== "outcome");
         const ctx: SignedCtx = { req, res, url, params: m.slice(1), me, session, form: new Map() };
@@ -519,6 +540,7 @@ export class WorkspaceServer {
       address: (req) => this.address(req),
       refuse: (req, company) => this.refuseSignIn(req, company),
       known: (here) => this.remember(here),
+      landing: () => this.landing(),
     };
   }
   /**
@@ -670,7 +692,12 @@ export class WorkspaceServer {
     this.limiter.giveBack(address);
     if (needsPasskey) return this.formPage(c.res, 403, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Your company signs you in with your fingerprint, face or PIN, not with a password. Use the button, or a backup code.</p>`, this.passkeys.on));
     const offer = this.passkeys.on && !shared && first(f, "new") === "1";
-    this.redirect(c.res, offer ? "/devices?offer=1" : "/", { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
+    this.redirect(c.res, offer ? "/devices?offer=1" : this.landing(), { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
+  }
+
+  /** Where a person arrives after signing in; /town itself sends on whoever chose the simple page. */
+  private landing(): string {
+    return this.o.town ? "/town?start" : "/";
   }
 
   private remember(here: string): void {
@@ -725,7 +752,9 @@ export class WorkspaceServer {
 
     on("GET", /^\/$/, async (c) => {
       // "Getting started", the question of the kind of business under it, and the first files to add (ADR-0075).
-      const list = checklist(c.me, await this.store.tour(c.session));
+      // With the town, its first three things (ADR-0083) stand here in place of the longer list until they are done.
+      const setUp = this.o.town ? startPanel(c.me, await townFeed(this.o.pool, c.session)) : "";
+      const list = (c.me.isAdmin && setUp) || checklist(c.me, await this.store.tour(c.session));
       const business = c.me.isAdmin ? await businessStore(this.o.pool).get(c.session) : null;
       const files = business ? firstFiles(c.me, business) : "";
       const ask = list && business && !business.kind ? chooseKind : "";
@@ -733,7 +762,7 @@ export class WorkspaceServer {
       const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
       const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
       const report = c.me.isAdmin && c.me.departments.some((d) => d.slug === "reports") ? reportBox(c.me, await reportStore(this.o.pool).list(c.session)) : "";
-      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news, report));
+      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news, report)}`);
     });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
@@ -743,7 +772,7 @@ export class WorkspaceServer {
     on("GET", /^\/account$/, async (c) => {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>`
         : c.url.searchParams.has("saved") ? html`<p class="ok">Saved.</p>` : undefined;
-      await this.show(c, "My account", view.accountPage(c.me, done, newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))));
+      await this.show(c, "My account", view.accountPage(c.me, done, html`${newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))}${this.o.town ? startChoice(c.me, startOf(this.cookies(c.req), c.me.userId)) : ""}`));
     });
     this.signed.push({ method: "POST", path: /^\/logout$/, anySession: true, handler: async (c) => {
       await this.store.passkeyLeave(c.session);

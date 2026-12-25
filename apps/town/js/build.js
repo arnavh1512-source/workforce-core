@@ -234,6 +234,7 @@ export const U = {
   uTime: { value: 0 }, uNight: { value: 0 }, uLamp: { value: blank }, uMap: { value: new THREE.Vector4(0, 11, 156, 156) },
   uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.5, 0.7, 1) },
   uWarm: { value: new THREE.Color('#ffc163') },
+  uSnow: { value: 0 }, // winter: snow lies on what faces up (season.js)
 };
 export function toyMaterial(params = {}, fill = 0, lit = null) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
@@ -257,12 +258,16 @@ export function toyMaterial(params = {}, fill = 0, lit = null) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vFx; varying vec3 vWP; uniform float uNight; uniform sampler2D uLamp; uniform vec4 uMap;
-        uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uWarm;${lit ? ' uniform float uLit;' : ''}`)
+        uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uWarm; uniform float uSnow;${lit ? ' uniform float uLit;' : ''}`)
       .replace('#include <emissivemap_fragment>', `
         vec3 tV = normalize(vViewPosition);
         vec3 tW = inverseTransformDirection(normal, viewMatrix);
         vec4 lm = texture2D(uLamp, (vWP.xz - uMap.xy) / uMap.zw + 0.5);
         float hy = max(vWP.y, 0.0);
+        if (uSnow > 0.0 && vFx.x >= 0.0) { // on roofs and tree tops, and thinly on the grass; above head height so nobody walks about white
+          float lies = smoothstep(0.3, 0.7, tW.y) * smoothstep(3.1, 3.5, vWP.y);
+          if (vFx.y < -0.5) lies = 0.6 + 0.2 * sin(vWP.x * 0.33) * sin(vWP.z * 0.29);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.98), uSnow * lies); }
         diffuseColor.rgb *= 1.0 - lm.a * exp(-hy * 1.5) * (1.0 - 0.6 * uNight);
         totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.2) * (0.72 + 0.28 * tW.y) * 1.8;
         // at night, ground between the lamps turns a soft blue-violet instead of muddy grey-brown

@@ -40,6 +40,9 @@ On macOS or Windows both sites use `127.0.0.1` with different ports.
 | `WF_WORKSPACE_URL` | the listening address | Address written into invite links; set it for the console too. Passkeys belong to it |
 | `WF_WORKSPACE_RP_ID` | its host name | Passkeys: only to share them with a parent domain. See [passkeys.md](passkeys.md) |
 
+## The town
+After signing in a person lands in the town (`/town`, ADR-0083): the departments they may open, their agents, and what is really going on there, read every dozen seconds. Buildings, people, parcels and the Outcome hall open a panel with counts and links to the ordinary pages; nothing is done from the town itself. An admin sees the first three steps (AI key, first files, people's departments) until they are done or closed, there and on the simple page. **Simple page** and **The town** switch between the two; **My account** says where to start. Phones, reduced motion, no WebGL and no scripts get the simple page. The app that starts the site hands it the town's files (`apps/town-files.ts`); without them the site is as before.
+
 ## Files
 Open a department from the home page to see its files.
 

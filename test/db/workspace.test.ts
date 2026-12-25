@@ -240,6 +240,8 @@ const SIGNED: Record<string, Signed> = {
   ws_news_read_all: { args: () => [] },
   ws_news_prefs: { args: () => [] },
   ws_news_prefs_set: { args: () => [true, true, true] },
+  // 0068: the town's one reading; its own rules are in town-feed.test.ts.
+  ws_town: { args: () => [] },
   ws_business: { args: () => [] },
   ws_business_set: { args: () => ["clinic"], adminOnly: true },
   ws_business_hide: { args: () => [], adminOnly: true },

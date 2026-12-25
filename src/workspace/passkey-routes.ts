@@ -31,6 +31,8 @@ export type PasskeySite = {
   openForm: (c: PasskeyCtx) => Promise<Map<string, string[]> | null>;
   send: (res: ServerResponse, status: number, type: string, body: string, headers?: Record<string, string | string[]>) => void;
   redirect: (res: ServerResponse, to: string, headers?: Record<string, string | string[]>) => void;
+  /** Where a sign-in ends (ADR-0083). */
+  landing: () => string;
   plain: (res: ServerResponse, status: number, title: string, text: string, headers?: Record<string, string>) => void;
   cookie: (name: string, value: string, maxAge: number | null) => string;
   cookies: (req: IncomingMessage) => Map<string, string>;
@@ -113,7 +115,7 @@ export function passkeyRoutes(site: PasskeySite): void {
     site.limiter.forget(key);
     site.limiter.giveBack(addr);
     site.limiter.giveBack(`passkey challenges ${site.address(c.req)}`);
-    site.redirect(c.res, "/", { "Set-Cookie": signedInCookie(session, shared) });
+    site.redirect(c.res, site.landing(), { "Set-Cookie": signedInCookie(session, shared) });
   });
 
   site.open("GET", /^\/login\/code$/, async (c) => site.formPage(c.res, 200, "Sign in with a backup code", (t) => view.codeLoginPage(t)));
@@ -139,7 +141,7 @@ export function passkeyRoutes(site: PasskeySite): void {
     site.limiter.forget(here);
     site.known(here);
     site.limiter.giveBack(addr);
-    site.redirect(c.res, at() ? "/devices?code=1" : "/", { "Set-Cookie": signedInCookie(session, shared) });
+    site.redirect(c.res, at() ? "/devices?code=1" : site.landing(), { "Set-Cookie": signedInCookie(session, shared) });
   });
 
   // ---- my devices ----------------------------------------------------------------

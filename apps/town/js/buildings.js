@@ -422,10 +422,11 @@ function busyTexture() {
 export function createBuildings(scene, ctx) {
   const moving = [], pos = [], uv = [], idx = [], nor = [], v = new THREE.Vector3(), busy = {}; let clock = null; const smokes = [];
   const posts = {}, postKit = new Kit(); postKit.minShadow = 0.4;
-  const panes = [], paneAt = {}, signAt = {};
+  const panes = [], paneAt = {}, signAt = {}, bodies = {}, boards = {}, closed = new Set();
   PLACES.forEach((p, pi) => {
     const k = new Kit(); k.minShadow = 0.9; const lights = [], rnd = rng(pi * 31 + 5), h = helpers(k, rnd, lights), piece = HOUSE[p.id](k, h, p);
     // name boards
+    const firstBoard = pos.length;
     for (const [x, y, z, w, f] of SIGNS[p.id]) {
       const ht = w * 0.17, tilt = -0.22;
       h.on(f, x, y, z, () => { k.add(rbox(w + 0.3, ht + 0.3, 0.24, 0.1, 2), p.color, { r: [tilt, 0, 0], glow: 0.25 }); });
@@ -433,8 +434,9 @@ export function createBuildings(scene, ctx) {
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const ly = sy * ht / 2, lx = x + sx * w / 2, lz = z + 0.135 * Math.cos(tilt) + ly * Math.sin(tilt), yy = y + ly * Math.cos(tilt) - 0.135 * Math.sin(tilt); toWorld(p, lx * cr + lz * sr, yy, -lx * sr + lz * cr, v); pos.push(v.x, v.y, v.z); toWorld({ x: 0, z: 0, ry: p.ry }, sr, 0, cr, v); nor.push(v.x, 0.2, v.z); uv.push(sx < 0 ? 0 : 1, 1 - (pi + (sy < 0 ? 1 : 0)) / PLACES.length); }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
+    boards[p.id] = [firstBoard, pos.length];
     // each house has its own material, so its windows glow at night only while someone works there
-    const material = litMaterial(), m = k.mesh({ material }); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.name = p.id; scene.add(m);
+    const material = litMaterial(), m = k.mesh({ material }); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.name = p.id; scene.add(m); bodies[p.id] = material;
     paneAt[p.id] = [panes.length, lights.length]; for (const l of lights) panes.push(l.premultiply(m.matrixWorld));
     { const [x, y, z] = SIGNS[p.id][0]; signAt[p.id] = { pos: toWorld(p, x, y + 2.3, z + 0.8), ry: p.ry }; }
     if (piece) {
@@ -467,8 +469,16 @@ export function createBuildings(scene, ctx) {
     if (shown[id] === on) return; shown[id] = on; const [from, n] = paneAt[id];
     for (let i = from; i < from + n; i++) lamps.setMatrixAt(i, on ? panes[i] : HIDE); lamps.instanceMatrix.needsUpdate = true;
   }
+  const allPos = sg.attributes.position, asBuilt = allPos.array.slice();
   const cur = {}; return {
-    smokes, posts, setBusy(id, n) { busy[id] = n; showBusy(id, n > 0); },
+    /** A house this person may not open (ADR-0083): grey, its name taken down, never lit. */
+    setClosed(id, on) {
+      if (!bodies[id] || closed.has(id) === on) return; on ? closed.add(id) : closed.delete(id);
+      bodies[id].color.set(on ? '#8d8a99' : '#ffffff');
+      const [from, to] = boards[id]; for (let i = from; i < to; i++) allPos.array[i] = on ? asBuilt[from + (i - from) % 3] : asBuilt[i]; allPos.needsUpdate = true;
+      if (on) showBusy(id, false);
+    },
+    smokes, posts, setBusy(id, n) { if (closed.has(id)) n = 0; busy[id] = n; showBusy(id, n > 0); },
     /** what lies on a shelf: a list of 'new' | 'accepted' | 'returned' */
     setParcels(id, states) {
       const post_ = posts[id], at = PLACES.findIndex((p) => p.id === id); if (!post_) return; post_.states = states.slice(0, PARCELS);
@@ -476,7 +486,7 @@ export function createBuildings(scene, ctx) {
       parcels.instanceMatrix.needsUpdate = true; parcels.instanceColor.needsUpdate = true;
     },
     update(dt, time, night, hour, camera) {
-      for (const m of moving) { cur[m.id] = (cur[m.id] || 0) + (Math.min(busy[m.id] || 0, 3) - (cur[m.id] || 0)) * Math.min(1, dt * 2); m.t = (m.t || 0) + dt * (1 + cur[m.id] * 0.3); m.move(m.o, m.t, 0); const u = m.material.userData.lit; u.value += ((busy[m.id] ? 1.35 : 0.12) - u.value) * Math.min(1, dt * 3); }
+      for (const m of moving) { cur[m.id] = (cur[m.id] || 0) + (Math.min(busy[m.id] || 0, 3) - (cur[m.id] || 0)) * Math.min(1, dt * 2); m.t = (m.t || 0) + dt * (1 + cur[m.id] * 0.3); m.move(m.o, m.t, 0); const u = m.material.userData.lit; u.value += ((closed.has(m.id) ? 0 : busy[m.id] ? 1.35 : 0.12 + 0.6 * U.uSnow.value) - u.value) * Math.min(1, dt * 3); }
       lamps.material.opacity = 0.62 + night * 0.3 + Math.sin(time * 2.4) * 0.05;
       PLACES.forEach((p, i) => { const s = signAt[p.id]; if (busy[p.id]) { const k = clamp(camera.position.distanceTo(s.pos) / 75, 0.75, 2); M.compose(v.copy(s.pos).setY(s.pos.y + Math.sin(time * 2.2 + i) * 0.1), camera.quaternion, S.set(k, k, 1)); } else M.copy(HIDE); flags.setMatrixAt(i, M); }); flags.instanceMatrix.needsUpdate = true;
       if (clock) { clock.m.rotation.z = -(hour % 1) * PI * 2; clock.h.rotation.z = -(hour % 12) / 12 * PI * 2; }

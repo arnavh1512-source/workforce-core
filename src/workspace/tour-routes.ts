@@ -60,6 +60,7 @@ export function tourRoutes(site: TourSite): void {
   });
   on("POST", "/checklist/hide", async (c) => {
     await store.checklistDismiss(c.session);
-    site.redirect(c.res, "/");
+    // Closed from the town, the person stays there (ADR-0083). Only these two places.
+    site.redirect(c.res, c.form.get("from")?.[0] === "town" ? "/town" : "/");
   });
 }

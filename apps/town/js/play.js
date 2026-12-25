@@ -233,7 +233,7 @@ export function createPlay(ctx) {
 
   chatSpots.forEach((s, i) => add('chat' + i, 'having a chat', { key2: 'chat', max: 75, weight: () => (s.who.length === 1 ? 5 : count('chat' + i) >= 2 ? 0 : count('chat' + i) ? 5 : 0.5), *run(a) {
     const k = take(a, 'chat' + i, 0) ? 0 : take(a, 'chat' + i, 1) ? 1 : -1; if (k < 0) return; const sx = s.x + (k ? 0.95 : -0.95);
-    if (!(yield* goTo(a, sx, s.z, { near: 0.35 }))) return; s.who.push(a); if (s.who.length === 1) { s.script = pick(CHATS); s.line = 0; s.t = 0.8; }
+    if (!(yield* goTo(a, sx, s.z, { near: 0.35 }))) return; s.who.push(a); if (s.who.length === 1) { s.script = pick(ctx.chats || CHATS); s.line = 0; s.t = 0.8; }
     try {
       let alone = 0; const end = T(18, 28);
       while (ctx.time() < end && !a.wantStop) {
