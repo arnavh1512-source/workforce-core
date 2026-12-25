@@ -117,6 +117,9 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 51. **The owner's dashboard is their own 3D town** (2026-12-25): `apps/owner-town`, connected to real companies after the company town. Changes 31, where it was parked. A simple page does the same on a phone.
 
+52. **The common website has a public front** (2026-12-25, the owner): what the product is, what it does, how it works, and all a normal site has, with a place to sign in. Whoever is signed in on their own device and opens the site goes straight to their town. A company has no dashboard until the owner has added it, given it departments and sent its admin the private link; until then it sees only the public site, where it can ask for access. The owner sends the link by their own mail (the app sends none, decision of 2026-12-24): the owner page opens a ready mail.
+    Staying signed in: a choice "This is my own device, keep me signed in" (30 days at most, off by default and never on a shared computer). Dangerous actions still ask "confirm it is you".
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
