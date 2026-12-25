@@ -142,6 +142,8 @@ The work picks the model: a quick question gets a small, cheap one, a hard decis
 
 An admin's questions and answers are seen by admins only. **Regular work** reads one department's files, and that department sees the result.
 
+**Ambrose's regular report.** Nothing runs by itself. Under his box, or on **Regular reports** (`/reports`), an admin presses **Send me this regularly**: every day (from 6 in the morning, India time), every week or every month. It reads all files, arrives in Outcome for admins only, and uses the company's AI money each time. The page shows who set each one, when it comes next, the last result, and **Stop**. It stops by itself if that admin is no longer an admin or loses access, and the other admins are told.
+
 A request shows where it is: waiting (with the reason, for example "Your admin must add an AI key"), working, arrived or failed with what to do.
 
 **On your own database, everything with one command:**

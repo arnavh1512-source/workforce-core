@@ -42,9 +42,9 @@ export async function holdAfterRestore(c: pg.ClientBase, backupMade: string, by:
 
   // Regular work whose day has come counts as done for this week or month, so it is not made again.
   await list("regular work, this round skipped",
-    `INSERT INTO wf.ws_asks (company, department, asked_by, question, schedule_id, period, state)
+    `INSERT INTO wf.ws_asks (company, department, asked_by, question, schedule_id, period, state, advisor, admins_only)
      SELECT s.company, s.department, s.made_by, s.question, s.id,
-            CASE s.every WHEN 'week' THEN to_char(t.today, 'IYYY-"W"IW') ELSE to_char(t.today, 'YYYY-MM') END, 'cancelled'
+            CASE s.every WHEN 'day' THEN to_char(t.today, 'YYYY-MM-DD') WHEN 'week' THEN to_char(t.today, 'IYYY-"W"IW') ELSE to_char(t.today, 'YYYY-MM') END, 'cancelled', s.advisor, s.advisor
        FROM wf.ws_schedules s, (SELECT (clock_timestamp() AT TIME ZONE 'Asia/Kolkata')::date AS today) t
       CROSS JOIN LATERAL (SELECT date_trunc(s.every, t.today)::date + (s.day - 1) AS due) d
       WHERE s.ended_at IS NULL AND t.today >= d.due AND d.due >= (s.created_at AT TIME ZONE 'Asia/Kolkata')::date

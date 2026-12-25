@@ -25,6 +25,8 @@ import { afterLine, beforeLine } from "./money-pages.ts";
 import { guidePage } from "./guide-pages.ts";
 import { tourRoutes } from "./tour-routes.ts";
 import { newsRoutes, newsStore } from "./news-routes.ts";
+import { reportBox } from "./report-pages.ts";
+import { reportRoutes, reportStore } from "./report-routes.ts";
 import { newForYou, newsChoices } from "./news-pages.ts";
 import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
 import { checklist, tourCard } from "./tour-pages.ts";
@@ -201,6 +203,11 @@ export class WorkspaceServer {
     newsRoutes({
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status, refresh) => this.show(c as SignedCtx, title, body, status, refresh),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
+    reportRoutes({
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     }, o.pool);
     kindRoutes({
@@ -714,7 +721,8 @@ export class WorkspaceServer {
       // One thing stands beside the desk by itself; with more they share one column.
       const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
       const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
-      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news));
+      const report = c.me.isAdmin ? reportBox(c.me, await reportStore(this.o.pool).list(c.session)) : "";
+      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news, report));
     });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);

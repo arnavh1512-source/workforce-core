@@ -24,6 +24,7 @@ const PLACES: ReadonlyArray<readonly [kind: RegExp, place: Place]> = [
   [/^work_ready$/, fixed("/outcome", "Open Outcome", "outcome")],
   [/^result_/, { to: (d) => (d ? `/outcome?department=${d}` : "/outcome"), label: "Open Outcome" }],
   [/^goal_task$/, room()],
+  [/^report_ended$/, fixed("/reports", "Open Reports")],
   [/^goal_(stuck|done)$/, fixed("/goals", "Open Goals")],
   // With no department asked, it is an admin who can answer.
   [/^file_wanted$/, { to: (d) => (d ? `/d/${d}` : "/wanted"), label: "See the request" }],

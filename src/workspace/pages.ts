@@ -130,7 +130,7 @@ const inTownOrder = (list: Department[]) => {
 };
 
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
-export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = ""): Safe {
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = ""): Safe {
   const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
     html`<li>${who}<div class="grow"><span class="name">${title}</span><span class="meta">${meta}</span></div>${dept ?? ""}<a class="btn" href="${href}">${button}</a></li>`;
   const slugOf = (name: string) => me.departments.find((d) => d.name === name)?.slug;
@@ -147,9 +147,9 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
       : html`<p>No files here yet. Drop the first one above, or open ${r.name} to add it.</p>`}</section>`;
   // With a "Getting started" list, a wide screen shows it beside the desk (ADR-0061).
   // A company admin may read every file, so Ambrose answers from all of them (ADR-0068).
-  const ambrose = me.isAdmin && me.departments.length ? html`<section class="ambrose">${face("ambrose", true)}<form method="post" action="/ask">${csrfField(me.csrf)}
+  const ambrose = me.isAdmin && me.departments.length ? html`<section class="ambrose">${face("ambrose", true)}<div class="say"><form method="post" action="/ask">${csrfField(me.csrf)}
       <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
-      <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form></section>` : "";
+      <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form>${report}</div></section>` : "";
   const goals = me.isAdmin && me.departments.length ? html`<section class="panel goalbox">${goalForm(me)}<p><a href="/goals">All goals</a></p></section>` : "";
   return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>You are not in a department yet. Ask a company admin to add you.</p></div>`

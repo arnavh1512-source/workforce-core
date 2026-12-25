@@ -108,6 +108,9 @@ const SIGNED: Record<string, Signed> = {
   ws_ask_role: { args: () => ["sales", "what next?"], cross: () => ["secret_lab", "what next?"] },
   // 0055: Ambrose.
   ws_ask_advisor: { args: () => ["what next?"], adminOnly: true },
+  // 0064: Ambrose's regular report; its own rules are in workspace-advisor-schedule.test.ts.
+  ws_schedule_set_advisor: { args: () => ["a report", "week", 1], adminOnly: true },
+  ws_advisor_schedules: { args: () => [], adminOnly: true },
   // 0061: goals; their own rules are in goals.test.ts.
   ws_goal_create: { args: () => ["a made-up goal", null, false], adminOnly: true },
   ws_goal_split: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },

@@ -297,6 +297,10 @@ describe("every signed-in page and action, against other companies and other peo
     goal_stuck: { path: `/goal-parts/${NONE}/stuck` },
     goal_undo: { path: `/goal-parts/${NONE}/undo` },
     ask_advisor: { path: "/ask", fields: [["question", "what next?"]], adminOnly: true },
+    // Ambrose's regular report (ADR-0076); its own rules are in reports-http.test.ts.
+    "GET ^/reports$": { path: "/reports", adminOnly: true },
+    report_set: { path: "/reports", fields: [["question", "q"], ["when", "week:1"]], adminOnly: true },
+    report_stop: { path: `/reports/${NONE}/stop`, adminOnly: true },
     money_undo: { path: "/ai-money/undo", fields: [["what", "limit"]], adminOnly: true },
     "POST ^\\/logout$": { path: "/logout" },
     "POST ^\\/account\\/sign-out-everywhere$": { path: "/account/sign-out-everywhere" },
