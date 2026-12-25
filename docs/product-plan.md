@@ -138,6 +138,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 58. **The monthly fee comes by autopay through the owner's Razorpay** (2026-12-25). The owner thinks of Rs 12,000 a department and month, not fixed. Above Rs 15,000 UPI and cards do not run by themselves, so the bank account is the main road. Nothing real until the owner's account, test key and answers from Razorpay are there.
 
+59. **What bigger companies ask for** (2026-12-25, the owner: "1-4, and for security keep using my GitHub repos"). (1) Sign-in with the company's own Google or Microsoft accounts. (2) Security rounds go on with the checklists and tools of the owner's starred repositories; an outside company is not hired now, and we never say that one has tested us. (3) A draft agreement on data for a lawyer: [legal/data-agreement-draft.md](legal/data-agreement-draft.md). (4) A company can take its data with it and have everything erased.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
