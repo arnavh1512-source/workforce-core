@@ -102,7 +102,7 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 44. **Building goes on before the real company and the real AI** (2026-12-25, the owner's decision). Next, from the owner's orchestration plan: Ambrose's regular report, a company's own playbooks, remembering the answers people give, sorting long lists cheaply. Ambrose on Slack waits for the pilot. Agents asking other agents is measured first. Competitors' ads: only if the official ad libraries allow it.
 
-45. **The owner runs all companies from one page** (2026-12-25): add a company with one form, choose its departments, see how much work each does and how people rate it. Ratings and their words reach the owner whenever they are given. Counts and ratings only, never questions, answers or files. A company needs nothing but a browser.
+45. **The owner runs all companies from one page** (2026-12-25): add a company with one form, choose its departments, see how much work each does and how often people accept it. Counts only, never questions, answers or files. No star ratings on answers: the owner decided against them the same day; the Feedback page stays. A company needs nothing but a browser.
 
 46. **The company's dashboard is the town** (2026-12-25, the owner's words: "the companys dashboard will be the town that we made"). After signing in, people land in the 3D town and see their own company's real activity there; clicking a house opens that department. The simple desk stays for phones, slow computers and whoever prefers it. Changes 32: the "Lobby" look is for the pages beside the town. The town never shows made-up activity to a signed-in company.
 
