@@ -40,6 +40,7 @@ describe("what leaves the site", () => {
   const d = toDocument(result);
   it("masks long numbers in every part and says who checked it", () => {
     expect(toText(result)).not.toContain(ACCOUNT);
+    expect(toText({ ...result, sections: [{ heading: "Why", text: "=1+1\n- a point" }] })).toContain("'=1+1\n- a point");
     expect(JSON.stringify(d)).not.toContain(ACCOUNT);
     expect(d.advice).toBe("Advice, checked by Fay on 2026-12-02. Made by Report writer (mid-level job) on 2026-12-01, Finance.");
     expect(toDocument({ ...result, status: "new" }).advice).toContain("not yet checked by a person");

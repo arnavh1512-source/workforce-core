@@ -20,7 +20,7 @@ On a computer with PostgreSQL (the same version or newer), Node and the program:
 2. As the database administrator: `pnpm backup:restore /media/stick/keys.envelope --into wf_restored`. It takes the newest backup (`--file` picks another), shows what it will do, and waits for you to type `yes`. It only fills an empty database.
 3. It signs everyone out, stops all agents, cancels waiting work (it lists it, and writes the list beside the backups), deletes again what was deleted since, and puts the key files back.
 4. `set -a; . ~/.workforce/restored-settings.env; set +a`, make the logins again (`pnpm workspace:login`, `console:login`, `backup:login`), and start the programs with `PGDATABASE=wf_restored`.
-5. Read the list. Check by hand whether an approved message was already sent. Disable again anyone who left after the backup was made: **they are active again, with their old password and passkeys**. A removed company AI key is back too: tell that company.
+5. Read the list. Check by hand whether an approved message was already sent. Disable again anyone who left after the backup was made: **they are active again, with their old password and passkeys**. A removed company AI key is back too, and so is a tool that was disconnected (with its key): tell that company. No tool may be changed until an admin allows it again.
 6. Press start on the console's Stop page. Tell the companies what time their work goes back to.
 
 ## The computer is lost

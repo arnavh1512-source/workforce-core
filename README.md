@@ -1,30 +1,66 @@
 # Workforce
 
-**A company's own AI employees.** You ask in your own words. The agent of that department goes through your company's files and hands you the finished work: an answer, a report, a plan, advice or a message.
+**AI employees for your company.** Every department gets an AI agent that knows its job. You ask it something in your own words. It goes through your company's files and tools, does the work, and hands it back finished.
 
-No waiting for a colleague, no emails back and forth. Every file is in one place, and the agents know their job.
+Think of a new employee who has already read every file, answers in minutes, and shows where each number comes from.
+
+## Who it is for
+Small and growing companies where the answer to a simple question sits in somebody's Excel sheet, and that somebody is on leave, in a meeting, or taking two days to reply.
+
+## How it helps
+| Today | With Workforce |
+|---|---|
+| You email Accounts for the pending payments and wait | You ask. The list, the total and who to call first arrive in a few minutes |
+| Someone spends half a day on the monthly report | You ask for the report and check it |
+| Two people give two different sales numbers | One agreed way to count each number, in every answer |
+| Nobody noticed that a contract renews next week | Urgent things in your files are shown, whatever you asked |
+| A file is "with Marketing" | It is asked for, and sent across, in the same place |
+
+Afterwards you can say how much time or money an answer saved. The page *What it was worth* adds it up. We never estimate it for you.
 
 ## What you can ask
-| You type | You get |
-|---|---|
-| "Make a report of this month's sales" | A report from your own files |
-| "Which payments are pending, and since when?" | The list, the total, and who to call first |
-| "Sales fell last month. Why, and what should I do?" | The reason with its figures, and the first steps |
-| "Compare these quotes by their full cost" | A table and a recommendation |
-| "Two heads of department do not get along. What should I do?" | Advice, with what to say and to whom |
-
-There is nothing to set up for an agent. Add your files (Excel, CSV, PDF, Word or text), add your AI key, and ask.
+- "Make a report of this month's sales."
+- "Which payments are pending, and since when?"
+- "Sales fell last month. Why, and what should I do?"
+- "Compare these quotes by their full cost."
+- "Two heads of department do not get along. What should I do?"
 
 ## How it works
-1. **You ask.** Ambrose, on the first page, answers the owner about the whole company. Each department also has its own **Ask for work** box.
-2. **The right model is chosen for the work.** A quick question gets a small, cheap model; a hard decision gets the strongest one.
-3. **The agent goes through the files,** from one to the next, as the work needs. It is told its role, not a list of steps.
-4. **The answer is checked.** Code works out every figure from your rows, and a second agent reads each answer that has figures before you do.
-5. **It arrives in Outcome,** with anything urgent the agent found on the way. Ask further under it, or take it with you as PDF or Word.
+1. You ask in your own words. The admin can ask Ambrose, who looks at the whole company. Everyone else asks the agent of their own department.
+2. The agent finds the files it needs. If a tool such as Shopify is connected, it fetches fresh numbers first.
+3. Our software does the sums, because an AI can get sums wrong. A second agent reads the answer before you do.
+4. The finished work arrives in **Outcome**. Ask further, change it, or take it with you as PDF, Word or Excel.
 
-**You decide.** Agents read and advise. They cannot send, pay, delete or change anything.
+The agent is told its job and its limits. It is not given a script, so you can ask things nobody planned for.
 
-**Who sees what.** A company never sees another company's data. An admin's request can use every file of the company, and its answer is for admins. Anyone else's uses the files of the department they ask.
+**The agents wait for you.** Nothing runs until somebody asks, or an admin sets regular work, such as a sales report every Monday.
+
+**A person stays in charge.** Agents cannot send messages or pay. If an admin allows it, an agent can prepare a change in Shopify or Meta Ads, such as a new price. It happens only after an admin says yes, and it can be undone.
+
+## Is it like Zapier or n8n?
+Those tools follow steps that somebody builds first: when this happens, do that. They are good at repeating one fixed job. Here nobody builds steps. You say what you need and the agent works out how to get it, so a new question needs no new setup.
+
+## Setting it up for a company
+| Step | Who | What happens |
+|---|---|---|
+| 1 | We | Create the company and send its admin a private link |
+| 2 | Admin | Opens the link, chooses a password, or signs in with a fingerprint |
+| 3 | Admin | Adds the company's own AI key. The page says where to get it |
+| 4 | Admin | Drops in files: Excel, CSV, PDF, Word or text |
+| 5 | Admin | Connects tools, if wanted: Shopify, Razorpay, Keka, Meta Ads, Google Drive |
+| 6 | Admin | Invites people and chooses the departments each one sees |
+| 7 | Everyone | Takes the short tour, does a practice task, and asks the first real question |
+
+There is nothing to install and nobody can sign up by themselves: people join by a link from their admin.
+
+## A day in the dashboard
+- **Home** shows your departments and what is waiting for you.
+- **A department** has its files, a box to ask for work, and the newest activity.
+- **Outcome** holds all finished work.
+- **The Courier** carries files and requests between departments. The other side sees only what was sent.
+- **The File Sorter** suggests where a new file belongs.
+- **Notices** tell you about new files, parcels and finished work.
+- **Stop** halts all agents at once.
 
 ## The departments and what they can do
 | Department | What its agent looks after |
@@ -43,34 +79,31 @@ There is nothing to set up for an agent. Add your files (Excel, CSV, PDF, Word o
 | **Inventory** | What is in stock, what runs out, what does not move, and what to order. |
 | **Operations** | How the work flows, where it gets stuck, and the steps and checklists for it. |
 
-This table, the company site and the town follow one table in the code (`src/workspace/guide-words.ts`), and a test keeps them together.
+## Is my data safe?
+- Files and keys are stored encrypted, and one company can never open another's.
+- Staff see only their own departments. What an admin asks stays with the admins.
+- Phone, card and account numbers in files are hidden before the AI reads them.
+- We reviewed our own code twice and fixed what we found ([what was found](docs/security/review-2026-12-24.md)). An outside company still has to test it.
 
-Every department also has encrypted files with undo, a File Sorter that suggests where a file belongs, a Courier that takes files to other departments, a Guide that shows people around, and one button that stops all agents.
+## What it costs to run
+Each company uses its own AI key and pays for its own AI use. In our tests a normal request cost $0.24 on average ($0.06 to $0.53) and took about a minute and a half. A quick question cost about 2 cents. An admin sets a monthly limit.
 
-## Which model does the work
-| The request | Model | Example |
-|---|---|---|
-| **Quick:** one fact, number or list | Claude Haiku 5.5 | "How many orders did we have in May?" |
-| **Normal:** a report, a reason, a plan | Claude Sonnet 5.6 | "Which adverts are worth their money?" |
-| **Hard:** a decision that is costly to get wrong | Claude Opus 5.6 | "Should we open a second shop?" |
+A small, cheap model takes quick questions. The strongest one is kept for decisions that are costly to get wrong.
 
-If the small model's answer does not pass the checks, the work is done again on the normal one ([ADR-0067](docs/adr/0067-the-model-that-fits.md)).
-
-**Cost:** each company uses its own Anthropic key and pays for its own AI use. In our test with real AI, a request on Sonnet cost **$0.24 on average** (33 runs, $0.06 to $0.53, about a minute and a half each). One quick question on Haiku cost about 2 cents. Hard ones are not measured yet. More: [docs/costs.md](docs/costs.md).
-
-## How good is it today
+## Where it stands today
 | | |
 |---|---|
-| **Tested with real AI** | 26 questions about made-up companies and Microsoft's real accounts. On the latest run of each, 24 passed. [Read the answers](docs/advisor-answers.md) |
-| **Tested through the site** | One real question, from asking to Outcome: right answer, 87 seconds, $0.19, by the model the work called for |
-| **Not tested yet** | Hard questions on the strongest model, asking further, 28 more questions, and a real company's messy files |
-| **Who uses it** | No company yet. It runs on made-up data |
-| **What it cannot do yet** | Read scans and photos, change things in a connected tool without an admin's yes, or chat live: each answer takes a minute or two |
+| **Works** | Everything described above, on made-up companies |
+| **Tested with real AI** | 26 questions, 24 right on the latest run ([read the answers](docs/advisor-answers.md)), and one full request through the site |
+| **Not tested yet** | Hard questions on the strongest model, connected tools with a real account, and a real company's messy files |
+| **Being planned** | A small helper on the PC that says when something new arrives, and an admin handing out work to several departments at once |
+| **Cannot do** | Read scans and photos, or chat live |
+| **Who uses it** | No company yet |
 
-A person should read an answer before acting on it. What must be true before a company pays: [docs/before-launch.md](docs/before-launch.md).
+A person should read an answer before acting on it. What must be true before a company pays is in [before-launch](docs/before-launch.md).
 
-## Try it
-You need Node 22, pnpm and PostgreSQL 16 on your computer.
+## Try it on your computer
+This part is for a technical person. You need Node 22, pnpm and PostgreSQL 16.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -79,16 +112,16 @@ pnpm install --frozen-lockfile
 pnpm workspace:demo
 ```
 
-It makes a throwaway database with a made-up company and prints the links to sign in. Real AI is off, so every result says so. The steps: [docs/workspace.md](docs/workspace.md).
+It makes a made-up company and prints the links to sign in. Real AI is off, and every result says so.
 
 ## Find your way
 | You want | Look here |
 |---|---|
 | To use the site | [docs/workspace.md](docs/workspace.md) |
 | What is decided and what comes next | [docs/product-plan.md](docs/product-plan.md) |
-| What must be done before the first company | [docs/before-launch.md](docs/before-launch.md) |
 | How the real AI tests went | [docs/first-runs.md](docs/first-runs.md) |
 | Costs and limits | [docs/costs.md](docs/costs.md) |
+| To put it on a server | [docs/hosting.md](docs/hosting.md) |
 | Security | [docs/SECURITY.md](docs/SECURITY.md) |
 | Something broke | [docs/when-it-breaks.md](docs/when-it-breaks.md) |
 | To run or change the code | [OPERATIONS.md](OPERATIONS.md) |

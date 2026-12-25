@@ -9,6 +9,7 @@ What would the owner be angry not to have been told today, whatever they asked a
 - deadline is the last day on which acting still helps, worked out from the documents and today. If two readings are possible, take the earlier. null when the harm is happening already.
 - why: the fact and where it stands. act: the one thing to do, and who should do it.
 - department: whose matter it is.
+- title: the matter in a few words, on one line, with no amount you worked out: figures go in why and act, where they can be cited.
 
 # rules: one way to count each number
 For the numbers this company will ask about again and again (sales, orders, return rate, average discount, unpaid invoices, marketing spend), fix one way to count each, so that two answers never show two numbers for one thing.

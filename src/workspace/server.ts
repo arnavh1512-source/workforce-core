@@ -586,20 +586,21 @@ export class WorkspaceServer {
   private async login(c: Ctx): Promise<void> {
     const f = await this.openForm(c);
     if (!f) return;
-    const company = (first(f, "company") ?? "").trim().toLowerCase().slice(0, 64);
-    const email = (first(f, "email") ?? "").trim().toLowerCase().slice(0, 300);
+    // Cleaned before anything is counted: the database never sees a null byte, so with one in it the same account would have a new count.
+    const clean = (s: string) => s.replaceAll("\u0000", "").trim().toLowerCase();
+    const company = clean(first(f, "company") ?? "").slice(0, 64);
+    const email = clean(first(f, "email") ?? "").slice(0, 300);
     const password = (first(f, "password") ?? "").slice(0, MAX_PASSWORD + 1);
     const address = `address ${this.address(c.req)}`;
     const account = `account ${JSON.stringify([company, email])}`;
     const here = `${account} from ${address}`;
-    const clean = (s: string) => s.replaceAll("\u0000", "");
     // Tries from everywhere together end at a high cap, so anyone who knows an email could keep that account
     // shut. A place that has signed in to it before is not held to that cap, only to its own.
     const known = this.known.has(here);
     const keys: Array<[string, number]> = [[address, ADDRESS_LIMIT], [here, ACCOUNT_LIMIT]];
     if (!known) keys.push([account, ACCOUNT_EVERYWHERE]);
     if (!this.limiter.take(keys)) {
-      await this.refuseSignIn(c.req, clean(company));
+      await this.refuseSignIn(c.req, company);
       return this.plain(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
     }
     this.dummy ??= this.o.passwords.hash(newToken());
@@ -608,7 +609,7 @@ export class WorkspaceServer {
     const shared = first(f, "shared") === "yes";
     let needsPasskey = false as boolean;
     const signedIn = await this.gate.run(async () => {
-      const found = await this.store.loginLookup(clean(company), clean(email));
+      const found = await this.store.loginLookup(company, email);
       // The check always runs, against a stand-in when there is nobody, so the time taken says nothing.
       const matches = await this.o.passwords.verify(password, found.passwordHash ?? dummy);
       if (!matches || !found.userId || !found.passwordHash || password.length > MAX_PASSWORD) return false;
@@ -624,7 +625,7 @@ export class WorkspaceServer {
       }
     });
     if (!signedIn) {
-      await this.store.loginFailed(clean(company), "wrong");
+      await this.store.loginFailed(company, "wrong");
       return this.formPage(c.res, 401, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Wrong company, email or password.</p>`));
     }
     this.limiter.forget(here);

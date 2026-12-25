@@ -59,7 +59,8 @@ function made(r: Result, format: string): { name: string; data: Buffer; format: 
   if (format !== "pdf" && format !== "docx" && format !== "xlsx") return null;
   if ((format === "pdf" && !pdfCan(doc)) || (format === "xlsx" && !r.table)) return null;
   const data = format === "pdf" ? pdf(doc) : format === "docx" ? docx(doc) : xlsx(doc);
-  const stem = doc.title.replace(/[/\\\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) || "result";
+  // Cut between letters: half an emoji cannot be written into a file name.
+  const stem = [...doc.title.replace(/[/\\\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, 150).join("") || "result";
   return { name: `${stem}.${format}`, data, format };
 }
 

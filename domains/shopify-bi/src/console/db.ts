@@ -204,6 +204,10 @@ export async function rejustifyRule(pool: Pool, id: number, operator: string, no
   await asRole(pool, "wf_human", false, (c) => c.query(`SELECT wf.improvement_rejustify($1, $2, $3, $4)`, [id, operator, note, days]));
 }
 
+/** Which company a notice is about. */
+export async function noticeProject(pool: Pool, id: number): Promise<string | null> {
+  return asRole(pool, "wf_human", true, async (c) => (await c.query(`SELECT project_id FROM wf.improvement_failures WHERE id = $1`, [id])).rows[0]?.project_id ?? null);
+}
 /** Add-on C: a person withdraws a notice; every rule resting on it is flagged. Returns how many. */
 export async function withdrawNotice(pool: Pool, id: number, operator: string, reason: string): Promise<number> {
   return asRole(pool, "wf_human", false, async (c) => Number((await c.query(`SELECT wf.withdraw_failure($1, $2, $3) AS n`, [id, operator, reason])).rows[0].n));

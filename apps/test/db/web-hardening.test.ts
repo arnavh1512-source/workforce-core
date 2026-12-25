@@ -343,3 +343,21 @@ describe("the owner console and lock-outs", () => {
     expect((await new Browser(await console_()).get("/login")).headers.get("strict-transport-security")).toBeNull();
   });
 });
+
+describe("round two", () => {
+  it("a null byte in the email gives an account no new count of tries", async () => {
+    const boss = await api.company("nul");
+    const site = new WorkspaceServer({ pool, passwords } as WorkspaceOptions);
+    open.push(site);
+    const url = `http://localhost:${await site.listen(0, "localhost")}`;
+    const attempt = async (email: string) => {
+      const b = new Browser(url);
+      const page = await b.send("GET", "/login");
+      return (await b.send("POST", "/login", { form_token: hidden(page.text, "form_token"), company: "nul", email, password: "wrong wrong wrong" })).status;
+    };
+    const [name, host] = boss.email.split("@");
+    const seen: number[] = [];
+    for (let i = 0; i < 7; i++) seen.push(await attempt(`${name}${"\u0000".repeat(i)}@${host}`));
+    expect(seen).toEqual([401, 401, 401, 401, 401, 429, 429]);
+  });
+});

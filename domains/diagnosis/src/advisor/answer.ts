@@ -160,7 +160,12 @@ export function renderLines(ls: readonly z.infer<typeof Line>[], s: RunState, li
   }
   return { texts, problems };
 }
-function render(a: Answer, s: RunState, lib: Library, request: string, auditing: boolean, shared: Shared): Omit<Rendered, "audited"> {
+/** Each piece of an answer is one line. A line break inside one could start a heading of its own, such as a false urgent notice. */
+const oneLine = <T>(v: T): T => (typeof v === "string" ? v.replace(/\s*[\r\n\u2028\u2029\v\f\u0085]+\s*/g, " ") : Array.isArray(v) ? v.map(oneLine) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, oneLine(x)])) : v) as T;
+/** In a heading or a list of what is missing, a year or a week says when, not how much. */
+const YEAR = /(?<![₹\d.,-] ?)\b(?:19|20)\d\d(?:-\d\d)?(?:-W\d\d(?: to (?:\d{4}-)?W\d\d)?)?\b(?![,.]?\d|%)/g;
+function render(raw: Answer, s: RunState, lib: Library, request: string, auditing: boolean, shared: Shared): Omit<Rendered, "audited"> {
+  const a = oneLine(raw);
   const problems: string[] = [];
   const saw: Report["saw"] = [], plain: Report["checkNext"] = [];
   // A message or a note in a table is words too: what it says may be quoted. Short cells (a name, an amount) are not.
@@ -226,6 +231,7 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
     sec.lines.forEach((l, j) => out.push(`- ${line(l, `section ${i + 1} line ${j + 1}`)}`));
     if (sec.table) {
       const { columns, rows } = sec.table;
+      for (const c of columns) plain.push({ text: bare(`${c.replace(YEAR, "then")} .`, false), cites: [], findingId: null });
       out.push("", `| ${columns.join(" | ")} |`, `|${columns.map(() => "---").join("|")}|`);
       rows.forEach((r, k) => {
         const at = `section ${i + 1} table row ${k + 1}`;
@@ -244,6 +250,8 @@ function render(a: Answer, s: RunState, lib: Library, request: string, auditing:
       });
     }
   });
+  // No figure can be cited here, so none may be typed either.
+  for (const x of [...(a.question ? [a.question] : []), ...a.missing]) plain.push({ text: bare(x.replace(YEAR, "then"), false), cites: [], findingId: null });
   if (a.question) out.push("", `Question: ${a.question}`);
   if (a.missing.length) out.push("", "What the files do not show:", ...a.missing.map((m) => `- ${m}`));
   if (a.kind === "question" && !a.question) problems.push("kind is question, but there is no question");

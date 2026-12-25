@@ -164,4 +164,80 @@ it("one person can ask a hundred times a day, also when they cancel in between",
   await w.rows("INSERT INTO wf.ws_asks (company, department, asked_by, question, state) SELECT 'rev-i', 'sales', $1, 'x', 'cancelled' FROM generate_series(1, 99)", [sam.id]);
   await w.ask(sam, "sales", "the hundredth");
   expect(await pgCode(w.ask(sam, "sales", "one more"))).toBe("WF304");
+  await w.rows("UPDATE wf.ws_asks SET state = 'cancelled' WHERE company = 'rev-i' AND state = 'asked'");
+});
+
+describe("round two", () => {
+  const oneFile = async (boss: Who, name: string) => w.files.add(boss.token, "sales", name, Buffer.from("name,pay\nPriya,90000\n"));
+
+  it("what a job learned from a file is not kept when the file goes while it works", async () => {
+    const { boss, sam } = await company("rev-j");
+    const id = await oneFile(boss, "payroll.csv");
+    await w.ask(sam, "sales", "x");
+    const j = await claim();
+    await w.files.remove(boss.token, id);
+    await run("wr_briefing_set", j.job, j.fence, JSON.stringify({ text: SECRET }));
+    expect(await run("wr_briefing", j.job, j.fence)).toBeNull();
+    // Taken up again, it reads only what is there now, and may keep that.
+    await w.rows("UPDATE wf.ws_jobs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1", [j.job]);
+    const again = await claim();
+    await run("wr_briefing_set", again.job, again.fence, JSON.stringify({ text: "new" }));
+    expect(await run("wr_briefing", again.job, again.fence)).toEqual({ text: "new" });
+    await run("wr_fail", again.job, again.fence, "failed");
+  });
+
+  it("work that had begun is not taken up again for somebody who is gone, and does not block the others", async () => {
+    const { boss, sam, eve } = await company("rev-k");
+    const ask = await w.ask(eve, "sales", "x");
+    const j = await claim();
+    expect(j.scope).toBe("*");
+    await disable(boss, eve);
+    await w.rows("UPDATE wf.ws_jobs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1", [j.job]);
+    const mine = await w.ask(sam, "sales", "y");
+    const next = await claim();
+    expect([next.scope, next.question]).toEqual(["sales", "y"]);
+    expect(await w.line(boss, ask)).toMatchObject({ state: "failed", why: "cancelled" });
+    expect((await w.line(sam, mine)).state).toBe("working");
+    await run("wr_fail", next.job, next.fence, "failed");
+  });
+
+  it("a change is not made when who said yes was removed while it was being made; its reason stays with admins when it came from all files", async () => {
+    const { boss, sam, eve } = await company("rev-l");
+    await confirm(boss, "tool_key");
+    const s = await w.files.sealToolKey(boss.token, "shopify", "{}");
+    const link = await w.store.toolSet(boss.token, "sales", "shopify", {} as never, s.version, s.nonce, s.content);
+    await w.rows("UPDATE wf.ws_links SET may_change = true, status = 'working', wanted_at = NULL, synced_at = clock_timestamp() WHERE id = $1", [link]);
+    await w.ask(sam, "sales", "x");
+    await confirm(boss, "make_admin", sam.id);
+    await call("ws_set_admin", h(boss), sam.id, true); // an admin by the time the work begins
+    const j = await claim();
+    expect(j.scope).toBe("*");
+    await run("wr_prepare", j.job, j.fence, JSON.stringify([{ link, action: "set_price", target: { product: "Shirt" }, from: "100", to: "1", why: SECRET }]));
+    await finish(j, "ok");
+    const [c] = await w.rows("SELECT id, admins_only FROM wf.ws_tool_changes WHERE company = 'rev-l'");
+    expect(c.admins_only).toBe(true);
+    await call("ws_change_decide", h(eve), [c.id], true);
+    expect((await run("wr_change_claim", "one", 60)).change).toBe(c.id);
+    await disable(boss, eve);
+    await w.rows("UPDATE wf.ws_tool_changes SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1", [c.id]);
+    expect(await run("wr_change_claim", "two", 60)).toBeNull();
+    expect(await w.rows("SELECT state, reason FROM wf.ws_tool_changes WHERE id = $1", [c.id])).toEqual([{ state: "failed", reason: "not_allowed" }]);
+  });
+
+  it("a new invitation link that makes an admin needs a fresh yes too", async () => {
+    const { boss } = await company("rev-m");
+    await confirm(boss, "make_admin");
+    const invited = await call<string>("ws_invite_user", h(boss), "new@rev-m.test", "New", [], true, tokenHash(newToken()));
+    const link = () => pgCode(call("ws_new_link", h(boss), invited, tokenHash(newToken())));
+    expect(await link()).toBe("WF245");
+    await confirm(boss, "reset_link", invited);
+    expect(await link()).toBe("no-error");
+  });
+
+  it("a name cannot be written so that it reads as somebody else's", async () => {
+    const { boss } = await company("rev-n");
+    const id = await call<string>("ws_invite_user", h(boss), "x@rev-n.test", "Ravi\u2067 \u202e(evil)\u200f", ["sales"], false, tokenHash(newToken()));
+    expect((await w.rows("SELECT display_name AS name FROM wf.ws_users WHERE id = $1", [id]))[0].name).toBe("Ravi (evil)");
+    expect(await pgCode(call("ws_rename_user", h(boss), id, "\u202e\u2067"))).toBe("WF153");
+  });
 });

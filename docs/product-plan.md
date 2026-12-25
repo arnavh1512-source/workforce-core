@@ -92,6 +92,14 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 39. **The customers connect their tools** (2026-12-24, the owner's words): "any way they can connect their tools will be helpful for them", and "HR tools will be connected to HR only". Reports are made when a person asks; nothing runs by itself unless they set it up. Agents may later change things in a tool, with a person's yes. ([ADR-0069](adr/0069-connected-tools.md))
 
+40. **An admin gives out work, and one page shows it** (2026-12-25, the owner's words): "admin can delegate the work what they want them to do ... the agents will segregate that into the department's dashboard, plus notifying them what the objective is". The admin reads the split before it starts.
+
+41. **The messenger agent** (2026-12-25): a department asks its agent for a file of another department. The agent finds it; somebody of that department says yes; it arrives. An admin may let harmless files go without asking.
+
+42. **Next to build, in this order** (2026-12-25): 40, 41, alerts by email or WhatsApp, ready sets of questions for kinds of business, the site in Hindi and Gujarati. The screen crawler for companies waits.
+
+43. **Security and real AI come first** (2026-12-25): both rounds of the review are done; the real AI tests go on when the owner adds money.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

@@ -1,6 +1,6 @@
 {
   "id": "company-briefing",
-  "version": 1,
+  "version": 2,
   "role": "worker",
   "description": "Reads all of a company's files once and writes what every answer shares: urgent matters, one agreed way to count each number, and what the bank account has to pay. It holds no tool that writes, sends or pays.",
   "instructionsFile": "instructions/briefing.md",

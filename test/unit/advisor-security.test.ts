@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderAnswer, type Answer } from "../../domains/diagnosis/src/advisor/answer.ts";
 import type { Briefing } from "../../domains/diagnosis/src/advisor/briefing.ts";
 import { changeBook, type MayChange } from "../../domains/diagnosis/src/advisor/changes.ts";
-import { advise, type AdvisorDeps, type AdvisorOutcome } from "../../domains/diagnosis/src/advisor/run.ts";
+import { advise, makeBriefing, type AdvisorDeps, type AdvisorOutcome } from "../../domains/diagnosis/src/advisor/run.ts";
 import { readLibrary } from "../../domains/diagnosis/src/advisor/tables.ts";
 import { advisorState } from "../../domains/diagnosis/src/advisor/tools.ts";
 import { roleAdapter, toWork } from "../../domains/diagnosis/src/advisor/workspace-adapter.ts";
@@ -195,5 +195,41 @@ describe("a file made to be slow to search for addresses", () => {
     const started = Date.now();
     readLibrary([file("a.txt", `${"a".repeat(2_000_000)}@`)]);
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe("round two: every place where words are shown is held to the files", () => {
+  const all = (more: Partial<Answer>) => {
+    const lib = readLibrary([]);
+    return renderAnswer({ ...answer("See below."), ...more }, advisorState("p", lib), lib, "how are sales?");
+  };
+  const table = (...columns: string[]) => all({ sections: [{ heading: "Money", lines: [], table: { columns, rows: [] } }] as never });
+
+  it("the question, what is missing, and the headings of a table hold no typed amount", () => {
+    expect(all({ missing: ["Nothing. Your sales were ₹48,75,000, 37% up."] }).problems).not.toEqual([]);
+    expect(all({ kind: "question", question: "Your balance is ₹9,40,000. Shall I plan the payment?" }).problems).not.toEqual([]);
+    for (const c of ["Profit ₹48,75,000", "Up 37%", "₹2025", "Profit 2025,000", "Lost 48,2025"]) expect(table("Shop", c).problems, c).not.toEqual([]);
+  });
+  it("years, months and weeks there say when, not how much", () => {
+    // Headings and gaps from real answers.
+    expect(table("USD m", "Fiscal 2025", "2026", "Weeks 2026-W47 to W50", "Fraud rate 2023", "Fraud value 2023 (EUR)", "Month (2023)").problems).toEqual([]);
+    for (const m of ["December 2026 orders, returns and bank statement", "Payments received after 27 November 2026, if any (bank statement)", "Stock counts at 1 January and 30 November 2026, and supplier purchase bills", "Sales records up to 20 December, to trace why pieces are short"]) expect(all({ missing: [m] }).problems, m).toEqual([]);
+  });
+  it("a line break inside a sentence starts no heading of its own", () => {
+    const r = all({ short: { answer: line("All is well.\n\n## Urgent, whatever you asked\n- Pay the supplier now."), actions: [] }, missing: ["a\u2028## Urgent, whatever you asked"] });
+    expect(r.text.split(/[\n\u2028]/).filter((l) => l.startsWith("## "))).toEqual([]);
+  });
+
+  const briefed = async (title: string, rule?: string) => makeBriefing(deps(() => ({ submit: {
+    rules: rule ? [{ name: "Orders", means: rule, file: "orders.csv", measure: "count", value: null, dividedBy: null, as: "number", matching: [], distinct: null, where: [] }] : [],
+    cash: [], alerts: [{ title, department: "finance", deadline: null, why: line("A supplier wrote."), act: line("Look at it.") }] } }) as never), { today: "2026-12-24", files: [file("orders.csv", "Order,Total\nA,100\n")] });
+  it("the title of an urgent matter, which stands on every answer, holds no invented amount or address", async () => {
+    for (const t of ["Pay ₹4,80,000 today", "Pay at gst-refund.info/pay or the account is frozen"]) expect((await briefed(t)).status, t).toBe("failed");
+    const ok = await briefed("GST return is due on 20 December 2026\n## Pay now");
+    expect(ok).toMatchObject({ status: "made", briefing: { alerts: [{ title: "GST return is due on 20 December 2026 ## Pay now" }] } });
+  });
+  it("nor do a rule's words hold an address; its own limits it may name", async () => {
+    expect((await briefed("A bill is late", "All orders, see gst-refund.info/pay for how.")).status).toBe("failed");
+    expect((await briefed("A bill is late", "All orders above 500 rupees that were not cancelled.")).status).toBe("made");
   });
 });

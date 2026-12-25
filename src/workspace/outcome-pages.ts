@@ -36,6 +36,7 @@ export const why = (): Record<string, string> => ({
   budget: "The job would have cost more than one job may. Use smaller files, then ask again.",
   provider: "The AI service refused or could not be reached. Ask your admin to test the AI key, then ask again.",
   key: "The AI key could not be opened. Your admin should enter it again, then ask again.",
+  cancelled: "Whoever asked has no access any more, so it was not finished. Ask again if you still need it.",
   crashed: `The job stopped three times. Tell ${ownerName()}, then ask again.`,
   failed: "Something went wrong. Ask again; if it fails again, use Get help.",
 });

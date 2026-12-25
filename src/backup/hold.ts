@@ -59,6 +59,11 @@ export async function holdAfterRestore(c: pg.ClientBase, backupMade: string, by:
   await list("file sorting job",
     `UPDATE wf.ws_agent_jobs SET state = 'cancelled', lease_until = NULL, fence = NULL, worker = NULL, masked_text = NULL, finished_at = clock_timestamp()
       WHERE state IN ('queued', 'running') RETURNING company, id::text AS id`);
+  // A yes to a change in a shop or an ad account was given then. The admin may have taken it back, or closed the tool, since.
+  await list("approved change in a connected tool, approval withdrawn",
+    `UPDATE wf.ws_tool_changes SET state = 'failed', reason = 'not_allowed', fence = NULL, lease_until = NULL
+      WHERE state = 'approved' RETURNING company, id::text AS id`);
+  await list("connected tool, check that the company still wants it", `UPDATE wf.ws_links SET may_change = false, wanted_at = NULL WHERE removed_at IS NULL RETURNING company, id::text AS id`);
   await c.query(`UPDATE wf.ws_errands SET state = 'waiting', lease_until = NULL WHERE state = 'carrying'`);
   await list("approved message, check it was not sent already", `SELECT project_id AS company, id::text AS id FROM wf.sales_drafts WHERE status = 'approved' ORDER BY id`);
   await c.query(`UPDATE wf.ws_help_threads SET paged_at = clock_timestamp() WHERE paged_at IS NULL AND sent_at IS NOT NULL`);

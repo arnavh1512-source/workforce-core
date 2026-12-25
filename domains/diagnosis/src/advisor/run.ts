@@ -102,9 +102,14 @@ export async function makeBriefing(d: AdvisorDeps, q: { today: string; files: re
     const draft = BriefingDraft.parse(run.output);
     const rules = keepAgreed(agreed, draft.rules);
     const why = renderLines(draft.alerts.map((a) => a.why), state, lib), act = renderLines(draft.alerts.map((a) => a.act), state, lib), cash = renderLines(draft.cash, state, lib);
-    problems = [...ruleProblems(rules, lib), ...why.problems, ...act.problems, ...cash.problems].map((p) => p.slice(0, 500));
+    // A title stands on every answer, and a rule's words under its numbers: they are held to the files like the rest.
+    const typed = (text: string) => ({ text, cites: [], suggestion: false });
+    const title = renderLines(draft.alerts.map((a) => typed(a.title)), state, lib);
+    // A rule may name its own limits ("over 500"), but no address.
+    const named = renderLines(draft.rules.flatMap((r) => [typed(r.name), typed(r.means)]), state, lib).problems.filter((p) => /^the (?:email )?address /.test(p));
+    problems = [...ruleProblems(rules, lib), ...title.problems, ...named, ...why.problems, ...act.problems, ...cash.problems].map((p) => p.slice(0, 500));
     if (!problems.length) {
-      return { status: "made", briefing: { files: fingerprint(q.files), made: q.today, rules, alerts: draft.alerts.map((a, i) => ({ title: a.title, department: a.department, deadline: a.deadline, why: why.texts[i]!, act: act.texts[i]! })), cash: cash.texts } };
+      return { status: "made", briefing: { files: fingerprint(q.files), made: q.today, rules: rules.map((r) => ({ ...r, name: r.name.replace(/\s+/g, " "), means: r.means.replace(/\s+/g, " ") })), alerts: draft.alerts.map((a, i) => ({ title: title.texts[i]!, department: a.department, deadline: a.deadline, why: why.texts[i]!, act: act.texts[i]! })), cash: cash.texts } };
     }
     if (round === ROUNDS) return { status: "failed", reason: `the briefing was refused: ${problems.slice(0, 3).join("; ")}` };
     problems = problems.slice(0, 30);

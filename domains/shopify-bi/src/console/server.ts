@@ -261,6 +261,8 @@ export class ConsoleServer {
     }
     if (err instanceof TooLarge) return this.send(res, 413, layout("Too large", html`<p class="warn">${err.message}.</p>`));
     if (err instanceof BadRequest) return this.send(res, 400, layout("Bad request", html`<p class="warn">${err.message}.</p>`));
+    // A number too big, an id that is none, a null byte: the database refused what was typed, nothing broke.
+    if (["22021", "22P02", "22003"].includes((err as { code?: string }).code ?? "")) return this.send(res, 400, layout("Bad request", html`<p class="warn">Something in the form or the address is not valid. Nothing was changed.</p>`));
     // Review C15: never show internals. The error goes to stderr, phone-masked; the page is generic.
     const ref = randomBytes(4).toString("hex");
     console.error(`console error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
@@ -626,6 +628,8 @@ export class ConsoleServer {
       if (!f) return;
       const note = (first(f, "note") ?? "").trim().slice(0, 1000);
       if (!note) return this.page(c, "Rule changes", html`<p class="warn">A reason is required.</p>`, 400);
+      const of = await db.noticeProject(this.o.pool, Number(c.params[0]));
+      if (of && await this.closed(c, of)) return;
       let n: number;
       try {
         n = await db.withdrawNotice(this.o.pool, Number(c.params[0]), this.op(c), note);
@@ -677,7 +681,11 @@ export class ConsoleServer {
       if (await this.closedApproval(c)) return;
       const reason = (first(f, "reason") ?? "").trim();
       if (!reason) return this.page(c, "Reject", html`<p class="warn">A reason is required to reject.</p>`, 400);
-      await db.reject(this.o.pool, c.params[0]!, reason.slice(0, 1000), this.op(c));
+      try {
+        await db.reject(this.o.pool, c.params[0]!, reason.slice(0, 1000), this.op(c));
+      } catch (err) {
+        return this.page(c, "Not rejected", html`<p class="warn">Not rejected: ${maskPhones((err as Error).message)}</p><p><a href="/approvals/${c.params[0]!}">Back</a></p>`, 409);
+      }
       await db.audit(this.o.pool, this.op(c), "rejected", c.params[0]!, { reason: reason.slice(0, 200) });
       this.redirect(c.res, `/approvals/${c.params[0]!}`);
     });

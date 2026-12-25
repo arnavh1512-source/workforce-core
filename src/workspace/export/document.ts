@@ -73,7 +73,9 @@ export function toText(r: ResultData): string {
   const d = toDocument(r);
   const line = (cells: string[]) => cells.map(pasted).join("\t");
   const table = d.table ? [line(d.table.columns), ...d.table.rows.map(line)].join("\n") : "";
-  return [d.title, d.advice, ...d.sections.map((s) => `${s.heading}\n${s.text}`), table].filter(Boolean).join("\n\n");
+  // A line of words can start a formula too, when all of it is pasted into a sheet.
+  const words = [d.title, d.advice, ...d.sections.map((s) => `${s.heading}\n${s.text}`)].map((t) => (t ? t.replace(/^(?=[=@])/gm, "'") : t));
+  return [...words, table].filter(Boolean).join("\n\n");
 }
 /** Just the piece of writing itself, for a text result. */
 export const draftText = (r: ResultData): string => masked(r.edited?.text ?? r.sections.at(-1)?.text ?? r.answer);
