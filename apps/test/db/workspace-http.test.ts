@@ -282,6 +282,20 @@ describe("every signed-in page and action, against other companies and other peo
     worth_preview: { path: "/worth/share/preview", fields: [["totals", "yes"]], adminOnly: true },
     worth_share: { path: "/worth/share", fields: [["totals", "yes"]], adminOnly: true },
     worth_stop: { path: "/worth/share/stop", adminOnly: true },
+    // Goals (ADR-0073); their own rules are in goals-http.test.ts.
+    "GET ^/goals$": { path: "/goals", adminOnly: true },
+    goal_create: { path: "/goals", fields: [["words", "g"], ["how", "hand"]], adminOnly: true },
+    "GET goal": { path: `/goals/${NONE}`, adminOnly: true },
+    goal_split: { path: `/goals/${NONE}/split`, adminOnly: true },
+    goal_give: { path: `/goals/${NONE}/give`, fields: [["department", "hr"], ["task", "x y z"]], adminOnly: true },
+    goal_add: { path: `/goals/${NONE}/add`, fields: [["department", "hr"], ["task", "x y z"]], adminOnly: true },
+    goal_close: { path: `/goals/${NONE}/close`, adminOnly: true },
+    goal_reopen: { path: `/goals/${NONE}/reopen`, adminOnly: true },
+    goal_take_back: { path: `/goal-parts/${NONE}/take-back`, adminOnly: true },
+    goal_send_again: { path: `/goal-parts/${NONE}/send-again`, adminOnly: true },
+    goal_done: { path: `/goal-parts/${NONE}/done` },
+    goal_stuck: { path: `/goal-parts/${NONE}/stuck` },
+    goal_undo: { path: `/goal-parts/${NONE}/undo` },
     ask_advisor: { path: "/ask", fields: [["question", "what next?"]], adminOnly: true },
     money_undo: { path: "/ai-money/undo", fields: [["what", "limit"]], adminOnly: true },
     "POST ^\\/logout$": { path: "/logout" },
@@ -341,7 +355,7 @@ describe("every signed-in page and action, against other companies and other peo
     devices_confirm: { path: "/devices/confirm/options" },
     rules_set: { path: "/sign-in-rules", fields: [["rule", "passkey_only"]] },
   });
-  const method = (k: string, path: string) => (k.startsWith("GET") || path === "/changes" || path === "/people" ? "GET" : "POST");
+  const method = (k: string, path: string) => (k !== "goal_create" && (k.startsWith("GET") || path === "/changes" || path === "/people") ? "GET" : "POST");
 
   it("the table covers every route the server has", () => {
     const served = (server as unknown as { signed: Array<{ method: string; path: RegExp }> }).signed;

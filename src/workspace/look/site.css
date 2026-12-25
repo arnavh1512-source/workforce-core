@@ -547,3 +547,9 @@ main aside section > h2, main .cols section > h2 { font-size: 1.0625rem; margin-
 .search input { max-width: 30rem; }
 .welcome main form > button, .welcome main form > div[data-passkey] > button { width: 100%; }
 .answer { font-size: 1.1875rem; line-height: 1.55; }
+
+/* ---- goals (ADR-0073) ---- */
+.goal-parts > li > .side { align-items: center; }
+.desk > .goalbox { margin-bottom: 1.75rem; }
+#tasks .links + form, #tasks .links + details { margin-top: .75rem; }
+.panel.block + .links { margin-top: .75rem; }

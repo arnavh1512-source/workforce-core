@@ -8,6 +8,7 @@ import { panel } from "./agent-pages.ts";
 import { agentRoutes, sorterNow } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
 import { departmentLinks } from "./outcome-pages.ts";
+import { tasksSection } from "./goal-pages.ts";
 import { summary } from "./courier-pages.ts";
 import type { Receive } from "./server.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
@@ -69,16 +70,17 @@ export function fileRoutes(site: FileSite): void {
     const query = (c.url.searchParams.get("q") ?? "").slice(0, 200);
     const page = await files.list(c.session, c.params[0]!, query || null, uuidOr(c.url.searchParams.get("before")));
     // Under the department's page itself, not a search or an older page of files.
-    let below;
+    let below, top;
     if (!query && !c.url.searchParams.has("before")) {
       const { counts, activity } = summary(await site.store.dashboard(c.session, c.params[0]!));
       const { waiting, permissions } = panel(c.me, await site.store.agentPanel(c.session, c.params[0]!), await site.store.suggestions(c.session, c.params[0]!), await sorterNow(site.store, c.session));
       below = html`<h2>Waiting</h2>${counts}${waiting}${activity}${permissions}`;
+      top = tasksSection(c.me, await site.store.goalTasks(c.session, c.params[0]!));
     }
     // Only the page that lists the newest files counts as having seen them.
     if (below) await site.store.filesSeen(c.session, c.params[0]!);
     const links = query || c.url.searchParams.has("before") ? undefined : departmentLinks(c.params[0]!);
-    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links));
+    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links, top));
   });
   on("GET", `/d/(${SLUG})/bin`, async (c) => {
     const page = await files.bin(c.session, c.params[0]!, uuidOr(c.url.searchParams.get("before")));

@@ -314,7 +314,37 @@ export class WorkspaceStore {
   helpStatus = (session: string) => this.call<HelpStatus>("ws_help_status", tokenHash(session));
   helpSiteError = (session: string, ref: string) => this.call<void>("ws_help_site_error", tokenHash(session), ref);
   agentAct = (session: string, agent: string, act: "pause" | "resume" | "undo" | "remove") => this.call<void>("ws_maker_act", tokenHash(session), agent, act);
+  // ---- goals (ADR-0073) ----
+  goals = (session: string) => this.call<GoalRow[]>("ws_goal_list", tokenHash(session));
+  goal = (session: string, id: string) => this.call<Goal>("ws_goal", tokenHash(session), id);
+  goalCreate = (session: string, words: string, due: string | null, split: boolean) => this.call<string>("ws_goal_create", tokenHash(session), words, due, split);
+  goalSplit = (session: string, id: string) => this.call<void>("ws_goal_split", tokenHash(session), id);
+  goalGive = (session: string, id: string, parts: Array<{ department: string; task: string }>) => this.call<number>("ws_goal_give", tokenHash(session), id, JSON.stringify(parts));
+  goalAdd = (session: string, id: string, department: string, task: string) => this.call<string>("ws_goal_add", tokenHash(session), id, department, task);
+  goalTakeBack = (session: string, part: string) => this.call<string>("ws_goal_take_back", tokenHash(session), part);
+  goalSendAgain = (session: string, part: string) => this.call<string>("ws_goal_send_again", tokenHash(session), part);
+  goalClose = (session: string, id: string) => this.call<void>("ws_goal_close", tokenHash(session), id);
+  goalReopen = (session: string, id: string) => this.call<void>("ws_goal_reopen", tokenHash(session), id);
+  /** A department's parts of the open goals. Looking at them ends this person's notice about them. */
+  goalTasks = (session: string, department: string) => this.call<GoalTask[]>("ws_goal_department", tokenHash(session), department);
+  /** These three give back the department of the part. */
+  goalDone = (session: string, part: string, note: string) => this.call<string>("ws_goal_done", tokenHash(session), part, note);
+  goalStuck = (session: string, part: string, reason: string) => this.call<string>("ws_goal_stuck", tokenHash(session), part, reason);
+  goalUndo = (session: string, part: string) => this.call<string>("ws_goal_undo", tokenHash(session), part);
 }
+
+export type GoalState = "waiting" | "working" | "ready" | "done" | "stuck" | "taken_back";
+/** A part of a goal as wf._gl_state gives it. `why`: why it waits, or why the agent failed. `by`, `at`, `note`: of the person's mark. */
+export type GoalPart = { id: string; department: string; departmentName: string; task: string; state: GoalState; why: string | null; result: string | null; by: string | null; at: string | null; note: string | null };
+export type GoalTask = GoalPart & { words: string; due: string | null; late: boolean };
+export type GoalRow = { id: string; words: string; due: string | null; state: "draft" | "open" | "closed"; at: string; total: number; done: number; stuck: number; late: boolean };
+export type Goal = {
+  id: string; words: string; due: string | null; state: "draft" | "open" | "closed"; at: string; by: string; late: boolean; parts: GoalPart[];
+  proposal: { parts: Array<{ department: string; task: string }>; left: string } | null;
+  /** The proposal was made without real AI. */
+  standIn: boolean; stopped: boolean; noKey: boolean;
+  split: { state: "none" | "waiting" | "working" | "done" | "failed"; why: string | null };
+};
 
 export type OutcomeFilter = { department?: string | null; kind?: string | null; q?: string | null; from?: string | null; to?: string | null; before?: string | null };
 export type ResultRow = { practice: boolean; id: string; department: string; departmentName: string; kind: "report" | "list" | "text"; title: string; answer: string; agent: string; level: string; madeAt: string; arrivedAt: string; status: "new" | "accepted" | "not_right"; adminsOnly: boolean; changed: boolean; /** made without real AI (ADR-0057) */ standIn: boolean };

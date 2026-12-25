@@ -26,7 +26,7 @@ import { PRACTICE, type PracticeDepartment } from "./practice.ts";
  * Nothing here logs a key, a file name or a word of content: ids and codes only.
  */
 /** "role": any request, answered by the department's agent from the files (ADR-0065). */
-export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role";
+export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role" | "goal_split";
 export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; /** The department asked. */ department?: string | null; /** For Ambrose, about the whole company. */ advisor?: boolean; /** The answer this request is about (ADR-0068). */ about?: { title: string; asked: string | null; text: string } | null; /** Whose files: '*' is the whole company, for an admin's request. */ scope?: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
 export type JobFile = { name: string; kind: string; data: Buffer; /** The connected tool that gave the file. A name proves nothing: anybody can upload one. */ link?: string };
 
@@ -37,7 +37,11 @@ export type AdapterResult =
   /** Finished work that no domain table carries to Outcome: it goes as the answer to what was asked. */
   | { status: "answer"; work: Record<string, unknown>; /** Prepared, not made: each waits for a company admin (ADR-0070). */ changes?: PreparedChange[] }
   | { status: "failed"; reason: Reason }
+  /** A proposed split of a goal (ADR-0073): kept with the goal, for its admin to change and give out. */
+  | { status: "split"; split: { parts: Array<{ department: string; task: string }>; left: string } }
   | { status: "stopped" };
+/** A goal as the splitter gets it: its words, its day and the company's departments. */
+export type JobGoal = { words: string; due: string | null; departments: Array<{ slug: string; name: string }> };
 
 /** A claimed task in the engine's queue, for the domain's own store functions. */
 export type Task = { claim: Claim; services: TaskServices; worker: string };
@@ -60,6 +64,8 @@ export type JobContext = {
   /** The model for one agent run: the company's own key, or the scripted stand-in. */
   provider(standIn: () => FakeBehavior): ModelProvider;
   files(): Promise<JobFile[]>;
+  /** The goal of a split job (ADR-0073). */
+  goal(): Promise<JobGoal>;
   /** What answers from the same files share, kept between jobs (ADR-0064). */
   briefing: { get(): Promise<unknown>; set(body: object): Promise<void> };
   /** The connected tools a change may be prepared in for this job. Preparing is all an agent can do. */
@@ -316,6 +322,7 @@ export class Runner {
           },
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
+          goal: () => this.call<JobGoal>("wr_goal", job.job, job.fence),
           briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },
           changes: { allowed: () => this.call<Array<{ link: string; tool: string; department: string }>>("wr_can_change", job.job, job.fence) },
           objective: newObjective,
@@ -349,6 +356,9 @@ export class Runner {
         await this.call("wr_fail", job.job, job.fence, result.reason);
         for (const id of objectives) await dropObjective(this.queue, id);
         say(`failed (${result.reason})`);
+      } else if (result.status === "split") {
+        await this.call("wr_goal_split", job.job, job.fence, JSON.stringify(result.split));
+        say("done");
       } else {
         await this.finish(job, result);
         for (const t of tasks) await this.close(t);

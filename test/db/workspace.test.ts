@@ -108,6 +108,21 @@ const SIGNED: Record<string, Signed> = {
   ws_ask_role: { args: () => ["sales", "what next?"], cross: () => ["secret_lab", "what next?"] },
   // 0055: Ambrose.
   ws_ask_advisor: { args: () => ["what next?"], adminOnly: true },
+  // 0061: goals; their own rules are in goals.test.ts.
+  ws_goal_create: { args: () => ["a made-up goal", null, false], adminOnly: true },
+  ws_goal_split: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_list: { args: () => [], adminOnly: true },
+  ws_goal: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_give: { args: () => [bGoal.id, "[]"], adminOnly: true, cross: () => [bGoal.id, "[]"] },
+  ws_goal_add: { args: () => [bGoal.id, "sales", "x y z"], adminOnly: true, cross: () => [bGoal.id, "sales", "x y z"] },
+  ws_goal_take_back: { args: () => [bGoal.part], adminOnly: true, cross: () => [bGoal.part] },
+  ws_goal_send_again: { args: () => [bGoal.part], adminOnly: true, cross: () => [bGoal.part] },
+  ws_goal_close: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_reopen: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
+  ws_goal_department: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_goal_done: { args: () => [bGoal.part, ""], cross: () => [bGoal.part, ""] },
+  ws_goal_stuck: { args: () => [bGoal.part, "why"], cross: () => [bGoal.part, "why"] },
+  ws_goal_undo: { args: () => [bGoal.part], cross: () => [bGoal.part] },
   // 0042: feedback; its own rules are in workspace-feedback.test.ts.
   ws_feedback_send: { args: () => [3, "files", "text"] },
   ws_feedback_mine: { args: () => [] },
@@ -221,6 +236,7 @@ const SIGNED: Record<string, Signed> = {
 const noLead = "00000000-0000-4000-8000-000000000000";
 const bResult = { id: "", change: 0, ask: "", schedule: "" };
 const bTool = { id: "", change: "" };
+const bGoal = { id: "", part: "" };
 let bWorth = "";
 let bHelp = "";
 const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
@@ -276,6 +292,9 @@ beforeAll(async () => {
   bTool.change = (await rows(`INSERT INTO wf.ws_tool_changes (company, link_id, department, job_id, position, tool, action, target, from_value, to_value, why, admins_only)
      SELECT company, $1, 'sales', id, 1, 'shopify', 'set_price', '{}', '100', '90', '', false FROM wf.ws_jobs WHERE company = 'beta' LIMIT 1 RETURNING id`, [bTool.id]))[0].id;
   bWorth = (await rows(`INSERT INTO wf.ws_worth (company, result_id, who, minutes, money_paise, money_kind, how) VALUES ('beta', $1, $2, 60, 100, 'saved', 'made-up') RETURNING id`, [bResult.id, bSales.id]))[0].id;
+  bGoal.id = (await api.member("ws_goal_create", b.token, "made-up goal", null, false)) as string;
+  await api.member("ws_goal_give", b.token, bGoal.id, JSON.stringify([{ department: "sales", task: "made-up task" }]));
+  bGoal.part = (await rows(`SELECT id FROM wf.ws_goal_parts WHERE company = 'beta'`))[0].id;
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;

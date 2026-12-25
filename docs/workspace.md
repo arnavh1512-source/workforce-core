@@ -57,6 +57,9 @@ Open a department from the home page to see its files.
 - To change it: `pnpm workspace:key rotate`, then back it up again. `pnpm workspace:key prune` removes the old, unused one.
 - Never put it in the project folder, email or chat.
 
+## Goals
+An admin writes one goal under **Goals**, an agent proposes a task for each department, nothing is given out until **Give out the work**, and the goal's page shows who is done, working or stuck ([ADR-0073](adr/0073-goals.md)).
+
 ## Departments and the Courier
 Each department's page shows its files first, then what waits, then the newest activity. Standing permissions are folded at the end.
 

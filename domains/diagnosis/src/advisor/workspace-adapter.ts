@@ -7,6 +7,7 @@ import { isStale, type Briefing } from "./briefing.ts";
 import { ADVISOR, ROLE_CARDS, roleCard } from "./roles.ts";
 import { advise, makeBriefing, type AdvisorDeps, type AdvisorOutcome } from "./run.ts";
 import { LEVEL_FOR } from "./size.ts";
+import { splitGoal, splitInput, standInSplit } from "./split.ts";
 import { safeFileName } from "../ingest/common.ts";
 
 /**
@@ -90,4 +91,17 @@ export const roleAdapter: Adapter = async (c) => {
   if (out.status === "failed") return { status: "failed", reason: reasonOf(out.reason) };
   const work = toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) });
   return { status: "answer", work: out.changes ? { ...work, nextStep: `Look at the ${out.changes.length === 1 ? "change" : `${out.changes.length} changes`} below. A company admin says yes or no.` } : work, ...(out.changes ? { changes: out.changes } : {}) };
+};
+
+/** An admin's goal, proposed as a part for each department (ADR-0073). It reads the goal and no file. */
+export const goalAdapter: Adapter = async (c) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const input = splitInput(await c.goal(), today);
+  const standIn: FakeBehavior = () => ({ submit: standInSplit(input) });
+  const out = await splitGoal({
+    project: c.company, company: "this company", provider: () => c.provider(() => standIn), prices: new PriceTable(ANTHROPIC_PRICES), honeytokens: c.honeytokens, audit: c.audit, spend: c.spend,
+    stopped: async () => !!(await c.spend.stopped?.(c.company)),
+  }, input);
+  if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
+  return out.status === "failed" ? { status: "failed", reason: reasonOf(out.reason) } : out;
 };

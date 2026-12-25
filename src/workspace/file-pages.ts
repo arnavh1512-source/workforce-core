@@ -18,7 +18,7 @@ const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back 
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
 
 /** The department's own colour and building, then its files; `below` is what waits, the activity and the permissions. */
-export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe): Safe {
+export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe, /** tasks from the admin (ADR-0073) */ top?: Safe): Safe {
   const slug = page.department.slug;
   const last = page.files.at(-1);
   const add = uploadForm(me, `/d/${slug}/files`, `Add to ${page.department.name}`);
@@ -26,7 +26,7 @@ export function departmentFilesPage(me: Me, page: FilePage, query: string, below
     <span class="meta"><span>${f.addedBy}</span>${when(f.addedAt)}<span class="num">${size(f.size)}</span></span></div>
     <span class="side"><a class="btn quiet" href="/files/${f.id}">Open<span class="sr"> ${f.name}</span></a><a class="btn quiet" href="/files/${f.id}/download">Download<span class="sr"> ${f.name}</span></a></span></li>`;
   return html`<div class="roof d-${slug}"><div>${links ?? ""}<p class="links"><a class="btn" href="/d/${slug}/courier">Courier</a><a class="btn" href="/d/${slug}/bin">Bin</a></p></div>${building(slug)}</div>
-    <h2>Files</h2>${!page.files.length && !query
+    ${top ?? ""}<h2>Files</h2>${!page.files.length && !query
       ? html`<div class="empty-room">${building(slug)}<p>No files yet. Drop the first one here: only people in ${page.department.name} and company admins can open it.</p>${add}</div>`
       : html`${add}<form class="row" role="search" method="get" action="/d/${slug}"><label>Name contains <input type="text" name="q" value="${query}" maxlength="200"></label><button>Search this department</button></form>
         ${page.files.length ? html`<ul class="list rows files">${page.files.map(row)}</ul>` : html`<p class="empty">No file has those words in its name.</p>`}`}

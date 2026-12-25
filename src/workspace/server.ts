@@ -11,6 +11,7 @@ import { feedbackRoutes } from "./feedback-routes.ts";
 import { helpRoutes } from "./help-routes.ts";
 import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
+import { goalRoutes } from "./goal-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
@@ -243,6 +244,13 @@ export class WorkspaceServer {
       store: this.store,
       keyFile: o.helpKeyFile ?? null,
       on: (method, path, handler, upload) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"], upload }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    });
+    goalRoutes({
+      store: this.store,
+      realAi: o.realAi === true,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     });

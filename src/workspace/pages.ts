@@ -3,6 +3,7 @@ import { uploadForm } from "./agent-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, askForm } from "./key-agents.ts";
 import { ASK } from "./guide-words.ts";
+import { goalForm } from "./goal-pages.ts";
 import { TOWN_ORDER } from "./look/art.ts";
 import { csrfField, html, postForm, Safe } from "../console/html.ts";
 import { avatar, building, face, fileIcon, icon, key, sign, table, tag, when } from "./ui.ts";
@@ -41,7 +42,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
     <ul class="directory foot">${item("/help", icon("info"), help.unread ? `Get help (${help.unread} new)` : "Get help")}
-    ${me.isAdmin ? html`${item("/changes", icon("clock"), "Changes")}${item("/people", icon("person"), "People")}${item("/stop", icon("warn"), "Stop agents")}` : ""}
+    ${me.isAdmin ? html`${item("/goals", icon("check"), "Goals")}${item("/changes", icon("clock"), "Changes")}${item("/people", icon("person"), "People")}${item("/stop", icon("warn"), "Stop agents")}` : ""}
     <li><details class="account"${open ? html` open` : ""}><summary>${avatar(me.name)}<span class="label"><bdi>${me.name}</bdi></span>${icon("chev", "i chev")}</summary><ul class="directory in">${account.map(([href, label]) => link(href, label))}
       <li><form method="post" action="/logout">${csrfField(me.csrf)}<button>Sign out</button></form></li></ul></details></li></ul>`;
 }
@@ -50,7 +51,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
 const SECURITY = new Set(["password_reset", "owner_reset"]);
 /** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
 const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.kind === "worth_ask" ? html` <a href="/worth">Tell us</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
+  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.kind === "worth_ask" ? html` <a href="/worth">Tell us</a>` : ""}${n.kind === "goal_stuck" || n.kind === "goal_done" ? html` <a href="/goals">Open Goals</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
   const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
   const rest = sorted.slice(3);
   return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
@@ -155,7 +156,8 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
   const ambrose = me.isAdmin && me.departments.length ? html`<section class="ambrose">${face("ambrose", true)}<form method="post" action="/ask">${csrfField(me.csrf)}
       <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
       <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form></section>` : "";
-  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
+  const goals = me.isAdmin && me.departments.length ? html`<section class="panel goalbox">${goalForm(me)}<p><a href="/goals">All goals</a></p></section>` : "";
+  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>You are not in a department yet. Ask a company admin to add you.</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
       : html`<h2 class="only-phone">Your departments</h2>
@@ -230,6 +232,8 @@ const what = (): Record<string, string> => ({
   help_file_sent: `Sent a file with a help message to ${ownerName()}`, help_file_opened: `${ownerName()} opened a file sent with a help message`, help_file_deleted: "A file sent with a help message was deleted",
   signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
   backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
+  goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
+  goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 });
 

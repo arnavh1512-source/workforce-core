@@ -75,5 +75,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0070](0070-changes-with-a-yes.md) | Agents may prepare a change in a connected tool; a company admin says yes to each one; it is checked again just before, recorded, and can be undone | Built, tested with made-up accounts |
 | [0071](0071-what-it-was-worth.md) | Companies say what a finished answer was worth, in time and money; they decide whether the owner sees the totals and may use their name; ready sentences for sales | Built, tested with made-up companies |
 | [0072](0072-free-tools.md) | Free, open-source tools for each department: agents suggest only from a short checked list, never from memory; nothing is installed or run | Built. Not yet with real AI |
+| [0073](0073-goals.md) | An admin writes one goal; an agent proposes a task for each department; nothing is given out until the admin says so; one page shows who is done, working or stuck | Built. The split has not run with real AI |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

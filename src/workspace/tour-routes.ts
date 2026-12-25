@@ -1,3 +1,4 @@
+import { tasksSection } from "./goal-pages.ts";
 import type { ServerResponse } from "node:http";
 import { first } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
@@ -27,7 +28,7 @@ export function tourRoutes(site: TourSite): void {
   on("GET", `/meet/(${SLUG})`, async (c) => {
     const d = mine(c);
     if (!d) return site.notFound(c.res);
-    await site.show(c, d.name, departmentPage(c.me, d, await store.tour(c.session)));
+    await site.show(c, d.name, html`${tasksSection(c.me, await store.goalTasks(c.session, d.slug))}${departmentPage(c.me, d, await store.tour(c.session))}`);
   });
   on("POST", `/meet/(${SLUG})/practice`, async (c) => {
     await store.practiceStart(c.session, c.params[0]!);
