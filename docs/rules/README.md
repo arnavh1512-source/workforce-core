@@ -6,9 +6,8 @@ Read on 2026-12-25 and held against what is built. Nothing below is built yet un
 | Where | How it fits | Verdict of its own five steps |
 |---|---|---|
 | How we build | First line of `CLAUDE.md`: before anything is built it goes through the five steps | In force |
-| Agent Maker | Its rule "no agent for a job whose verdict is anything but Automate" is what our request form lacks: it asks for steps, examples and how it is judged, not how often the job was done by hand, whether it still changes, or what a wrong output costs. Five boxes on the request; the owner sees the verdict beside the quote | Build: small, and it stops companies paying for agents they do not need |
 | Operations agent, and Ambrose | "Look at this job of ours": one card per job with a verdict, from what people write and the company's files. A way of working for an existing agent, not a new agent | Try by hand with real AI on 3 to 5 real jobs first |
-| Repeated work (decision 55) | When people keep doing the same thing, an agent brings a card with the verdict and a whole blueprint, and one press makes it regular work or a request for an agent | Build: the owner asked for it |
+| Repeated work (decision 55) | When people keep doing the same thing, an agent brings a card with the verdict and a whole blueprint, and one press lets the department's own agent take it over | Build: the owner asked for it |
 
 ## [lead-scout.md](lead-scout.md): find and rank prospects, draft an opener
 | Where | How it fits | Verdict |
