@@ -68,8 +68,9 @@ describe("over HTTP", () => {
       expect(await (await get(path)).text(), path).toContain('<meta name="robots" content="noindex">');
     }
     const signIn = await (await get("/login")).text();
-    expect(signIn).toContain('No link yet? <a href="/contact">Ask for access</a>');
+    expect(signIn).toContain('No link yet? <a href="/ask-for-access">Ask for access</a>');
     expect(signIn).not.toContain("Owner&#39;s sign-in");
+    expect(signIn).not.toContain("I run this site");
   });
 
   it("shows the public home without a cookie, takes one step for a link from elsewhere, and never two", async () => {

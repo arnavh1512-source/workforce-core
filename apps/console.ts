@@ -11,6 +11,7 @@ import { ConsoleServer } from "../domains/shopify-bi/src/console/server.ts";
 import { TestRunner } from "../domains/shopify-bi/src/console/test-runs.ts";
 import { domainPages } from "./pages.ts";
 import { sweepHelp } from "../src/help/owner.ts";
+import { sweepAccess } from "../src/workspace/access-console.ts";
 import { watchBackups } from "../src/backup/watch.ts";
 
 /**
@@ -72,7 +73,11 @@ console.log(keys.on ? `passkeys: on, at ${keys.origin} (RP ID ${keys.rpId})` : `
 const resumed = await testRunner.resume();
 console.log(`operator console on http://${bindHost}:${port} (${clients.all().length} clients${resumed.length ? `; resumed ${resumed.length} unfinished test runs` : ""})`);
 // The Help Agent's watch (ADR-0053): stopped agents, failures, caps, and attachments past their 30 days.
-const watch = () => void sweepHelp(pool, operator.username).catch((err: Error) => console.error(`help watch failed: ${err.message.slice(0, 300)}`));
+const watch = () => {
+  void sweepHelp(pool, operator.username).catch((err: Error) => console.error(`help watch failed: ${err.message.slice(0, 300)}`));
+  // Requests for access are deleted after 90 days (ADR-0085).
+  void sweepAccess(pool, operator.username).catch((err: Error) => console.error(`access clean-up failed: ${err.message.slice(0, 300)}`));
+};
 watch();
 // Backups (ADR-0058): a failed, late or never practised one becomes an alert in the message box.
 const backups = process.env.WF_BACKUP_DIR;

@@ -86,5 +86,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0082](0082-seasons-and-small-fun.md) | Seasons and festivals by the date in India, small things to do made of CSS alone, and a choice for each person to make it quiet or off | Built. Moving festival dates known to 2029 |
 | [0083](0083-town-is-the-dashboard.md) | The town is what a company sees after signing in: only its own real activity, read only, with the simple page one click away | Built, tested with made-up data. Not tried on a real computer |
 | [0084](0084-owner-town-is-the-owners-dashboard.md) | The owner lands in their own town after signing in: a building for each real company, read only, the simple page one click away | Built, tested with made-up companies. Not tried on a real computer |
+| [0085](0085-public-site-and-staying-signed-in.md) | Visitors ask for access (a form, no account); the owner sends the private link from their own mail; a person may keep their own device signed in for 30 days, 7 without use, and a company may forbid it | Built, tested with made-up data |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

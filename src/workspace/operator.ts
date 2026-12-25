@@ -5,9 +5,10 @@ import { table } from "./ui.ts";
 import { homePart } from "./owner-home.ts";
 import type { DomainPages, PageContext } from "../console/pages.ts";
 import { newToken, tokenHash } from "./store.ts";
+import { accessAnswer, accessWaiting, fromRequest } from "./access-console.ts";
 import { UUID_PATTERN } from "../console/body.ts";
 import {
-  addForm, buildingOf, companyCards, departmentSwitches, lamp, EMPTY_FORM, feedbackLine, health, keyWords, suggestDepartments, suggestId, welcome, workTables,
+  addForm, buildingOf, companyCards, departmentSwitches, lamp, openInMail, EMPTY_FORM, feedbackLine, health, keyWords, suggestDepartments, suggestId, welcome, workTables,
   type CompanyWork, type NewCompany, type Overview,
 } from "./owner-companies.ts";
 
@@ -43,8 +44,16 @@ type Work = { maker: string; waiting: number; arrived: number; sentBack: number 
 
 async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200, form: NewCompany = EMPTY_FORM): Promise<void> {
   const all = await overview(pool);
+  // "Add this company" on a request for access: the form comes filled in (ADR-0085).
+  const asked = c.url.searchParams.get("request") ?? "";
+  if (!notice && UUID.test(asked)) {
+    const from = await fromRequest(pool, asked);
+    if (from) ({ form, notice } = from);
+  }
+  const wanting = await accessWaiting(pool);
   // The form stands first and is shown when asked for (#add), after a refusal or a suggestion, or when there is no company.
   c.page("Companies", html`${notice ?? ""}
+    ${wanting ? html`<p class="note"><a href="/access">Wants access: ${wanting}</a></p>` : ""}
     ${addForm(c.csrf, form, !!notice || !all.length)}
     <div class="list-view"><p>All your companies, those that need you first. You see numbers only: not their people, questions, answers, files or what they spent.</p>
     ${companyCards(all, c.url.searchParams.get("q") ?? "", c.url.searchParams.get("state") ?? "")}</div>`, status);
@@ -170,7 +179,8 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
           const id = field(f, "id").trim() || suggestId(name);
           const test = field(f, "test") === "yes";
           const departments = f.get("department") ?? [];
-          const form: NewCompany = { id, name, kind: field(f, "kind"), departments, adminName: field(f, "admin_name"), adminEmail: field(f, "admin_email"), test };
+          const request = UUID.test(field(f, "request")) ? field(f, "request") : "";
+          const form: NewCompany = { id, name, kind: field(f, "kind"), departments, adminName: field(f, "admin_name"), adminEmail: field(f, "admin_email"), test, ...(request ? { request } : {}) };
           // The "suggest" button changes nothing: the form comes back filled.
           if (f.has("suggest")) {
             const suggested = suggestDepartments(form.kind);
@@ -192,7 +202,9 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
             await act(pool, "ws_owner_create_company_with", [c.operator, id, name, form.kind, departments, form.adminEmail, form.adminName, tokenHash(token), test]);
             await c.audit("company_create", id, test ? { test: true } : {});
             await c.audit("company_invite_admin", id, {});
-            readyPage(c, id, name.trim(), welcome(form.adminName.trim(), `${base}/invite/${token}`));
+            // The request it came from is answered. Deleted meanwhile: the company is made all the same.
+            if (request) await accessAnswer(pool, c.operator, request, "added").catch((err) => { if ((err as { code?: string }).code !== "WF151") throw err; });
+            readyPage(c, id, name.trim(), welcome(form.adminName.trim(), `${base}/invite/${token}`, form.adminEmail.trim().toLowerCase()));
           }, again);
         },
       },
@@ -207,7 +219,7 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
           await change(c, async () => {
             await act(pool, "ws_owner_invite_admin", [c.operator, id, field(f, "email"), field(f, "name"), tokenHash(token)]);
             await c.audit("company_invite_admin", id, {});
-            await companyPage(pool, c, id, html`<div class="ok"><p>Invite link, shown only this once. Copy it and send it to them yourself; no email is sent. It works one time and expires in 7 days.</p><pre>${`${base}/invite/${token}`}</pre></div>`);
+            await companyPage(pool, c, id, html`<div class="ok"><p>Invite link, shown only this once. Copy it and send it to them yourself; no email is sent. It works one time and expires in 7 days.</p>${openInMail(field(f, "email").trim().toLowerCase(), field(f, "name").trim(), `${base}/invite/${token}`)}<pre>${`${base}/invite/${token}`}</pre></div>`);
           }, (n, s) => companyPage(pool, c, id, n, s));
         },
       },

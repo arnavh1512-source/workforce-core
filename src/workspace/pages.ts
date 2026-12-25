@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { uploadForm } from "./agent-pages.ts";
+import { keepBox } from "./kept.ts";
 import { goalForm } from "./goal-pages.ts";
 import { passkeyButton, PASSKEY_SCRIPT } from "./passkey-pages.ts";
 import { agentBar, askForm } from "./key-agents.ts";
@@ -97,11 +98,11 @@ export function loginPage(token: string, notice?: Safe, passkeys = false, added 
   const password = html`<form method="post" action="/login">${formField(token)}${added ? html`<input type="hidden" name="new" value="1">` : ""}
     <label>Company id <input type="text" name="company" autocomplete="organization" required maxlength="41"></label>
     <label>Email <input type="text" name="email" autocomplete="username" required maxlength="254"></label>
-    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}<button class="go">Sign in</button></form>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>${sharedBox}${keepBox}<button class="go">Sign in</button></form>
     <p>Forgot your password? Ask your company admin for a reset link.</p>`;
   if (!passkeys) return html`${notice ?? ""}${password}<p><a href="/login/code">Sign in with a backup code</a></p>`;
   return html`${notice ?? ""}<form method="post" action="/login/passkey">
-    ${passkeyButton("get", "/login/passkey/options", "Use your fingerprint, face or PIN")}${sharedBox}</form>
+    ${passkeyButton("get", "/login/passkey/options", "Use your fingerprint, face or PIN")}${sharedBox}${keepBox}</form>
     <p>No sensor on this computer? Press the button and choose your phone: your browser shows a code to scan with a phone that is near.
     Your fingerprint or face never leaves your device, and we never receive it.</p>
     <details${added ? html` open` : ""}><summary>Use a password instead</summary>${password}</details>
@@ -198,7 +199,7 @@ export function peoplePage(me: Me, people: Person[], notice?: Safe, devices?: Re
       ${p.status === "disabled" ? post(p, "enable", html`<button>Enable</button>`) : html`${post(p, "disable", html`<button>Disable</button>`)} ${post(p, "link", html`<button>${p.status === "invited" ? "New invite link" : "Password reset link"}</button>`)}`}
       ${devices ? html`<p><small>Devices: ${devices[p.id] ?? 0}</small></p>` : ""}</div></details></li>`;
   return html`${notice ?? ""}<p>There is no email sending: a link is shown to you once, and you pass it to the person yourself.</p>
-    <p><a href="/left">Files left behind in Inboxes</a>${me.passkeys ? html` · <a href="/sign-in-rules">Sign-in rules</a>` : ""}</p>
+    <p><a href="/left">Files left behind in Inboxes</a>${html` · <a href="/sign-in-rules">Sign-in rules</a>`}</p>
     <ul class="list people">${people.map(row)}</ul>
     <h2>Invite someone</h2><form method="post" action="/people/invite">${csrfField(me.csrf)}
       <label>Email <input type="text" name="email" required maxlength="254"></label>
@@ -240,7 +241,7 @@ const what = (): Record<string, string> => ({
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",
   help_file_sent: `Sent a file with a help message to ${ownerName()}`, help_file_opened: `${ownerName()} opened a file sent with a help message`, help_file_deleted: "A file sent with a help message was deleted",
   signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
-  backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
+  backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in", kept_signed_in: "Stayed signed in on a device", kept_ended: "Ended a device that stayed signed in",
   department_off: "Switched a department off", department_on: "Switched a department on", departments_chosen: "Chose the departments",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 });

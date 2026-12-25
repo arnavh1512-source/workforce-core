@@ -3,6 +3,7 @@ import { icon, sign, table } from "./ui.ts";
 import { BUILDINGS, TOWN_ORDER } from "./look/art.ts";
 import { weekChart } from "./week-chart.ts";
 import { BUSINESS_KINDS } from "./business-kinds.ts";
+import { inviteMail, mailto, WHO_CAN_USE } from "./mailto.ts";
 import { ownerName } from "../console/owner-name.ts";
 
 /**
@@ -121,7 +122,7 @@ export function companyCards(all: Overview[], query: string, state = ""): Safe {
       : html`<p class="empty">${!all.length ? "No company yet." : q ? "No company has that name." : "No company is in this state."}</p>`}`;
 }
 
-export type NewCompany = { id: string; name: string; kind: string; departments: string[] | null; adminName: string; adminEmail: string; test: boolean };
+export type NewCompany = { id: string; name: string; kind: string; departments: string[] | null; adminName: string; adminEmail: string; test: boolean; /** the request for access it was filled from */ request?: string };
 export const EMPTY_FORM: NewCompany = { id: "", name: "", kind: "", departments: null, adminName: "", adminEmail: "", test: false };
 
 /** "Acme Traders Pvt. Ltd." gives "acme-traders-pvt-ltd". Empty if no letter is left to start with. */
@@ -151,7 +152,7 @@ export function addForm(csrf: string, f: NewCompany, open = false): Safe {
   const suggested = suggestDepartments(f.kind);
   const kind = Object.hasOwn(BUSINESS_KINDS, f.kind) ? BUSINESS_KINDS[f.kind]!.label : "";
   return html`<section id="add" class="add${open ? " open" : ""}"><h2>Add a company</h2><p class="muted">Three short steps. Nothing is made until you press "Add the company". <a href="/companies">Back to all companies</a></p>
-  <form method="post" action="/companies">${csrfField(csrf)}
+  <form method="post" action="/companies">${csrfField(csrf)}${f.request ? html`<input type="hidden" name="request" value="${f.request}">` : ""}
     <fieldset class="step"><legend><span>1</span> The company</legend>
       <label>Company name <input type="text" name="name" required maxlength="100" value="${f.name}"></label>
       <label>Company id (optional) <input type="text" name="id" maxlength="41" value="${f.id}" aria-describedby="id-help"></label>
@@ -173,9 +174,16 @@ export function addForm(csrf: string, f: NewCompany, open = false): Safe {
     <button class="go">Add the company</button></form></section>`;
 }
 
-/** Shown once: the link, and a message to copy and send with it. */
-export function welcome(adminName: string, link: string): Safe {
-  return html`<div class="ok ready"><p><strong>The company is ready.</strong> The invite link is shown only this once. No email is sent: copy this message and send it to the admin yourself.</p>
+/** The owner's own mail, ready written (the app sends nothing). */
+export function openInMail(email: string, name: string, link: string): Safe {
+  const mail = inviteMail(name, link);
+  return html`<p><a class="btn go" href="${mailto(email, mail.subject, mail.body)}">Open in my mail</a></p><p class="help">${WHO_CAN_USE}</p>`;
+}
+
+/** Shown once: the link, and a message to send with it. `email`: the admin's, for the owner's mail program. */
+export function welcome(adminName: string, link: string, email = ""): Safe {
+  return html`<div class="ok ready"><p><strong>The company is ready.</strong> The invite link is shown only this once. No email is sent: open it in your own mail, or copy this message and send it to the admin yourself.</p>
+    ${email ? openInMail(email, adminName, link) : ""}
     <p class="help">Press on the message once to select all of it, then copy.</p>
     <pre class="copy">Hello ${adminName}, your Workforce is ready. Open this link, choose a password, and you are in. There is nothing to install: it works in your web browser.
 The link works one time, for 7 days.

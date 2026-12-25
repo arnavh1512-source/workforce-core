@@ -32,7 +32,10 @@ import { reportRoutes, reportStore } from "./report-routes.ts";
 import { newForYou, newsChoices } from "./news-pages.ts";
 import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
 import { checklist, tourCard } from "./tour-pages.ts";
-import { frontSettings, signInDoorway, type FrontSettings } from "./front-pages.ts";
+import { frontSettings, type FrontSettings } from "./front-pages.ts";
+import { signInDoorway } from "./access-pages.ts";
+import { accessRoutes } from "./access-routes.ts";
+import { deviceName, KEPT_SECONDS, keptRoutes, keptSection } from "./kept.ts";
 import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
 import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, welcome, type Cookies } from "./look-routes.ts";
 import { searchWords } from "./guide-topics.ts";
@@ -616,6 +619,17 @@ export class WorkspaceServer {
 
   private publicRoutes(): void {
     const on = (method: string, path: RegExp, handler: (c: Ctx) => Promise<void>) => this.open.push({ method, path, handler });
+    accessRoutes({
+      store: this.store,
+      contact: this.front.contact,
+      open: on,
+      formPage: (res, status, title, body) => this.formPage(res, status, title, body),
+      openForm: (c) => this.openForm(c),
+      page: (res, status, title, body, headers) => this.send(res, status, view.signedOut(title, body), headers),
+      redirect: (res, to, headers) => this.redirect(res, to, headers),
+      cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
+      address: (req) => this.address(req),
+    });
     on("GET", /^\/static\/console\.css$/, async ({ res }) => {
       res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "text/css; charset=utf-8", "Cache-Control": "max-age=300" });
       res.end(view.STYLE);
@@ -704,6 +718,8 @@ export class WorkspaceServer {
     const dummy = await this.dummy;
     const session = newToken();
     const shared = first(f, "shared") === "yes";
+    const keep = !shared && first(f, "keep") === "yes";
+    let kept = false as boolean;
     let needsPasskey = false as boolean;
     const signedIn = await this.gate.run(async () => {
       const found = await this.store.loginLookup(company, email);
@@ -714,6 +730,7 @@ export class WorkspaceServer {
         await this.store.sessionCreate(found.userId, found.passwordHash, session, newToken());
         if (shared) await this.store.sessionShare(session);
         if (!this.passkeys.on) await this.store.passkeysOff(session);
+        if (keep) kept = await this.store.sessionKeep(session, deviceName(c.req.headers["user-agent"]));
         return true;
       } catch (err) {
         if ((err as { code?: string }).code === "WF150") return false; // disabled or changed while we looked
@@ -731,7 +748,7 @@ export class WorkspaceServer {
     this.limiter.giveBack(address);
     if (needsPasskey) return this.formPage(c.res, 403, "Sign in", (t) => view.loginPage(t, html`<p class="warn">Your company signs you in with your fingerprint, face or PIN, not with a password. Use the button, or a backup code.</p>`, this.passkeys.on));
     const offer = this.passkeys.on && !shared && first(f, "new") === "1";
-    this.redirect(c.res, offer ? "/devices?offer=1" : this.landing(), { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : 8 * 3600), this.cookie("wfw_form", "", 0)] });
+    this.redirect(c.res, offer ? "/devices?offer=1" : this.landing(), { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : kept ? KEPT_SECONDS : 8 * 3600), this.cookie("wfw_form", "", 0)] });
   }
 
   /** Where a person arrives after signing in; /town itself sends on whoever chose the simple page. */
@@ -815,7 +832,7 @@ export class WorkspaceServer {
     on("GET", /^\/account$/, async (c) => {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>`
         : c.url.searchParams.has("saved") ? html`<p class="ok">Saved.</p>` : undefined;
-      await this.show(c, "My account", view.accountPage(c.me, done, html`${newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))}${lookChoices(c.me, await lookStore(this.o.pool).get(c.session))}${this.o.town ? startChoice(c.me, startOf(this.cookies(c.req), c.me.userId)) : ""}`));
+      await this.show(c, "My account", view.accountPage(c.me, done, html`${keptSection(c.me.csrf, await this.store.keptList(c.session))}${newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))}${lookChoices(c.me, await lookStore(this.o.pool).get(c.session))}${this.o.town ? startChoice(c.me, startOf(this.cookies(c.req), c.me.userId)) : ""}`));
     });
     this.signed.push({ method: "POST", path: /^\/logout$/, anySession: true, handler: async (c) => {
       await this.store.passkeyLeave(c.session);
@@ -825,6 +842,7 @@ export class WorkspaceServer {
       await this.store.sessionEndAll(c.session);
       this.redirect(c.res, "/login", { "Set-Cookie": gone() });
     });
+    keptRoutes({ store: this.store, on: (method, path, handler) => on(method, path, handler), redirect: (res, to, headers) => this.redirect(res, to, headers), gone });
     on("POST", /^\/account\/password$/, async (c) => {
       const refuse = (status: number, text: string) => this.show(c, "My account", view.accountPage(c.me, html`<p class="warn">${text}</p>`), status);
       const password = first(c.form, "password") ?? "";

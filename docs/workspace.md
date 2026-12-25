@@ -39,6 +39,13 @@ On macOS or Windows both sites use `127.0.0.1` with different ports.
 | `WF_WORKSPACE_ALLOWED_HOSTS` | none | Extra host names it answers to |
 | `WF_WORKSPACE_URL` | the listening address | Address written into invite links; set it for the console too. Passkeys belong to it |
 | `WF_WORKSPACE_RP_ID` | its host name | Passkeys: only to share them with a parent domain. See [passkeys.md](passkeys.md) |
+| `WF_PRODUCT_NAME` | Workforce | The product's name on the public pages |
+| `WF_CONTACT_EMAIL` | a stand-in | The address the public pages give. Set it before anyone sees the site |
+| `WF_OWNER_URL` | none | The address of your own console. Set, the sign-in page has a small link, "I run this site" |
+
+## Asking for access, and staying signed in (ADR-0085)
+- **Ask for access** (`/ask-for-access`, linked under the sign-in form) makes no account. Requests appear in your console under **Wants access** and are deleted after 90 days. **Add this company** fills the form in; check it is really them first.
+- **Keep me signed in** is off until a person ticks it at sign-in: 30 days at most, ended after 7 days without use. **My account** lists such devices with a button to end each. An admin can forbid it under **Sign-in rules** (linked on **People**).
 
 ## The town
 After signing in a person lands in the town (`/town`, ADR-0083): the departments they may open, their agents, and what is really going on there, read every dozen seconds. Buildings, people, parcels and the Outcome hall open a panel with counts and links to the ordinary pages; nothing is done from the town itself. An admin sees the first three steps (AI key, first files, people's departments) until they are done or closed, there and on the simple page. **Simple page** and **The town** switch between the two; **My account** says where to start. Phones, reduced motion, no WebGL and no scripts get the simple page. The app that starts the site hands it the town's files (`apps/town-files.ts`); without them the site is as before.

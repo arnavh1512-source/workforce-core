@@ -46,6 +46,7 @@ export type Device = { id: string; name: string; added: string; lastUsed: string
 export type StoredKey = { publicKey: string; handle: string };
 export type MyPasskeys = { email: string; name: string; handle: string; csrf: string; shared: boolean; enrolOnly: boolean; via: "password" | "passkey" | "code"; required: boolean; codesLeft: number; exclude: string[]; devices: Device[] };
 export type SigninRules = { rule: "either" | "admin_passkey" | "passkey_only"; adminsWithout: string[] };
+export type KeptDevices = { allowed: boolean; devices: Array<{ id: string; device: string; since: string; lastUsed: string; until: string; current: boolean }> };
 export type Change = { id: number; at: string; action: string; by: string | null; target: string | null; before: State | null; after: State | null; undoes: number | null; undoneBy: number | null; undoable: boolean };
 
 export type MyFeedback = { id: number; date: string; rating: number; topic: string; text: string; withdrawn: boolean; question: string | null; answer: string | null; inReview: boolean };
@@ -131,6 +132,9 @@ export class WorkspaceStore {
   invitePeek = (token: string) => this.call<{ company: string; companyName: string; email: string; purpose: "invite" | "reset" }>("ws_invite_peek", tokenHash(token));
   inviteAccept = (token: string, passwordHash: string) => this.call<void>("ws_invite_accept", tokenHash(token), passwordHash);
 
+  /** A visitor's request (ADR-0085): no session, and it looks at no company. */
+  accessAsk = (a: { company: string; name: string; email: string; departments: string[]; message: string }) => this.call<void>("ws_access_ask", a.company, a.name, a.email, a.departments, a.message);
+
   // Everything below is asked with the session token; the database works out who that is.
   me = (session: string) => this.call<Me>("ws_me", tokenHash(session));
   department = (session: string, slug: string) => this.call<Department>("ws_department", tokenHash(session), slug);
@@ -214,6 +218,13 @@ export class WorkspaceStore {
   worth = (session: string) => this.call<Worth>("ws_worth", tokenHash(session));
   /** The sentence is masked before it gets here. */
   worthShare = (session: string, totals: boolean, mayName: boolean, quote: string | null) => this.call<void>("ws_worth_share", tokenHash(session), totals, mayName, quote);
+
+  // ---- staying signed in (ADR-0085) ----
+  sessionKeep = (session: string, device: string) => this.call<boolean>("ws_session_keep", tokenHash(session), device);
+  keptList = (session: string) => this.call<KeptDevices>("ws_kept_list", tokenHash(session));
+  keptEnd = (session: string, id: string) => this.call<boolean>("ws_kept_end", tokenHash(session), id);
+  keepRule = (session: string) => this.call<boolean>("ws_keep_rule", tokenHash(session));
+  setKeepRule = (session: string, allow: boolean) => this.call<void>("ws_keep_rule_set", tokenHash(session), allow);
 
   passkeyLeave = (session: string) => this.call<void>("ws_passkey_leave", tokenHash(session));
   passkeysOff = (session: string) => this.call<void>("ws_passkeys_off", tokenHash(session));

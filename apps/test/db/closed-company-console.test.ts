@@ -110,7 +110,7 @@ afterAll(async () => {
 
 // The owner's town (ADR-0084): its page, its feed and every file, each held to the same as any page.
 const TOWN = ["/town", "/town/feed", ...loadScene("/town", ownerTownFiles()).paths];
-const lists = [...TOWN, "/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
+const lists = [...TOWN, "/access", "/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
 
 // Sign-in and its files hold nothing of a company; a request and a help message are written to the owner;
 // no practice run can exist for a closed company (starting one is refused); an AI trial run is read from the

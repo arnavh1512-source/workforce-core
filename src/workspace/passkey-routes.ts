@@ -7,6 +7,7 @@ import type { Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT } from "../passkeys/script.ts";
 import { AttemptLimiter } from "./limits.ts";
 import * as view from "./passkey-pages.ts";
+import { deviceName, KEPT_SECONDS, keepRuleSection } from "./kept.ts";
 import { newToken, tokenHash, type Me, type Passwords, type WorkspaceStore } from "./store.ts";
 
 /**
@@ -63,7 +64,7 @@ export function passkeyRoutes(site: PasskeySite): void {
   const gone = (res: ServerResponse) => site.plain(res, 404, "Not found", "No such page.");
   const json = (res: ServerResponse, body: unknown, headers: Record<string, string> = {}) => site.send(res, 200, "application/json; charset=utf-8", JSON.stringify(body), headers);
   const tooMany = (res: ServerResponse) => site.plain(res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
-  const signedInCookie = (session: string, shared: boolean) => site.cookie("wfw_session", session, shared ? null : 8 * 3600);
+  const signedInCookie = (session: string, shared: boolean, kept = false) => site.cookie("wfw_session", session, shared ? null : kept ? KEPT_SECONDS : 8 * 3600);
 
   site.open("GET", /^\/static\/passkey\.js$/, async ({ res }) => {
     site.send(res, 200, "text/javascript; charset=utf-8", PASSKEY_SCRIPT, { "Cache-Control": "max-age=300" });
@@ -115,7 +116,8 @@ export function passkeyRoutes(site: PasskeySite): void {
     site.limiter.forget(key);
     site.limiter.giveBack(addr);
     site.limiter.giveBack(`passkey challenges ${site.address(c.req)}`);
-    site.redirect(c.res, site.landing(), { "Set-Cookie": signedInCookie(session, shared) });
+    const kept = !shared && first(f, "keep") === "yes" && (await store.sessionKeep(session, deviceName(c.req.headers["user-agent"])));
+    site.redirect(c.res, site.landing(), { "Set-Cookie": signedInCookie(session, shared, kept) });
   });
 
   site.open("GET", /^\/login\/code$/, async (c) => site.formPage(c.res, 200, "Sign in with a backup code", (t) => view.codeLoginPage(t)));
@@ -226,8 +228,19 @@ export function passkeyRoutes(site: PasskeySite): void {
   }));
 
   // ---- the company's rule --------------------------------------------------------
-  const rules = async (c: SignedPasskeyCtx, notice?: Safe, status = 200) => site.show(c, "Sign-in rules", view.rulesPage(c.me, await store.signinRules(c.session), notice), status);
-  site.signed("GET", /^\/sign-in-rules$/, (c) => need(c, () => rules(c)));
+  // Where passkeys are off the page holds only the rule about staying signed in.
+  const rules = async (c: SignedPasskeyCtx, notice?: Safe, status = 200) => {
+    const allowed = await store.keepRule(c.session); // first: it says who may see the page
+    const passkeys = at() ? view.rulesPage(c.me, await store.signinRules(c.session), notice) : "";
+    await site.show(c, "Sign-in rules", html`${passkeys}${keepRuleSection(c.me.csrf, allowed)}`, status);
+  };
+  site.signed("GET", /^\/sign-in-rules$/, (c) => rules(c));
+  site.signed("POST", /^\/sign-in-rules\/keep$/, async (c) => {
+    const allow = first(c.form, "allow");
+    if (allow !== "yes" && allow !== "no") throw new BadRequest("say yes or no");
+    await store.setKeepRule(c.session, allow === "yes");
+    site.redirect(c.res, "/sign-in-rules");
+  });
   site.signed("POST", /^\/sign-in-rules$/, (c) => need(c, async () => {
     try {
       await store.setSigninRules(c.session, first(c.form, "rule") ?? "");

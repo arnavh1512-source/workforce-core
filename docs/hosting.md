@@ -29,6 +29,10 @@ For the person who sets up the server. The setting names are explained at the to
 
 Without `WF_BEHIND_PROXY=1` every visitor seems to come from the proxy, so one person's wrong passwords lock everyone out. Set it only when the proxy is there.
 
+Public pages (company site only): `WF_PRODUCT_NAME` is the name shown, `WF_CONTACT_EMAIL` the address given to visitors (a stand-in until set), `WF_OWNER_URL` the address of the owner console, linked quietly on the sign-in page (no link when unset). That link does not open the console to anyone: its VPN or allow-list still applies.
+
+`/ask-for-access` takes requests from anyone. The programs limit them per address and per day; the proxy's own rate limit should cover it too. The console must run for old requests to be deleted on time. Do not log request bodies.
+
 Decide the host names before the first company joins: passkeys belong to them.
 
 Start the console with `pnpm console`. `pnpm console:bi-only` reads neither `WF_BEHIND_PROXY` nor `WF_CONSOLE_URL`.

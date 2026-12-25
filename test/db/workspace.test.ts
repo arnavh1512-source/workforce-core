@@ -182,6 +182,12 @@ const SIGNED: Record<string, Signed> = {
   ws_passkey_counts: { args: () => [], adminOnly: true },
   ws_signin_rules_get: { args: () => [], adminOnly: true },
   ws_signin_rules_set: { args: () => ["passkey_only"], adminOnly: true },
+  // 0070: staying signed in; their own rules are in front-access.test.ts.
+  ws_session_keep: { args: () => ["x"] },
+  ws_kept_list: { args: () => [] },
+  ws_kept_end: { args: () => [bKept], cross: () => [bKept] },
+  ws_keep_rule: { args: () => [], adminOnly: true },
+  ws_keep_rule_set: { args: () => [false], adminOnly: true },
   // 0047: the Outcome department; its own rules are in workspace-outcome.test.ts.
   ws_outcome: { args: () => [null, null, null, null, null, null], cross: () => ["secret_lab", null, null, null, null, null] },
   ws_result: { args: () => [bResult.id], cross: () => [bResult.id] },
@@ -286,7 +292,7 @@ const bMade = { request: "", quote: "", agent: "" };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept",
-  "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing", "ws_spend_cap_enforced"];
+  "ws_passkey_login_start", "ws_passkey_lookup", "ws_passkey_session_create", "ws_code_login", "ws_invite_passkeys", "ws_invite_accept_removing", "ws_spend_cap_enforced", "ws_access_ask"];
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals", "ws_owner_ai_keys", "ws_owner_ai_money",
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
   "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
@@ -297,10 +303,12 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
   "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
   "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth",
-  "ws_owner_create_company_with", "ws_owner_department_set", "ws_owner_overview", "ws_owner_company_work"];
+  "ws_owner_create_company_with", "ws_owner_department_set", "ws_owner_overview", "ws_owner_company_work",
+  "ws_owner_access_list", "ws_owner_access_answer", "ws_owner_access_delete", "ws_owner_access_sweep"];
 let bFeedback: number;
 let bAnswer: string;
 let bKey: string;
+let bKept: string;
 let bChange: number;
 let bNotice: number;
 const bFile = { id: "", change: 0 };
@@ -344,6 +352,9 @@ beforeAll(async () => {
   bWanted = (await api.member("ws_wanted_ask", bSales.token, "sales", "hr", "made-up need")) as string;
   bAnswer = (await rows(`INSERT INTO wf.ws_company_answers (company, department, question, reply, by_user, by_role, ask_id, result_id)
      VALUES ('beta', 'sales', 'q', 'r', $1, 'someone in Sales', gen_random_uuid(), $2) RETURNING id`, [bSales.id, bResult.id]))[0].id;
+  const keptToken = await api.signIn("beta", bSales.email);
+  await api.member("ws_session_keep", keptToken, "Sid phone");
+  bKept = (await api.member("ws_kept_list", keptToken)).devices[0].id;
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
 });
 

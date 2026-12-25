@@ -376,6 +376,9 @@ describe("every signed-in page and action, against other companies and other peo
     devices_codes: { path: "/devices/codes" },
     devices_confirm: { path: "/devices/confirm/options" },
     rules_set: { path: "/sign-in-rules", fields: [["rule", "passkey_only"]] },
+    // Staying signed in (ADR-0085); other people's devices are tried in workspace-access-http.test.ts.
+    kept_end: { path: `/account/kept/${NONE}/end` },
+    keep_rule: { path: "/sign-in-rules/keep", fields: [["allow", "no"]], adminOnly: true },
   });
   const method = (k: string, path: string) => (k !== "goal_create" && (k.startsWith("GET") || path === "/changes" || path === "/people") ? "GET" : "POST");
 
