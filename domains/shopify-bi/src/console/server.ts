@@ -27,9 +27,12 @@ import { sectionAvailability } from "../report/sections.ts";
 import { stampText } from "../../../../src/quality/verification.ts";
 import { cacheDrop, cacheHitRate } from "../../../../src/quality/routing.ts";
 import * as db from "./db.ts";
+import { CONSOLE_CSS, CONSOLE_FONTS, consoleFont } from "../../../../src/console/look/assets.ts";
+import { greeting, homeBody } from "../../../../src/console/home.ts";
+import { ownerName } from "../../../../src/console/owner-name.ts";
 import { CLOSED_PAGE, companySight, NOT_SHOWN } from "../../../../src/console/db.ts";
 import { refreshClient } from "./host-builder.ts";
-import { CSS, csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
+import { csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
 import type { TestRunner } from "./test-runs.ts";
 import { firstSegments, validatePages, type DomainPages, type PageContext } from "../../../../src/console/pages.ts";
 
@@ -66,11 +69,11 @@ export type ConsoleOptions = {
   pages?: DomainPages[];
 };
 
-type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[]; stopped?: Safe | null };
+type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; session: Session | null; params: string[]; stopped?: Safe | null; badges?: Record<string, number> };
 type Handler = (c: Ctx) => Promise<void>;
 
 const SECURITY_HEADERS: Record<string, string> = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on form posts,
@@ -247,8 +250,21 @@ export class ConsoleServer {
     res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...script, ...headers });
     res.end(body);
   }
-  private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number } = {}): void {
-    this.send(c.res, status, layout(title, c.stopped ? html`${c.stopped}${body}` : body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, ...extra }));
+  private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number; heading?: string } = {}): void {
+    const path = c.url.pathname;
+    const action = c.req.method === "GET" && ["/", "/simple", "/companies"].includes(path) && this.o.pages.some((p) => p.domain === "companies")
+      ? { action: { href: path === "/companies" ? "#add" : "/companies#add", label: "Add a company" } } : {};
+    this.send(c.res, status, layout(title, c.stopped ? html`${c.stopped}${body}` : body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, path, badges: c.badges ?? {}, ...action, ...extra }));
+  }
+  /** What waits, for the menu. A count that cannot be read is left out: it never stops a page (the stop switch least of all). */
+  private async badges(): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    const add = (href: string, n: number) => void (out[href] = (out[href] ?? 0) + n);
+    await Promise.all(this.o.pages.flatMap((p) => [
+      p.needsMe?.().then((all) => all.forEach((w) => add(w.href, w.count)), () => {}),
+      p.badge?.().then((all) => Object.entries(all).forEach(([href, n]) => add(href, n)), () => {}),
+    ]));
+    return out;
   }
   private redirect(res: ServerResponse, to: string, headers: Record<string, string | string[]> = {}): void {
     res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...headers });
@@ -310,6 +326,7 @@ export class ConsoleServer {
         }
         // ADR-0051: every page says so while agents are stopped.
         c.stopped = await stopBanner(this.o.pool);
+        if (req.method === "GET") c.badges = await this.badges();
       }
       return r.handler(c);
     }
@@ -360,12 +377,73 @@ export class ConsoleServer {
     return mine;
   }
 
+  /** The plain home: greeting, what needs the owner, the companies, their work, then the console's own approvals. */
+  private async simpleHome(c: Ctx): Promise<void> {
+      const [approvals, blocked, gates, problems, maybe, imp] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool), db.problemReports(this.o.pool), db.maybeSent(this.o.pool), db.improvements(this.o.pool)]);
+      const weekAgo = Date.now() - 7 * 86_400_000;
+      // Add-on C: the system recommends; a person applies every new rule.
+      const appliedWeek = imp.changes.filter((x) => x.applied_at && new Date(x.applied_at).getTime() > weekAgo).length;
+      const rolledBack = imp.changes.filter((x) => x.status === "rolled_back" && x.ended_at && new Date(x.ended_at).getTime() > weekAgo).length;
+      const proposals = imp.changes.filter((x) => x.status === "queued").length;
+      const recommended = imp.changes.filter((x) => x.status === "queued" && (x.eval as { recommended?: boolean } | null)?.recommended === true).length;
+      const flagged = imp.changes.filter((x) => (x as { flagged_at?: unknown }).flagged_at).length;
+      const sight = await companySight(this.o.pool);
+      const theirs = sight.closed;
+      const waitingForThem = [...new Set(approvals.filter((a) => theirs.has(a.client)).map((a) => a.client))];
+      const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
+      const mine = approvals.filter((a) => !theirs.has(a.client));
+      const reports = mine.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
+      const drafts = mine.filter((a) => a.tool === "send_approved_draft");
+      const other = mine.filter((a) => !reports.includes(a) && !drafts.includes(a));
+      const esc = blocked.filter((b) => b.reason === "escalated");
+      const waiting = blocked.filter((b) => b.reason !== "escalated" && b.reason !== "awaiting_approval");
+      // What companies are waiting on the owner for: each set of pages says its own.
+      const companies = (await Promise.all(this.o.pages.map((p) => p.needsMe?.() ?? []))).flat().filter((w) => w.count > 0);
+      const parts = await Promise.all(this.o.pages.flatMap((p) => (p.home ? [p.home()] : [])));
+      const has = reports.length + drafts.length + other.length + maybe.length + problems.length + esc.length + waiting.length + gates.length > 0 || appliedWeek + rolledBack + proposals + flagged > 0;
+      const notes = html`
+        ${sight.test.size ? html`<p>Your own test companies, shown in full: ${[...sight.test].join(", ")}.</p>` : ""}
+        ${waitingForThem.length ? html`<p>Waiting in companies, not shown to you: ${waitingForThem.map((x) => `${x} (${approvals.filter((a) => a.client === x).length})`).join(", ")}.</p>` : ""}`;
+      // Reports, sends and tasks of the console's own work: folded away when there is nothing in them.
+      const own = html`<details class="fold own"${has ? html` open` : ""}><summary>Approvals, sends and tasks</summary><div class="in">
+        <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Company", "What would be sent", "Requested"], reports.map(row))}
+        <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Company", "What would be sent", "Requested"], drafts.map(row))}
+        ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Company", "Summary", "Requested"], other.map(row))}` : ""}
+        ${appliedWeek || rolledBack || proposals || flagged ? html`<p class="warn">Self-improvement: ${String(proposals)} proposal(s) wait for you (${String(recommended)} recommended: passed every check); ${String(appliedWeek)} change(s) applied and ${String(rolledBack)} automatic rollback(s) in the last 7 days; ${String(flagged)} rule(s) flagged because a notice they rest on was withdrawn. <a href="/improvements">Review them</a> (any change can be undone).</p>` : ""}
+        <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Company", "Tool", "Attempts", "Decide"], maybe.map((m) => [
+          html`<a href="/tasks/${m.task_id}">${m.task_id.slice(0, 8)}</a>`, m.project_id, m.tool, m.attempts,
+          html`<form method="post" action="/maybe-sent/${m.op_key}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="how you checked (required)" required>
+            <button name="outcome" value="sent">It was sent: do not send again</button><button name="outcome" value="not_sent">It was not sent: allow one send</button></form>`,
+        ]))}
+        <h2>Problems reported by agents</h2>${table(["Task", "Company", "Kind", "Detail", "Resolve"], problems.map((p) => [
+          html`<a href="/tasks/${p.task_id}">${p.task_id.slice(0, 8)}</a>`, p.project_id, p.kind, theirs.has(p.project_id) ? NOT_SHOWN : untrusted(p.detail),
+          html`<form method="post" action="/problems/${String(p.id)}/resolve">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you did (required)" required><button>Resolved</button></form>`,
+        ]))}
+        <h2>Escalated tasks</h2>${table(["Task", "Company", "Kind", "Best attempt", "Why"], esc.map((b) => [
+          html`<a href="/tasks/${b.taskId}">${theirs.has(b.projectId) ? "task" : b.description.slice(0, 60)}</a>`, b.projectId, b.escalation?.kind ?? "escalated",
+          b.escalation?.bestVersion ? `output v${b.escalation.bestVersion}` : "-", theirs.has(b.projectId) ? NOT_SHOWN : untrusted((b.escalation?.reasons ?? [b.detail ?? ""]).join("; ").slice(0, 600)),
+        ]))}
+        ${waiting.length ? html`<h2>Other blocked tasks</h2>${table(["Task", "Company", "Reason", "Detail"], waiting.map((b) => [html`<a href="/tasks/${b.taskId}">${theirs.has(b.projectId) ? "task" : b.description.slice(0, 60)}</a>`, b.projectId, b.reason, theirs.has(b.projectId) ? NOT_SHOWN : untrusted(b.detail ?? "")]))}` : ""}
+        <h2>Rules that only warn, ready to start blocking</h2>${table(["Rule", "Evidence", "Requested by", "Decide"], gates.map((g) => [
+          g.gate, untrusted(g.evidence), g.requestedBy,
+          html`<form method="post" action="/gates/${g.id}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="note (required)" required>
+            <button name="decision" value="APPROVED">Start blocking</button><button name="decision" value="REJECTED">Keep only warning</button></form>`,
+        ]))}</div></details>`;
+      this.page(c, "Home", homeBody({ waiting: companies, parts, notes, own }), 200, { heading: greeting(ownerName()) });
+  }
+
   // ---- routes ---------------------------------------------------------------------
   private defineRoutes(): void {
     this.route("GET", /^\/static\/console\.css$/, async ({ res }) => {
       res.writeHead(200, { "Content-Type": "text/css; charset=utf-8", ...SECURITY_HEADERS, "Cache-Control": "max-age=300" });
-      res.end(CSS);
+      res.end(CONSOLE_CSS);
     }, false);
+    for (const file of CONSOLE_FONTS) {
+      this.route("GET", new RegExp(`^\\/static\\/fonts\\/${file.replaceAll(".", "\\.")}$`), async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "font/woff2", "Cache-Control": "max-age=86400" });
+        res.end(consoleFont(file));
+      }, false);
+    }
 
     // ---- login ----
     this.route("GET", /^\/login$/, async (c) => {
@@ -373,7 +451,7 @@ export class ConsoleServer {
       const extra = this.signin.loginExtras();
       this.send(c.res, 200, layout("Log in", html`${extra.before}<form method="post" action="/login"><input type="hidden" name="login_token" value="${token}">
         <label>Username <input type="text" name="username" autocomplete="username" required></label>
-        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>${extra.after}`), {
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Log in</button></form>${extra.after}`, { welcome: true }), {
         "Set-Cookie": this.loginCookie(token, 600),
       });
     }, false);
@@ -410,56 +488,10 @@ export class ConsoleServer {
       this.redirect(c.res, "/login", { "Set-Cookie": this.sessionCookie("", 0) });
     });
 
-    // ---- 1. needs me ----
-    this.route("GET", /^\/$/, async (c) => {
-      const [approvals, blocked, gates, problems, maybe, imp] = await Promise.all([db.pendingApprovals(this.o.pool), db.blockedTasks(this.o.pool), db.pendingGatePromotions(this.o.pool), db.problemReports(this.o.pool), db.maybeSent(this.o.pool), db.improvements(this.o.pool)]);
-      const weekAgo = Date.now() - 7 * 86_400_000;
-      // Add-on C: the system recommends; a person applies every new rule.
-      const appliedWeek = imp.changes.filter((x) => x.applied_at && new Date(x.applied_at).getTime() > weekAgo).length;
-      const rolledBack = imp.changes.filter((x) => x.status === "rolled_back" && x.ended_at && new Date(x.ended_at).getTime() > weekAgo).length;
-      const proposals = imp.changes.filter((x) => x.status === "queued").length;
-      const recommended = imp.changes.filter((x) => x.status === "queued" && (x.eval as { recommended?: boolean } | null)?.recommended === true).length;
-      const flagged = imp.changes.filter((x) => (x as { flagged_at?: unknown }).flagged_at).length;
-      const sight = await companySight(this.o.pool);
-      const theirs = sight.closed;
-      const waitingForThem = [...new Set(approvals.filter((a) => theirs.has(a.client)).map((a) => a.client))];
-      const row = (a: db.PendingApproval) => [html`<a href="/approvals/${a.id}">${a.tool ?? a.kind}</a>`, a.client, untrusted(a.summary), a.requestedAt.toISOString()];
-      const mine = approvals.filter((a) => !theirs.has(a.client));
-      const reports = mine.filter((a) => a.tool === "send_whatsapp_report" || a.tool === "send_email_report");
-      const drafts = mine.filter((a) => a.tool === "send_approved_draft");
-      const other = mine.filter((a) => !reports.includes(a) && !drafts.includes(a));
-      const esc = blocked.filter((b) => b.reason === "escalated");
-      const waiting = blocked.filter((b) => b.reason !== "escalated" && b.reason !== "awaiting_approval");
-      // What companies are waiting on the owner for: each set of pages says its own.
-      const companies = (await Promise.all(this.o.pages.map((p) => p.needsMe?.() ?? []))).flat().filter((w) => w.count > 0);
-      this.page(c, "Needs me", html`
-        ${sight.test.size ? html`<p>Your own test companies, shown in full: ${[...sight.test].join(", ")}.</p>` : ""}
-        ${waitingForThem.length ? html`<p>Waiting in companies, not shown to you: ${waitingForThem.map((x) => `${x} (${approvals.filter((a) => a.client === x).length})`).join(", ")}.</p>` : ""}
-        <h2>From companies</h2>${companies.length ? html`<ul>${companies.map((w) => html`<li><a href="${w.href}">${w.label}: ${w.count}</a></li>`)}</ul>` : html`<p class="empty">Nothing waiting.</p>`}
-        <h2>Drafted reports awaiting approval to send</h2>${table(["Action", "Company", "What would be sent", "Requested"], reports.map(row))}
-        <h2>Draft sends awaiting approval (win-back, cart reminders)</h2>${table(["Action", "Company", "What would be sent", "Requested"], drafts.map(row))}
-        ${other.length ? html`<h2>Other approvals</h2>${table(["Kind", "Company", "Summary", "Requested"], other.map(row))}` : ""}
-        ${appliedWeek || rolledBack || proposals || flagged ? html`<p class="warn">Self-improvement: ${String(proposals)} proposal(s) wait for you (${String(recommended)} recommended: passed every check); ${String(appliedWeek)} change(s) applied and ${String(rolledBack)} automatic rollback(s) in the last 7 days; ${String(flagged)} rule(s) flagged because a notice they rest on was withdrawn. <a href="/improvements">Review them</a> (any change can be undone).</p>` : ""}
-        <h2>Maybe sent: a person decides (nothing is resent automatically)</h2>${table(["Task", "Company", "Tool", "Attempts", "Decide"], maybe.map((m) => [
-          html`<a href="/tasks/${m.task_id}">${m.task_id.slice(0, 8)}</a>`, m.project_id, m.tool, m.attempts,
-          html`<form method="post" action="/maybe-sent/${m.op_key}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="how you checked (required)" required>
-            <button name="outcome" value="sent">It was sent: do not send again</button><button name="outcome" value="not_sent">It was not sent: allow one send</button></form>`,
-        ]))}
-        <h2>Problems reported by agents</h2>${table(["Task", "Company", "Kind", "Detail", "Resolve"], problems.map((p) => [
-          html`<a href="/tasks/${p.task_id}">${p.task_id.slice(0, 8)}</a>`, p.project_id, p.kind, theirs.has(p.project_id) ? NOT_SHOWN : untrusted(p.detail),
-          html`<form method="post" action="/problems/${String(p.id)}/resolve">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you did (required)" required><button>Resolved</button></form>`,
-        ]))}
-        <h2>Escalated tasks</h2>${table(["Task", "Company", "Kind", "Best attempt", "Why"], esc.map((b) => [
-          html`<a href="/tasks/${b.taskId}">${theirs.has(b.projectId) ? "task" : b.description.slice(0, 60)}</a>`, b.projectId, b.escalation?.kind ?? "escalated",
-          b.escalation?.bestVersion ? `output v${b.escalation.bestVersion}` : "-", theirs.has(b.projectId) ? NOT_SHOWN : untrusted((b.escalation?.reasons ?? [b.detail ?? ""]).join("; ").slice(0, 600)),
-        ]))}
-        ${waiting.length ? html`<h2>Other blocked tasks</h2>${table(["Task", "Company", "Reason", "Detail"], waiting.map((b) => [html`<a href="/tasks/${b.taskId}">${theirs.has(b.projectId) ? "task" : b.description.slice(0, 60)}</a>`, b.projectId, b.reason, theirs.has(b.projectId) ? NOT_SHOWN : untrusted(b.detail ?? "")]))}` : ""}
-        <h2>Rules that only warn, ready to start blocking</h2>${table(["Rule", "Evidence", "Requested by", "Decide"], gates.map((g) => [
-          g.gate, untrusted(g.evidence), g.requestedBy,
-          html`<form method="post" action="/gates/${g.id}/decide">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="note (required)" required>
-            <button name="decision" value="APPROVED">Start blocking</button><button name="decision" value="REJECTED">Keep only warning</button></form>`,
-        ]))}`);
-    });
+    // ---- 1. home ----
+    // The plain home has an address of its own, so that another home (the town) can take "/" in one line.
+    this.route("GET", /^\/$/, (c) => this.simpleHome(c));
+    this.route("GET", /^\/simple$/, (c) => this.simpleHome(c));
     this.route("POST", /^\/gates\/(\d+)\/decide$/, async (c) => {
       const f = await this.form(c);
       if (!f) return;

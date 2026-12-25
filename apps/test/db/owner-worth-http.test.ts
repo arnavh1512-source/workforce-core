@@ -86,7 +86,7 @@ describe("the page Proof", () => {
     await company("hush", "Hushname Traders", 5);
     await company("few", "Fewco", 2);
     const text = await page();
-    expect(text).toContain('<a href="/owner/worth">Proof</a>');
+    expect(text).toContain('<a href="/owner/worth" aria-current="page">Proof</a>');
     expect(text).toContain("No company shares its numbers yet. They decide that themselves, on their page What it was worth.");
     expect(text).toContain("3 companies do not share.");
     expect(text).not.toMatch(/Acme|Hushname|Fewco/);

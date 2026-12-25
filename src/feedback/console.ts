@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
-import { csrfField, html, table, untrusted, type Safe, when } from "../console/html.ts";
+import { csrfField, html, untrusted, type Safe, when } from "../console/html.ts";
+import { table } from "../workspace/ui.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { overview } from "../maker/owner.ts";
 import { helpBox, sweepHelp } from "../help/owner.ts";

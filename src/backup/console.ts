@@ -1,4 +1,5 @@
-import { html, table, when, type Safe } from "../console/html.ts";
+import { html, when, type Safe } from "../console/html.ts";
+import { table } from "../workspace/ui.ts";
 import type { DomainPages } from "../console/pages.ts";
 import { readStatus, type Status } from "./places.ts";
 import { dueAlerts } from "./watch.ts";
@@ -27,6 +28,8 @@ export function backupPages(o: { dir?: string } = {}): DomainPages {
   return {
     domain: "backups",
     nav: [["/backups", "Backups"]],
+    // A backup that failed, is late or was never practised (the same rules as the message box).
+    needsMe: async () => (dir ? [{ label: "Backup problems", count: dueAlerts(await readStatus(dir).catch(() => null), new Date()).length, href: "/backups" }] : []),
     routes: [{
       method: "GET",
       path: /^\/backups$/,

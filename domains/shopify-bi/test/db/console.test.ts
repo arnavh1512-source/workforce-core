@@ -112,7 +112,7 @@ describe("login, sessions, CSRF", () => {
     const set = res.headers.getSetCookie().find((x) => x.startsWith("wfc_session="))!;
     expect(set).toMatch(/HttpOnly/);
     expect(set).toMatch(/SameSite=Strict/);
-    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     // The login form itself is protected: no token, no login.
     expect((await new ConsoleClient(base).post("/login", { username: "owner", password: PW }, { csrf: null })).status).toBe(403);
   });
@@ -476,7 +476,7 @@ describe("end to end: an imported export with a hostile cell, a test report, and
       await page.goto(`${base}/test-runs/${id}`);
       await page.waitForLoadState("networkidle");
       expect(dialogs).toEqual([]);
-      expect(requests.every((x) => /^(GET|POST) \/(import(\/pending\/[0-9a-f]{32})?|test-runs\/[0-9a-f-]+|static\/console\.css)$/.test(x))).toBe(true);
+      expect(requests.every((x) => /^(GET|POST) \/(import(\/pending\/[0-9a-f]{32})?|test-runs\/[0-9a-f-]+|static\/console\.css|static\/fonts\/(nunito|fredoka)-[a-z0-9-]+\.woff2)$/.test(x))).toBe(true);
     } finally {
       await browser.close();
     }

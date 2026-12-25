@@ -262,8 +262,8 @@ describe("the owner's \"Needs me\" page", () => {
     expect(page).toMatch(/<a href="\/help">Urgent help messages: 1<\/a>/);
     expect(page).toMatch(/<a href="\/owner">New feedback: 1<\/a>/);
     const menu = /<nav>(.*?)<details><summary>More<\/summary>(.*?)<\/details>/s.exec(page)!;
-    const top = [...menu[1]!.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
-    expect(top).toEqual(["Needs me", "Companies", "Help messages", "Agent requests", "Feedback", "Costs", "Stop agents"]);
+    const top = [...menu[1]!.matchAll(/<a [^>]*>[\s\S]*?<span class="label">([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(top).toEqual(["Home", "Companies", "Help messages", "Agent requests", "Feedback", "Costs", "Stop agents"]);
     expect(menu[2]).toContain('<a href="/runs">Runs</a>');
   });
 });

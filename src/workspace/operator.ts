@@ -1,11 +1,13 @@
 import type { Pool } from "pg";
 import { companySight, humanRead, humanCall } from "../console/db.ts";
-import { csrfField, html, table, type Safe } from "../console/html.ts";
+import { csrfField, html, type Safe } from "../console/html.ts";
+import { table } from "./ui.ts";
+import { homePart } from "./owner-home.ts";
 import type { DomainPages, PageContext } from "../console/pages.ts";
 import { newToken, tokenHash } from "./store.ts";
 import { UUID_PATTERN } from "../console/body.ts";
 import {
-  addForm, companyCards, departmentSwitches, EMPTY_FORM, feedbackLine, health, keyWords, suggestDepartments, suggestId, welcome, workTables,
+  addForm, buildingOf, companyCards, departmentSwitches, lamp, EMPTY_FORM, feedbackLine, health, keyWords, suggestDepartments, suggestId, welcome, workTables,
   type CompanyWork, type NewCompany, type Overview,
 } from "./owner-companies.ts";
 
@@ -41,11 +43,17 @@ type Work = { maker: string; waiting: number; arrived: number; sentBack: number 
 
 async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200, form: NewCompany = EMPTY_FORM): Promise<void> {
   const all = await overview(pool);
+  // The form stands first and is shown when asked for (#add), after a refusal or a suggestion, or when there is no company.
   c.page("Companies", html`${notice ?? ""}
-    <p>All your companies, those that need you first. You see numbers only: not their people, questions, answers, files or what they spent.</p>
-    <p><a href="#add">Add a company</a></p>
-    ${companyCards(all, c.url.searchParams.get("q") ?? "")}
-    ${addForm(c.csrf, form)}`, status);
+    ${addForm(c.csrf, form, !!notice || !all.length)}
+    <div class="list-view"><p>All your companies, those that need you first. You see numbers only: not their people, questions, answers, files or what they spent.</p>
+    ${companyCards(all, c.url.searchParams.get("q") ?? "", c.url.searchParams.get("state") ?? "")}</div>`, status);
+}
+
+/** Shown once, straight after a company was made. */
+function readyPage(c: PageContext, id: string, name: string, notice: Safe): void {
+  c.page(`${name} is ready`, html`<div class="ready-head">${buildingOf(id)}${notice}</div>
+    <p class="links"><a class="btn" href="/companies/${id}">Open ${name}</a> <a class="btn" href="/companies">All companies</a></p>`);
 }
 
 async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe, status = 200): Promise<void> {
@@ -65,28 +73,28 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
   const admins = x.invitedAdmins.map((a) => [a.name, a.email, a.status, a.status === "invited"
     ? html`<form class="inline" method="post" action="/companies/${x.id}/cancel-invite">${csrfField(c.csrf)}<input type="hidden" name="email" value="${a.email}"><button>Cancel invite</button></form>`
     : "-"]);
-  c.page(`Company: ${x.name}`, html`${notice ?? ""}
-    <p><a href="/companies">All companies</a></p>
-    <div class="card ${state.level}"><p class="health">${state.words}</p></div>
-    <p>Company id <code>${x.id}</code> · ${x.disabled ? "DISABLED: nobody can sign in" : "open"} · ${x.departments} departments · ${x.admins} active admin(s), ${x.active} active, ${x.invited} invited, ${x.switchedOff} disabled.</p>
-    <p>Their AI key: ${aiKey}${limit}.</p>
-    <p>${feedbackLine(one.feedback)}</p>
-    ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p>You see numbers about its work, never what is in it.</p>`}
-    ${workTables(counts)}
+  c.page(x.name, html`${notice ?? ""}
+    <div class="hero ${state.level}">${buildingOf(x.id)}<div>
+      <p class="health">${lamp(state.level, state.words)}</p>
+      <p>Company id <code>${x.id}</code> · ${x.disabled ? "DISABLED: nobody can sign in" : "open"} · ${x.departments} departments · ${x.active} ${x.active === 1 ? "person" : "people"} active, ${x.admins} of them ${x.admins === 1 ? "an admin" : "admins"}${x.invited ? `, ${x.invited} invited` : ""}${x.switchedOff ? `, ${x.switchedOff} disabled` : ""}.</p>
+      <p>Their AI key: ${aiKey}${limit}.</p>
+      <p>${feedbackLine(one.feedback)}</p>
+      ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p class="muted">You see numbers about its work, never what is in it.</p>`}</div></div>
     ${departmentSwitches(c.csrf, x.id, counts)}
-    <h2>Work carried to Outcome</h2>${table(["Made by", "Waiting", "Arrived", "Sent back as incomplete"], work.map((w) => [MAKERS[w.maker] ?? w.maker, w.waiting, w.arrived, w.sentBack]))}
-    <h2>Admins you invited</h2>${table(["Name", "Email", "State", "Undo"], admins)}
+    ${workTables(counts)}
+    <section><h2>Work carried to Outcome</h2>${table(["Made by", "Waiting", "Arrived", "Sent back as incomplete"], work.map((w) => [MAKERS[w.maker] ?? w.maker, w.waiting, w.arrived, w.sentBack]))}</section>
+    <section><h2>Admins you invited</h2>${table(["Name", "Email", "State", "Undo"], admins)}
     ${x.admins > 0 || x.disabled
       ? html`<p>${x.disabled ? "Enable the company before inviting." : "The company has an active admin, who invites everyone else."}</p>`
-      : html`<h2>Invite the first admin</h2><p>A new link replaces any earlier one. No email is sent: the link is shown once for you to pass on.</p>
+      : html`<h3>Invite the first admin</h3><p>A new link replaces any earlier one. No email is sent: the link is shown once for you to pass on.</p>
         <form method="post" action="/companies/${x.id}/invite-admin">${csrfField(c.csrf)}<label>Email <input type="text" name="email" required maxlength="254"></label>
-        <label>Name <input type="text" name="name" required maxlength="100"></label><button>Make invite link</button></form>`}
-    ${x.admins > 0 && !x.disabled ? html`<h2>An admin is locked out</h2><p><a href="/companies/${x.id}/reset-link">Make a password reset link for an admin</a></p>` : ""}
-    <h2>${x.disabled ? "Enable" : "Disable"}</h2>
+        <label>Name <input type="text" name="name" required maxlength="100"></label><button>Make invite link</button></form>`}</section>
+    ${x.admins > 0 && !x.disabled ? html`<details class="fold"><summary>An admin is locked out</summary><div class="in"><p><a href="/companies/${x.id}/reset-link">Make a password reset link for an admin</a></p></div></details>` : ""}
+    <details class="fold"${x.disabled ? html` open` : ""}><summary>${x.disabled ? "Enable" : "Disable"}</summary><div class="in">
     ${x.disabled
       ? html`<form method="post" action="/companies/${x.id}/enable">${csrfField(c.csrf)}<p>People can sign in again with their passwords. Old sessions and links stay ended.</p><button>Enable company</button></form>`
       : html`<form method="post" action="/companies/${x.id}/disable">${csrfField(c.csrf)}<p>Ends every session and unused link of this company at once. Nothing is deleted.</p>
-        <label>Type the company id to confirm <input type="text" name="confirm" required></label><button>Disable company</button></form>`}`, status);
+        <label>Type the company id to confirm <input type="text" name="confirm" required></label><button>Disable company</button></form>`}</div></details>`, status);
 }
 
 const UUID = new RegExp(`^${UUID_PATTERN}$`);
@@ -142,6 +150,13 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
   return {
     domain: "companies",
     nav: [["/companies", "Companies"]],
+    badge: async () => ({ "/companies": (await overview(pool)).filter((c) => health(c).level === "needs").length }),
+    // The home's list and chart: the counts of ADR-0080, all companies in one reading.
+    home: async () => {
+      const all = await overview(pool);
+      const works = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_company_work(x) AS v FROM unnest($1::text[]) AS x`, [all.map((c) => c.id)])).rows.map((r) => r.v as CompanyWork));
+      return homePart(all, works);
+    },
     routes: [
       { method: "GET", path: /^\/companies$/, handler: (c) => listPage(pool, c) },
       { method: "GET", path: new RegExp(`^\\/companies\\/${ID}$`), handler: (c) => companyPage(pool, c, c.params[0]!) },
@@ -177,7 +192,7 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
             await act(pool, "ws_owner_create_company_with", [c.operator, id, name, form.kind, departments, form.adminEmail, form.adminName, tokenHash(token), test]);
             await c.audit("company_create", id, test ? { test: true } : {});
             await c.audit("company_invite_admin", id, {});
-            await companyPage(pool, c, id, welcome(form.adminName.trim(), `${base}/invite/${token}`));
+            readyPage(c, id, name.trim(), welcome(form.adminName.trim(), `${base}/invite/${token}`));
           }, again);
         },
       },

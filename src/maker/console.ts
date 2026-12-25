@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
-import { html, table, untrusted, type Safe, postForm } from "../console/html.ts";
+import { html, untrusted, type Safe, postForm } from "../console/html.ts";
+import { table } from "../workspace/ui.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { isStoppedError } from "../core/stop.ts";
 import { rupees, toPaise } from "../feedback/console.ts";

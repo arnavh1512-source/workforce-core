@@ -1,3 +1,4 @@
+import { CONSOLE_FONTS } from "../../../src/console/look/assets.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,7 +106,7 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const lists = ["/", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
+const lists = ["/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
 
 // Sign-in and its files hold nothing of a company; a request and a help message are written to the owner;
 // no practice run can exist for a closed company (starting one is refused); an AI trial run is read from the
@@ -114,7 +115,7 @@ const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
 const NOT_VISITED = [
   `^\\/help\\/t\\/${UUID}$`, "^\\/login$", "^\\/login\\/code$", `^\\/maker\\/r\\/${UUID}$`,
   "^\\/bench\\/run\\/([a-z0-9-]{1,80})$",
-  "^\\/static\\/console\\.css$", "^\\/static\\/passkey\\.js$", "^\\/test-runs\\/([0-9a-f-]{36})$",
+  "^\\/static\\/console\\.css$", ...CONSOLE_FONTS.map((f) => `^\\/static\\/fonts\\/${f.replaceAll(".", "\\.")}$`), "^\\/static\\/passkey\\.js$", "^\\/test-runs\\/([0-9a-f-]{36})$",
 ];
 
 describe("a closed company in the owner's console", () => {

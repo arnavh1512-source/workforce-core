@@ -11,7 +11,8 @@ import { BadRequest, first, readForm, UUID_PATTERN } from "./body.ts";
 import { clientAddress, limitKey } from "./client-address.ts";
 import { cookieName } from "./cookies.ts";
 import { humanAct, humanRead } from "./db.ts";
-import { csrfField, html, layout, Safe, table } from "./html.ts";
+import { csrfField, html, Safe, table } from "./html.ts";
+import { layout } from "./frame.ts";
 
 /**
  * The owner's sign-in to the console with passkeys and backup codes, and the fresh

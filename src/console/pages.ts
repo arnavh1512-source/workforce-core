@@ -36,7 +36,16 @@ export type PageContext = {
 export type DomainRoute = { method: "GET" | "POST"; path: RegExp; handler: (c: PageContext) => Promise<void> };
 /** One line of the console's "Needs me" page: something waits for the owner. */
 export type Waiting = { label: string; count: number; href: string };
-export type DomainPages = { domain: string; nav: readonly NavItem[]; routes: readonly DomainRoute[]; needsMe?: () => Promise<Waiting[]> };
+/** A sentence on the home page saying what needs the owner, and where to go. */
+export type Need = { href: string; text: string };
+/** What a set of pages brings to the home page. Numbers and company names only. */
+export type HomePart = { needs: Need[]; companies: Safe; work: Safe };
+export type DomainPages = {
+  domain: string; nav: readonly NavItem[]; routes: readonly DomainRoute[]; needsMe?: () => Promise<Waiting[]>;
+  home?: () => Promise<HomePart>;
+  /** Counts for the menu that are not lines of their own, by address. */
+  badge?: () => Promise<Record<string, number>>;
+};
 
 const SLUG = /^[a-z][a-z0-9-]{1,30}$/;
 const esc = (s: string) => s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");

@@ -442,7 +442,7 @@ describe("keeping, copying, telling", () => {
       await c.login("owner", password);
       const page = await c.get("/backups");
       expect(page.status).toBe(200);
-      for (const part of ["Last backup", "Last practised restore", "Where", "Size", "Next backup", "the last backup failed", '<a href="/backups">Backups</a>']) expect(page.text).toContain(part);
+      for (const part of ["Last backup", "Last practised restore", "Where", "Size", "Next backup", "the last backup failed", '<a href="/backups" aria-current="page">Backups</a>']) expect(page.text).toContain(part);
       expect(page.text).not.toContain("<script>x");
     } finally {
       await runner.stop();

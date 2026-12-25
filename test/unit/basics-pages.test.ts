@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CSS, html, layout } from "../../src/console/html.ts";
+import { html } from "../../src/console/html.ts";
+import { layout } from "../../src/console/frame.ts";
+import { CONSOLE_CSS } from "../../src/console/look/assets.ts";
 import { sendPage } from "../../src/workspace/courier-pages.ts";
 import { feedbackPage } from "../../src/workspace/feedback-pages.ts";
 import { filePage } from "../../src/workspace/file-pages.ts";
@@ -14,8 +16,11 @@ const me: Me = { userId: "u", company: "made-co", companyName: "Made Co", email:
 
 describe("layout", () => {
   it("the account button stays inside the top bar, and wide tables scroll on a phone", () => {
-    expect(CSS).toContain("display:flow-root");
-    expect(CSS).toMatch(/@media\(max-width:40rem\)\{table\{display:block;overflow-x:auto\}/);
+    // The account button is in the directory, and in the phone's menu.
+    const page = layout("x", html``, { user: "operator" });
+    expect(page).toMatch(/<header class="rail">[\s\S]*<button>Log out operator<\/button><\/form><\/header>/);
+    expect(page).toMatch(/<div class="sheet">[\s\S]*<button>Log out operator<\/button>/);
+    expect(CONSOLE_CSS).toMatch(/@media \(max-width: 47\.5rem\) \{[\s\S]*table \{ display: block; overflow-x: auto; \}/);
   });
 });
 

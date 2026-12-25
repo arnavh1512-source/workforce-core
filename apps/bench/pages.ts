@@ -1,4 +1,5 @@
-import { csrfField, html, table, untrusted, when, type Safe } from "../../src/console/html.ts";
+import { csrfField, html, untrusted, when, type Safe } from "../../src/console/html.ts";
+import { table } from "../../src/workspace/ui.ts";
 import type { DomainPages, PageContext } from "../../src/console/pages.ts";
 import type { ContentPart } from "../../src/providers/types.ts";
 import { RunStore, type Label, type Run } from "./store.ts";

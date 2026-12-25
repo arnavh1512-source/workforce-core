@@ -72,7 +72,7 @@ describe("domain pages in the console", () => {
     expect(await c.login("owner", PW)).toBe(303);
     const p = await c.get("/demo-domain");
     expect(p.status).toBe(200);
-    expect(p.text).toContain('<a href="/demo-domain">Demo domain</a>');
+    expect(p.text).toContain('<a href="/demo-domain" aria-current="page">Demo domain</a>');
     expect(p.text).toContain('<a href="/runs">Runs</a>');
     expect(p.text).not.toContain("<b>outside</b>");
     expect((await c.get("/")).text).toContain('<a href="/demo-domain">Demo domain</a>');

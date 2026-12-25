@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { companySight, humanAct, humanRead, NOT_SHOWN } from "./db.ts";
-import { csrfField, html, table, type Safe, when } from "./html.ts";
+import { csrfField, html, type Safe, when } from "./html.ts";
+import { table } from "../workspace/ui.ts";
 import type { DomainPages, PageContext } from "./pages.ts";
 
 /**
@@ -20,10 +21,10 @@ export async function stopBanner(pool: Pool): Promise<Safe | null> {
   try {
     stops = await readStops(pool);
   } catch {
-    return html`<div class="warn"><strong>The stop switch cannot be read.</strong> Agents treat that as stopped. Check the database.</div>`;
+    return html`<div class="warn stopped"><strong>The stop switch cannot be read.</strong> Agents treat that as stopped. Check the database.</div>`;
   }
   if (!stops.length) return null;
-  return html`<div class="warn"><strong>Agents are stopped</strong>: ${stops.map((s, i) => html`${i ? "; " : ""}${s.project ?? "everything"} (by ${who(s)}, since ${when(s.at)})`)}. <a href="/stop">The stop switch</a></div>`;
+  return html`<div class="warn stopped"><strong>Agents are stopped</strong>: ${stops.map((s, i) => html`${i ? "; " : ""}${s.project ?? "everything"} (by ${who(s)}, since ${when(s.at)})`)}. <a href="/stop">The stop switch</a></div>`;
 }
 
 const MESSAGES: Record<string, [number, string]> = {

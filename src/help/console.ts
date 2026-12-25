@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
-import { html, table, untrusted, type Safe, postForm } from "../console/html.ts";
+import { html, untrusted, type Safe, postForm } from "../console/html.ts";
+import { table } from "../workspace/ui.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
 import { helpKeyPath } from "./attachment.ts";
 import { said } from "./agent.ts";
