@@ -1,0 +1,130 @@
+{
+  "id": "row-sorter",
+  "version": 1,
+  "role": "worker",
+  "description": "Puts each row of a short batch into one of the buckets it is given. It holds no tool; code checks every row is there once and does all counting.",
+  "instructionsFile": "instructions/row-sorter.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "small": "claude-haiku-5-5"
+    },
+    "defaultTier": "small",
+    "maxOutputTokensPerCall": 4000
+  },
+  "tools": [],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "lookup",
+  "effort": "low",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "buckets": {
+        "maxItems": 13,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "what": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "number",
+            "name",
+            "what"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "rows": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "row": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "row",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "buckets",
+      "rows"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "rows": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "row": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "bucket": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "row",
+            "bucket"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "rows"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 1,
+    "maxToolCalls": 1,
+    "maxInputTokens": 100000,
+    "maxOutputTokens": 8000,
+    "maxCostUsd": 0.02
+  },
+  "timeoutMs": 120000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

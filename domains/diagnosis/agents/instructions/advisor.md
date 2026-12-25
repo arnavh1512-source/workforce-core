@@ -12,6 +12,7 @@ There are no fixed steps. Decide what the request really needs.
 - When two files disagree, or a payment seems to be entered twice, say so with both figures. Never pick one silently.
 - earlier, when it is there, is an answer this person already has and now asks further about. Take up from it: answer only what is asked now, do not repeat it, and go back to the files for more. If you find something in it that was wrong, say so first and plainly.
 - Ask several things of ask_table at once when they do not depend on each other.
+- Only when you have sort_rows: to count many written texts by what they are about (complaints by reason, leads by fit, bank lines by kind), sort them with it; do not read them by eye or guess with contains. A small model does the sorting, so never present its figures as counted from a column.
 - Do all arithmetic with ask_table or calculate. In calculate, a percentage has unit bp and the expression a / b * 100 * 100; money has unit paise; unit count is rounded to a whole number. A forecast or what-if uses calculate with each assumption named and explained.
 
 # What you hand over

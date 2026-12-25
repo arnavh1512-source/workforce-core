@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { extractMasked } from "../../src/workspace/extract.ts";
-import { toDocument, toText, type ResultData } from "../../src/workspace/export/document.ts";
+import { draftText, toDocument, toText, type ResultData } from "../../src/workspace/export/document.ts";
 import { docx } from "../../src/workspace/export/docx.ts";
 import { pdf, pdfCan } from "../../src/workspace/export/pdf.ts";
 import { xlsx } from "../../src/workspace/export/xlsx.ts";
@@ -93,4 +93,10 @@ describe("what leaves the site", () => {
     expect(readFileSync(join(dir, "o.txt"), "utf8")).toContain("Payments to check");
     expect(readFileSync(join(dir, "s.csv"), "utf8")).toContain("HYPERLINK");
   }, 120_000);
+});
+
+it("the draft is the writing, not the sample under a sorted list", () => {
+  const sample = { heading: "Sorted by AI, sample of column Text of file a.csv", text: "| Row |" };
+  expect(draftText({ ...result, sections: [sample, { heading: "The message", text: "Dear customer" }] })).toBe("Dear customer");
+  expect(draftText({ ...result, answer: "Short.", sections: [sample] })).toBe("Short.");
 });

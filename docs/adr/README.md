@@ -78,5 +78,7 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0073](0073-goals.md) | An admin writes one goal; an agent proposes a task for each department; nothing is given out until the admin says so; one page shows who is done, working or stuck | Built. The split has not run with real AI |
 | [0074](0074-messenger.md) | Dash fetches a file from another department: asked in plain words, found by code, sent after a person's yes, or at once if an admin marked that file | Built. Not yet with real AI |
 | [0075](0075-whats-new.md) | What's new on the dashboard (a bell, one page, "your work is ready"; nothing leaves the site) and ready questions for ten kinds of business | Built |
+| [0078](0078-sorting-long-lists.md) | A long list of written texts is sorted into buckets by a small model; code checks the shape, counts, adds up and shows a sample | Built, tested with scripted answers. Not yet with real AI |
+| [0079](0079-competitor-ads.md) | Competitors' ads: no official way to read ordinary ads of India by program | Closed. No code |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

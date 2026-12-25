@@ -136,7 +136,7 @@ function whatIs(s: RunState, resultId: string, key: string): string {
   const r = s.results.get(resultId);
   if (!r) return "unknown";
   if (r.calc) return `${r.calc.label}: ${r.calc.expression} with ${r.calc.inputs.map((i) => `${i.name} = ${display(s.results.figure(i.resultId, i.key) ?? { value: null, unit: "count" })}`).join(", ")}${r.calc.assumptions.map((x) => `, ${x.name} = ${x.value} (assumed: ${x.reason})`).join("")}`.slice(0, 400);
-  if (r.tool === "prepared_change") return r.figures.find((f) => f.key === key)?.label ?? "unknown";
+  if (r.tool === "prepared_change" || r.tool === "sort_rows") return r.figures.find((f) => f.key === key)?.label ?? "unknown";
   const q = JSON.parse(String(r.params.query)) as Ask;
   const v = (x: Ask["value"]) => (x ? x.names.reduce((e, n) => e.replace(new RegExp(`\\b${n.name}\\b`, "g"), `[${n.column}]`), x.expression) : "");
   return `${q.measure} ${v(q.value)}${q.distinct ?? ""}${q.dividedBy ? ` / ${v(q.dividedBy)}` : ""} in ${q.file}${q.matching.length ? ` matching ${q.matching.map((w) => `${w.column} ${w.op} ${w.value ?? ""}`).join(" and ")}` : ""}${q.where.length ? ` where ${q.where.map((w) => `${w.column} ${w.op} ${w.value ?? ""}`).join(" and ")}` : ""}${key === "all" ? "" : `, for ${key}`}`.slice(0, 400);

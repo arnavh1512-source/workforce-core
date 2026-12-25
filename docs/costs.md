@@ -21,6 +21,16 @@ A small agent reads each request once and says how hard it is; code picks the mo
 - **Opus 5.6 needs 30-day data retention** on the company's own Anthropic account. Without it, Sonnet does the hard work.
 - A company that asks 20 normal questions a week would pay about **$20 a month** (20 × 4.3 × $0.24, without the briefing).
 
+## Sorting a long list
+The adviser can have Haiku 5.5 sort written texts into buckets ([ADR-0078](adr/0078-sorting-long-lists.md)). **Not measured; worked out from the prices below,** 50 rows a batch, on top of the request's own cost.
+
+| Rows | Short texts (about 80 characters) | Long texts (300 characters) | Most the price guard would hold, long texts |
+|---|---|---|---|
+| 1,000 (20 batches) | about $0.015 | about $0.026 | $0.09 English, $0.17 Hindi |
+| 2,000 (40 batches) | about $0.03 | about $0.05 | $0.18 English, $0.34 Hindi |
+
+The first two columns assume 2,500 tokens in and 1,000 out a batch (short), 5,500 and 1,500 (long), thinking included; both are guesses. A batch tried once more is paid twice. One list may never cost more than $0.50. Identical texts are sorted once, so a list that repeats itself costs less.
+
 ## Price per million tokens (US dollars)
 A token is roughly three quarters of a word. Output includes the model's thinking.
 
@@ -46,6 +56,7 @@ Also set a spending limit in each Anthropic account: it is the one barrier outsi
 | Briefing | Sonnet | $0.35 | $1.50 |
 | Second reader of each draft | Sonnet | $0.06 | $0.40 |
 | Judging the size | Haiku | under $0.01 | $0.02 |
+| Sorting, each batch of 50 rows | Haiku | under $0.01 | $0.02; one list $0.50 |
 | Shop report, monthly pack (your console) | Sonnet | $0.25, $0.30 | $1.00 |
 | Planner, worker (the engine) | Opus, Sonnet | $0.12, $0.15 | $0.75 |
 

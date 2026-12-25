@@ -77,5 +77,5 @@ export function toText(r: ResultData): string {
   const words = [d.title, d.advice, ...d.sections.map((s) => `${s.heading}\n${s.text}`)].map((t) => (t ? t.replace(/^(?=[=@])/gm, "'") : t));
   return [...words, table].filter(Boolean).join("\n\n");
 }
-/** Just the piece of writing itself, for a text result. */
-export const draftText = (r: ResultData): string => masked(r.edited?.text ?? r.sections.at(-1)?.text ?? r.answer);
+/** Just the piece of writing itself, for a text result: not the sample that code adds under a sorted list (ADR-0078). */
+export const draftText = (r: ResultData): string => masked(r.edited?.text ?? r.sections.filter((x) => !x.heading.startsWith("Sorted by AI, sample of ")).at(-1)?.text ?? r.answer);

@@ -19,6 +19,7 @@ import { changeBook, type MayChange } from "./changes.ts";
 import { requestBook, type Askable, type WantedFile } from "./requests.ts";
 import { ADVISOR } from "./roles.ts";
 import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
+import { sortBook, sortMemory, type SortMemory } from "./sort.ts";
 import { maskLines, readLibrary, type Upload } from "./tables.ts";
 import { advisorState, advisorTools, knowHow } from "./tools.ts";
 
@@ -30,6 +31,8 @@ import { advisorState, advisorTools, knowHow } from "./tools.ts";
  * What all answers about a company share is its briefing (briefing.ts).
  */
 const ROUNDS = 3;
+/** Money a sorted list must leave for the answer itself. */
+const KEPT_FOR_ANSWER = 0.3;
 export const ADVISOR_DIR = join(import.meta.dirname, "../../agents");
 export type AdvisorDeps = {
   project: string;
@@ -163,17 +166,18 @@ type Question = { /** What was answered before, when the person asks further. */
  * one when the large model cannot be used: the person gets an answer, not a reason.
  */
 export async function advise(d: AdvisorDeps, q: Question): Promise<AdvisorOutcome> {
-  if (d.model || !d.fit) return answerOn(d, q, "normal", d.model);
+  const sorted = sortMemory();
+  if (d.model || !d.fit) return answerOn(d, q, sorted, "normal", d.model);
   const { size, why } = await sizeOf(d, { request: maskLines(q.request), role: q.role ?? ADVISOR.role, files: q.files.length });
   const fits = MODEL_FOR[size];
-  if (!fits) return answerOn(d, q, size);
-  const first = await answerOn(d, q, size, { ...fits, justification: `the request was taken to be ${size}: ${why}` });
+  if (!fits) return answerOn(d, q, sorted, size);
+  const first = await answerOn(d, q, sorted, size, { ...fits, justification: `the request was taken to be ${size}: ${why}` });
   // Stopped, out of money or no file to read: another model would change nothing.
   if (first.status === "failed" ? /spend_cap|honeytoken|no file could be read/.test(first.reason) || (await d.stopped?.()) : size === "hard" || !first.problems.length) return first;
-  return answerOn(d, q, "normal");
+  return answerOn(d, q, sorted, "normal");
 }
 
-async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOverride): Promise<AdvisorOutcome> {
+async function answerOn(d: AdvisorDeps, q: Question, sorted: SortMemory, size: Size, model?: ModelOverride): Promise<AdvisorOutcome> {
   // A briefing is made from files. With none for this job, an old one would tell what was taken away.
   const b = q.files.length ? (q.briefing ?? null) : null, who = q.who ?? "owner", rules = b?.rules ?? [];
   const alerts = b ? alertsFor(b, who, q.today) : [];
@@ -184,14 +188,17 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
   if (q.files.length && !lib.tables.length && !lib.docs.length) return { status: "failed", reason: "no file could be read" };
   // One memory of prepared changes for every round: the last word wins.
   const book = changeBook(lib, d.tools ?? [], d.mayChange ?? []);
-  const state = advisorState(d.project, lib, { prepared_change: book.compute as never });
+  let cost = 0;
+  const sorting = sortBook(d, lib, sorted, () => def.limits.maxCostUsd - cost - sorted.spent - KEPT_FOR_ANSWER);
+  const state = advisorState(d.project, lib, { prepared_change: book.compute as never, sort_rows: sorting.compute as never });
   const registry = new ToolRegistry();
   const listed: string[] = [], programs: string[] = [];
   const asking = requestBook(d.mayAsk ?? []);
   for (const t of advisorTools(state, lib, rules, { projects: d.projects, listed, programs })) registry.register(t);
   if (book.offered) registry.register(book.tool(state));
   if (asking.offered) registry.register(asking.tool(d.project));
-  const base = await advisorDefinition(registry, [...(book.offered ? ["prepare_change"] : []), ...(asking.offered ? ["request_file"] : [])]);
+  if (sorting.offered) registry.register(sorting.tool(state));
+  const base = await advisorDefinition(registry, [...(book.offered ? ["prepare_change"] : []), ...(asking.offered ? ["request_file"] : []), ...(sorting.offered ? ["sort_rows"] : [])]);
   const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
   const stopped = d.stopped ?? (async () => false);
   const expertise = [...knowHow().values()].filter((p) => !base.playbooks?.includes(p.id)).map((p) => ({ id: p.id, title: `${p.department.replaceAll("_", " ")}: ${p.title}` }));
@@ -208,11 +215,14 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
       { agentId: def.id, projectId: d.project, objectiveId: `advisor:${d.project}`, taskId: `advisor:${round}`, grantedPermissions: new Set(def.permissions), quarantined: false },
       def.tools, def.outputSchema, { services: { stopped } as TaskServices, honeytokens: d.honeytokens },
     );
+    cost = 0;
     const run = await runAgent({
-      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, problems: [...problems, ...(round > 1 ? [...book.noted(), ...asking.noted()] : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
+      remainingBudgetUsd: () => def.limits.maxCostUsd - sorted.spent - cost, onCheckpoint: async (s) => void (cost = s.costUsd),
+      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, problems: [...problems, ...(round > 1 ? [...book.noted(), ...asking.noted(), ...sorting.noted()] : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
+    if (sorted.tripped) return { status: "failed", reason: "failed: honeytoken: a planted token was in the rows to be sorted" };
     if (run.status !== "submitted") return { status: "failed", reason: `${run.status}${"detail" in run ? `: ${run.detail}` : ""}` };
     const answer = Answer.parse(run.output);
     const r = renderAnswer(answer, state, lib, `${q.request}\n${request}`, { rules, listed, programs, known: [...cash, ...alerts, ...before] });
@@ -224,7 +234,7 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
     if (round === ROUNDS || !problems.length) {
       const counted = r.counted.length ? `\n\nHow these numbers are counted, the same in every answer:\n${r.counted.map((x) => `- ${x.name}: ${x.means}`).join("\n")}` : "";
       const changes = book.list();
-      const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files)) + counted;
+      const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files) + sorting.section()) + counted;
       // A refused answer says so before anything else, and nothing it prepared goes on.
       const text = problems.length ? refused(body, problems, r.problems.length > 0, changes.length > 0) : body;
       return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}), ...(asking.list().length ? { requests: asking.list() } : {}) };
