@@ -16,7 +16,7 @@ export const SCENE_CSP = "default-src 'none'; script-src 'self'; style-src 'self
 /** Files of one folder under one address. Without `names`, every file there that has a known type, as of the start. */
 export type SceneFolder = { at: string; folder: string | URL; names?: readonly string[] };
 
-const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2" };
+const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp" };
 const THREE = "vendor/three.module.min.js";
 
 export type SceneReply = { status: 200 | 304; type: string; body: Buffer; headers: Record<string, string> };
@@ -36,7 +36,7 @@ export function loadScene(prefix: string, folders: readonly SceneFolder[]): Scen
     let plain = readFileSync(file);
     // A browser cannot find "three" by its name without an inline import map, which the policy forbids.
     if (ext === ".js" && hasThree) plain = Buffer.from(plain.toString("utf8").replace(/(\bfrom\s*|\bimport\s*\(\s*)(['"])three\2/g, `$1'${prefix}/${THREE}'`));
-    const packed = ext === ".woff2" ? null : gzipSync(plain, { level: 9 });
+    const packed = ext === ".woff2" || ext === ".webp" ? null : gzipSync(plain, { level: 9 });
     const age = at.startsWith("vendor/") || ext === ".woff2" ? 86_400 : 300;
     const headers = { "Cache-Control": `public, max-age=${age}`, ETag: `"${createHash("sha256").update(plain).digest("base64url").slice(0, 24)}"`, Vary: "Accept-Encoding" };
     return [`${prefix}/${at}` as string, { type, plain, packed, headers }] as const;

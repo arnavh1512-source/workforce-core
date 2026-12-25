@@ -85,6 +85,8 @@ export type WorkspaceOptions = {
   masterKeyFile?: string;
   /** The key file for help attachments (ADR-0053). Without it a message cannot carry a file. */
   helpKeyFile?: string;
+  /** The public site's files, named by the app (ADR-0086). Without them the public pages are their words alone. */
+  frontFiles?: TownFiles;
   /** The town's files, named by the app (ADR-0083). With them a person lands in the town after sign-in. */
   town?: TownFiles;
   /** The public front (decision 52): the product's name, where to write, and the owner's own door. */
@@ -478,7 +480,10 @@ export class WorkspaceServer {
       const session = this.cookies(req).get("wfw_session") ?? "";
       const signIn = () => (req.method === "GET" ? this.redirect(res, "/login") : this.plain(res, 401, "Sign in", "Sign in first."));
       // "/" is the public home for someone with no sign-in cookie (decision 52).
-      if (!session && req.method === "GET" && url.pathname === "/") return this.send(res, 200, frontHome(req, url, this.front, this.now()));
+      if (!session && req.method === "GET" && url.pathname === "/") {
+        const home = frontHome(req, url, this.front, !!this.o.frontFiles);
+        return this.send(res, 200, home.body, home.headers);
+      }
       if (!session) return signIn();
       if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
       try {
@@ -649,7 +654,13 @@ export class WorkspaceServer {
         res.end(face(a));
       });
     }
-    frontRoutes((path, page) => on("GET", path, async ({ res }) => this.send(res, 200, page())), this.front, () => this.now());
+    frontRoutes({
+      open: (path, handler) => on("GET", path, async (c) => handler(c)),
+      send: (res, status, type, body, headers = {}) => {
+        res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type, ...headers });
+        res.end(body);
+      },
+    }, this.front, this.o.frontFiles);
     for (const file of [...lookFiles(), frontStyle]) {
       on("GET", file.path, async ({ res }) => {
         res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type, "Cache-Control": "max-age=300" });

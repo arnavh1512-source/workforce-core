@@ -5,7 +5,7 @@
 Think of a new employee who has already read every file, answers in minutes, and shows where each number comes from.
 
 ## Who it is for
-Small and growing companies where the answer to a simple question sits in somebody's Excel sheet, and that somebody is on leave, in a meeting, or taking two days to reply.
+Established companies that make money, are ready to use AI, and lose hours because the answer to a simple question sits in somebody's Excel sheet, and that somebody is on leave, in a meeting, or taking two days to reply.
 
 ## How it helps
 | Today | With Workforce |
@@ -50,7 +50,7 @@ Those tools follow steps that somebody builds first: when this happens, do that.
 | 1 | We | Create the company and send its admin a private link |
 | 2 | Admin | Opens the link, chooses a password, or signs in with a fingerprint |
 | 3 | Admin | Adds the company's own AI key. The page says where to get it |
-| 4 | Admin | Chooses the kind of business, such as a shop or a clinic, and gets a list of the five files to add first and ready questions |
+| 4 | Admin | Chooses the kind of business, such as wholesale or manufacturing, and gets a list of the five files to add first and ready questions |
 | 5 | Admin | Drops in files: Excel, CSV, PDF, Word or text |
 | 6 | Admin | Connects tools, if wanted: Shopify, Razorpay, Keka, Meta Ads, Google Drive |
 | 7 | Admin | Invites people and chooses the departments each one sees |

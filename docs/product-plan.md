@@ -133,6 +133,11 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 56. **No custom agents any more** (2026-12-25, the owner: "we are not doing custom agents anymore", "the ai agents will take this over"). The agents every company has do the work. The Agent Maker goes from the companies' and the owner's pages, the public site and the owner's town; what is stored about earlier requests is kept. Changes every earlier decision about it.
 
+57. **Who it is for: established, profitable companies that are ready to use AI** (2026-12-25, the owner: "not cafes and clinics anymore"). Changes the examples, the kinds of business, the demo and the public site. Start with one or two departments, measure, then more.
+    What such a buyer asks and we do not have yet: sign-in with the company's own Google or Microsoft accounts, an outside security test, a contract for handling data, erasing all of a company's data, an export of the change log, a promise on being available, numbers from a real trial. Certificates (ISO 27001, SOC 2) come much later.
+
+58. **The monthly fee comes by autopay through the owner's Razorpay** (2026-12-25). The owner thinks of Rs 12,000 a department and month, not fixed. Above Rs 15,000 UPI and cards do not run by themselves, so the bank account is the main road. Nothing real until the owner's account, test key and answers from Razorpay are there.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

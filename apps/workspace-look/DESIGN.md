@@ -116,12 +116,23 @@ Ideas only; nothing in `apps/town` is changed yet. The town should ask `momentAt
 | ganesh, dussehra, janmashtami | marigold garlands on doors; sweets and a hanging pot (no figures) | `build.js`, `park.js` |
 | eidfitr, eidadha | lanterns between buildings and a long table of sweets | `build.js`, `park.js` |
 
-## The public front (decisions 50 and 52)
-One product before and after sign-in: the same colours, type, buildings, faces, seasons and festivals. Code: `src/workspace/front-pages.ts`, `front-routes.ts`, `look/front.css`. Words for people: "public site" is the front, "dashboard" is what is behind the sign-in.
-- No scripts, no database, nothing about any company. Departments and tools are read from the app's own tables; safety says only what `docs/security/never-break.md` has a test for, and what is not covered.
-- No invented customer, number, price, award or quote. Examples say "Made-up example". Privacy and terms stay marked as drafts until a lawyer has read them.
-- Words stand on the sky of the top picture, never on the drawing. Safety, privacy, terms and contact are plain: no season.
-- Only these pages may be indexed; every other page says `noindex`.
-- Settings: `WF_PRODUCT_NAME`, `WF_CONTACT_EMAIL` (stand-in until set), `WF_OWNER_URL` (the owner's door on the sign-in page, hidden when unset).
-- `/` shows the public home to a browser with no sign-in cookie. A link followed from another site arrives without it (`SameSite=Strict`), so that one visit takes one step of our own (`/?hop=1`).
-- Not built yet: keeping "Ask for access" requests, "keep me signed in", the owner's side.
+## Public site
+The pages before the sign-in (decisions 50, 52 and 54; [ADR-0086](../../docs/adr/0086-public-site.md)). Code: `src/workspace/front-pages.ts`, `front-routes.ts`, `apps/front/`. Words for people: "public site" is the front, "dashboard" is what is behind the sign-in.
+
+**The idea.** The town as an architect's model, and colour means work. A building takes its department's colour only when it is doing something.
+
+**Colour.** Porcelain paper `#ebe7e1`, ink `#161a2b`, one dusk blue `#2f49a8` (light ink and blue after evening falls). Departments' colours appear only as work. No decorative gradients, glass or glows; the one gradient is paper behind the words over the model.
+
+**Type.** Inter Display (medium) for large words, balanced, tight; Inter for text; tabular figures in tables. No uppercase labels, no emoji.
+
+**Composition.** One idea per screen. Words on the left, model on the right; the first screen has its words above the model.
+
+**Motion.** Scroll drives the film, with a little weight (0.6 s). Press and hover answer within 100 ms. Pages wipe into each other where the browser can. Nothing loops.
+
+**Words.** Few and concrete. No invented customer, number, price, award or quote; every example is marked made up. No agent of one's own is offered. That the product is new is said once on the home page. Privacy and terms stay drafts until a lawyer has read them.
+
+**Always.** Headings in order, a skip link, focus seen, 4.5:1 over the model too, every department reachable by keyboard, only these pages indexed. Settings: `WF_PRODUCT_NAME`, `WF_CONTACT_EMAIL` (stand-in until set), `WF_OWNER_URL`. A link followed from another site takes one step of our own (`/?hop=1`).
+
+**After changing the scene or the town:** `node --experimental-strip-types apps/front/tools/stills.mjs`.
+
+Not built yet: the "Ask for access" form, "keep me signed in", the owner's side.

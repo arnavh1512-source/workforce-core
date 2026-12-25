@@ -14,6 +14,7 @@ import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
 import { WorkspaceServer } from "../src/workspace/server.ts";
 import { townFiles } from "./town-files.ts";
+import { frontFiles } from "./front-files.ts";
 import { sortOnce } from "../src/workspace/sorter.ts";
 import { newToken, tokenHash, WorkspaceStore } from "../src/workspace/store.ts";
 import { Runner } from "../src/workspace/runner.ts";
@@ -132,7 +133,7 @@ async function demo(name: string): Promise<void> {
     createKeyFile(masterKeyFile);
     const helpKeyFile = join(keyDir, "help.key");
     createKeyFile(helpKeyFile);
-    const workspace = new WorkspaceServer({ town: townFiles(), pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile, helpKeyFile,
+    const workspace = new WorkspaceServer({ town: townFiles(), frontFiles: frontFiles(), pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile, helpKeyFile,
       // To look at another day's season or festival (ADR-0082): WF_DEMO_DATE=2026-11-08T20:00:00+05:30
       ...(process.env.WF_DEMO_DATE ? { now: () => new Date(process.env.WF_DEMO_DATE!) } : {}) });
     const workspaceUrl = `http://${bind.workspace}:${await listening(workspace, () => workspace.listen(Number(process.env.WF_DEMO_PORT ?? 4810), bind.workspace))}`;
