@@ -244,7 +244,7 @@ async function answerOn(d: AdvisorDeps, q: Question, sorted: SortMemory, size: S
       const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files) + sorting.section()) + counted;
       // A refused answer says so before anything else, and nothing it prepared goes on.
       const text = problems.length ? refused(body, problems, r.problems.length > 0, changes.length > 0) : body;
-      return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}), ...(asking.list().length ? { requests: asking.list() } : {}) };
+      return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}), ...(asking.list().length && !problems.length ? { requests: asking.list() } : {}) };
     }
     previous = JSON.stringify(answer).slice(0, 40_000);
   }

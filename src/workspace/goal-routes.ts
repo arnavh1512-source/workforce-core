@@ -22,7 +22,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF190: [409, "Agents are stopped, so nothing was given out. What you wrote is still here: start agents, then press the button again."],
   WF254: [409, "A department has twenty requests open already. Nothing was given out. Cancel some under Outcome, then try again."],
   WF258: [400, "Choose one of your departments. Nothing was done."],
-  WF304: [429, "That is too many requests for one day. Nothing was done. Try again tomorrow."],
+  WF304: [429, "That is too much for one day. Nothing was done. Try again tomorrow."],
   WF310: [409, "Too many: at most two tasks for a department, thirteen tasks for a goal and fifty open goals. Nothing was done."],
 };
 

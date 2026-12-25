@@ -51,6 +51,8 @@ export async function holdAfterRestore(c: pg.ClientBase, backupMade: string, by:
      ON CONFLICT (schedule_id, period) DO NOTHING
      RETURNING company, id::text AS id`);
   await list("request", `UPDATE wf.ws_asks SET state = 'cancelled', lease_until = NULL WHERE state IN ('asked', 'working') RETURNING company, id::text AS id`);
+  // It may have been answered or taken back since. Whoever still needs the file asks again.
+  await list("request for a file of another department", `UPDATE wf.ws_wanted SET state = 'withdrawn' WHERE state = 'open' RETURNING company, id::text AS id`);
   // After the requests: asking makes a job.
   await list("department agent job",
     `WITH j AS (UPDATE wf.ws_jobs SET state = 'failed', reason = 'restored', lease_until = NULL, finished_at = clock_timestamp()

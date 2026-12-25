@@ -129,3 +129,20 @@ describe("what we told the agents", () => {
     expect((await sam.act(`/answers/${id}/delete`, [["back", "https://evil.example/"]])).status).toBe(404);
   });
 });
+
+it("hostile words are only words, wherever others read them", async () => {
+  const { boss, sam } = await company("web-evil");
+  const EVIL = (n: string) => `<img src=x onerror=alert(1)>${n}</bdi></strong>"'`;
+  const goal = (await boss.act("/goals", [["words", EVIL("goal")], ["how", "hand"]])).location!;
+  expect((await boss.act(`${goal}/give`, [["department", "sales"], ["task", EVIL("task")]])).status).toBe(303);
+  const part = /action="\/goal-parts\/([0-9a-f-]{36})\/stuck"/.exec((await sam.get("/d/sales")).text)![1]!;
+  expect((await sam.act(`/goal-parts/${part}/stuck`, [["note", EVIL("stuck")]])).status).toBe(303);
+  expect((await sam.act("/d/sales/wanted", [["to", "hr"], ["what", EVIL("wanted")]])).status).toBe(303);
+  expect((await boss.act("/reports", [["question", EVIL("report")], ["when", "week:1"]])).status).toBe(303);
+  expect((await boss.act("/d/sales/how", [["body", EVIL("how")], ["do", "use"]])).status).toBe(303);
+  const seen: Array<[string, string]> = [["/goals", "goal"], [goal, "stuck"], ["/d/sales", "task"], ["/d/hr", "wanted"], ["/d/sales/courier", "wanted"], ["/reports", "report"], ["/d/sales/how", "how"], ["/changes", ""], ["/news", ""], ["/", ""], ["/outcome", ""]];
+  for (const [path, word] of seen) {
+    const page = path.endsWith("courier") ? await sam.get(path) : await boss.get(path);
+    expect([path, page.status, /<img src=x/.test(page.text), page.text.includes(`onerror&#61;alert(1)&gt;${word}`) || word === ""]).toEqual([path, 200, false, true]);
+  }
+});

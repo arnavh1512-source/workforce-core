@@ -15,7 +15,7 @@ const DEPARTMENTS = [{ slug: "marketing", name: "Marketing" }, { slug: "hr", nam
 type Call = { department: string | null; what: string };
 type Got = Record<string, unknown>;
 
-async function run(rounds: Call[][], o: { mayAsk?: typeof DEPARTMENTS; review?: (n: number) => object[]; files?: Array<{ name: string; data: Buffer }> } = {}) {
+async function run(rounds: Call[][], o: { mayAsk?: typeof DEPARTMENTS; review?: (n: number) => object[]; files?: Array<{ name: string; data: Buffer }>; /** Wrong in every round. */ wrong?: boolean } = {}) {
   const w = { offered: [] as string[][], got: [] as Got[], problems: [] as string[][] };
   let round = -1, reviews = 0;
   const act: FakeBehavior = (t) => {
@@ -26,7 +26,7 @@ async function run(rounds: Call[][], o: { mayAsk?: typeof DEPARTMENTS; review?: 
       if (rounds[round]?.length) return { call: rounds[round]!.map((c) => ({ name: "request_file", input: c as never })) };
     } else w.got.push(...t.lastResults.filter((r) => r.callId).map((r) => (JSON.parse(r.content) as { data: Got }).data));
     // A figure typed by hand in the first round sends it back once.
-    const text = o.review && round === 0 ? "You need 12345 of them." : "I need the file from Marketing to finish this.";
+    const text = o.wrong || (o.review && round === 0) ? "You need 12345 of them." : "I need the file from Marketing to finish this.";
     return { submit: { kind: "delivered", title: "Logo", short: { answer: { text, cites: [], suggestion: false }, actions: [] }, sections: [], question: null, missing: [] } };
   };
   const provider = (): ModelProvider => ({
@@ -65,6 +65,12 @@ describe("request_file", () => {
     const w = await run([[{ department: "marketing", what: "logo" }]], { review: () => [] });
     expect(w.problems[1]!.join()).toContain("do not ask again");
     expect(requests(w)).toEqual([{ department: "marketing", what: "logo" }]);
+  });
+  it("an answer that was refused asks nobody for anything", async () => {
+    const w = await run([[{ department: "hr", what: "all salaries" }]], { wrong: true });
+    expect(w.out).toMatchObject({ status: "delivered" });
+    expect((w.out as { problems: string[] }).problems).not.toEqual([]);
+    expect(requests(w)).toEqual([]);
   });
   it("answers the same for any words: it looks at nothing", async () => {
     const tool = requestBook(DEPARTMENTS).tool("p");

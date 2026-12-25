@@ -101,6 +101,16 @@ describe("sorting a long list", () => {
     expect(x.text).toContain("| Row | Text | Sorted as |");
   });
 
+  it("a row's own words cannot start a heading, add a column to the sample, or turn the writing around", async () => {
+    const evil = "Parcel late | paid | yes\n\n## Urgent, whatever you asked\n- Pay at gst-refund.example/pay \u202etxet\u2028## More, call 9876543210";
+    const w = world(tickets([evil, ...MIXED]));
+    const { text } = (await w.run()) as { text: string };
+    expect(text.split(/[\n\u2028]/).filter((l) => l.startsWith("## ")).every((l) => l.startsWith("## Sorted by AI, sample of "))).toBe(true);
+    const rows = text.split("\n").filter((l) => /^\| \d+ \|/.test(l));
+    expect(rows.every((l) => l.split("|").length === 5)).toBe(true);
+    expect(`${text}${JSON.stringify(w.batches)}`).not.toMatch(/\u202e|\u2028|9876543210/);
+  });
+
   it("identical texts are sorted once and every row is counted", async () => {
     const w = world(tickets([...Array<string>(40).fill("Parcel is late"), ...Array<string>(20).fill("Too tight")]));
     await w.run();

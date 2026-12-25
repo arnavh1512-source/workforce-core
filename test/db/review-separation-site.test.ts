@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { holdAfterRestore } from "../../src/backup/hold.ts";
 import { newToken, tokenHash } from "../../src/workspace/store.ts";
 import { pgCode } from "./helpers.ts";
 import { runnerWorld, type RunnerWorld } from "./runner-helpers.ts";
@@ -239,5 +240,59 @@ describe("round two", () => {
     const id = await call<string>("ws_invite_user", h(boss), "x@rev-n.test", "Ravi\u2067 \u202e(evil)\u200f", ["sales"], false, tokenHash(newToken()));
     expect((await w.rows("SELECT display_name AS name FROM wf.ws_users WHERE id = $1", [id]))[0].name).toBe("Ravi (evil)");
     expect(await pgCode(call("ws_rename_user", h(boss), id, "\u202e\u2067"))).toBe("WF153");
+  });
+});
+
+describe("round three", () => {
+  const goal = async (boss: Who) => {
+    const id = await w.store.goalCreate(boss.token, "Sell more", null, false);
+    await w.store.goalGive(boss.token, id, [{ department: "sales", task: "Plan it." }]);
+    return (await w.store.goal(boss.token, id)).parts[0]!.id;
+  };
+
+  it("the agent working on a goal can ask no department for a file in the admin's name", async () => {
+    const { boss, sam } = await company("rev-o");
+    await goal(boss);
+    const j = await claim();
+    expect([j.scope, await run("wr_wanted_can", j.job, j.fence)]).toEqual(["sales", []]);
+    expect(await pgCode(run("wr_wanted_ask", j.job, j.fence, "hr", "salaries"))).not.toBe("no-error");
+    await run("wr_fail", j.job, j.fence, "failed");
+    // A person's own request still can.
+    await w.ask(sam, "sales", "x");
+    const k = await claim();
+    expect((await run("wr_wanted_can", k.job, k.fence)).length).toBeGreaterThan(0);
+    await run("wr_fail", k.job, k.fence, "failed");
+  });
+
+  it("a goal's split and a draft of a note go with the admin who wanted them", async () => {
+    const { boss, eve } = await company("rev-p");
+    await w.store.goalCreate(eve.token, "Sell more", null, true);
+    await call("ws_howto_draft", h(eve), "sales");
+    await demote(boss, eve);
+    expect(await claim()).toBeNull();
+    expect(await w.rows("SELECT DISTINCT state, reason FROM wf.ws_jobs WHERE company = 'rev-p'")).toEqual([{ state: "failed", reason: "cancelled" }]);
+  });
+
+  it("one person marks tasks a hundred times a day at most", async () => {
+    const { boss, sam } = await company("rev-q");
+    const part = await goal(boss);
+    await w.rows("INSERT INTO wf.ws_changes (company, who, action) SELECT 'rev-q', $1, 'goal_done' FROM generate_series(1, 99)", [sam.id]);
+    await w.store.goalDone(sam.token, part, "");
+    expect(await pgCode(w.store.goalUndo(sam.token, part))).toBe("WF304");
+    await w.rows("UPDATE wf.ws_asks SET state = 'cancelled' WHERE company = 'rev-q' AND state = 'asked'");
+  });
+
+  it("a restore leaves no request for a file open", async () => {
+    const { boss, sam } = await company("rev-r");
+    const id = await call<string>("ws_wanted_ask", h(sam), "sales", "hr", "the leave list");
+    const db = await w.db.pool.connect();
+    await db.query("BEGIN");
+    const { held } = await holdAfterRestore(db, new Date().toISOString(), "owner");
+    const [now] = (await db.query("SELECT state FROM wf.ws_wanted WHERE id = $1", [id])).rows;
+    await db.query("ROLLBACK");
+    db.release();
+    expect(now.state).toBe("withdrawn");
+    expect(held).toContainEqual({ what: "request for a file of another department", company: "rev-r", id });
+    void boss;
   });
 });
