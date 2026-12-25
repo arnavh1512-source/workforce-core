@@ -1,6 +1,6 @@
 {
   "id": "company-advisor",
-  "version": 9,
+  "version": 10,
   "role": "worker",
   "description": "Answers a request in the owner's own words from the company's own files: figures worked out by code, advice for a person to decide on. It holds no tool that writes, sends or pays.",
   "instructionsFile": "instructions/advisor.md",
@@ -142,6 +142,64 @@
             "type": "null"
           }
         ]
+      },
+      "ourWay": {
+        "type": "string",
+        "maxLength": 6000
+      },
+      "toldBefore": {
+        "maxItems": 10,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "reply": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "on": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "by": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "question",
+            "reply",
+            "on",
+            "by"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "companyNotes": {
+        "maxItems": 30,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "department": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          "required": [
+            "department",
+            "name"
+          ],
+          "additionalProperties": false
+        }
       },
       "problems": {
         "maxItems": 30,

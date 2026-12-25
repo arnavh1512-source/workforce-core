@@ -4,10 +4,13 @@ import type { FakeBehavior } from "../../../../src/testing/fake-agents.ts";
 import { IN_THE_ANSWER } from "../../../../src/workspace/export/document.ts";
 import type { Adapter, Reason } from "../../../../src/workspace/runner.ts";
 import { isStale, type Briefing } from "./briefing.ts";
+import { pickAnswers, quiet } from "./memory.ts";
+import { draftNote, standInDraft } from "./playbook.ts";
 import { ADVISOR, ROLE_CARDS, roleCard } from "./roles.ts";
 import { advise, makeBriefing, type AdvisorDeps, type AdvisorOutcome } from "./run.ts";
 import { LEVEL_FOR } from "./size.ts";
 import { splitGoal, splitInput, standInSplit } from "./split.ts";
+import { DEPARTMENTS } from "../../../../src/workspace/guide-words.ts";
 import { safeFileName } from "../ingest/common.ts";
 
 /**
@@ -63,6 +66,8 @@ export function toWork(out: Extract<AdvisorOutcome, { answer: unknown }>, o: { t
     sources: o.files.length ? o.files.map((f) => ({ label: f, detail: "The agent could open this file for your request. The answer says what it took from which file." })) : [{ label: "Your request. No files were there to read." }],
     sections: sections.map((s) => ({ heading: s.heading, text: s.text.trim() })).filter((s) => s.text),
     agent: o.title === ADVISOR.title ? "Ambrose, the adviser" : `${o.title} agent`, level: LEVEL_FOR[out.size],
+    // What it asked back, so that a reply can be kept with it (ADR-0077). A refused answer's question is not.
+    ...(out.status === "question" && !out.problems.length && out.answer.question ? { asksBack: quiet(out.answer.question) } : {}),
   };
 }
 
@@ -85,8 +90,11 @@ export const roleAdapter: Adapter = async (c) => {
     // An old briefing is still used, and its age is said on the answer; without one, that is said.
   }
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
+  const company = await c.memory?.get();
+  const toldBefore = company ? pickAnswers(`${c.job.question ?? ""} ${c.job.about?.asked ?? ""}`, company.answers) : [];
+  if (toldBefore.length) await c.memory!.used(toldBefore.map((a) => a.id));
   // Asked just before the work: an admin may have allowed or forbidden changes while the job waited.
-  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed(), mayAsk: (await c.asking?.departments()) ?? [] }, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
+  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed(), mayAsk: (await c.asking?.departments()) ?? [] }, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, ...(company ? { memory: { ourWay: company.note, toldBefore, notes: company.others } } : {}), who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   if (out.status === "failed") return { status: "failed", reason: reasonOf(out.reason) };
   const work = toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) });
@@ -104,4 +112,19 @@ export const goalAdapter: Adapter = async (c) => {
   }, input);
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   return out.status === "failed" ? { status: "failed", reason: reasonOf(out.reason) } : out;
+};
+
+/** A first draft of a department's own note, from that department's files (ADR-0077). An admin says yes or no. */
+export const howtoAdapter: Adapter = async (c) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const { department, name } = await c.howto();
+  const files = (await c.files()).map((f) => ({ name: f.name, data: f.data }));
+  if (!files.length) return { status: "failed", reason: "no_data" };
+  const standIn: FakeBehavior = () => ({ submit: standInDraft() });
+  const out = await draftNote({
+    project: c.company, company: "this company", provider: () => c.provider(() => standIn), prices: new PriceTable(ANTHROPIC_PRICES), honeytokens: c.honeytokens, audit: c.audit, spend: c.spend,
+    stopped: async () => !!(await c.spend.stopped?.(c.company)),
+  }, { department: name, does: Object.hasOwn(DEPARTMENTS, department) ? DEPARTMENTS[department]!.does : "", today }, files);
+  if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
+  return out.status === "failed" ? { status: "failed", reason: reasonOf(out.reason) } : { status: "draft", body: out.body };
 };

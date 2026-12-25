@@ -28,6 +28,8 @@ export type OutcomeSite = {
   /** The money lines (ADR-0059): before asking, and on a result. */
   before(session: string, department: string): Promise<Safe>;
   after(session: string, result: string): Promise<Safe>;
+  /** What was kept from a reply to this result (ADR-0077); "" when nothing was. */
+  kept(session: string, me: Me, result: string): Promise<Safe | "">;
   /** The kind of business the company's admin chose, if any (ADR-0075). */
   kind?(session: string): Promise<string | null>;
   on(method: "GET" | "POST", path: RegExp, handler: (c: OutcomeCtx) => Promise<void>): void;
@@ -99,6 +101,8 @@ export function outcomeRoutes(site: OutcomeSite): void {
   const R = `/outcome/results/(${UUID})`;
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
+    const kept = await site.kept(c.session, c.me, r.id);
+    if (kept) notice = html`${notice ?? ""}${kept}`;
     // The page says "made without real AI" in a banner of its own; copies and downloads carry it in the title.
     await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools), worthSection(c.me, r.id, await store.worthOf(c.session, r.id)), site.sites), status);
   };
@@ -151,7 +155,8 @@ export function outcomeRoutes(site: OutcomeSite): void {
   });
   act("ask", async (c, id) => {
     await store.resultAsk(c.session, id, field(c, "question"));
-    return "/outcome#asked";
+    // A reply that was kept is shown where it can be taken back.
+    return (await site.kept(c.session, c.me, id)) ? `/outcome/results/${id}` : "/outcome#asked";
   });
   act("keep", async (c, id) => {
     const r = await store.result(c.session, id);

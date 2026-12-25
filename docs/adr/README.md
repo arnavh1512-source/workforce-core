@@ -79,6 +79,7 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0074](0074-messenger.md) | Dash fetches a file from another department: asked in plain words, found by code, sent after a person's yes, or at once if an admin marked that file | Built. Not yet with real AI |
 | [0075](0075-whats-new.md) | What's new on the dashboard (a bell, one page, "your work is ready"; nothing leaves the site) and ready questions for ten kinds of business | Built |
 | [0076](0076-ambrose-regular-report.md) | An admin can switch on a regular report from Ambrose across the whole company; it is for admins only and ends with that admin's rights. Changes 0068 point 4 for admins | Built, tested with stand-ins only |
+| [0077](0077-company-memory.md) | A company's own note on how a department works, approved by an admin, and answers its people gave, kept so that an agent need not ask again. Data to the agent, never an instruction | Built. Not measured with real AI whether it helps |
 | [0078](0078-sorting-long-lists.md) | A long list of written texts is sorted into buckets by a small model; code checks the shape, counts, adds up and shows a sample | Built, tested with scripted answers. Not yet with real AI |
 | [0079](0079-competitor-ads.md) | Competitors' ads: no official way to read ordinary ads of India by program | Closed. No code |
 

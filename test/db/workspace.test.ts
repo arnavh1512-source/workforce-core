@@ -255,6 +255,17 @@ const SIGNED: Record<string, Signed> = {
   ws_wanted_undo: { args: () => [bWanted], cross: () => [bWanted] },
   ws_wanted_allow: { args: () => [bFile.id, true], adminOnly: true, cross: () => [bFile.id, true] },
   ws_wanted_allowed: { args: () => [bFile.id], adminOnly: true, cross: () => [bFile.id] },
+  // 0065: a department's way of working and kept answers; their own rules are in company-memory.test.ts.
+  ws_howto: { args: () => ["sales"], cross: () => ["secret_lab"] },
+  ws_howto_save: { args: () => ["sales", "x"], adminOnly: true, cross: () => ["secret_lab", "x"] },
+  ws_howto_use: { args: () => ["sales", "x"], adminOnly: true, cross: () => ["secret_lab", "x"] },
+  ws_howto_draft: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
+  ws_howto_discard: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
+  ws_howto_stop: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
+  ws_howto_back: { args: () => ["sales"], adminOnly: true, cross: () => ["secret_lab"] },
+  ws_answer_edit: { args: () => [bAnswer, "x"], cross: () => [bAnswer, "x"] },
+  ws_answer_delete: { args: () => [bAnswer], cross: () => [bAnswer] },
+  ws_answers_of_result: { args: () => [bResult.id], cross: () => [bResult.id] },
 };
 /** A lead id that is not the asker's: "not found", like one that is not there. */
 const noLead = "00000000-0000-4000-8000-000000000000";
@@ -281,6 +292,7 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
   "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth"];
 let bFeedback: number;
+let bAnswer: string;
 let bKey: string;
 let bChange: number;
 let bNotice: number;
@@ -323,6 +335,8 @@ beforeAll(async () => {
   await api.member("ws_rename_user", b.token, bSales.id, "Sid B");
   bChange = Number((await rows(`SELECT max(id) AS id FROM wf.ws_changes WHERE company = 'beta'`))[0].id);
   bWanted = (await api.member("ws_wanted_ask", bSales.token, "sales", "hr", "made-up need")) as string;
+  bAnswer = (await rows(`INSERT INTO wf.ws_company_answers (company, department, question, reply, by_user, by_role, ask_id, result_id)
+     VALUES ('beta', 'sales', 'q', 'r', $1, 'someone in Sales', gen_random_uuid(), $2) RETURNING id`, [bSales.id, bResult.id]))[0].id;
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
 });
 

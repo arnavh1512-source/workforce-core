@@ -222,6 +222,8 @@ const what = (): Record<string, string> => ({
   business_kind: "Chose the kind of business",
   goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
   goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
+  howto_used: "Approved a department's way of working", howto_stopped: "Stopped using a department's way of working", howto_back: "Went back on a department's way of working",
+  answer_changed: "Changed an answer the agents were told", answer_deleted: "Deleted an answer the agents were told",
   wanted_open: "Let other departments have a file without asking", wanted_closed: "Stopped a file going without asking",
   lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",

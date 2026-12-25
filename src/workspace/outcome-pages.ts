@@ -172,4 +172,4 @@ export function askPage(me: Me, department: { slug: string; name: string }, asks
 }
 
 /** On each department's page. */
-export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a><a class="btn" href="/meet/${slug}">What it can do</a>${slug === "outcome" ? "" : html`<a class="btn" href="/d/${slug}/tools">Connected tools</a>`}</p>`;
+export const departmentLinks = (slug: string): Safe => html`<p class="links"><a class="btn go" href="/d/${slug}/ask">Ask for work</a><a class="btn" href="/outcome?department=${slug}">Finished work</a><a class="btn" href="/meet/${slug}">What it can do</a>${slug === "outcome" ? "" : html`<a class="btn" href="/d/${slug}/tools">Connected tools</a><a class="btn" href="/d/${slug}/how">How we do it</a>`}</p>`;

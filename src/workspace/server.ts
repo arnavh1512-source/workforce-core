@@ -13,6 +13,8 @@ import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
 import { goalRoutes } from "./goal-routes.ts";
 import { makerRoutes } from "./maker-routes.ts";
+import { keptNote } from "./memory-pages.ts";
+import { memoryRoutes, memoryStore } from "./memory-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
 import { toolRoutes } from "./tool-routes.ts";
@@ -275,6 +277,11 @@ export class WorkspaceServer {
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     });
+    memoryRoutes({
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
     makerRoutes({
       store: this.store,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
@@ -678,6 +685,10 @@ export class WorkspaceServer {
       store: this.store,
       tools: this.o.tools ?? [],
       sites: sitesOf(this.o.projects ?? []),
+      kept: async (session, me, result) => {
+        const answers = await memoryStore(this.o.pool).ofResult(session, result);
+        return answers.length ? keptNote(me, result, answers) : "";
+      },
       // What the work cost, or will about cost (ADR-0059).
       before: async (session, department) => beforeLine(await this.store.moneyEstimate(session, department), this.o.realAi === true),
       after: async (session, result) => afterLine(await this.store.moneyResult(session, result)),

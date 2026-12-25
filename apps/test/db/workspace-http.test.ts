@@ -298,6 +298,15 @@ describe("every signed-in page and action, against other companies and other peo
     goal_undo: { path: `/goal-parts/${NONE}/undo` },
     ask_advisor: { path: "/ask", fields: [["question", "what next?"]], adminOnly: true },
     // Ambrose's regular report (ADR-0076); its own rules are in reports-http.test.ts.
+    // How we do it, and kept answers (ADR-0077); their own rules are in company-memory-http.test.ts.
+    "GET how": { path: "/d/hr/how" },
+    how_write: { path: "/d/hr/how", fields: [["body", "x"], ["do", "use"]], adminOnly: true },
+    how_draft: { path: "/d/hr/how/draft", adminOnly: true },
+    how_discard: { path: "/d/hr/how/discard", adminOnly: true },
+    how_stop: { path: "/d/hr/how/stop", adminOnly: true },
+    how_back: { path: "/d/hr/how/back", adminOnly: true },
+    answer_edit: { path: `/answers/${NONE}/edit`, fields: [["reply", "x"]] },
+    answer_delete: { path: `/answers/${NONE}/delete` },
     "GET ^/reports$": { path: "/reports", adminOnly: true },
     report_set: { path: "/reports", fields: [["question", "q"], ["when", "week:1"]], adminOnly: true },
     report_stop: { path: `/reports/${NONE}/stop`, adminOnly: true },

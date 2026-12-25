@@ -24,6 +24,7 @@ Afterwards you can say how much time or money an answer saved. The page *What it
 - "Which payments are pending, and since when?"
 - "Sales fell last month. Why, and what should I do?"
 - "Compare these quotes by their full cost."
+- "Sort these 1,000 complaints by reason."
 - "Two heads of department do not get along. What should I do?"
 
 ## How it works
@@ -34,7 +35,9 @@ Afterwards you can say how much time or money an answer saved. The page *What it
 
 The agent is told its job and its limits. It is not given a script, so you can ask things nobody planned for.
 
-**The agents wait for you.** Nothing runs until somebody asks, or an admin sets regular work, such as a sales report every Monday.
+**The agents wait for you.** Nothing runs until somebody asks, or an admin sets regular work: a sales report every Monday, or one report from Ambrose about the whole company every morning.
+
+**They learn how you work.** An admin can write down how a department does things, or have it drafted from the department's files and approve it. When an agent asks something back, the answer is kept, so that it need not ask again. You can change or delete all of it.
 
 **A person stays in charge.** Agents cannot send messages or pay. If an admin allows it, an agent can prepare a change in Shopify or Meta Ads, such as a new price. It happens only after an admin says yes, and it can be undone.
 

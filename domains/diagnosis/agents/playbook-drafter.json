@@ -1,0 +1,139 @@
+{
+  "id": "playbook-drafter",
+  "version": 1,
+  "role": "worker",
+  "description": "Reads one department's files and drafts how that department does its work, for an admin to change and approve. It holds no tool that writes, sends or pays.",
+  "instructionsFile": "instructions/playbook-drafter.md",
+  "model": {
+    "provider": "anthropic",
+    "tiers": {
+      "medium": "claude-sonnet-5-6"
+    },
+    "defaultTier": "medium",
+    "maxOutputTokensPerCall": 4000
+  },
+  "tools": [
+    "list_files",
+    "read_document",
+    "read_rows"
+  ],
+  "permissions": [
+    "diagnosis:read"
+  ],
+  "stepType": "judgment",
+  "effort": "medium",
+  "normalRunUsd": 0.15,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "department": {
+        "type": "string",
+        "maxLength": 100
+      },
+      "does": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "today": {
+        "type": "string",
+        "maxLength": 10
+      }
+    },
+    "required": [
+      "department",
+      "does",
+      "today"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "good": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 800
+      },
+      "steps": {
+        "maxItems": 12,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 300
+            },
+            "file": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "text",
+            "file"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "checks": {
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        }
+      },
+      "mistakes": {
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        }
+      },
+      "ask": {
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        }
+      }
+    },
+    "required": [
+      "good",
+      "steps",
+      "checks",
+      "mistakes",
+      "ask"
+    ],
+    "additionalProperties": false
+  },
+  "limits": {
+    "maxTurns": 10,
+    "maxToolCalls": 24,
+    "maxInputTokens": 300000,
+    "maxOutputTokens": 24000,
+    "maxCostUsd": 0.5
+  },
+  "timeoutMs": 600000,
+  "evaluationCriteria": [
+    {
+      "id": "schema-valid",
+      "description": "Output matches the result schema.",
+      "method": "schema"
+    }
+  ]
+}

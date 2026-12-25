@@ -19,9 +19,10 @@ import { changeBook, type MayChange } from "./changes.ts";
 import { requestBook, type Askable, type WantedFile } from "./requests.ts";
 import { ADVISOR } from "./roles.ts";
 import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
+import { quiet, type CompanyMemory } from "./memory.ts";
 import { sortBook, sortMemory, type SortMemory } from "./sort.ts";
 import { maskLines, readLibrary, type Upload } from "./tables.ts";
-import { advisorState, advisorTools, knowHow } from "./tools.ts";
+import { advisorState, advisorTools, knowHow, noteTool } from "./tools.ts";
 
 /**
  * The company advisor (ADR-0063): a request in the owner's own words, the
@@ -158,7 +159,7 @@ function urgentBlock(b: Briefing | null, who: Audience, today: string, files: re
   return `${old}${alerts.length ? `\n## Urgent, whatever you asked\n${alerts.map((a) => `- ${a}`).join("\n")}\n` : ""}`;
 }
 
-type Question = { /** What was answered before, when the person asks further. */ earlier?: { asked: string; title: string; answer: string } | null; request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string };
+type Question = { /** What was answered before, when the person asks further. */ earlier?: { asked: string; title: string; answer: string } | null; request: string; today: string; files: readonly Upload[]; briefing?: Briefing | null; /** The company's own notes and kept answers (ADR-0077). */ memory?: CompanyMemory; who?: Audience; /** Who the agent is; the adviser to the whole company if not said. */ role?: string };
 
 /**
  * One request, on the model that fits it. A quick question that the small model
@@ -198,7 +199,13 @@ async function answerOn(d: AdvisorDeps, q: Question, sorted: SortMemory, size: S
   if (book.offered) registry.register(book.tool(state));
   if (asking.offered) registry.register(asking.tool(d.project));
   if (sorting.offered) registry.register(sorting.tool(state));
-  const base = await advisorDefinition(registry, [...(book.offered ? ["prepare_change"] : []), ...(asking.offered ? ["request_file"] : []), ...(sorting.offered ? ["sort_rows"] : [])]);
+  const ourWay = q.memory?.ourWay ? quiet(q.memory.ourWay) : null;
+  const toldBefore = (q.memory?.toldBefore ?? []).map((a) => ({ question: quiet(a.question), reply: quiet(a.reply), on: a.at.slice(0, 10), by: a.by }));
+  const notes = (q.memory?.notes ?? []).map((n) => ({ ...n, note: quiet(n.note) }));
+  if (notes.length) registry.register(noteTool(d.project, notes));
+  const company = [...(ourWay ? [ourWay] : []), ...toldBefore.flatMap((a) => [a.question, a.reply]), ...notes.map((n) => n.note)];
+  const memory = { ...(ourWay ? { ourWay } : {}), ...(toldBefore.length ? { toldBefore } : {}), ...(notes.length ? { companyNotes: notes.map((n) => ({ department: n.department, name: n.name })) } : {}) };
+  const base = await advisorDefinition(registry, [...(book.offered ? ["prepare_change"] : []), ...(asking.offered ? ["request_file"] : []), ...(sorting.offered ? ["sort_rows"] : []), ...(notes.length ? ["company_notes"] : [])]);
   const def = model?.maxCostUsd ? { ...base, limits: { ...base.limits, maxCostUsd: model.maxCostUsd } } : base;
   const stopped = d.stopped ?? (async () => false);
   const expertise = [...knowHow().values()].filter((p) => !base.playbooks?.includes(p.id)).map((p) => ({ id: p.id, title: `${p.department.replaceAll("_", " ")}: ${p.title}` }));
@@ -218,14 +225,14 @@ async function answerOn(d: AdvisorDeps, q: Question, sorted: SortMemory, size: S
     cost = 0;
     const run = await runAgent({
       remainingBudgetUsd: () => def.limits.maxCostUsd - sorted.spent - cost, onCheckpoint: async (s) => void (cost = s.costUsd),
-      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, problems: [...problems, ...(round > 1 ? [...book.noted(), ...asking.noted(), ...sorting.noted()] : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
+      definition: def, input: { request, today: q.today, company: d.company, role: q.role ?? ADVISOR.role, expertise, agreed: rules.map((r) => ({ name: r.name, means: r.means })), urgent: alerts.map((a) => /\*\*(.*?)\*\*/.exec(a)![1]!), cash: [...cash], earlier, ...memory, problems: [...problems, ...(round > 1 ? [...book.noted(), ...asking.noted(), ...sorting.noted()] : [])].slice(0, 30), previous }, provider: d.provider(def.id), session, stopped,
       model: selectModel(def, model), ...(model?.effort ? { effort: model.effort } : {}), prices: d.prices, honeytokens: d.honeytokens,
       meter: spendMeter(d.spend, { projectId: d.project, agent: def.id, correlation: `advisor:${randomUUID()}` }),
     });
     if (sorted.tripped) return { status: "failed", reason: "failed: honeytoken: a planted token was in the rows to be sorted" };
     if (run.status !== "submitted") return { status: "failed", reason: `${run.status}${"detail" in run ? `: ${run.detail}` : ""}` };
     const answer = Answer.parse(run.output);
-    const r = renderAnswer(answer, state, lib, `${q.request}\n${request}`, { rules, listed, programs, known: [...cash, ...alerts, ...before] });
+    const r = renderAnswer(answer, state, lib, `${q.request}\n${request}`, { rules, listed, programs, company, known: [...cash, ...alerts, ...before] });
     // Every draft is read, the last one too: a slip can come in while another is put right.
     const noted = book.audit();
     const doubts = noted || /⟦/.test(r.audited) ? await review(d, { request, today: q.today }, `${r.audited.slice(0, 60_000 - noted.length)}${noted}`, stopped) : [];

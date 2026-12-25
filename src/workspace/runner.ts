@@ -26,7 +26,7 @@ import { PRACTICE, type PracticeDepartment } from "./practice.ts";
  * Nothing here logs a key, a file name or a word of content: ids and codes only.
  */
 /** "role": any request, answered by the department's agent from the files (ADR-0065). */
-export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role" | "goal_split";
+export type JobKind = "finance" | "sales" | "reports" | "front_desk" | "key_test" | "role" | "goal_split" | "howto_draft";
 export type Job = { job: string; fence: number; company: string; kind: JobKind; standIn: boolean; question: string | null; /** The department asked. */ department?: string | null; /** For Ambrose, about the whole company. */ advisor?: boolean; /** The answer this request is about (ADR-0068). */ about?: { title: string; asked: string | null; text: string } | null; /** Whose files: '*' is the whole company, for an admin's request. */ scope?: string | null; info: string; sector: string; previousObjective: string | null; made: number; practice: boolean };
 export type JobFile = { name: string; kind: string; data: Buffer; /** The connected tool that gave the file. A name proves nothing: anybody can upload one. */ link?: string };
 
@@ -39,7 +39,11 @@ export type AdapterResult =
   | { status: "failed"; reason: Reason }
   /** A proposed split of a goal (ADR-0073): kept with the goal, for its admin to change and give out. */
   | { status: "split"; split: { parts: Array<{ department: string; task: string }>; left: string } }
+  /** A draft of a department's own note (ADR-0077): kept for an admin to read, change and approve. */
+  | { status: "draft"; body: string }
   | { status: "stopped" };
+/** What the company taught its agents, as one job may see it (ADR-0077). */
+export type JobMemory = { note: string | null; others: Array<{ department: string; name: string; note: string }>; answers: Array<{ id: string; question: string; reply: string; at: string; by: string }> };
 /** A goal as the splitter gets it: its words, its day and the company's departments. */
 export type JobGoal = { words: string; due: string | null; departments: Array<{ slug: string; name: string }> };
 
@@ -66,6 +70,10 @@ export type JobContext = {
   files(): Promise<JobFile[]>;
   /** The goal of a split job (ADR-0073). */
   goal(): Promise<JobGoal>;
+  /** The company's own notes and kept answers, and which answers this job was given. */
+  memory?: { get(): Promise<JobMemory>; used(ids: string[]): Promise<void> };
+  /** The department whose note is to be drafted. */
+  howto(): Promise<{ department: string; name: string }>;
   /** What answers from the same files share, kept between jobs (ADR-0064). */
   briefing: { get(): Promise<unknown>; set(body: object): Promise<void> };
   /** The connected tools a change may be prepared in for this job. Preparing is all an agent can do. */
@@ -236,7 +244,7 @@ export class Runner {
   }
 
   private async files(job: Job): Promise<JobFile[]> {
-    const rows = (await this.o.pool.query<Sealed & { name: string; kind: string; blob_id: string; content: Buffer; link?: string | null }>(`SELECT * FROM wf.wr_files($1, $2)`, [job.job, job.fence])).rows;
+    const rows = (await this.o.pool.query<Sealed & { name: string; kind: string; blob_id: string; content: Buffer; link?: string | null }>(`SELECT * FROM wf.${job.kind === "howto_draft" ? "wr_howto_files" : "wr_files"}($1, $2)`, [job.job, job.fence])).rows;
     const ring = readKeyRing(this.o.masterKeyFile);
     return rows.map((r) => ({ name: r.name, kind: r.kind, data: openBlob(unwrapDataKey(ring, job.company, r.wrapped, r.master_version), job.company, r.blob_id, r.key_version, r.nonce, r.content), ...(r.link ? { link: r.link } : {}) }));
   }
@@ -325,6 +333,8 @@ export class Runner {
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
           goal: () => this.call<JobGoal>("wr_goal", job.job, job.fence),
+          memory: { get: () => this.call<JobMemory>("wr_memory", job.job, job.fence), used: (ids) => this.call<void>("wr_memory_used", job.job, job.fence, ids) },
+          howto: () => this.call<{ department: string; name: string }>("wr_howto", job.job, job.fence),
           briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },
           changes: { allowed: () => this.call<Array<{ link: string; tool: string; department: string }>>("wr_can_change", job.job, job.fence) },
           asking: { departments: () => this.call<Array<{ slug: string; name: string }>>("wr_wanted_can", job.job, job.fence) },
@@ -361,6 +371,9 @@ export class Runner {
         say(`failed (${result.reason})`);
       } else if (result.status === "split") {
         await this.call("wr_goal_split", job.job, job.fence, JSON.stringify(result.split));
+        say("done");
+      } else if (result.status === "draft") {
+        await this.call("wr_howto_drafted", job.job, job.fence, result.body);
         say("done");
       } else {
         await this.finish(job, result);

@@ -14,7 +14,7 @@ import { capFromNormal, routeModel } from "../../src/quality/routing.ts";
  */
 const MAPPING: Record<Tier, { model: string; agents: string[] }> = {
   small: { model: "claude-haiku-5-5", agents: ["company-sizer", "row-sorter", "bi-alert-agent", "bi-quality-agent", "bi-publish-agent", "bi-test-report-agent"] },
-  medium: { model: "claude-sonnet-5-6", agents: ["worker", "company-advisor", "company-briefing", "company-reviewer", "goal-splitter", "bi-report-agent", "bi-review-pack-agent"] },
+  medium: { model: "claude-sonnet-5-6", agents: ["worker", "company-advisor", "company-briefing", "company-reviewer", "goal-splitter", "playbook-drafter", "bi-report-agent", "bi-review-pack-agent"] },
   large: { model: "claude-opus-5-6", agents: ["planner", "verifier"] },
 };
 const WANTED = new Map(Object.entries(MAPPING).flatMap(([tier, t]) => t.agents.map((id) => [id, { tier: tier as Tier, model: t.model }] as const)));

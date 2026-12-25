@@ -60,6 +60,9 @@ Open a department from the home page to see its files.
 ## Goals
 An admin writes one goal under **Goals**, an agent proposes a task for each department, nothing is given out until **Give out the work**, and the goal's page shows who is done, working or stuck ([ADR-0073](adr/0073-goals.md)).
 
+## How we do it, and what you told the agents
+On a department's page press **How we do it**. An admin writes the department's own note, or presses **Draft it from our files**; nothing is used before **Use this**, and each approval is a new version that can be undone. Below it is what you told the agents: your reply with **Ask further** to an agent that asked something back is kept for the department (an admin's reply for admins only) and can be changed or deleted there ([ADR-0077](adr/0077-company-memory.md)).
+
 ## Departments and the Courier
 Each department's page shows its files first, then what waits, then the newest activity. Standing permissions are folded at the end.
 

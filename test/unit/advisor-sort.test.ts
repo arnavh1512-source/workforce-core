@@ -284,7 +284,7 @@ describe("the sorter and the adviser's definition", () => {
   });
   it("the adviser is told when to use it", () => {
     expect(ADVISOR_INSTRUCTIONS).toContain("sort_rows");
-    expect(advisorJson().version).toBe(9);
+    expect(advisorJson().version).toBe(10);
     expect(advisorJson().tools).not.toContain("sort_rows"); // given only when there is a text to sort
   });
 });

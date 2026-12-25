@@ -43,6 +43,12 @@ export const AdvisorInput = z.strictObject({
   cash: z.array(z.string().max(1200)).max(10),
   /** The answer this request goes deeper into, as the person saw it; null for a new matter. */
   earlier: z.strictObject({ asked: z.string().max(2000), title: z.string().max(200), answer: z.string().max(20_000) }).nullable(),
+  /** The company's own note on how this department works, approved by an admin (ADR-0077). Data. */
+  ourWay: z.string().max(6000).optional(),
+  /** Answers people of this company gave before. Data. */
+  toldBefore: z.array(z.strictObject({ question: z.string().max(600), reply: z.string().max(2000), on: z.string().max(10), by: z.string().max(120) })).max(10).optional(),
+  /** Departments whose own note company_notes can read. */
+  companyNotes: z.array(z.strictObject({ department: z.string().max(60), name: z.string().max(100) })).max(30).optional(),
   /** Second round: what was refused, and the answer it was in. */
   problems: z.array(z.string().max(500)).max(30),
   previous: z.string().max(40_000).nullable(),
@@ -143,7 +149,7 @@ function whatIs(s: RunState, resultId: string, key: string): string {
 }
 
 export type Rendered = { text: string; problems: string[]; /** The same, each figure followed by what it is. */ audited: string; /** Agreed ways to count that this answer used. */ counted: Rule[] };
-export type Shared = { rules: readonly Rule[]; /** What the briefing says: its figures were put in by code, so they may be repeated. */ known: readonly string[]; /** What free_tools returned in this run (ADR-0072): its words, and the names and addresses of the programs. */ listed?: readonly string[]; programs?: readonly string[] };
+export type Shared = { rules: readonly Rule[]; /** What the briefing says: its figures were put in by code, so they may be repeated. */ known: readonly string[]; /** The company's own notes and kept answers: an amount or an address in them counts as one in a document does. */ company?: readonly string[]; /** What free_tools returned in this run (ADR-0072): its words, and the names and addresses of the programs. */ listed?: readonly string[]; programs?: readonly string[] };
 const NONE: Shared = { rules: [], known: [] };
 /** Where code puts the urgent matters: under the short answer, above the detail. */
 export const URGENT_HERE = "\u0000urgent\u0000";
@@ -170,7 +176,7 @@ function render(raw: Answer, s: RunState, lib: Library, request: string, auditin
   const saw: Report["saw"] = [], plain: Report["checkNext"] = [];
   // A message or a note in a table is words too: what it says may be quoted. Short cells (a name, an amount) are not.
   const notes = lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.flatMap((r) => ((r.cells[c.name]?.length ?? 0) > 25 && /\d/.test(r.cells[c.name]!) ? [r.cells[c.name]!] : []))));
-  const said = [request, ...shared.known, ...lib.docs.map((d) => d.text), ...notes].join("\n");
+  const said = [request, ...shared.known, ...(shared.company ?? []), ...lib.docs.map((d) => d.text), ...notes].join("\n");
   /** A table can be in millions; saying so beside its figure is its unit, not a figure in words. */
   const scale = ["million", "billion", "lakh", "crore", "thousand"].filter((w) => lib.tables.some((t) => t.columns.some((c) => c.name.toLowerCase().includes(w))));
   /** Accounts in another currency are written as that country writes them. */
@@ -178,7 +184,7 @@ function render(raw: Answer, s: RunState, lib: Library, request: string, auditin
   // A number the person wrote, or a document holds, may be repeated.
   const given = new Set([...said.matchAll(/₹? ?\d[\d,]*(?:\.\d+)?%?/g)].map((m) => m[0].trim()));
   // An order, invoice or person number that stands in the files is a name, not a figure.
-  const codes = new Set([request, ...shared.known, ...lib.docs.map((d) => d.text), ...lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.map((r) => r.cells[c.name] ?? "")))].flatMap((x) => x.match(CODE) ?? []));
+  const codes = new Set([request, ...shared.known, ...(shared.company ?? []), ...lib.docs.map((d) => d.text), ...lib.tables.flatMap((t) => t.columns.filter((c) => c.type === "text").flatMap((c) => t.rows.map((r) => r.cells[c.name] ?? "")))].flatMap((x) => x.match(CODE) ?? []));
   const programs = [...(shared.programs ?? [])].sort((x, y) => y.length - x.length).map(programName);
   const names = lib.tables.flatMap((t) => [t.file, ...t.columns.map((c) => c.name)]).concat(lib.docs.map((d) => d.file)).filter((n) => /\d/.test(n) && /\p{L}/u.test(n)).sort((x, y) => y.length - x.length).map(wholeName);
   const bare = (text: string, suggestion: boolean) => {
@@ -271,6 +277,6 @@ function render(raw: Answer, s: RunState, lib: Library, request: string, auditin
       return n ? `in "${plain[Number(n[1]) - 1]!.text.slice(0, 160)}"${p.slice(n[0].length)}` : p;
     }));
   }
-  problems.push(...inventedAddresses(a, lib, request, shared.listed ?? []));
+  problems.push(...inventedAddresses(a, lib, request, [...(shared.listed ?? []), ...(shared.company ?? [])]));
   return { text: out.join("\n"), problems: [...new Set(problems)], counted: shared.rules.filter((r) => uses.some((u) => u.used.includes(r))) };
 }
