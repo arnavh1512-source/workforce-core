@@ -35,6 +35,7 @@ import { domainPages } from "./pages.ts";
  * marked itself. Needs an admin PG* connection that may create databases and
  * roles. The demo logins connect over TCP with passwords kept only in memory.
  * WF_DEMO_PASSKEYS=1 to try passkeys; WF_DEMO_PORT (4810), WF_DEMO_CONSOLE_PORT (4800), WF_DEMO_PG_HOST (PostgreSQL's TCP host).
+ * WF_DEMO_DATE to see the season and festival of another day.
  */
 const NAME = /^wf_demo_ws_[a-z0-9_]{1,30}$/;
 const MARK = "throwaway database made by pnpm workspace:demo";
@@ -131,7 +132,9 @@ async function demo(name: string): Promise<void> {
     createKeyFile(masterKeyFile);
     const helpKeyFile = join(keyDir, "help.key");
     createKeyFile(helpKeyFile);
-    const workspace = new WorkspaceServer({ town: townFiles(), pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile, helpKeyFile });
+    const workspace = new WorkspaceServer({ town: townFiles(), pool: memberPool, passwords: { hash: hashPassword, verify: verifyPassword }, masterKeyFile, helpKeyFile,
+      // To look at another day's season or festival (ADR-0082): WF_DEMO_DATE=2026-11-08T20:00:00+05:30
+      ...(process.env.WF_DEMO_DATE ? { now: () => new Date(process.env.WF_DEMO_DATE!) } : {}) });
     const workspaceUrl = `http://${bind.workspace}:${await listening(workspace, () => workspace.listen(Number(process.env.WF_DEMO_PORT ?? 4810), bind.workspace))}`;
     cleanups.push(() => workspace.close());
 

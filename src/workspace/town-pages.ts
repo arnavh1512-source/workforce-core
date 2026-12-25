@@ -11,8 +11,9 @@ import { icon } from "./ui.ts";
 export type StartAt = "town" | "desk";
 
 /** `notices`: the warnings about the account and the stop banner, as every page shows them. */
-export function townPage(me: Me, notices: Safe, outage: string | null): string {
-  return html`<!DOCTYPE html><html lang="en" data-town="company"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>The town · ${me.companyName}</title><noscript><meta http-equiv="refresh" content="0; url=/?why=noscript"></noscript><link rel="stylesheet" href="/town/town.css"><link rel="stylesheet" href="/town/live.css"></head>
+/** `look`: the day's season and festival (ADR-0082), or null for whoever wants it quiet. */
+export function townPage(me: Me, notices: Safe, outage: string | null, look: { season: string; festival: string | null } | null = null): string {
+  return html`<!DOCTYPE html><html lang="en" data-town="company"${look ? html` data-season="${look.season}"${look.festival ? html` data-festival="${look.festival}"` : ""}` : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>The town · ${me.companyName}</title><noscript><meta http-equiv="refresh" content="0; url=/?why=noscript"></noscript><link rel="stylesheet" href="/town/town.css"><link rel="stylesheet" href="/town/live.css"></head>
 <body><main id="stage" aria-label="The town"><canvas id="view" tabindex="0" aria-label="Map of the town. Arrow keys move, plus and minus zoom, Q and E turn. The buttons below open your departments; the simple page has the same links."></canvas><div id="over" aria-hidden="true"></div></main>
 <header class="site card"><h1><bdi>${me.companyName}</bdi></h1><nav aria-label="Site"><a class="btn go" href="/">Simple page</a><a class="btn" href="/news">What's new</a><a class="btn" href="/help">Get help</a><form method="post" action="/logout">${csrfField(me.csrf)}<button class="btn">Sign out</button></form></nav></header>
 <div id="notices">${notices}${outage ? html`<p class="warn">From ${ownerName()}: ${outage}</p>` : ""}</div>

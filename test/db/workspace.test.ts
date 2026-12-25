@@ -246,6 +246,10 @@ const SIGNED: Record<string, Signed> = {
   ws_business_set: { args: () => ["clinic"], adminOnly: true },
   ws_business_hide: { args: () => [], adminOnly: true },
   // 0062: asking another department for a file; the rules are in messenger.test.ts.
+  // 0069: seasons and small fun; its own rules are in workspace-look.test.ts.
+  ws_look: { args: () => [] },
+  ws_look_set: { args: () => ["off"] },
+  ws_look_company_set: { args: () => ["quiet"], adminOnly: true },
   ws_wanted_ask: { args: () => ["sales", "hr", "a file"], cross: () => ["secret_lab", "hr", "a file"] },
   ws_wanted_mine: { args: () => ["sales"], cross: () => ["secret_lab"] },
   ws_wanted_withdraw: { args: () => [bWanted], cross: () => [bWanted] },

@@ -1,0 +1,109 @@
+/* Seasons, festivals and small fun (ADR-0082). Only transform and opacity move. No outside addresses. */
+.season-art { pointer-events: none; }
+.town-strip { height: 7.5rem; max-width: 75rem; margin: 0 0 1rem; border-radius: var(--r); overflow: hidden; }
+.town-strip > .street { display: block; width: 75rem; max-width: none; height: 100%; margin-left: calc(50% - 37.5rem); }
+.welcome .view { position: relative; }
+.town-over { position: absolute; inset: 0; width: 100%; height: 100%; }
+.greeting { font: 700 1.0625rem/1.4 var(--display); color: var(--soft); margin: -.5rem 0 1rem; }
+
+/* ---- weather and festival things, moving only when everything is on ---- */
+.fun .fall { animation: fall-strip linear infinite; }
+.fun .fall.h640 { animation-name: fall-view; }
+@keyframes fall-strip { to { transform: translateY(120px); } }
+@keyframes fall-view { to { transform: translateY(640px); } }
+.fun .fall1 { animation-duration: 16s; } .fun .fall2 { animation-duration: 24s; }
+.fun .fall1.h640 { animation-duration: 60s; } .fun .fall2.h640 { animation-duration: 84s; }
+.fun .fall1.k-monsoon { animation-duration: 1.4s; } .fun .fall2.k-monsoon { animation-duration: 1.9s; }
+.fun .fall1.k-monsoon.h640 { animation-duration: 6s; } .fun .fall2.k-monsoon.h640 { animation-duration: 8s; }
+.fun .flame { animation: flame 1.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes flame { to { transform: scale(.85, 1.12); } }
+.fun .twinkle { animation: twinkle 2.4s ease-in-out infinite alternate; }
+.fun .twinkle.t1 { animation-delay: -.8s; } .fun .twinkle.t2 { animation-delay: -1.6s; }
+@keyframes twinkle { to { opacity: .4; } }
+.fun .bob { animation: bob 3.2s ease-in-out infinite alternate; }
+.fun .bob.b1 { animation-delay: -1.1s; } .fun .bob.b2 { animation-delay: -2.3s; }
+@keyframes bob { from { transform: translateY(-2px) rotate(-4deg); } to { transform: translateY(3px) rotate(5deg); } }
+.fun .swing, .fun .sway { animation: swing 3.6s ease-in-out infinite alternate; }
+.fun .s1 > .swing, .fun .swing.s1, .fun .sway.s1 { animation-delay: -1.8s; }
+.fun .swing.s2 { animation-delay: -2.7s; }
+@keyframes swing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.fun .burst { animation: burst 4.5s var(--ease) infinite; }
+@keyframes burst { 0% { transform: scale(.3); opacity: 0; } 25% { opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { opacity: 0; } }
+.fun .turn { animation: turn 60s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+.fun .ripple { animation: ripple 2.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.fun .ripple.r1 { animation-delay: -.8s; } .fun .ripple.r2 { animation-delay: -1.6s; }
+@keyframes ripple { to { transform: scale(1.18); opacity: .6; } }
+.fun .puff { animation: bob 4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+
+/* ---- the faces greet ---- */
+.fun a:is(:hover, :focus-visible) .face { animation: wave .7s var(--ease); }
+.fun :is(a:hover, a:focus-visible, .route li:hover, .said:hover) .face circle[r="1.900"] { animation: blink .5s ease-in-out .1s; transform-box: fill-box; transform-origin: center; }
+@keyframes wave { 25% { transform: rotate(-12deg); } 60% { transform: rotate(9deg); } }
+@keyframes blink { 50% { transform: scaleY(.1); } }
+
+/* ---- an agent at work ---- */
+.at-work { display: flex; align-items: center; gap: .875rem; padding: .75rem 1rem; margin-bottom: 1rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.at-work p { margin: 0; font-weight: 700; }
+.at-work .dots { display: inline-flex; gap: .25rem; margin-left: .5rem; }
+.at-work .dots i { width: .375rem; height: .375rem; border-radius: 50%; background: var(--ink); }
+.fun .at-work .face { animation: three 2.4s steps(1, end) infinite; }
+.fun .at-work .dots i { animation: dot 2.4s steps(1, end) infinite; }
+.fun .at-work .dots i:nth-child(2) { animation-name: dot2; } .fun .at-work .dots i:nth-child(3) { animation-name: dot3; }
+@keyframes three { 0% { transform: rotate(-7deg); } 33% { transform: none; } 66% { transform: rotate(7deg); } }
+@keyframes dot { 0% { opacity: 1; } 33%, 100% { opacity: .25; } }
+@keyframes dot2 { 0% { opacity: .25; } 33% { opacity: 1; } 66%, 100% { opacity: .25; } }
+@keyframes dot3 { 0%, 33% { opacity: .25; } 66%, 100% { opacity: 1; } }
+
+/* ---- the quiet "done" ---- */
+.done-moment { display: flex; align-items: center; gap: .875rem; padding: .625rem 1rem; margin-bottom: 1rem; border-radius: var(--r); background: var(--ok-soft); color: var(--ok); }
+.done-moment p { margin: 0; font-weight: 700; }
+.done-moment svg { width: 2.5rem; height: 2.5rem; flex: none; }
+.done-moment .dress { width: 3rem; height: 3rem; }
+.done-moment .stroke { transform-box: fill-box; transform-origin: 0 50%; }
+.fun .done-moment .first { animation: draw .2s linear .15s both; }
+.fun .done-moment .second { animation: draw .3s var(--ease) .35s both; }
+@keyframes draw { from { transform: scaleX(0); } }
+
+/* ---- Take a break ---- */
+.break > summary .muted { font-weight: 400; }
+.act { max-width: 36rem; margin: 0 auto; text-align: center; }
+.act .stage { display: block; width: 100%; height: auto; margin: 0 auto .75rem; }
+.act .steps { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.act .steps label { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 1rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--paper); font-weight: 700; cursor: pointer; }
+.act .steps label:hover { background: var(--well); }
+.act .step:checked + label { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.act .step:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* one step at a time: one button in the middle, which says what comes next */
+.act.seq .steps { display: grid; justify-items: center; }
+.act.seq .steps label { grid-area: 1 / 1; }
+.act.seq .step:checked + label, .act.seq .step:not(:checked) + label ~ label, .act.seq .step:not(:checked) + label ~ .step { visibility: hidden; }
+.act .endline { margin: .75rem auto .25rem; font-weight: 700; visibility: hidden; }
+.act:not(:has(.step:not(:checked))) .endline { visibility: visible; }
+.act .p, .act .fin { opacity: 0; }
+.act:not(:has(.step:not(:checked))) .fin { opacity: 1; }
+.act:has(.s1:checked) .p1, .act:has(.s2:checked) .p2, .act:has(.s3:checked) .p3, .act:has(.s4:checked) .p4, .act:has(.s5:checked) .p5, .act:has(.s6:checked) .p6, .act:has(.s7:checked) .p7 { opacity: 1; }
+.act:has(.s1:checked) .q1, .act:has(.s2:checked) .q2, .act:has(.s3:checked) .q3, .act:has(.s4:checked) .q4, .act:has(.s5:checked) .q5, .act:has(.s6:checked) .q6, .act:has(.s7:checked) .q7 { opacity: 0; }
+.fun .act :is(.p, .q, .fin) { transition: opacity .35s var(--ease); }
+.act-uttarayan :is(.flyer, .rival) { transform-box: fill-box; transform-origin: center; }
+.fun .act-uttarayan :is(.flyer, .rival) { transition: transform .7s var(--ease), opacity .7s var(--ease); }
+.act-uttarayan:has(.s1:checked) .flyer { transform: translate(12px, -22px); }
+.act-uttarayan:has(.s2:checked) .flyer { transform: translate(30px, -44px); }
+.act-uttarayan:has(.s3:checked) .flyer { transform: translate(56px, -62px); }
+.act-uttarayan:has(.s2:checked) .p1, .act-uttarayan:has(.s3:checked) .p2 { opacity: 0; }
+.act-uttarayan:has(.s4:checked) .rival { transform: translate(40px, 66px) rotate(70deg); opacity: .55; }
+
+/* ---- Mochi ---- */
+.mochi { width: -moz-fit-content; width: fit-content; max-width: 22rem; margin: 1rem 0 0 auto; text-align: right; }
+main .mochi > summary { justify-content: flex-end; min-height: 44px; min-width: 44px; margin-left: auto; width: fit-content; list-style: none; }
+main .mochi > summary::-webkit-details-marker { display: none; }
+main .mochi > summary::after { content: none; }
+.mochi .slime { width: 2.75rem; height: 2.3rem; }
+.fun .mochi > summary:is(:hover, :focus-visible) .slime { animation: squish .6s var(--ease); transform-origin: 50% 100%; }
+@keyframes squish { 30% { transform: scale(1.12, .84); } 60% { transform: scale(.94, 1.08); } }
+.mochi > p { margin: .25rem 0 0; padding: .625rem .875rem; text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r) 4px var(--r) var(--r); }
+
+@media (max-width: 47.5rem) { .town-strip { height: 4rem; margin-bottom: .75rem; } .town-strip > .street { width: 40rem; margin-left: calc(50% - 20rem); } }
+@media (prefers-reduced-motion: reduce) {
+  .fun *, .fun *::before, .fun *::after { animation: none !important; transition: none !important; }
+}

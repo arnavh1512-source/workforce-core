@@ -568,3 +568,24 @@ main aside section > h2, main .cols section > h2 { font-size: 1.0625rem; margin-
 .desk > .goalbox { margin-bottom: 1.75rem; }
 #tasks .links + form, #tasks .links + details { margin-top: .75rem; }
 .panel.block + .links { margin-top: .75rem; }
+
+/* ---- tidying (ADR-0082) ---- */
+.files .side > .btn { margin: 0; }
+main .side > form > button, main td form.inline > button { margin-top: 0; }
+.fold + h2, .fold + .fold { margin-top: 1.25rem; }
+.fold table { margin-bottom: 0; }
+.decide small { font-size: .875rem; line-height: 1.5; display: block; }
+.sheet > h2:first-child { margin-top: 0; }
+.cols aside > h2 { margin: 1.5rem 0 .625rem; }
+.cols aside > h2:first-child { margin-top: 0; }
+.cols aside > form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.cols aside > form label { margin: 0; }
+.cols aside > form select { width: auto; }
+.list > li { transition: background-color .15s; }
+.list > li:hover { background: var(--ground); }
+.rows > li:hover { background: transparent; }
+main summary:active { transform: translateY(1px); }
+.roof p.links { max-width: none; }
+.roof > svg { width: 9rem; }
+#seasons fieldset label { display: inline-flex; margin-right: 1.5rem; }
+#seasons form + form { margin-top: 1.25rem; }

@@ -11,6 +11,7 @@ import { masked } from "./export/document.ts";
 import type { FileInfo } from "./files.ts";
 import { kindLabel } from "./kind-pages.ts";
 import { bell, securityNotices, type News } from "./news-pages.ts";
+import type { Dress } from "./look-routes.ts";
 import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Person, State, StopStatus, ResultRow, Suggestion } from "./store.ts";
 import { namedOwner, ownerName, ownerWhoRuns } from "../console/owner-name.ts";
 
@@ -21,12 +22,12 @@ const PRODUCT = "Workforce";
 /** What a page's frame shows: what waits where, and which entry is the one being read. */
 export type Rail = { path: string; waiting: Record<string, number>; results: number };
 
-const document = (title: string, body: Safe, refresh?: string): string =>
-  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${refresh ? html`<meta http-equiv="refresh" content="60; url=${refresh}">` : ""}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css"></head>${body}</html>`.value;
+const document = (title: string, body: Safe, refresh?: string, theme?: string, frontStyle = false): string =>
+  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${refresh ? html`<meta http-equiv="refresh" content="60; url=${refresh}">` : ""}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css">${theme ? html`<link rel="stylesheet" href="/static/season-${theme}.css">` : ""}${frontStyle ? html`<link rel="stylesheet" href="/static/front.css">` : ""}</head>${body}</html>`.value;
 
-/** Before signing in, and for a page that stands alone: the town beside it. */
-export const signedOut = (title: string, body: Safe) =>
-  document(title, html`<body class="welcome"><div class="view"><img src="/static/town.svg" alt="Agent Town: the department buildings, with the Guide, the File Sorter and Dash the carrier"></div><main id="main"><h1>${title}</h1>${body}</main></body>`);
+/** Before signing in, and for a page that stands alone: the town beside it. `season` only on the sign-in page. */
+export const signedOut = (title: string, body: Safe, season?: { theme: string; over: Safe }, frontStyle = false) =>
+  document(title, html`<body class="welcome${season ? " fun" : ""}"><div class="view"><img src="/static/town.svg" alt="Agent Town: the department buildings, with the Guide, the File Sorter and Dash the carrier">${season?.over ?? ""}</div><main id="main"><h1>${title}</h1>${body}</main></body>`, undefined, season?.theme, frontStyle);
 
 const MARK = new Safe('<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#454259"/><path d="M7 19l11-10 11 10z" fill="#ff7f6b"/><path d="M10 19h16v10H10z" fill="#fff6e6"/><path d="M15 29v-6h6v6z" fill="#2f9e78"/></svg>');
 const TOWN = new Safe('<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20v-8l5-4 5 4v8M15 20v-6h4v6M9 20v-4h2v4"/></svg>');
@@ -57,20 +58,20 @@ export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? ownerName() : "A company admin"} stopped them${s.at ? html`, ${when(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
-export function signedIn(me: Me, title: string, body: Safe, list: News[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }, rail: Rail = { path: "", waiting: {}, results: 0 }, card: Safe | "" = "", refresh?: string): string {
+export function signedIn(me: Me, title: string, body: Safe, list: News[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }, rail: Rail = { path: "", waiting: {}, results: 0 }, card: Safe | "" = "", refresh?: string, dress: Dress | null = null): string {
   const brand = html`<a class="brand" href="/">${MARK}<span><bdi>${me.companyName}</bdi></span></a>`;
   const all = directory(me, rail, help);
   const waiting = Object.values(rail.waiting).reduce((a, b) => a + b, rail.results);
   const dock = (href: string, ico: Safe, label: string, n = 0, what = "") => html`<a href="${href}"${current(rail.path, href)}>${ico}<span>${label}</span>${count(n, what)}</a>`;
   const ring = bell(list.length, rail.path === "/news");
-  return document(title, html`<body class="app"><a class="skip" href="#main">Skip to the page</a>
+  return document(title, html`<body class="app${dress ? ` ${dress.cls}` : ""}"><a class="skip" href="#main">Skip to the page</a>
     <header class="rail">${brand}${ring}<nav aria-label="Main">${all}</nav></header>
     <header class="phone">${brand}${ring}<details class="menu"><summary>Menu${count(waiting, "waiting")}</summary><nav class="sheet-list" aria-label="Menu">${refresh ? "" : askForm}${all}</nav></details></header>
     <div class="floor"><div class="counter">${agentBar(counts, !refresh)}</div>
-    <main id="main">${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${rail.path === "/news" ? "" : securityNotices(me, list)}${card}<h1>${title}</h1>${body}${help.from
+    <main id="main">${dress?.top ?? ""}${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${rail.path === "/news" ? "" : securityNotices(me, list)}${card}<h1>${title}</h1>${dress?.before ?? ""}${body}${dress?.after ?? ""}${help.from
       ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
       : ""}</main></div>
-    <nav class="dock" aria-label="Shortcuts">${dock("/", icon("home"), "Desk")}${dock("/outcome", sign("outcome"), "Outcome", rail.results, "new")}${dock("/drop", icon("plus"), "Drop files", counts ? counts.suggestions + counts.questions : 0, "waiting")}${dock("/help", icon("info"), "Help", help.unread, "new")}</nav></body>`, refresh);
+    <nav class="dock" aria-label="Shortcuts">${dock("/", icon("home"), "Desk")}${dock("/outcome", sign("outcome"), "Outcome", rail.results, "new")}${dock("/drop", icon("plus"), "Drop files", counts ? counts.suggestions + counts.questions : 0, "waiting")}${dock("/help", icon("info"), "Help", help.unread, "new")}</nav></body>`, refresh, dress?.theme);
 }
 
 const lamp = (stopped: boolean) => new Safe(`<svg class="face-lamp" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="${stopped ? "#a4231b" : "#17663f"}"/>${stopped ? '<rect x="18" y="18" width="20" height="20" rx="4" fill="#fff"/>' : '<path d="M22 17l18 11-18 11z" fill="#fff"/>'}</svg>`);
@@ -166,7 +167,7 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
         <ul class="chips only-phone">${inTownOrder(me.departments).map((d) => html`<li class="d-${d.slug}"><a href="/d/${d.slug}">${key(d.slug)}<span>${d.name}${waiting[d.slug] ? html`<small>${waiting[d.slug]} new in the Courier</small>` : ""}</span></a></li>`)}</ul>`}
     <section><h2>Waiting for you</h2>
     ${counts && counts.suggestions + counts.questions ? html`<p><a href="/suggestions">${plural(counts.suggestions, "suggestion")} waiting</a> · <a href="/questions">${plural(counts.questions, "question")} waiting</a></p>` : ""}
-    ${rows.length ? html`<ul class="list rows">${rows}</ul>` : me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>Nothing waits for you.</p></div>` : html`<p class="empty">Nothing waits for you.</p>`}
+    ${rows.length ? html`<ul class="list rows">${rows}</ul>` : me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>Nothing waits for you.</p><p>Drop a file or ask a department for work whenever you like.</p></div>` : html`<p class="empty">Nothing waits for you.</p>`}
     ${drop && me.departments.length ? html`<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}</section>
     <p class="quiet-line">Hello ${me.name}. You are signed in at ${me.companyName}.</p></div>`;
 }

@@ -123,6 +123,29 @@ describe("landing after sign-in", () => {
     expect((await p.get("/account")).text).not.toContain("/town/start");
   });
 
+  it("is the town for whoever is signed in and opens the site, and the simple page when asked for inside it", async () => {
+    const b = await signedIn("sam");
+    const open = async (path: string, from: string) => {
+      const res = await b.get(path, { "sec-fetch-site": from });
+      return [res.status, res.location];
+    };
+    expect(await open("/", "none")).toEqual([303, "/town?start"]);
+    expect(await open("/?hop=1", "same-origin")).toEqual([303, "/town?start"]);
+    expect(await open("/", "same-origin")).toEqual([200, null]);
+    expect(await open("/?why=phone", "none")).toEqual([200, null]);
+    // Whoever chose the simple page gets it, without going round in a circle.
+    await b.act("/town/start", [["start", "desk"]]);
+    expect(await open("/town?start", "none")).toEqual([303, "/"]);
+    expect(await open("/", "none")).toEqual([200, null]);
+  });
+
+  it("wears the day's season, unless the person wants it quiet", async () => {
+    const b = await signedIn("sam");
+    expect((await b.get("/town")).text).toMatch(/<html lang="en" data-town="company" data-season="(winter|spring|summer|monsoon|autumn)"/);
+    await b.act("/look", [["choice", "off"]]);
+    expect((await b.get("/town")).text).not.toContain("data-season");
+  });
+
   it("keeps each person's choice of where to start, in a cookie of this browser", async () => {
     const b = await signedIn("sam");
     expect((await b.get("/")).text).toContain('href="/town"');

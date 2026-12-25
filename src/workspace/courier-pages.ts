@@ -24,7 +24,7 @@ export function summary(d: Dashboard): { counts: Safe; activity: Safe } {
   ]);
   return {
     counts: html`<p>Files: ${d.files} · <a href="/d/${slug}/courier">Courier</a>: ${d.waiting} new waiting here, <a href="/d/${slug}/courier?box=sent">${d.sentWaiting} sent and waiting</a></p>`,
-    activity: html`<h2>Newest activity</h2>${table(["When", "Who", "Did", "What"], rows)}`,
+    activity: html`<details class="fold activity"><summary>Newest activity</summary><div class="in">${table(["When", "Who", "Did", "What"], rows)}</div></details>`,
   };
 }
 

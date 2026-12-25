@@ -32,6 +32,9 @@ import { reportRoutes, reportStore } from "./report-routes.ts";
 import { newForYou, newsChoices } from "./news-pages.ts";
 import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
 import { checklist, tourCard } from "./tour-pages.ts";
+import { frontSettings, signInDoorway, type FrontSettings } from "./front-pages.ts";
+import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
+import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, welcome, type Cookies } from "./look-routes.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
@@ -81,6 +84,12 @@ export type WorkspaceOptions = {
   helpKeyFile?: string;
   /** The town's files, named by the app (ADR-0083). With them a person lands in the town after sign-in. */
   town?: TownFiles;
+  /** The public front (decision 52): the product's name, where to write, and the owner's own door. */
+  productName?: string;
+  contactEmail?: string;
+  ownerDoor?: string;
+  /** The clock the seasons and festivals go by (ADR-0082); only tests and the demo set it. */
+  now?: () => Date;
 };
 
 const SECURITY_HEADERS = {
@@ -171,6 +180,7 @@ export class WorkspaceServer {
   private readonly store: WorkspaceStore;
   private files: WorkspaceFiles | null = null;
   private readonly o: WorkspaceOptions;
+  private readonly front: FrontSettings;
   private readonly limiter: AttemptLimiter;
   private readonly gate = new Gate(2);
   private hosts = new Set<string>();
@@ -186,6 +196,7 @@ export class WorkspaceServer {
 
   constructor(o: WorkspaceOptions) {
     this.o = o;
+    this.front = frontSettings(o);
     this.store = new WorkspaceStore(o.pool);
     this.limiter = o.limiter ?? new AttemptLimiter();
     // The first from an address in a window is a row in the company's log; how many followed goes to this process's log.
@@ -222,6 +233,7 @@ export class WorkspaceServer {
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     }, o.pool);
+    lookRoutes((method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }), (res, to) => this.redirect(res, to), o.pool);
     tourRoutes({
       store: this.store,
       kind: async (session) => (await businessStore(this.o.pool).get(session)).kind,
@@ -300,6 +312,7 @@ export class WorkspaceServer {
         redirect: (res, to, headers) => this.redirect(res, to, headers),
         cookies: (req) => this.cookies(req),
         cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
+        now: () => o.now?.() ?? new Date(),
       }, o.town);
     }
     makerRoutes({
@@ -382,7 +395,21 @@ export class WorkspaceServer {
       waiting: await this.store.parcelCounts(c.session),
       results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
     };
-    this.send(c.res, status, view.signedIn(c.me, title, body, (await newsStore(this.o.pool).list(c.session)).new, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh));
+    const news = (await newsStore(this.o.pool).list(c.session)).new;
+    // ADR-0082: nothing playful beside a refusal, a warning about the account or stopped agents.
+    const calm = status >= 400 || !playful(c.url.pathname) || !stop || stop.stopped || !!help.outage || news.some((n) => n.security);
+    const dress = calm ? null : dressPage({ me: c.me, path: c.url.pathname, body, look: await lookStore(this.o.pool).get(c.session), now: this.now(), cookies: this.pageCookies(c.req, c.res) });
+    this.send(c.res, status, view.signedIn(c.me, title, body, news, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh, dress));
+  }
+  private now(): Date {
+    return this.o.now?.() ?? new Date();
+  }
+  /** Small cookies of the dressing, added to whatever else the answer sets. */
+  private pageCookies(req: IncomingMessage, res: ServerResponse): Cookies {
+    return {
+      get: (name) => this.cookies(req).get(name),
+      set: (name, value, maxAge) => void res.appendHeader("Set-Cookie", this.cookie(name, value, maxAge)),
+    };
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
@@ -447,6 +474,8 @@ export class WorkspaceServer {
       if (!m) continue;
       const session = this.cookies(req).get("wfw_session") ?? "";
       const signIn = () => (req.method === "GET" ? this.redirect(res, "/login") : this.plain(res, 401, "Sign in", "Sign in first."));
+      // "/" is the public home for someone with no sign-in cookie (decision 52).
+      if (!session && req.method === "GET" && url.pathname === "/") return this.send(res, 200, frontHome(req, url, this.front, this.now()));
       if (!session) return signIn();
       if (req.method === "POST" && !this.sameOrigin(req)) return this.plain(res, 403, "Forbidden", "Cross-origin request refused.");
       try {
@@ -461,6 +490,7 @@ export class WorkspaceServer {
         if (r.upload === undefined) {
           ctx.form = await readForm(req);
           if (!same(first(ctx.form, "_csrf"), me.csrf)) return forged();
+          noteAccept(req.method, url.pathname, this.pageCookies(req, res));
           return await this.withFresh(ctx, r);
         }
         if (this.uploads >= UPLOADS_AT_ONCE) return this.plain(res, 503, "Busy", "Too many uploads at once. Try again in a moment.", { "Retry-After": "5" });
@@ -573,7 +603,9 @@ export class WorkspaceServer {
   /** A page with a form for someone not signed in: a token in a cookie and in the form, against login CSRF. */
   private formPage(res: ServerResponse, status: number, title: string, body: (token: string) => Safe, headers: Record<string, string> = {}): void {
     const token = newToken();
-    this.send(res, status, view.signedOut(title, body(token)), { "Set-Cookie": this.cookie("wfw_form", token, 600), ...headers });
+    const season = title === "Sign in" && status === 200 ? welcome(this.now()) : undefined;
+    const door = title === "Sign in" ? signInDoorway(this.front) : "";
+    this.send(res, status, view.signedOut(title, html`${body(token)}${door}`, season, !!door), { "Set-Cookie": this.cookie("wfw_form", token, 600), ...headers });
   }
   private async openForm(c: Ctx): Promise<Map<string, string[]> | null> {
     const f = await readForm(c.req, 8 * 1024);
@@ -601,6 +633,13 @@ export class WorkspaceServer {
       on("GET", new RegExp(`^\\/static\\/agent-${a.id}\\.svg$`), async ({ res }) => {
         res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "image/svg+xml", "Cache-Control": "max-age=300" });
         res.end(face(a));
+      });
+    }
+    frontRoutes((path, page) => on("GET", path, async ({ res }) => this.send(res, 200, page())), this.front, () => this.now());
+    for (const file of [...lookFiles(), frontStyle]) {
+      on("GET", file.path, async ({ res }) => {
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type, "Cache-Control": "max-age=300" });
+        res.end(file.body);
       });
     }
     on("GET", /^\/login$/, async (c) => {
@@ -751,6 +790,10 @@ export class WorkspaceServer {
     const gone = () => this.cookie("wfw_session", "", 0);
 
     on("GET", /^\/$/, async (c) => {
+      // Who is signed in and opens the site (typed, saved, or by a link from elsewhere) goes straight to the town;
+      // "Simple page" inside the site, and the town sending somebody here with a reason, stay here.
+      const opened = c.req.headers["sec-fetch-site"] === "none" || c.url.searchParams.has("hop");
+      if (this.o.town && opened && !c.url.searchParams.has("why") && startOf(this.cookies(c.req), c.me.userId) !== "desk") return this.redirect(c.res, "/town?start");
       // "Getting started", the question of the kind of business under it, and the first files to add (ADR-0075).
       // With the town, its first three things (ADR-0083) stand here in place of the longer list until they are done.
       const setUp = this.o.town ? startPanel(c.me, await townFeed(this.o.pool, c.session)) : "";
@@ -772,7 +815,7 @@ export class WorkspaceServer {
     on("GET", /^\/account$/, async (c) => {
       const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>`
         : c.url.searchParams.has("saved") ? html`<p class="ok">Saved.</p>` : undefined;
-      await this.show(c, "My account", view.accountPage(c.me, done, html`${newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))}${this.o.town ? startChoice(c.me, startOf(this.cookies(c.req), c.me.userId)) : ""}`));
+      await this.show(c, "My account", view.accountPage(c.me, done, html`${newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))}${lookChoices(c.me, await lookStore(this.o.pool).get(c.session))}${this.o.town ? startChoice(c.me, startOf(this.cookies(c.req), c.me.userId)) : ""}`));
     });
     this.signed.push({ method: "POST", path: /^\/logout$/, anySession: true, handler: async (c) => {
       await this.store.passkeyLeave(c.session);

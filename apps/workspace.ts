@@ -32,6 +32,9 @@ import { hashPassword, verifyPassword } from "../domains/shopify-bi/src/console/
  *   WF_HELP_KEY                key file for help attachments (default ~/.workforce/help-attachments.key),
  *                              made on first start; back it up with the master key
  *   WF_OWNER_NAME              what companies call the person who runs the app (default "AK", 40 characters at most)
+ *   WF_PRODUCT_NAME            the product's name on the public pages (default "Workforce")
+ *   WF_CONTACT_EMAIL           where "Ask for access" writes to (default the stand-in hello@example.com)
+ *   WF_OWNER_URL               the owner's own door, linked quietly on the sign-in page (not shown when unset)
  *   PG* / DATABASE_URL         a login from `pnpm workspace:login`; anything stronger is refused
  */
 const pool = createPool({ statement_timeout: 10_000, idle_in_transaction_session_timeout: 15_000 });
@@ -76,7 +79,7 @@ try {
 }
 const allowedHosts = (process.env.WF_WORKSPACE_ALLOWED_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const publicUrl = process.env.WF_WORKSPACE_URL;
-const server = new WorkspaceServer({ town: townFiles(), pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, projects, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", trustProxy: process.env.WF_BEHIND_PROXY === "1", ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
+const server = new WorkspaceServer({ town: townFiles(), pool, masterKeyFile, helpKeyFile, passwords: { hash: hashPassword, verify: verifyPassword }, allowedHosts, realAi, projects, tools: TOOLS, toolsOn: process.env.WF_TOOLS === "1", secureCookies: process.env.WF_WORKSPACE_SECURE_COOKIES === "1", trustProxy: process.env.WF_BEHIND_PROXY === "1", ...(process.env.WF_PRODUCT_NAME ? { productName: process.env.WF_PRODUCT_NAME } : {}), ...(process.env.WF_CONTACT_EMAIL ? { contactEmail: process.env.WF_CONTACT_EMAIL } : {}), ...(process.env.WF_OWNER_URL ? { ownerDoor: process.env.WF_OWNER_URL } : {}), ...(publicUrl ? { publicUrl } : {}), ...(process.env.WF_WORKSPACE_RP_ID ? { rpId: process.env.WF_WORKSPACE_RP_ID } : {}) });
 const host = process.env.WF_WORKSPACE_HOST ?? (platform() === "linux" ? "127.78.0.1" : "127.0.0.1");
 const port = await server.listen(Number(process.env.WF_WORKSPACE_PORT ?? 4810), host, { allowNonLoopback: process.env.WF_WORKSPACE_ALLOW_NON_LOOPBACK === "1" }).catch(async (err: Error) => {
   console.error(`the workspace will not start: ${err.message}`);

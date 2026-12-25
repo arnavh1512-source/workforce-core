@@ -329,6 +329,8 @@ describe("every signed-in page and action, against other companies and other peo
     "POST ^\\/changes\\/(\\d{1,15})\\/undo$": { path: "/changes/1/undo", adminOnly: true, foreign: "/changes/BETA/undo" },
     "POST ^\\/notices\\/(\\d{1,15})\\/dismiss$": { path: "/notices/1/dismiss" },
     // What's new and the kind of business (ADR-0075); their own rules are in workspace-news-http.test.ts.
+    look_set: { path: "/look", fields: [["choice", "off"]] },
+    look_company: { path: "/look/company", fields: [["choice", "quiet"]], adminOnly: true },
     "GET ^/news$": { path: "/news" },
     news_read_all: { path: "/news/read-all" },
     news_choices: { path: "/news/choices" },
@@ -392,6 +394,13 @@ describe("every signed-in page and action, against other companies and other peo
       nobody.jar.set("wfw_session", randomBytes(32).toString("base64url"));
       for (const who of [new Browser(), nobody]) {
         const res = method(k, t.path) === "GET" ? await who.get(t.path) : await who.post(t.path, t.fields ?? []);
+        // "/" without any sign-in cookie is the public home (decision 52): it holds nothing of any company.
+        if (k === "GET ^\\/$" && !who.jar.has("wfw_session")) {
+          expect({ k, status: res.status }).toEqual({ k, status: 200 });
+          expect(res.text).toContain("Ask for access");
+          expect(res.text).not.toMatch(/Your desk|acme|beta|name="_csrf"/i);
+          continue;
+        }
         expect({ k, status: res.status, to: res.location }).toEqual({ k, status: method(k, t.path) === "GET" ? 303 : 401, to: method(k, t.path) === "GET" ? "/login" : null });
       }
     }

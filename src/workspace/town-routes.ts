@@ -3,6 +3,8 @@ import type { Pool } from "pg";
 import { BadRequest, first } from "../console/body.ts";
 import { html } from "../console/html.ts";
 import { loadScene, SCENE_CSP, type SceneFolder } from "../console/scene.ts";
+import { lookStore } from "./look-routes.ts";
+import { momentAt } from "./look/seasons.ts";
 import { newsStore } from "./news-routes.ts";
 import { securityNotices } from "./news-pages.ts";
 import { stopBanner } from "./pages.ts";
@@ -28,6 +30,8 @@ export type TownSite = {
   redirect(res: ServerResponse, to: string, headers?: Record<string, string>): void;
   cookies(req: IncomingMessage): Map<string, string>;
   cookie(name: string, value: string, maxAge: number | null): string;
+  /** The clock the seasons go by. */
+  now(): Date;
 };
 
 /** Where this person chose to start, in this browser. Another person's choice on a shared computer is not theirs. */
@@ -67,7 +71,9 @@ export function townRoutes(site: TownSite, files: TownFiles): void {
     }
     const stop = await site.store.stopStatus(c.session).catch(() => null);
     const notices = html`${stopBanner(c.me, stop)}${securityNotices(c.me, news)}`;
-    site.send(c.res, 200, "text/html; charset=utf-8", townPage(c.me, notices, (await site.store.helpStatus(c.session)).outage), { "Content-Security-Policy": SCENE_CSP });
+    const day = momentAt(site.now());
+    const look = (await lookStore(site.pool).get(c.session)).choice === "on" ? { season: day.season, festival: day.festival } : null;
+    site.send(c.res, 200, "text/html; charset=utf-8", townPage(c.me, notices, (await site.store.helpStatus(c.session)).outage, look), { "Content-Security-Policy": SCENE_CSP });
   });
 
   site.on("POST", /^\/town\/start$/, async (c) => {

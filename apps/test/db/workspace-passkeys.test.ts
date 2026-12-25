@@ -136,7 +136,11 @@ async function person(c: string, name: string, admin = false): Promise<Who> {
 const devicesOf = async (who: Who) => (await rows(`SELECT id, name, counter FROM wf.ws_passkeys WHERE user_id = $1 AND removed_at IS NULL ORDER BY created_at`, [who.id])) as Array<{ id: string; name: string; counter: string }>;
 const notices = async (who: Who) => (await rows(`SELECT kind FROM wf.ws_notices WHERE user_id = $1 ORDER BY id`, [who.id])).map((r) => r.kind as string);
 const gate = (mode: "observe" | "enforce") => db.pool.query(`SELECT wf.set_gate_mode('fresh_check', $1, 'test')`, [mode]);
-const signedIn = async (b: Browser) => (await b.get("/")).status === 200;
+// "/" answers 200 to anybody (the public home, decision 52): signed in is a page that holds this session's form token.
+const signedIn = async (b: Browser) => {
+  const res = await b.get("/");
+  return res.status === 200 && res.text.includes('name="_csrf"');
+};
 
 let a: Who, b: Who;
 const keys = new Map<string, Device>();

@@ -193,7 +193,7 @@ describe("the company site behind a proxy", () => {
     expect((await b.get("/static/console.css")).headers.get("strict-transport-security")).toBe("max-age=31536000");
     const planted = new Browser(base, true);
     planted.jar.set("wfw_session", b.jar.get("__Host-wfw_session")!);
-    expect((await planted.get("/")).status).toBe(303);
+    expect((await planted.get("/account")).status).toBe(303); // "/" shows the public home to whoever has no sign-in cookie
     await planted.post("/login/passkey/options", {}, { origin: base });
     expect(planted.setCookies[0]).toMatch(/^__Host-wfw_pk=/);
     expect((await new Browser(await site()).get("/login")).headers.get("strict-transport-security")).toBeNull();

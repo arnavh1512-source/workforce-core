@@ -65,3 +65,63 @@ Used as checklists: nothing of theirs is installed or copied.
 Do: state by word, not colour alone; fold what is rare; security notices first and red, news calm.
 Do not: inline styles or scripts (the policy refuses them), outside requests, an agent that does not work yet,
 a sideways row of departments on a phone.
+
+## Seasons, festivals and small fun (ADR-0082)
+
+Serious first, delight at the edges. Keep these in every later page.
+
+### Rules
+- Nothing slows a person, moves words while they read, covers text or buttons, or hides work. No sound, no emoji, no gradients or glows.
+- Our own drawings only. No god or holy figure, no flag as decoration, nothing that favours one faith, nobody else's characters. A festival is lamps, colours, kites, flowers, food, rain, light.
+- Animate `transform` and `opacity` only. Every `animation` sits under `.fun`; "reduce motion" stops everything and the picture still looks finished. Decoration is `aria-hidden` with `pointer-events: none`.
+- A page is plain unless `look-routes.ts` names it (`DRESSED`). Never security, money, errors, Stop agents or Help.
+- The season's stylesheet (`/static/season-<theme>.css`) is sent only to a dressed page.
+
+### Where it shows
+The drawn street (about 120 px, 64 px on a phone) at the top of Home; the sign-in picture; empty places; the bell on a festival day; one greeting a day on Home; "Take a break" folded at the end of Home; faces that greet; a lit building while its agent works; a short "done" after accepting; Mochi on one ordinary page a day.
+The street is the light version of the town: what people see on phones, slow computers, without scripts, with reduced motion and on the pages beside the town.
+
+### The choice
+| Setting | Who | Values | State |
+|---|---|---|---|
+| Seasons and small fun | each person; the admin sets the start for the company | On, Only quiet pictures, Off | built (`ws_look_set`) |
+| Start in the town or on the simple desk | the same | Start in the town, On the simple desk | column `start_in` kept for it, not built |
+
+### The ids (`momentAt(now)` in `seasons.ts`)
+| Field | Values |
+|---|---|
+| `season` | `winter` (Dec to Feb), `spring` (Mar), `summer` (Apr, May), `monsoon` (Jun to Sep), `autumn` (Oct, Nov) |
+| `festival` | `null`, `newyear`, `uttarayan` (with Pongal), `republic`, `holi`, `ugadi` (and Gudi Padwa), `eidfitr`, `eidadha`, `independence`, `rakhi`, `onam`, `janmashtami`, `ganesh`, `navratri`, `dussehra`, `diwali`, `gurunanak`, `christmas` |
+| `theme` | the festival, else the season |
+| `activity` | the same ids as `theme`; one activity each, in `activities.ts` |
+| `night` | true from 19:00 to 6:00 India time |
+
+### In the town
+Ideas only; nothing in `apps/town` is changed yet. The town should ask `momentAt` and draw by these ids.
+
+| Theme | In the town | Files it would touch |
+|---|---|---|
+| winter | snow lying on roofs and paths, small slow snowfall, a snowman in the park | `build.js` (white caps), `effects.js` (flakes), `park.js` |
+| spring | blossom on the trees, petals on the wind | `park.js`, `effects.js` |
+| summer | a warmer sun, a mango stall by the square | `sky.js`, `park.js` |
+| monsoon | grey sky, rain, puddles with rings, people under umbrellas | `sky.js`, `effects.js`, `people.js` |
+| autumn | orange trees, falling leaves, small heaps | `park.js`, `effects.js` |
+| night | lamps in every window | `build.js`, `sky.js` (`uNight`) |
+| diwali, gurunanak | rows of diyas at the doors, strings on the roofs, rangoli in the square, a few fireworks | `build.js`, `effects.js` |
+| uttarayan, republic, independence | kites over the roofs with strings down to people | `effects.js`, `sky.js`, `people.js` |
+| holi | soft puffs of colour, coloured patches on the paving | `effects.js`, `park.js` |
+| navratri | a garba circle with dandiya in the square, at night | `people.js`, `park.js`, `move.js` |
+| christmas, newyear | a tree with lights; fireworks and bunting | `park.js`, `effects.js`, `build.js` |
+| onam, ugadi, rakhi | a flower carpet in the square; mango-leaf torans over doors | `park.js`, `build.js` |
+| ganesh, dussehra, janmashtami | marigold garlands on doors; sweets and a hanging pot (no figures) | `build.js`, `park.js` |
+| eidfitr, eidadha | lanterns between buildings and a long table of sweets | `build.js`, `park.js` |
+
+## The public front (decisions 50 and 52)
+One product before and after sign-in: the same colours, type, buildings, faces, seasons and festivals. Code: `src/workspace/front-pages.ts`, `front-routes.ts`, `look/front.css`. Words for people: "public site" is the front, "dashboard" is what is behind the sign-in.
+- No scripts, no database, nothing about any company. Departments and tools are read from the app's own tables; safety says only what `docs/security/never-break.md` has a test for, and what is not covered.
+- No invented customer, number, price, award or quote. Examples say "Made-up example". Privacy and terms stay marked as drafts until a lawyer has read them.
+- Words stand on the sky of the top picture, never on the drawing. Safety, privacy, terms and contact are plain: no season.
+- Only these pages may be indexed; every other page says `noindex`.
+- Settings: `WF_PRODUCT_NAME`, `WF_CONTACT_EMAIL` (stand-in until set), `WF_OWNER_URL` (the owner's door on the sign-in page, hidden when unset).
+- `/` shows the public home to a browser with no sign-in cookie. A link followed from another site arrives without it (`SameSite=Strict`), so that one visit takes one step of our own (`/?hop=1`).
+- Not built yet: keeping "Ask for access" requests, "keep me signed in", the owner's side.

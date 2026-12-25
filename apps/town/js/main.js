@@ -19,6 +19,7 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 20));
   const world = createWorld(renderer, { mobile }), sound = createSound(), sim = createSim(world, { company, onEvent: (e) => sound.event(e) }), people = sim.people;
   const cam = createRig(THREE, world.camera, world.buildings, HOMES);
+  { const { season, festival } = document.documentElement.dataset; if (company && season) world.setSeason({ season, festival }); }
   sim.warm(45); if (!company) sim.stageOpening();
   const first = await reading; // read before the first frame, so that no other company's picture is ever shown
 

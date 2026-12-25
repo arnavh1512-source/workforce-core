@@ -24,11 +24,12 @@ export function askSection(me: Me, slug: string, targets: Department[], mine: Wa
       case "gone": return html`<p>Closed. Nothing was sent.</p>`;
     }
   };
-  return html`<h2 id="ask">Need a file from another department?</h2>
+  // Rarely needed, so folded on a long page; open while there is something of yours to see (ADR-0082).
+  return html`<details class="fold ask-file" id="ask"${mine.length ? html` open` : ""}><summary>Need a file from another department?</summary><div class="in">
     <p>Ask Dash to fetch a file. The other department decides. You are told when it arrives.</p>
     ${post(me, `/d/${slug}/wanted`, html`<label>Which department? <select name="to"><option value="">I do not know which</option>${targets.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select></label>
       <label>What do you need? (500 characters at most) <textarea name="what" rows="2" maxlength="500" required></textarea></label><button>Ask Dash to fetch a file</button>`)}
-    ${mine.length ? html`<h2>What you asked for</h2><ul class="list rows">${mine.map((w) => html`<li><div class="grow"><span class="name">${t(w.what)}</span><span class="meta">${w.byAgent ? html`<span>the agent asked for you</span>` : ""}${when(w.at)}</span>${status(w)}</div></li>`)}</ul>` : ""}`;
+    ${mine.length ? html`<h2>What you asked for</h2><ul class="list rows">${mine.map((w) => html`<li><div class="grow"><span class="name">${t(w.what)}</span><span class="meta">${w.byAgent ? html`<span>the agent asked for you</span>` : ""}${when(w.at)}</span>${status(w)}</div></li>`)}</ul>` : ""}</div></details>`;
 }
 
 const who = (w: { asker: string; from: string; byAgent: boolean }) =>
