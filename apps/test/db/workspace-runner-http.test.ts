@@ -163,12 +163,12 @@ describe("the pages", () => {
 
   it("the site and the runner refuse to start with real AI on while the cap only warns", async () => {
     const tcp = await tcpTarget();
-    const start = async (script: string, roles: BaseRole[]) => {
+    const start = async (script: string, roles: BaseRole[], more: Record<string, string> = {}) => {
       const name = `login_up_${randomBytes(3).toString("hex")}`;
       const password = randomBytes(24).toString("base64url");
       await provisionLogin(w.db.pool, { name, memberOf: roles, password });
       logins.push(name);
-      const env = { PATH: process.env.PATH!, HOME: dir, PGHOST: tcp.host, PGPORT: String(tcp.port), PGDATABASE: w.db.name, PGUSER: name, PGPASSWORD: password, WF_AGENTS_REAL_AI: "1", WF_WORKSPACE_PORT: "0", WF_WORKSPACE_MASTER_KEY: w.masterKeyFile };
+      const env = { PATH: process.env.PATH!, HOME: dir, PGHOST: tcp.host, PGPORT: String(tcp.port), PGDATABASE: w.db.name, PGUSER: name, PGPASSWORD: password, WF_AGENTS_REAL_AI: "1", WF_WORKSPACE_PORT: "0", WF_WORKSPACE_MASTER_KEY: w.masterKeyFile, ...more };
       const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", resolve(import.meta.dirname, "../..", script), "--once"], { env });
       let out = "";
       child.stderr.on("data", (d) => (out += d));
@@ -178,6 +178,19 @@ describe("the pages", () => {
       const r = await start(script, [...roles]);
       expect([r.code, r.out.includes("spending cap only warns")], r.out).toEqual([2, true]);
     }
+    // Real AI on real files belongs in a walled-off place (ADR-0027): said while the gate observes, refused once it is enforced.
+    const agents = (more?: Record<string, string>) => start("workspace-agents.ts", ["wf_runner", "wf_worker", "wf_orchestrator"], more);
+    const gate = (name: string, mode: string) => w.db.pool.query(`SELECT wf.set_gate_mode($1, $2, 'test')`, [name, mode]);
+    await gate("spend_caps", "enforce");
+    const warned = await agents();
+    expect([warned.code, /warning: .*needs an attested sandbox/.test(warned.out)], warned.out).toEqual([0, true]);
+    await gate("sandbox_required", "enforce");
+    const refused = await agents();
+    expect([refused.code, /will not start: .*needs an attested sandbox/.test(refused.out)], refused.out).toEqual([2, true]);
+    const walled = await agents({ WF_SANDBOX: "vm" });
+    expect([walled.code, walled.out.includes("sandbox")], walled.out).toEqual([0, false]);
+    await gate("sandbox_required", "observe");
+    await gate("spend_caps", "observe");
   });
 
   it("one command starts the site, the agents, Dash and the Sorter, each on its own login", async () => {

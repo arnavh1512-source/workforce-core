@@ -158,9 +158,11 @@ export function evidencePage(id: string, e: Evidence): Safe {
     <p><a href="/outcome/results/${id}">Back to the result</a></p>`;
 }
 
-export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe, filled = ""): Safe {
+export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe, filled = "", examples: readonly string[] = []): Safe {
   return html`${notice ?? ""}<p>Ask your ${department.name} agent anything, in your own words: a report, a reason, a plan, a message, or what to do next. It goes through ${me.isAdmin ? "all of the company's files" : `${department.name}'s files`} and the answer arrives in Outcome.</p>
-    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>${money ?? ""}
+    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>${examples.length
+      ? html`<p class="quiet-line">${WORDS.examples}:</p><ul class="list rows">${examples.map((e, i) => html`<li><span class="grow">${e}</span><a class="btn" href="/d/${department.slug}/ask?try=${i + 1}">${WORDS.tryThis}</a></li>`)}</ul>`
+      : ""}${money ?? ""}
     <h2>Asked for</h2>${askLines(me, asks)}
     <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}

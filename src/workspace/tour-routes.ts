@@ -15,6 +15,8 @@ export type TourSite = {
   on(method: "GET" | "POST", path: RegExp, handler: (c: TourCtx) => Promise<void>): void;
   show(c: TourCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
+  /** The kind of business, which chooses the example questions (ADR-0075). */
+  kind(session: string): Promise<string | null>;
   notFound(res: ServerResponse): void;
 };
 
@@ -28,7 +30,7 @@ export function tourRoutes(site: TourSite): void {
   on("GET", `/meet/(${SLUG})`, async (c) => {
     const d = mine(c);
     if (!d) return site.notFound(c.res);
-    await site.show(c, d.name, html`${tasksSection(c.me, await store.goalTasks(c.session, d.slug))}${departmentPage(c.me, d, await store.tour(c.session))}`);
+    await site.show(c, d.name, html`${tasksSection(c.me, await store.goalTasks(c.session, d.slug))}${departmentPage(c.me, d, await store.tour(c.session), await site.kind(c.session))}`);
   });
   on("POST", `/meet/(${SLUG})/practice`, async (c) => {
     await store.practiceStart(c.session, c.params[0]!);

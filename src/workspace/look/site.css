@@ -92,6 +92,15 @@ p.row { max-width: none; }
 
 /* ---- buttons and fields ---- */
 .btn, button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .5rem 1.125rem; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--paper); color: var(--ink); font: 700 .9375rem/1.25 var(--body); text-decoration: none; text-align: center; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s var(--ease); }
+.news li > a { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1.125rem; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--paper); color: var(--ink); font: 700 .9375rem/1.25 var(--body); text-decoration: none; }
+.news li > a:hover { background: var(--well); }
+.news .is-read .name { color: var(--soft); font-weight: 400; }
+.news .is-read .key { opacity: .5; }
+.bell { display: flex; flex: none; align-items: center; gap: .625rem; min-height: 2.75rem; padding: 0 .5rem; border-radius: 8px; color: var(--on-ink); text-decoration: none; font: 700 .875rem/1.2 var(--display); }
+.bell .label { flex: 1; min-width: 0; }
+.bell:hover { background: var(--ink-hover); }
+.bell[aria-current="page"] { background: var(--paper); color: var(--ink); }
+.phone .bell { min-height: 44px; }
 .btn:hover, button:hover { background: var(--well); text-decoration: none; }
 .btn:active, button:active { transform: scale(.97); }
 .btn.go, button.go { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
@@ -428,6 +437,10 @@ main .tour .links > form > button, main .tour .links > form.inline { margin: 0; 
 .start .is-done .mark { color: var(--ok); transform: none; }
 .start .is-done a { color: var(--soft); text-decoration: line-through; }
 .start h2 { margin-bottom: .5rem; }
+.start .meta { display: block; color: var(--soft); font-size: .8125rem; }
+.start li a { display: inline-block; }
+.side > * + * { margin-top: 1rem; }
+.desk > .side { margin-bottom: 1.75rem; }
 .ambrose { display: flex; gap: 1rem; padding: 1.25rem; margin-bottom: 1.75rem; border-radius: var(--r); background: var(--well); }
 .ambrose form { flex: 1; min-width: 0; margin: 0; }
 .ambrose label { display: block; font-family: var(--display, inherit); font-size: 1.25rem; font-weight: 700; margin-bottom: .5rem; }
@@ -458,7 +471,7 @@ main aside section > h2, main .cols section > h2 { font-size: 1.0625rem; margin-
   .counter { padding-inline: 2.5rem; }
   .desk.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; column-gap: 2rem; align-items: start; }
   .desk.with-side > * { grid-column: 1; min-width: 0; }
-  .desk.with-side > .start { grid-column: 2; grid-row: 1 / span 12; margin: 0; }
+  .desk.with-side > .start, .desk.with-side > .side { grid-column: 2; grid-row: 1 / span 12; margin: 0; }
   .cols { grid-template-columns: minmax(0, 1fr) 24rem; gap: 2.5rem; }
   .warn, .ok, .note { max-width: 62rem; }
   main pre, main form:not(.drop, .inline, .plain, [role="search"]) { max-width: 52rem; }

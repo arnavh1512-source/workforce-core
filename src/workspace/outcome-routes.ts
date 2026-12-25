@@ -12,6 +12,7 @@ import { changesSection } from "./change-pages.ts";
 import { worthSection } from "./worth-pages.ts";
 import type { Tool } from "../connectors/types.ts";
 import { DEPARTMENTS, WORDS } from "./guide-words.ts";
+import { kindQuestions } from "./business-kinds.ts";
 import type { Me, Result, WorkspaceStore } from "./store.ts";
 
 /** The Outcome pages (ADR-0055). Sign-in, origin and the form token are checked before these run; the database decides who sees what. */
@@ -27,6 +28,8 @@ export type OutcomeSite = {
   /** The money lines (ADR-0059): before asking, and on a result. */
   before(session: string, department: string): Promise<Safe>;
   after(session: string, result: string): Promise<Safe>;
+  /** The kind of business the company's admin chose, if any (ADR-0075). */
+  kind?(session: string): Promise<string | null>;
   on(method: "GET" | "POST", path: RegExp, handler: (c: OutcomeCtx) => Promise<void>): void;
   show(c: OutcomeCtx, title: string, body: Safe, status?: number): Promise<void>;
   redirect(res: ServerResponse, to: string): void;
@@ -171,8 +174,11 @@ export function outcomeRoutes(site: OutcomeSite): void {
     // "Try this" (ADR-0061): a number picks one of our own examples; nothing from the address is put into the box.
     const truth = DEPARTMENTS[slug];
     const n = c.url.searchParams.get("try");
-    const filled = truth && n && /^[123]$/.test(n) ? truth.examples[Number(n) - 1]! : "";
-    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), filled ? html`<p class="note">${WORDS.tried}</p>` : undefined, await site.before(c.session, slug), filled));
+    // The kind of business the admin chose has its own questions (ADR-0075).
+    const own = kindQuestions(site.kind ? await site.kind(c.session) : null, slug);
+    const examples = own ?? truth?.examples;
+    const filled = examples && n && /^[123]$/.test(n) ? examples[Number(n) - 1]! : "";
+    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), filled ? html`<p class="note">${WORDS.tried}</p>` : undefined, await site.before(c.session, slug), filled, own));
   };
   on("GET", `/d/(${SLUG})/ask`, askPage);
   on("POST", `/d/(${SLUG})/ask`, async (c) => {

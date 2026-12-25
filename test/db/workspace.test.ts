@@ -231,6 +231,15 @@ const SIGNED: Record<string, Signed> = {
   ws_worth_confirm: { args: () => [bWorth, true], adminOnly: true, cross: () => [bWorth, true] },
   ws_worth: { args: () => [] },
   ws_worth_share: { args: () => [false, false, null], adminOnly: true },
+  // 0063: What's new and the kind of business; their own rules are in workspace-news.test.ts.
+  ws_news: { args: () => [] },
+  ws_news_read: { args: () => [bNotice], cross: () => [bNotice] },
+  ws_news_read_all: { args: () => [] },
+  ws_news_prefs: { args: () => [] },
+  ws_news_prefs_set: { args: () => [true, true, true] },
+  ws_business: { args: () => [] },
+  ws_business_set: { args: () => ["clinic"], adminOnly: true },
+  ws_business_hide: { args: () => [], adminOnly: true },
   // 0062: asking another department for a file; the rules are in messenger.test.ts.
   ws_wanted_ask: { args: () => ["sales", "hr", "a file"], cross: () => ["secret_lab", "hr", "a file"] },
   ws_wanted_mine: { args: () => ["sales"], cross: () => ["secret_lab"] },

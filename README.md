@@ -14,7 +14,8 @@ Small and growing companies where the answer to a simple question sits in somebo
 | Someone spends half a day on the monthly report | You ask for the report and check it |
 | Two people give two different sales numbers | One agreed way to count each number, in every answer |
 | Nobody noticed that a contract renews next week | Urgent things in your files are shown, whatever you asked |
-| A file is "with Marketing" | It is asked for, and sent across, in the same place |
+| A file is "with Marketing" | You ask the agent. It finds the file, Marketing says yes, and it arrives |
+| The boss explains one goal to five teams, then chases them | The boss writes it once. Each team gets its task, and one page shows who is done or stuck |
 
 Afterwards you can say how much time or money an answer saved. The page *What it was worth* adds it up. We never estimate it for you.
 
@@ -46,20 +47,23 @@ Those tools follow steps that somebody builds first: when this happens, do that.
 | 1 | We | Create the company and send its admin a private link |
 | 2 | Admin | Opens the link, chooses a password, or signs in with a fingerprint |
 | 3 | Admin | Adds the company's own AI key. The page says where to get it |
-| 4 | Admin | Drops in files: Excel, CSV, PDF, Word or text |
-| 5 | Admin | Connects tools, if wanted: Shopify, Razorpay, Keka, Meta Ads, Google Drive |
-| 6 | Admin | Invites people and chooses the departments each one sees |
-| 7 | Everyone | Takes the short tour, does a practice task, and asks the first real question |
+| 4 | Admin | Chooses the kind of business, such as a shop or a clinic, and gets a list of the five files to add first and ready questions |
+| 5 | Admin | Drops in files: Excel, CSV, PDF, Word or text |
+| 6 | Admin | Connects tools, if wanted: Shopify, Razorpay, Keka, Meta Ads, Google Drive |
+| 7 | Admin | Invites people and chooses the departments each one sees |
+| 8 | Everyone | Takes the short tour, does a practice task, and asks the first real question |
 
 There is nothing to install and nobody can sign up by themselves: people join by a link from their admin.
 
 ## A day in the dashboard
+- **What's new,** the bell on every page, tells you about new files, tasks from your admin, requests from other teams and finished work.
 - **Home** shows your departments and what is waiting for you.
 - **A department** has its files, a box to ask for work, and the newest activity.
 - **Outcome** holds all finished work.
+- **Goals** (admins): write one goal. An agent proposes a task for each department, you change what you like, and nothing starts until you press "Give out the work".
+- **Dash** fetches a file from another department. The people there say yes or no, and HR, Finance, Legal and Invoices files never go without a yes.
 - **The Courier** carries files and requests between departments. The other side sees only what was sent.
 - **The File Sorter** suggests where a new file belongs.
-- **Notices** tell you about new files, parcels and finished work.
 - **Stop** halts all agents at once.
 
 ## The departments and what they can do
@@ -95,8 +99,8 @@ A small, cheap model takes quick questions. The strongest one is kept for decisi
 |---|---|
 | **Works** | Everything described above, on made-up companies |
 | **Tested with real AI** | 26 questions, 24 right on the latest run ([read the answers](docs/advisor-answers.md)), and one full request through the site |
-| **Not tested yet** | Hard questions on the strongest model, connected tools with a real account, and a real company's messy files |
-| **Being planned** | A small helper on the PC that says when something new arrives, and an admin handing out work to several departments at once |
+| **Not tested yet** | Hard questions on the strongest model, splitting a goal, fetching files, connected tools with a real account, and a real company's messy files |
+| **Planned for later** | A small helper on the PC that says when something new arrives |
 | **Cannot do** | Read scans and photos, or chat live |
 | **Who uses it** | No company yet |
 

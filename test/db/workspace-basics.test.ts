@@ -1,3 +1,4 @@
+import { newForYou } from "../../src/workspace/news-pages.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { html } from "../../src/console/html.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
@@ -156,12 +157,18 @@ describe("limits the database holds", () => {
 });
 
 describe("on the page", () => {
-  it("shows three, warnings first, and folds the rest", async () => {
+  // ADR-0075: only warnings stay on every page. Everything else is behind the bell, and the newest three are on Home.
+  it("keeps warnings on every page, counts them on the bell, and shows the newest three on Home", async () => {
     const list = [1, 2, 3, 4, 5].map((id) => ({ id, at: "2026-01-01T00:00:00Z", kind: id === 1 ? "password_reset" : "help_news", security: id === 1, text: `made-up ${id}`, department: null }));
     const me = { userId: "u", company: "c", companyName: "C", email: "a@c.example", name: "A", isAdmin: false, csrf: "t", departments: [] };
     const page = String(signedIn(me, "Home", html``, list));
-    const at = ["made-up 1", "made-up 5", "made-up 4", "<summary>and 2 more</summary>", "made-up 3", "made-up 2"].map((s) => page.indexOf(s));
+    expect(page).toContain("made-up 1");
+    for (const other of [2, 3, 4, 5]) expect(page).not.toContain(`made-up ${other}`);
+    expect(page).toContain('<span class="count">5<span class="sr"> new</span></span>');
+    const home = String(newForYou([...list].reverse()));
+    const at = ["made-up 5", "made-up 4", "made-up 3", 'href="/news"'].map((s) => home.indexOf(s));
     expect(at.every((x, i) => x > 0 && (i === 0 || x > at[i - 1]!)), String(at)).toBe(true);
+    for (const not of ["made-up 2", "made-up 1"]) expect(home).not.toContain(not);
   });
 });
 

@@ -24,6 +24,9 @@ import { worthRoutes } from "./worth-routes.ts";
 import { afterLine, beforeLine } from "./money-pages.ts";
 import { guidePage } from "./guide-pages.ts";
 import { tourRoutes } from "./tour-routes.ts";
+import { newsRoutes, newsStore } from "./news-routes.ts";
+import { newForYou, newsChoices } from "./news-pages.ts";
+import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
 import { checklist, tourCard } from "./tour-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
@@ -195,8 +198,19 @@ export class WorkspaceServer {
     this.outcomePages(files); // before the department pages: /d/outcome is its own
     if (files) this.filePages(files); // before the plain department page
     this.memberRoutes();
+    newsRoutes({
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status, refresh) => this.show(c as SignedCtx, title, body, status, refresh),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
+    kindRoutes({
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
     tourRoutes({
       store: this.store,
+      kind: async (session) => (await businessStore(this.o.pool).get(session)).kind,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
@@ -321,7 +335,7 @@ export class WorkspaceServer {
     return { suggestions, results, rooms };
   }
   /** Every signed-in page carries the person's notices, read as it is made. */
-  private async show(c: SignedCtx, title: string, body: Safe, status = 200): Promise<void> {
+  private async show(c: SignedCtx, title: string, body: Safe, status = 200, refresh?: string): Promise<void> {
     // ADR-0051: every page says so while agents are stopped, and when that cannot be read.
     const stop = await this.store.stopStatus(c.session).catch((err) => {
       if ((err as { code?: string }).code === "WF150") throw err;
@@ -334,7 +348,7 @@ export class WorkspaceServer {
       waiting: await this.store.parcelCounts(c.session),
       results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
     };
-    this.send(c.res, status, view.signedIn(c.me, title, body, await this.store.myNotices(c.session), await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname)));
+    this.send(c.res, status, view.signedIn(c.me, title, body, (await newsStore(this.o.pool).list(c.session)).new, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh));
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
@@ -660,6 +674,7 @@ export class WorkspaceServer {
       // What the work cost, or will about cost (ADR-0059).
       before: async (session, department) => beforeLine(await this.store.moneyEstimate(session, department), this.o.realAi === true),
       after: async (session, result) => afterLine(await this.store.moneyResult(session, result)),
+      kind: async (session) => (await businessStore(this.o.pool).get(session)).kind,
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
@@ -690,20 +705,26 @@ export class WorkspaceServer {
     const on = (method: string, path: RegExp, handler: (c: SignedCtx) => Promise<void>) => this.signed.push({ method, path, handler });
     const gone = () => this.cookie("wfw_session", "", 0);
 
-    on("GET", /^\/$/, async (c) =>
-      this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), checklist(c.me, await this.store.tour(c.session)))));
+    on("GET", /^\/$/, async (c) => {
+      // "Getting started", the question of the kind of business under it, and the first files to add (ADR-0075).
+      const list = checklist(c.me, await this.store.tour(c.session));
+      const business = c.me.isAdmin ? await businessStore(this.o.pool).get(c.session) : null;
+      const files = business ? firstFiles(c.me, business) : "";
+      const ask = list && business && !business.kind ? chooseKind : "";
+      // One thing stands beside the desk by itself; with more they share one column.
+      const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
+      const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
+      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news));
+    });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
       const words = searchWords(q);
       await this.show(c, "Guide", guidePage(c.me, q, words.length ? await this.store.guideSearch(c.session, words) : null));
     });
-    on("POST", /^\/notices\/(\d{1,15})\/dismiss$/, async (c) => {
-      await this.store.dismissNotice(c.session, Number(c.params[0]));
-      this.redirect(c.res, "/");
-    });
     on("GET", /^\/account$/, async (c) => {
-      const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>` : undefined;
-      await this.show(c, "My account", view.accountPage(c.me, done));
+      const done = c.url.searchParams.has("changed") ? html`<p class="ok">Password changed. Your other sessions were ended.</p>`
+        : c.url.searchParams.has("saved") ? html`<p class="ok">Saved.</p>` : undefined;
+      await this.show(c, "My account", view.accountPage(c.me, done, newsChoices(c.me, await newsStore(this.o.pool).prefs(c.session))));
     });
     this.signed.push({ method: "POST", path: /^\/logout$/, anySession: true, handler: async (c) => {
       await this.store.passkeyLeave(c.session);

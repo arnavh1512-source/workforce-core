@@ -1,7 +1,9 @@
 import { makeChanges } from "../src/connectors/change.ts";
 import { TOOLS } from "../src/connectors/index.ts";
 import { readTools } from "../src/connectors/sync.ts";
+import { preflightSandbox } from "../src/core/sandbox.ts";
 import { createPool } from "../src/db/pool.ts";
+import { Queue } from "../src/queue/queue.ts";
 import { masterKeyPath, readKeyRing } from "../src/workspace/file-crypto.ts";
 import { Runner } from "../src/workspace/runner.ts";
 import { runnerLoginProblems, WorkspaceStore } from "../src/workspace/store.ts";
@@ -16,6 +18,8 @@ import { departmentAdapters } from "./agent-adapters.ts";
  *   WF_WORKSPACE_MASTER_KEY        the same key file as the site's
  *   WF_AGENTS_REAL_AI=1            use each company's own key with the real provider (off by default;
  *                                  refused while the monthly spending cap only warns)
+ *   WF_SANDBOX=vm|container|...     says that this program runs in a walled-off place (ADR-0027). With real AI and
+ *                                  without it, the program warns; when gate sandbox_required is enforced, it refuses
  *   WF_TOOLS=1                     read the tools companies connected (ADR-0069), and make the changes
  *                                  their admins said yes to (ADR-0070). Off by default: then
  *                                  this program reaches no outside tool
@@ -40,6 +44,13 @@ try {
 }
 const realAi = process.env.WF_AGENTS_REAL_AI === "1";
 if (realAi && !(await new WorkspaceStore(pool).spendCapEnforced())) await refuse("WF_AGENTS_REAL_AI is on, but the monthly spending cap only warns. Enforce it first, or turn the switch off.");
+if (realAi) {
+  try {
+    for (const w of (await preflightSandbox(new Queue(pool), ["companies of the site"])).warnings) console.error(`warning: ${w}`);
+  } catch (err) {
+    await refuse((err as Error).message);
+  }
+}
 console.log(realAi ? "real AI is on: each job uses its company's own key" : "real AI is off: every job uses the scripted stand-in and is marked as a test");
 
 const runner = new Runner({ pool, masterKeyFile, adapters: departmentAdapters(), realAi, log: (line) => console.error(line) });

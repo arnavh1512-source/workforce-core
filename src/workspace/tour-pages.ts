@@ -1,6 +1,7 @@
 import { csrfField, html, type Safe } from "../console/html.ts";
 import { BACK, CARD, CHECKLIST, DEPARTMENTS, EVERY_DEPARTMENT, NEEDS, WORDS } from "./guide-words.ts";
 import { isPractice, PRACTICE } from "./practice.ts";
+import { kindQuestions } from "./business-kinds.ts";
 import type { Department, Me, Tour } from "./store.ts";
 import { at, stopsFor } from "./tour.ts";
 import { building, face, icon, key } from "./ui.ts";
@@ -50,7 +51,7 @@ export function meetPage(me: Me, notice?: Safe): Safe {
 }
 
 /** One department, for someone who may open it (the route checks that). */
-export function departmentPage(me: Me, d: Department, tour: Tour): Safe {
+export function departmentPage(me: Me, d: Department, tour: Tour, kind: string | null = null): Safe {
   const t = DEPARTMENTS[d.slug];
   if (!t) return html`<p><a href="/d/${d.slug}">${d.name}</a></p>`;
   const open = tour.practice.find((p) => p.department === d.slug);
@@ -65,7 +66,7 @@ export function departmentPage(me: Me, d: Department, tour: Tour): Safe {
     <div class="cols"><div>
     <section><h2>${WORDS.today}</h2><p>${WORDS.todayAny}</p><h3>${WORDS.always}</h3>${list(EVERY_DEPARTMENT)}</section>
     <section><h2>${WORDS.examples}</h2><p class="quiet-line">${WORDS.tryNote}</p>
-      <ul class="list rows">${t.examples.map((e, i) => html`<li><span class="grow">${e}</span><a class="btn" href="/d/${d.slug}/ask?try=${i + 1}">${WORDS.tryThis}</a></li>`)}</ul></section>
+      <ul class="list rows">${(kindQuestions(kind, d.slug) ?? t.examples).map((e, i) => html`<li><span class="grow">${e}</span><a class="btn" href="/d/${d.slug}/ask?try=${i + 1}">${WORDS.tryThis}</a></li>`)}</ul></section>
     </div><aside>${practice}
     <section><h2>${WORDS.needs}</h2>${list(NEEDS)}</section>
     <section><h2>${WORDS.back}</h2><p>${BACK}</p></section>

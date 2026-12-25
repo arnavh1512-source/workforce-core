@@ -9,7 +9,9 @@ import { csrfField, html, postForm, Safe } from "../console/html.ts";
 import { avatar, building, face, fileIcon, icon, key, sign, table, tag, when } from "./ui.ts";
 import { masked } from "./export/document.ts";
 import type { FileInfo } from "./files.ts";
-import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Notice, Person, State, StopStatus, ResultRow, Suggestion } from "./store.ts";
+import { kindLabel } from "./kind-pages.ts";
+import { bell, securityNotices, type News } from "./news-pages.ts";
+import type { AgentCounts, Change, Department, Device, HelpStatus, Me, Person, State, StopStatus, ResultRow, Suggestion } from "./store.ts";
 import { namedOwner, ownerName, ownerWhoRuns } from "../console/owner-name.ts";
 
 /** The workspace site's pages (ADR-0042): the console's escaping, the company site's own look, no scripts. */
@@ -19,8 +21,8 @@ const PRODUCT = "Workforce";
 /** What a page's frame shows: what waits where, and which entry is the one being read. */
 export type Rail = { path: string; waiting: Record<string, number>; results: number };
 
-const document = (title: string, body: Safe): string =>
-  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css"></head>${body}</html>`.value;
+const document = (title: string, body: Safe, refresh?: string): string =>
+  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${refresh ? html`<meta http-equiv="refresh" content="60; url=${refresh}">` : ""}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css"></head>${body}</html>`.value;
 
 /** Before signing in, and for a page that stands alone: the town beside it. */
 export const signedOut = (title: string, body: Safe) =>
@@ -37,7 +39,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
     html`<li${cls ? html` class="${cls}"` : ""}><a href="${href}"${current(rail.path, href)}>${inner}${extra}</a></li>`;
   const item = (href: string, ico: Safe, label: string, extra: Safe | "" = "") => link(href, html`${ico}<span class="label">${label}</span>`, extra);
   const mine = inTownOrder(me.departments);
-  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
+  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ...(me.isAdmin ? ([["/business", "Our kind of business"]] as Array<[string, string]>) : []), ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
   const open = account.some(([href]) => here(rail.path, href));
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
@@ -47,15 +49,6 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
       <li><form method="post" action="/logout">${csrfField(me.csrf)}<button>Sign out</button></form></li></ul></details></li></ul>`;
 }
 
-/** These are warnings; every other notice is news. */
-const SECURITY = new Set(["password_reset", "owner_reset"]);
-/** The person's notices, above every page: warnings first, then the newest; three at most, the rest folded. The text comes from the database and is escaped. */
-const notices = (me: Me, list: Notice[]): Safe => {
-  const one = (n: Notice) => html`<div class="${SECURITY.has(n.kind) ? "warn security" : "note"}"><p>${namedOwner(n.text, n.kind === "owner_reset" || n.kind === "password_reset" ? `${ownerWhoRuns()},` : ownerName())}${n.kind.startsWith("ai_") ? html` <a href="/ai-money">Open AI money</a>` : ""}${n.kind === "worth_ask" ? html` <a href="/worth">Tell us</a>` : ""}${n.kind === "goal_stuck" || n.kind === "goal_done" ? html` <a href="/goals">Open Goals</a>` : ""}${n.kind === "file_wanted" && !n.department ? html` <a href="/wanted">Open</a>` : ""}${n.department ? html` <a href="${n.kind.startsWith("result_") ? `/outcome?department=${n.department}` : `/d/${n.department}`}">Open</a>` : ""}</p><form method="post" action="/notices/${n.id}/dismiss">${csrfField(me.csrf)}<button>Dismiss</button></form></div>`;
-  const sorted = [...list].sort((a, b) => Number(b.security) - Number(a.security) || Number(b.id) - Number(a.id));
-  const rest = sorted.slice(3);
-  return html`${sorted.slice(0, 3).map(one)}${rest.length ? html`<details class="more"><summary>and ${rest.length} more</summary>${rest.map(one)}</details>` : ""}`;
-};
 /** ADR-0051: on every page while agents are stopped. `null`: the switch could not be read, which counts as stopped. */
 export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   if (s && !s.stopped) return "";
@@ -63,19 +56,20 @@ export function stopBanner(me: Me, s: StopStatus | null): Safe | "" {
   return html`<div class="warn stopped"><p><strong>Agents are stopped.</strong> ${s.byOwner ? ownerName() : "A company admin"} stopped them${s.at ? html`, ${when(s.at)}` : ""}. No agent reads, suggests or sends until they are started again. You can still open, add and work on files yourself.
     ${s.reason ? html` Reason: <bdi>${s.reason}</bdi>` : ""}${me.isAdmin ? html` <a href="/stop">Stop or start</a>` : ""}</p></div>`;
 }
-export function signedIn(me: Me, title: string, body: Safe, list: Notice[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }, rail: Rail = { path: "", waiting: {}, results: 0 }, card: Safe | "" = ""): string {
+export function signedIn(me: Me, title: string, body: Safe, list: News[] = [], counts: AgentCounts | null = null, stop: Safe | "" = "", help: HelpStatus & { from?: string } = { unread: 0, outage: null }, rail: Rail = { path: "", waiting: {}, results: 0 }, card: Safe | "" = "", refresh?: string): string {
   const brand = html`<a class="brand" href="/">${MARK}<span><bdi>${me.companyName}</bdi></span></a>`;
   const all = directory(me, rail, help);
   const waiting = Object.values(rail.waiting).reduce((a, b) => a + b, rail.results);
   const dock = (href: string, ico: Safe, label: string, n = 0, what = "") => html`<a href="${href}"${current(rail.path, href)}>${ico}<span>${label}</span>${count(n, what)}</a>`;
+  const ring = bell(list.length, rail.path === "/news");
   return document(title, html`<body class="app"><a class="skip" href="#main">Skip to the page</a>
-    <header class="rail">${brand}<nav aria-label="Main">${all}</nav></header>
-    <header class="phone">${brand}<details class="menu"><summary>Menu${count(waiting, "waiting")}</summary><nav class="sheet-list" aria-label="Menu">${askForm}${all}</nav></details></header>
-    <div class="floor"><div class="counter">${agentBar(counts)}</div>
-    <main id="main">${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${notices(me, list)}${card}<h1>${title}</h1>${body}${help.from
+    <header class="rail">${brand}${ring}<nav aria-label="Main">${all}</nav></header>
+    <header class="phone">${brand}${ring}<details class="menu"><summary>Menu${count(waiting, "waiting")}</summary><nav class="sheet-list" aria-label="Menu">${refresh ? "" : askForm}${all}</nav></details></header>
+    <div class="floor"><div class="counter">${agentBar(counts, !refresh)}</div>
+    <main id="main">${stop}${help.outage ? html`<p class="warn">From ${ownerName()}: ${help.outage}</p>` : ""}${rail.path === "/news" ? "" : securityNotices(me, list)}${card}<h1>${title}</h1>${body}${help.from
       ? html`<p><a href="/help?from=${help.from}">Get help with this page</a></p>`
       : ""}</main></div>
-    <nav class="dock" aria-label="Shortcuts">${dock("/", icon("home"), "Desk")}${dock("/outcome", sign("outcome"), "Outcome", rail.results, "new")}${dock("/drop", icon("plus"), "Drop files", counts ? counts.suggestions + counts.questions : 0, "waiting")}${dock("/help", icon("info"), "Help", help.unread, "new")}</nav></body>`);
+    <nav class="dock" aria-label="Shortcuts">${dock("/", icon("home"), "Desk")}${dock("/outcome", sign("outcome"), "Outcome", rail.results, "new")}${dock("/drop", icon("plus"), "Drop files", counts ? counts.suggestions + counts.questions : 0, "waiting")}${dock("/help", icon("info"), "Help", help.unread, "new")}</nav></body>`, refresh);
 }
 
 const lamp = (stopped: boolean) => new Safe(`<svg class="face-lamp" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="${stopped ? "#a4231b" : "#17663f"}"/>${stopped ? '<rect x="18" y="18" width="20" height="20" rx="4" fill="#fff"/>' : '<path d="M22 17l18 11-18 11z" fill="#fff"/>'}</svg>`);
@@ -136,7 +130,7 @@ const inTownOrder = (list: Department[]) => {
 };
 
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
-export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = ""): Safe {
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = ""): Safe {
   const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
     html`<li>${who}<div class="grow"><span class="name">${title}</span><span class="meta">${meta}</span></div>${dept ?? ""}<a class="btn" href="${href}">${button}</a></li>`;
   const slugOf = (name: string) => me.departments.find((d) => d.name === name)?.slug;
@@ -157,7 +151,7 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
       <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
       <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form></section>` : "";
   const goals = me.isAdmin && me.departments.length ? html`<section class="panel goalbox">${goalForm(me)}<p><a href="/goals">All goals</a></p></section>` : "";
-  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
+  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>You are not in a department yet. Ask a company admin to add you.</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
       : html`<h2 class="only-phone">Your departments</h2>
@@ -169,13 +163,13 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
     <p class="quiet-line">Hello ${me.name}. You are signed in at ${me.companyName}.</p></div>`;
 }
 
-export function accountPage(me: Me, notice?: Safe): Safe {
+export function accountPage(me: Me, notice?: Safe, news: Safe | "" = ""): Safe {
   return html`${notice ?? ""}<p>${me.name}, ${me.email}, at ${me.companyName}${me.isAdmin ? " (company admin)" : ""}.</p>
     <h2>Change password</h2><form method="post" action="/account/password">${csrfField(me.csrf)}
       <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
       <label>New password (12 characters or more) <input type="password" name="password" autocomplete="new-password" required minlength="12"></label>
       <label>The same again <input type="password" name="again" autocomplete="new-password" required minlength="12"></label><button>Change password</button></form>
-    <h2>Sign out everywhere</h2><form method="post" action="/account/sign-out-everywhere">${csrfField(me.csrf)}<p>Ends every session of yours, this one too.</p><button>Sign out everywhere</button></form>`;
+    <h2>Sign out everywhere</h2><form method="post" action="/account/sign-out-everywhere">${csrfField(me.csrf)}<p>Ends every session of yours, this one too.</p><button>Sign out everywhere</button></form>${news}`;
 }
 
 const boxes = (all: Department[], chosen: readonly string[]): Safe =>
@@ -225,6 +219,7 @@ const what = (): Record<string, string> => ({
   tool_connected: "Connected a tool", tool_replaced: "Replaced a tool's key", tool_disconnected: "Disconnected a tool",
   tool_changes_allowed: "Allowed changes in a tool", tool_changes_forbidden: "Set a tool back to only reading", tool_change_approved: "Said yes to a change in a tool", tool_change_declined: "Said no to a change in a tool", tool_change_undone: "Asked to undo a change in a tool",
   worth_shared: "Changed what is shared about the worth",
+  business_kind: "Chose the kind of business",
   goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
   goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
   wanted_open: "Let other departments have a file without asking", wanted_closed: "Stopped a file going without asking",
@@ -277,8 +272,8 @@ export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
       ? `${what()[c.action]} for ${c.target}. Reason: ${c.after?.reason}`
       : `${what()[c.action] ?? c.action}${c.undoes ? ` (change ${c.undoes})` : ""}`,
     c.target ?? me.companyName,
-    c.action === "invited" ? "-" : words(c.before, names), // before an invite there was no person
-    c.action === "worth_shared" ? sharedWords(c.after) : words(c.after, names),
+    c.action === "business_kind" ? kindLabel(c.before?.kind) : c.action === "invited" ? "-" : words(c.before, names), // before an invite there was no person
+    c.action === "business_kind" ? kindLabel(c.after?.kind) : c.action === "worth_shared" ? sharedWords(c.after) : words(c.after, names),
     c.undoable
       ? html`<form class="inline" method="post" action="/changes/${c.id}/undo">${csrfField(me.csrf)}<button>Undo</button></form>`
       : c.undoneBy ? `Undone by change ${c.undoneBy}` : "No undo",

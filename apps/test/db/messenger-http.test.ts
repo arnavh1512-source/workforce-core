@@ -125,9 +125,12 @@ describe("Sales asks, Marketing answers", () => {
       expect(page).toContain("Nobody has answered yet");
       expect(page).not.toMatch(/Company logo\.txt|Zebra/);
     }
+    // The news is behind the bell (ADR-0075), and leads to the department.
+    const news = (await mia.get("/news")).text;
+    expect(news).toContain("Sales asked Marketing for a file. Open Marketing.");
+    expect(news).toContain('href="/d/marketing"');
     for (const path of ["/d/marketing", "/d/marketing/courier"]) {
       const page = (await mia.get(path)).text;
-      expect(page).toContain("Sales asked Marketing for a file. Open Marketing.");
       expect(page).toContain("<strong><bdi>sam</bdi></strong> (Sales) asks");
       expect(page).toContain("our company logo, for a banner");
       const fits = page.slice(page.indexOf("Files here that may fit"), page.indexOf("Choose another file"));
@@ -139,7 +142,7 @@ describe("Sales asks, Marketing answers", () => {
     expect(other.text).not.toContain("Company logo.txt");
     expect((await mia.act(`/wanted/${id}/send`, { file, back: "marketing" })).location).toBe("/d/marketing");
     const sales = (await sam.get("/d/sales")).text;
-    expect(sales).toContain("The file you asked Marketing for has arrived in Sales.");
+    expect((await sam.get("/news")).text).toContain("The file you asked Marketing for has arrived in Sales.");
     expect(sales).toContain("<strong>Arrived</strong> from Marketing");
     const copy = /href="\/files\/([0-9a-f-]{36})">Open the file/.exec(sales)![1]!;
     expect((await sam.get(`/files/${copy}/download`)).text).toBe("made-up words");
@@ -160,7 +163,7 @@ describe("Sales asks, Marketing answers", () => {
     await fetchOnce(dash);
     expect((await sam.get("/d/sales")).text).toContain("Asked around");
     const desk = (await boss.get("/")).text;
-    expect(desk).toContain('<a href="/wanted">Open</a>');
+    expect(desk).toMatch(/href="\/wanted">See the request/);
     const list = (await boss.get("/wanted")).text;
     expect(list).toContain("the yak survey");
     expect((await sam.get("/wanted")).status).toBe(403);
@@ -180,7 +183,7 @@ describe("Sales asks, Marketing answers", () => {
     expect((await boss.get("/changes")).text).toContain("Let other departments have a file without asking");
     await ask("the price list");
     await fetchOnce(dash);
-    expect((await sam.get("/d/sales")).text).toContain("The file you asked Marketing for has arrived in Sales.");
+    expect((await sam.get("/news")).text).toContain("The file you asked Marketing for has arrived in Sales.");
     await boss.act(`/files/${file}/open-to-all`, { allow: "no" });
     expect((await boss.get("/changes")).text).toContain("Stopped a file going without asking");
     const hr = await hana.upload("hr", "Rules.txt");

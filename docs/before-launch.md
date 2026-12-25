@@ -3,7 +3,7 @@
 What must be true before real files, a pilot, or a paying company. Tick a line only when it has been done and checked. The owner decides.
 
 ## Before any real company file
-- [ ] **A server of its own,** with encrypted connections, set up so that agents cannot reach the server's files or secrets (`WF_SANDBOX`, then enforce the gate `sandbox_required`).
+- [ ] **A server of its own,** with encrypted connections, set up so that agents cannot reach the server's files or secrets (`WF_SANDBOX`, then enforce the gate `sandbox_required`; since 2026-12-25 the agents' program asks for it before real AI: it warns now, and refuses once enforced).
 - [ ] **The money limit stops calls,** not only warns: enforce the gate `spend_caps`.
 - [ ] **The company agrees in writing** that an AI model may read its files. For hard questions Opus 5.6 needs 30 days of data retention on the company's Anthropic account. A lawyer checks the wording.
 - [ ] **Backups:** the keys envelope, a second disk, and one practised restore ([when-it-breaks](when-it-breaks.md)).

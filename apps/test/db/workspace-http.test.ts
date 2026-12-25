@@ -315,6 +315,13 @@ describe("every signed-in page and action, against other companies and other peo
     "POST ^\\/stop\\/start$": { path: "/stop/start", fields: [["confirm", "yes"]], adminOnly: true },
     "POST ^\\/changes\\/(\\d{1,15})\\/undo$": { path: "/changes/1/undo", adminOnly: true, foreign: "/changes/BETA/undo" },
     "POST ^\\/notices\\/(\\d{1,15})\\/dismiss$": { path: "/notices/1/dismiss" },
+    // What's new and the kind of business (ADR-0075); their own rules are in workspace-news-http.test.ts.
+    "GET ^/news$": { path: "/news" },
+    news_read_all: { path: "/news/read-all" },
+    news_choices: { path: "/news/choices" },
+    "GET ^/business$": { path: "/business", adminOnly: true },
+    business_set: { path: "/business", fields: [["kind", "clinic"]], adminOnly: true },
+    business_hide: { path: "/business/hide", adminOnly: true },
     "GET ^/feedback$": { path: "/feedback" },
     "POST ^/feedback/preview$": { path: "/feedback/preview" },
     "POST ^/feedback/send$": { path: "/feedback/send" },

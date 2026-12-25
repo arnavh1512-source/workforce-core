@@ -339,3 +339,10 @@ describe("rolling back", () => {
     }
   });
 });
+
+it("the news about a task leads to the department it is for (0063)", async () => {
+  const x = await world("gl-place");
+  await given(x.boss);
+  const news = async (who: Who) => ((await w.api.member("ws_news", tokenHash(who.token))) as { new: Array<{ kind: string; place: string | null }> }).new.filter((n) => n.kind === "goal_task").map((n) => n.place);
+  expect([await news(x.sales), await news(x.fin), await news(x.hr)]).toEqual([["sales"], ["finance"], []]);
+});

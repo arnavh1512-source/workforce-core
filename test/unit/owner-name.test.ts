@@ -1,3 +1,4 @@
+import { newForYou, newsPage } from "../../src/workspace/news-pages.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { html } from "../../src/console/html.ts";
 import { namedOwner, ownerName, ownerWhoRuns } from "../../src/console/owner-name.ts";
@@ -23,7 +24,9 @@ describe("the owner's name", () => {
   it("is escaped on a page", () => {
     process.env.WF_OWNER_NAME = `<b>"$&`;
     const me = { userId: "u", company: "c", companyName: "C", email: "a@c.example", name: "A", isAdmin: false, csrf: "t", departments: [] };
-    const page = signedIn(me, "Home", html``, [{ id: 1, at: "", kind: "help_news", security: false, text: "The maker of the app replied.", department: null }], null, "", { unread: 0, outage: "down" });
+    const reply = { id: 1, at: "2026-01-01T00:00:00Z", kind: "help_news", security: false, text: "The maker of the app replied.", department: null };
+    // ADR-0075: an ordinary notice is read on Home and on What's new, not above every page.
+    const page = signedIn(me, "Home", newForYou([reply]), [reply], null, "", { unread: 0, outage: "down" }) + String(newsPage(me, { new: [reply], read: [] }));
     expect(page).toContain("From &lt;b&gt;&quot;$&amp;: down");
     expect(page).toContain("&lt;b&gt;&quot;$&amp; replied.");
     expect(page).not.toContain("<b>");
@@ -61,6 +64,6 @@ describe("Home and notices, after the two lines of work were joined", () => {
   });
   it("opens a notice about a result in Outcome", () => {
     const n = { id: 1, at: "", kind: "result_new", security: false, text: "A new result.", department: "hr" };
-    expect(String(signedIn(me, "Home", html``, [n]))).toContain('href="/outcome?department&#61;hr"');
+    expect(String(newsPage(me, { new: [{ ...n, at: "2026-01-01T00:00:00Z", place: "hr" }], read: [] }))).toContain('href="/outcome?department&#61;hr"');
   });
 });

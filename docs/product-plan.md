@@ -100,6 +100,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 43. **Security and real AI come first** (2026-12-25): both rounds of the review are done; the real AI tests go on when the owner adds money.
 
+44. **Building goes on before the real company and the real AI** (2026-12-25, the owner's decision). Next, from the owner's orchestration plan: Ambrose's regular report, a company's own playbooks, remembering the answers people give, sorting long lists cheaply. Ambrose on Slack waits for the pilot. Agents asking other agents is measured first. Competitors' ads: only if the official ad libraries allow it.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
