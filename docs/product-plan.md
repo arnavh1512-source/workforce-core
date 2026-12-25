@@ -120,6 +120,10 @@ Also decided and still to be built: made agents doing real work (19), late payme
 52. **The common website has a public front** (2026-12-25, the owner): what the product is, what it does, how it works, and all a normal site has, with a place to sign in. Whoever is signed in on their own device and opens the site goes straight to their town. A company has no dashboard until the owner has added it, given it departments and sent its admin the private link; until then it sees only the public site, where it can ask for access. The owner sends the link by their own mail (the app sends none, decision of 2026-12-24): the owner page opens a ready mail.
     Staying signed in: a choice "This is my own device, keep me signed in" (30 days at most, off by default and never on a shared computer). Dangerous actions still ask "confirm it is you".
 
+53. **The five steps come first** (2026-12-25, the owner: "the pinnacle rule of everything"): question, delete, simplify, speed up, automate last, for what we build and for what a department's agent takes over ([rules/five-step-ops.md](rules/five-step-ops.md)).
+
+54. **The public site is award level** (2026-12-25, the owner: "no funny business", "smooth, reactive, engaging, attractive", "use motion design"). Changes 47 and 52 for the pages before the sign-in: no jokes, mascots or small games there; one strong idea, real motion, scripts of our own on these pages only. The dashboard keeps its fun.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
