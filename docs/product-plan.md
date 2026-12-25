@@ -108,7 +108,7 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 47. **Seasons, festivals and small fun** (2026-12-25): on the pages and in the town, at the edges of work, and off for whoever wants it quiet.
 
-48. **Vercel** (2026-12-25): the owner wants to deploy there after this is built. Proposed: a demo with a made-up company there, real companies on one server in India. Not decided yet.
+48. **Vercel** (2026-12-25): the owner wants to deploy there after this is built. decided: a demo with a made-up company goes there once everything is built. No real files, no AI key, prepared answers marked as a demo, thrown away and made new regularly. Real companies go on one server in India.
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
