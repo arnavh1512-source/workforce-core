@@ -732,7 +732,7 @@ export class WorkspaceServer {
       // One thing stands beside the desk by itself; with more they share one column.
       const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
       const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
-      const report = c.me.isAdmin ? reportBox(c.me, await reportStore(this.o.pool).list(c.session)) : "";
+      const report = c.me.isAdmin && c.me.departments.some((d) => d.slug === "reports") ? reportBox(c.me, await reportStore(this.o.pool).list(c.session)) : "";
       await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news, report));
     });
     on("GET", /^\/guide$/, async (c) => {

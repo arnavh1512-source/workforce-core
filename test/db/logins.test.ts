@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dropLogin, provisionLogin, type BaseRole } from "../../src/db/logins.ts";
+import { provisionBackupLogin } from "../../src/backup/login.ts";
 import { Queue } from "../../src/queue/queue.ts";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { adminConfig, asRole, freshDb, MIGRATIONS, pgCode, tcpTarget, type TestDb } from "./helpers.ts";
@@ -135,6 +136,41 @@ describe("audit log on fresh connections", () => {
       expect(r.rows[0].actor).toBe(`${L("wf_worker").name}/audit_event`);
     } finally {
       await fresh.end();
+    }
+  });
+});
+
+describe("an owner that is no superuser (a hosted database such as Supabase)", () => {
+  it("makes a login, renews its password, and never leaves it extra rights", async () => {
+    const owner = `hosted_owner_${suffix}`, site = `hosted_site_${suffix}`, back = `hosted_back_${suffix}`, strong = `hosted_strong_${suffix}`;
+    const pass = () => randomBytes(24).toString("base64url");
+    const tcp = await tcpTarget(), ownerPass = pass();
+    const attrs = async (n: string) => (await db.pool.query(`SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls AS more, rolinherit, rolcanlogin FROM pg_roles WHERE rolname = $1`, [n])).rows[0];
+    await db.pool.query(`CREATE ROLE ${owner} LOGIN CREATEROLE CREATEDB BYPASSRLS REPLICATION PASSWORD '${ownerPass}'`);
+    await db.pool.query(`GRANT wf_member, pg_read_all_data TO ${owner} WITH ADMIN OPTION`);
+    const pool = new pg.Pool({ ...tcp, database: db.name, user: owner, password: ownerPass, max: 2 });
+    pool.on("error", () => {});
+    try {
+      for (const password of [pass(), pass()]) {
+        await provisionLogin(pool, { name: site, memberOf: "wf_member", password });
+        const c = new pg.Client({ ...tcp, database: db.name, user: site, password });
+        await c.connect();
+        expect((await c.query("SELECT current_user AS u")).rows[0].u).toBe(site);
+        await c.end();
+        await provisionBackupLogin(pool, back, password);
+      }
+      expect(await attrs(site)).toEqual({ more: false, rolinherit: true, rolcanlogin: true });
+      expect(await attrs(back)).toEqual({ more: false, rolinherit: true, rolcanlogin: true });
+      // A login that has more: an administrator takes it away; an owner who may not is refused, not obeyed by half.
+      await db.pool.query(`CREATE ROLE ${strong} LOGIN SUPERUSER`);
+      await expect(provisionLogin(pool, { name: strong, memberOf: "wf_member", password: pass() })).rejects.toThrow(/permission denied/);
+      await provisionLogin(db.pool, { name: strong, memberOf: "wf_member", password: pass() });
+      expect((await attrs(strong)).more).toBe(false);
+    } finally {
+      for (const n of [site, back]) await dropLogin(pool, n).catch(() => {});
+      await pool.end();
+      await db.pool.query(`DROP OWNED BY ${owner} CASCADE`).catch(() => {});
+      for (const n of [strong, owner]) await dropLogin(db.pool, n);
     }
   });
 });

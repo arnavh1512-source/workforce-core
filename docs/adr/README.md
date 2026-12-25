@@ -82,5 +82,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0077](0077-company-memory.md) | A company's own note on how a department works, approved by an admin, and answers its people gave, kept so that an agent need not ask again. Data to the agent, never an instruction | Built. Not measured with real AI whether it helps |
 | [0078](0078-sorting-long-lists.md) | A long list of written texts is sorted into buckets by a small model; code checks the shape, counts, adds up and shows a sample | Built, tested with scripted answers. Not yet with real AI |
 | [0079](0079-competitor-ads.md) | Competitors' ads: no official way to read ordinary ads of India by program | Closed. No code |
+| [0080](0080-owner-runs-the-companies.md) | The owner's Companies page, adding a company in one form, switching departments off (hidden, never deleted), counts of each company's work | Built, made-up companies only |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

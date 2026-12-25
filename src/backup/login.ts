@@ -9,7 +9,7 @@ export async function provisionBackupLogin(admin: pg.Pool | pg.ClientBase, name:
        FROM pg_roles r WHERE r.rolname = $1`, [name])).rows[0];
   // Never takes rights from a login that does something else, such as the owner's own.
   if (there?.more) throw new Error(`${name} is a login with more rights than a backup needs; choose a new name`);
-  const exists = Boolean(there);
-  await admin.query(`${exists ? "ALTER" : "CREATE"} ROLE ${name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT PASSWORD '${password.replace(/'/g, "''")}'`);
+  // One that exists has none of these rights (above); repeating them needs a superuser, which a hosted database has not.
+  await admin.query(`${there ? "ALTER" : "CREATE"} ROLE ${name} LOGIN${there ? "" : " NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION"} INHERIT PASSWORD '${password.replace(/'/g, "''")}'`);
   await admin.query(`GRANT pg_read_all_data TO ${name}`);
 }

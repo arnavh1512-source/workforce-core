@@ -26,7 +26,9 @@ export const OWNER_FRESH: readonly OwnerFresh[] = [
   { action: "agent_approve", path: /^\/maker\/agents\/[0-9a-f-]{36}\/approve$/ },
   { action: "resume_all", path: /^\/stop\/start$/, when: (f) => !f.get("project")?.[0] },
   { action: "price_list", path: /^\/maker\/prices(\/\d{1,15}\/undo)?$/ },
-  { action: "company_create", path: /^\/companies$/ },
+  // Not the "suggest" button of the same form: it changes nothing.
+  { action: "company_create", path: /^\/companies$/, when: (f) => !f.has("suggest") },
+  { action: "department_off", path: /^\/companies\/[a-z][a-z0-9-]{1,40}\/departments$/, when: (f) => f.get("on")?.[0] !== "yes" },
   { action: "company_disable", path: /^\/companies\/[a-z][a-z0-9-]{1,40}\/disable$/ },
   // Either link lets whoever holds it choose an admin's password.
   { action: "reset_link", path: /^\/companies\/[a-z][a-z0-9-]{1,40}\/reset-link$/ },
@@ -34,6 +36,6 @@ export const OWNER_FRESH: readonly OwnerFresh[] = [
 ];
 export const OWNER_WORDS: Readonly<Record<string, string>> = {
   waive: "give an agent free", agent_approve: "approve this agent", resume_all: "start all agents again", price_list: "change the price list",
-  company_create: "create a company", company_disable: "disable a company", device_add: "add a device", device_remove: "remove a device", codes: "make new backup codes",
+  company_create: "create a company", department_off: "switch a department off", company_disable: "disable a company", device_add: "add a device", device_remove: "remove a device", codes: "make new backup codes",
   reset_link: "make a password reset link for a company's admin", invite_admin: "make an invite link for a company's admin",
 };

@@ -4,13 +4,17 @@ import { csrfField, html, table, type Safe } from "../console/html.ts";
 import type { DomainPages, PageContext } from "../console/pages.ts";
 import { newToken, tokenHash } from "./store.ts";
 import { UUID_PATTERN } from "../console/body.ts";
+import {
+  addForm, companyCards, departmentSwitches, EMPTY_FORM, feedbackLine, health, keyWords, suggestDepartments, suggestId, welcome, workTables,
+  type CompanyWork, type NewCompany, type Overview,
+} from "./owner-companies.ts";
 
 /**
  * The operator console's pages for companies (ADR-0042, registered as ADR-0033
- * describes): create a company, invite its first admin, make a reset link for a
- * locked-out admin, disable it. The operator sees counts and the admins they
- * invited, never a company's people; only the reset-link page names the active
- * admins.
+ * describes; ADR-0080): the owner's home for all companies, add one, switch its
+ * departments, see counts of its work, make a reset link for a locked-out admin,
+ * disable it. The operator sees counts and the admins they invited, never a
+ * company's people; only the reset-link page names the active admins.
  */
 const ID = "([a-z][a-z0-9-]{1,40})";
 const WHY: Record<string, [number, string]> = {
@@ -18,6 +22,8 @@ const WHY: Record<string, [number, string]> = {
   WF153: [400, "Check the form: a company id is 2 to 41 lower-case letters, digits or hyphens starting with a letter; names are 1 to 100 characters; the email must be an address."],
   WF154: [409, "That company already exists."],
   WF158: [409, "Not possible as things stand: the company has an active admin or is disabled, that person already has a password, or nothing would change."],
+  WF258: [409, "Outcome is always on."],
+  WF330: [400, "At least one department must stay on. Tick or keep one."],
 };
 
 type Company = {
@@ -26,32 +32,33 @@ type Company = {
 };
 
 const companies = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.ws_owner_companies() AS v`)).rows[0].v as Company[]);
+const overview = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.ws_owner_overview() AS v`)).rows[0].v as Overview[]);
 const act = (pool: Pool, fn: string, args: unknown[]) => humanCall<unknown>(pool, fn, args);
 const field = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 
 const MAKERS: Record<string, string> = { diagnosis: "Business check-up", sales: "Sales drafts", shop_reports: "Shop reports", front_desk: "Front desk", ask: "Asked work" };
 type Work = { maker: string; waiting: number; arrived: number; sentBack: number };
 
-async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200): Promise<void> {
-  const { test } = await companySight(pool);
-  const rows = (await companies(pool)).map((x) => [html`<a href="/companies/${x.id}">${x.id}</a>${test.has(x.id) ? " (your test company)" : ""}`, x.name, x.disabled ? "disabled" : "open", x.admins, x.active, x.invited, x.switchedOff]);
+async function listPage(pool: Pool, c: PageContext, notice?: Safe, status = 200, form: NewCompany = EMPTY_FORM): Promise<void> {
+  const all = await overview(pool);
   c.page("Companies", html`${notice ?? ""}
-    <p>Companies on the workspace site. You see counts only: not their people, departments or changes.</p>
-    ${table(["Company id", "Name", "State", "Admins", "Active people", "Invited", "Disabled people"], rows)}
-    <h2>New company</h2><form method="post" action="/companies">${csrfField(c.csrf)}
-      <label>Company id (the same as the id under Company settings, if both are the same company) <input type="text" name="id" required maxlength="41"></label>
-      <label>Name <input type="text" name="name" required maxlength="100"></label>
-      <label><input type="checkbox" name="test" value="yes"> My own test company: I will see its work. This cannot be chosen later, and its people are told.</label><button>Create company</button></form>`, status);
+    <p>All your companies, those that need you first. You see numbers only: not their people, questions, answers, files or what they spent.</p>
+    <p><a href="#add">Add a company</a></p>
+    ${companyCards(all, c.url.searchParams.get("q") ?? "")}
+    ${addForm(c.csrf, form)}`, status);
 }
 
 async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe, status = 200): Promise<void> {
   const x = (await companies(pool)).find((y) => y.id === id);
   if (!x) return c.page("No such company", html`<p class="warn">No such company.</p>`, 404);
   const own = (await companySight(pool)).test.has(x.id);
+  const counts = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_company_work($1) AS v`, [id])).rows[0].v as CompanyWork);
+  const one = (await overview(pool)).find((y) => y.id === id)!;
+  const state = health(one);
   const work = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_work($1) AS v`, [id])).rows[0].v as Work[]);
   // Set or not, working or not: never the key or any part of it.
   const keys = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_keys() AS v`)).rows[0].v as Record<string, string>);
-  const aiKey = keys[id] === undefined ? "not set" : keys[id] === "working" ? "set, working" : keys[id] === "not_working" ? "set, not working" : "set, not tested";
+  const aiKey = keyWords((keys[id] ?? null) as Overview["aiKey"]);
   // The limit, how much of it is used, and nothing else: never a job or an amount spent (ADR-0059).
   const money = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_money() AS v`)).rows[0].v as Record<string, { capMicro: number; percent: number }>);
   const limit = money[id] ? `, monthly limit $${(money[id].capMicro / 1_000_000).toFixed(2)}, ${money[id].percent}% used this month` : "";
@@ -59,9 +66,14 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
     ? html`<form class="inline" method="post" action="/companies/${x.id}/cancel-invite">${csrfField(c.csrf)}<input type="hidden" name="email" value="${a.email}"><button>Cancel invite</button></form>`
     : "-"]);
   c.page(`Company: ${x.name}`, html`${notice ?? ""}
+    <p><a href="/companies">All companies</a></p>
+    <div class="card ${state.level}"><p class="health">${state.words}</p></div>
     <p>Company id <code>${x.id}</code> · ${x.disabled ? "DISABLED: nobody can sign in" : "open"} · ${x.departments} departments · ${x.admins} active admin(s), ${x.active} active, ${x.invited} invited, ${x.switchedOff} disabled.</p>
     <p>Their AI key: ${aiKey}${limit}.</p>
-    ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p>You see of its work only whether it ran, failed or waits.</p>`}
+    <p>${feedbackLine(one.feedback)}</p>
+    ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p>You see numbers about its work, never what is in it.</p>`}
+    ${workTables(counts)}
+    ${departmentSwitches(c.csrf, x.id, counts)}
     <h2>Work carried to Outcome</h2>${table(["Made by", "Waiting", "Arrived", "Sent back as incomplete"], work.map((w) => [MAKERS[w.maker] ?? w.maker, w.waiting, w.arrived, w.sentBack]))}
     <h2>Admins you invited</h2>${table(["Name", "Email", "State", "Undo"], admins)}
     ${x.admins > 0 || x.disabled
@@ -139,13 +151,34 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
         handler: async (c) => {
           const f = await c.form();
           if (!f) return;
-          const id = field(f, "id").trim();
+          const name = field(f, "name");
+          const id = field(f, "id").trim() || suggestId(name);
+          const test = field(f, "test") === "yes";
+          const departments = f.get("department") ?? [];
+          const form: NewCompany = { id, name, kind: field(f, "kind"), departments, adminName: field(f, "admin_name"), adminEmail: field(f, "admin_email"), test };
+          // The "suggest" button changes nothing: the form comes back filled.
+          if (f.has("suggest")) {
+            const suggested = suggestDepartments(form.kind);
+            return listPage(pool, c, suggested
+              ? html`<p class="ok">Departments ticked for this kind of business. Check them, then press "Add the company". <a href="#add">Go to the form</a></p>`
+              : html`<p class="warn">Choose a kind of business first.</p>`, suggested ? 200 : 400, { ...form, departments: suggested ?? departments });
+          }
+          const again = (n: Safe, s: number) => listPage(pool, c, n, s, form);
+          // Without departments and an admin it is the old, separate step: a company with everything, to invite into later.
+          if (!f.has("admin_email") && !f.has("department")) {
+            return change(c, async () => {
+              await act(pool, test ? "ws_owner_create_test_company" : "ws_owner_create_company", [c.operator, id, name]);
+              await c.audit("company_create", id, test ? { test: true } : {});
+              c.redirect(`/companies/${id}`);
+            }, again);
+          }
+          const token = newToken();
           await change(c, async () => {
-            const test = field(f, "test") === "yes";
-            await act(pool, test ? "ws_owner_create_test_company" : "ws_owner_create_company", [c.operator, id, field(f, "name")]);
+            await act(pool, "ws_owner_create_company_with", [c.operator, id, name, form.kind, departments, form.adminEmail, form.adminName, tokenHash(token), test]);
             await c.audit("company_create", id, test ? { test: true } : {});
-            c.redirect(`/companies/${id}`);
-          }, (n, s) => listPage(pool, c, n, s));
+            await c.audit("company_invite_admin", id, {});
+            await companyPage(pool, c, id, welcome(form.adminName.trim(), `${base}/invite/${token}`));
+          }, again);
         },
       },
       {
@@ -183,6 +216,22 @@ export function companyPages(pool: Pool, opts: { workspaceUrl: string }): Domain
           }
           await c.audit("company_reset_link", id, {});
           await resetPage(pool, c, id, html`<div class="ok"><p>Password reset link, shown only this once. Copy it and send it to the admin yourself; no email is sent. It works one time and expires in 1 day.</p><pre>${`${base}/invite/${token}`}</pre></div>`);
+        },
+      },
+      {
+        method: "POST",
+        path: new RegExp(`^\\/companies\\/${ID}\\/departments$`),
+        handler: async (c) => {
+          const id = c.params[0]!;
+          const f = await c.form();
+          if (!f) return;
+          const on = field(f, "on");
+          const department = field(f, "department");
+          await change(c, async () => {
+            await act(pool, "ws_owner_department_set", [c.operator, id, department, on === "yes" ? true : on === "no" ? false : null, field(f, "reason")]);
+            await c.audit(on === "yes" ? "company_department_on" : "company_department_off", id, {});
+            c.redirect(`/companies/${id}#departments`);
+          }, (n, s) => companyPage(pool, c, id, n, s));
         },
       },
       simple("cancel-invite", "ws_owner_cancel_invite", (f) => [field(f, "email")]),

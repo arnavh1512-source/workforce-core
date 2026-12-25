@@ -68,6 +68,10 @@ th{background:#f0f0f0}.untrusted{unicode-bidi:isolate;background:#fff4d6;border:
 .empty{color:#777}pre{white-space:pre-wrap;background:#fff;border:1px solid #ddd;padding:.5rem}
 form.inline{display:inline}label{display:block;margin:.3rem 0}input[type=text],input[type=password],input[type=number],select,textarea{min-width:16rem}
 button{padding:.3rem .8rem;margin:.2rem}
+.card{background:#fff;border:1px solid #ddd;border-left:6px solid #ddd;border-radius:6px;padding:.1rem 1rem;margin:.7rem 0}.card h2{font-size:1.1rem;margin:.6rem 0 .2rem}.card p{margin:.3rem 0 .6rem}.card p.health:only-child{margin:.6rem 0}
+.card.needs{border-left-color:#c00}.card.quiet{border-left-color:#c90}.card.fine{border-left-color:#090}
+.health{font-weight:600}.needs .health{color:#a00}.quiet .health{color:#850}.fine .health{color:#060}
+fieldset{border:1px solid #ddd;margin:.6rem 0}.ticks label{display:inline-block;min-width:13rem}.reason input{min-width:14rem}td small{display:block;color:#555}
 @media(max-width:40rem){table{display:block;overflow-x:auto}input[type=text],input[type=password],input[type=number],select,textarea{min-width:0;max-width:100%}}`;
 
 export type NavItem = readonly [href: string, label: string];

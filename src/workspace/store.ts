@@ -21,7 +21,7 @@ export const newToken = () => randomBytes(32).toString("base64url");
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export type Department = { slug: string; name: string };
-export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[]; /** set by the site: passkeys work at this address */ passkeys?: boolean };
+export type Me = { userId: string; company: string; companyName: string; email: string; name: string; isAdmin: boolean; csrf: string; departments: Department[]; /** switched off by the app's owner (0067); `mine`: I am in it */ offDepartments?: Array<Department & { mine: boolean }>; /** set by the site: passkeys work at this address */ passkeys?: boolean };
 export type Person = { id: string; email: string; name: string; isAdmin: boolean; status: "invited" | "active" | "disabled"; departments: string[] };
 export type State = { status?: string; isAdmin?: boolean; name?: string; departments?: string[]; department?: string; file?: string; parcel?: string; reason?: string; kind?: string | null; agent?: string; limit?: number; help?: string; files?: number; to?: string; rule?: string };
 export type LeftPerson = { id: string; name: string; email: string; status: string; count: number };

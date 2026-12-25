@@ -52,6 +52,8 @@ const row = (me: Me, s: Report): Safe => html`<li><div class="grow"><span class=
   <form class="inline" method="post" action="/reports/${s.id}/stop">${csrfField(me.csrf)}<button class="quiet">Stop</button></form></li>`;
 
 export function reportsPage(me: Me, r: Reports, notice?: Safe): Safe {
+  if (!me.departments.some((d) => d.slug === "reports")) return html`${notice ?? ""}<p>Ambrose keeps his answers with Reports. Reports is switched off, so there are no reports from Ambrose for now. What was set is kept.</p>
+    <p><a href="/">Back to the start</a></p>`;
   return html`${notice ?? ""}<p>Ambrose goes through all of your company's files and writes one report. It arrives in Outcome, for admins only. Nothing runs unless an admin sets it here.</p>
     <h2>Set now</h2>${r.schedules.length ? html`<ul class="list rows">${r.schedules.map((s) => row(me, s))}</ul>` : html`<p class="empty">No regular report is set.</p>`}
     <p class="quiet-line">A report stops by itself if the admin who set it is no longer an admin or has no access.</p>

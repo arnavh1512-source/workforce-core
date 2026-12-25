@@ -129,6 +129,12 @@ const inTownOrder = (list: Department[]) => {
   return [...list].sort((a, b) => at(a.slug) - at(b.slug));
 };
 
+/** For a person whose only departments are switched off. */
+function switchedOffWords(me: Me): string | null {
+  const names = (me.offDepartments ?? []).filter((d) => d.mine).map((d) => d.name);
+  return names.length ? `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} switched off for now. Nothing was deleted. Ask a company admin if you need it.` : null;
+}
+
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
 export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = ""): Safe {
   const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
@@ -147,12 +153,13 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
       : html`<p>No files here yet. Drop the first one above, or open ${r.name} to add it.</p>`}</section>`;
   // With a "Getting started" list, a wide screen shows it beside the desk (ADR-0061).
   // A company admin may read every file, so Ambrose answers from all of them (ADR-0068).
-  const ambrose = me.isAdmin && me.departments.length ? html`<section class="ambrose">${face("ambrose", true)}<div class="say"><form method="post" action="/ask">${csrfField(me.csrf)}
+  // Ambrose keeps his answers with Reports: while that is switched off, so is he (ADR-0080).
+  const ambrose = me.isAdmin && me.departments.some((d) => d.slug === "reports") ? html`<section class="ambrose">${face("ambrose", true)}<div class="say"><form method="post" action="/ask">${csrfField(me.csrf)}
       <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
       <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form>${report}</div></section>` : "";
   const goals = me.isAdmin && me.departments.length ? html`<section class="panel goalbox">${goalForm(me)}<p><a href="/goals">All goals</a></p></section>` : "";
   return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
-    ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>You are not in a department yet. Ask a company admin to add you.</p></div>`
+    ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>${switchedOffWords(me) ?? "You are not in a department yet. Ask a company admin to add you."}</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
       : html`<h2 class="only-phone">Your departments</h2>
         <ul class="chips only-phone">${inTownOrder(me.departments).map((d) => html`<li class="d-${d.slug}"><a href="/d/${d.slug}">${key(d.slug)}<span>${d.name}${waiting[d.slug] ? html`<small>${waiting[d.slug]} new in the Courier</small>` : ""}</span></a></li>`)}</ul>`}
@@ -232,6 +239,7 @@ const what = (): Record<string, string> => ({
   help_file_sent: `Sent a file with a help message to ${ownerName()}`, help_file_opened: `${ownerName()} opened a file sent with a help message`, help_file_deleted: "A file sent with a help message was deleted",
   signed_in_passkey: "Signed in with a passkey", signed_in_code: "Signed in with a backup code", passkey_added: "Added a passkey device", passkey_removed: "Removed a passkey device",
   backup_codes_made: "Made new backup codes", passkey_clone_warning: "A copied passkey was suspected and refused", signin_rules: "Changed how people sign in",
+  department_off: "Switched a department off", department_on: "Switched a department on", departments_chosen: "Chose the departments",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 });
 
@@ -265,7 +273,7 @@ function sharedWords(s: unknown): string {
 }
 
 export function changesPage(me: Me, changes: Change[], notice?: Safe): Safe {
-  const names = new Map(me.departments.map((d) => [d.slug, d.name]));
+  const names = new Map([...me.departments, ...(me.offDepartments ?? [])].map((d) => [d.slug, d.name]));
   const rows = changes.map((c) => [
     c.id,
     when(c.at),

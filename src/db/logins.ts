@@ -20,12 +20,15 @@ export async function provisionLogin(admin: Pool | PoolClient, opts: { name: str
   const roles: readonly BaseRole[] = typeof opts.memberOf === "string" ? [opts.memberOf] : opts.memberOf;
   if (!roles.length) throw new Error("a login needs at least one base role");
   for (const r of roles) if (!BASE_ROLES.includes(r)) throw new Error(`unknown base role ${r}`);
-  const exists = await admin.query(`SELECT 1 FROM pg_roles WHERE rolname = $1`, [opts.name]);
-  const verb = exists.rowCount ? "ALTER" : "CREATE";
+  const there = (await admin.query<{ more: boolean }>(
+    `SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls OR rolreplication AS more FROM pg_roles WHERE rolname = $1`, [opts.name])).rows[0];
+  // An owner that is no superuser (a hosted database) may not even repeat NOSUPERUSER in an ALTER,
+  // so it is said only when there is a right to take away.
+  const plain = there && !there.more ? "" : " NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION";
   // DDL cannot take bind parameters: the name is validated above and the password
   // is a quoted literal. Note: with log_statement = 'ddl' or 'all', PostgreSQL
   // writes this statement (password included) to its server log.
-  await admin.query(`${verb} ROLE ${opts.name} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT PASSWORD ${quote(opts.password)}`);
+  await admin.query(`${there ? "ALTER" : "CREATE"} ROLE ${opts.name} LOGIN${plain} INHERIT PASSWORD ${quote(opts.password)}`);
   for (const r of roles) await admin.query(`GRANT ${r} TO ${opts.name}`);
   // Settings of the first role listed win (statement and idle timeouts are the same for all wf_* roles).
   const settings = await admin.query<{ setting: string }>(

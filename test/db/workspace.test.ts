@@ -290,7 +290,8 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages",
   "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
   "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
-  "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth"];
+  "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth",
+  "ws_owner_create_company_with", "ws_owner_department_set", "ws_owner_overview", "ws_owner_company_work"];
 let bFeedback: number;
 let bAnswer: string;
 let bKey: string;
