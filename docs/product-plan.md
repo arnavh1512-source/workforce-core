@@ -110,6 +110,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 48. **Vercel** (2026-12-25): the owner wants to deploy there after this is built. decided: a demo with a made-up company goes there once everything is built. No real files, no AI key, prepared answers marked as a demo, thrown away and made new regularly. Real companies go on one server in India.
 
+49. **Supabase as the database** (2026-12-25, the owner asked): fits, used for the demo on Vercel, in a new project of its own in Mumbai. Tried on a local PostgreSQL 16 with a similar non-superuser owner, not on Supabase itself: all 66 migrations apply. To fix first: renewing a login's password (`ALTER ROLE ... NOSUPERUSER` is refused) and the demo's `SET ROLE wf_worker`. To check there: PostgreSQL 17, logins through its pooler, no access to `wf` through its web API, backup and restore. For real companies: decide after the demo.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
