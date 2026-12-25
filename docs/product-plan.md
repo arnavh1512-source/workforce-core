@@ -124,6 +124,14 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 54. **The public site is award level** (2026-12-25, the owner: "no funny business", "smooth, reactive, engaging, attractive", "use motion design"). Changes 47 and 52 for the pages before the sign-in: no jokes, mascots or small games there; one strong idea, real motion, scripts of our own on these pages only. The dashboard keeps its fun.
 
+55. **Repeated work is noticed, and an agent brings a blueprint** (2026-12-25, the owner: "when someone keeps doing it an agent goes to the user with the automation recommendation with whole blueprint"). Not built yet; next free builder.
+    - Noticed by code, not by AI, so it costs nothing: the same kind of request, file, parcel or change at least three times in 30 days in a department.
+    - It comes to whoever does the work (and what it costs in time to the admin, as counts), in the town and in What's new, with one card: what repeats, how often, and the verdict of the five steps: stop doing it, simplify it, keep it by hand, make it regular, or have an agent made. "Automate" only when all five boxes hold.
+    - The blueprint: what starts it, what goes in, the steps left after cutting, what comes out, who says yes, what a wrong result costs, how it is checked, when it stops, what is still missing.
+    - One press makes it real through what exists: regular work, a goal, a playbook for the department, or a filled-in request to the Agent Maker. Nothing starts by itself. "Not now" and "never for this" are kept.
+    - Limits: what happens inside the product only. It does not watch anybody's computer. A person's own repeats are shown to them, not used to rate them.
+    - The same five boxes stand on every request for a new agent.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 
