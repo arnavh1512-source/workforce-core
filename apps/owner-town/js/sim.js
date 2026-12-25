@@ -5,7 +5,6 @@ import { createChar, carrierSpec } from './chars.js';
 import { createLife } from './move.js';
 import { createFolk } from './folk.js';
 import { PLOTS, OWN, PALETTE } from './layout.js';
-import { COMPANIES, THEMES, MESSAGES, LATER, TRAINED, feeFor } from './data.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const VERDICTS = { clear: 'clear', duplicate: 'duplicate', unclear: 'unclear', asks: 'asks again' };
@@ -17,8 +16,13 @@ export const MAX_CARDS = 3;
 /** A spot in front of a plot, on the pavement. */
 export function doorOf(p, out = 11) { return { x: p.x + Math.sin(p.ry) * out, z: p.z + Math.cos(p.ry) * out }; }
 
-/** heroes: who plays each of the owner's roles (heroes.js, or a skin). hooks: {built(company, quiet), popped, razed, changed, burst, bell, flash, van, live, cap} */
-export function createSim(world, heroes, hooks, { random = Math.random, calm = false, demo = true } = {}) {
+/**
+ * heroes: who plays each of the owner's roles (heroes.js, or a skin). hooks: {built(company, quiet), popped, razed, changed, burst, bell, flash, van, live, cap}
+ * data: the standalone page's made-up news (data.js). On the console (ADR-0084) there is none: `site` is true, every
+ * company and letter is told to the town by live.js, and nothing is judged, studied or reported by the town itself.
+ */
+export function createSim(world, heroes, hooks, { random = Math.random, calm = false, demo = true, site = false, data = null } = {}) {
+  const { COMPANIES = [], THEMES = {}, MESSAGES = [], LATER = [], TRAINED = [], feeFor = () => 0 } = data || {};
   const R = (a, b) => a + random() * (b - a), pick = (l) => l[(random() * l.length) | 0];
   const companies = [], letters = new Map(), improvements = new Map(), payments = [], agents = [];
   const health = { stuck: [], delivered: new Map(), replans: 0, failedCalls: 0 };
@@ -64,11 +68,11 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
   const byId = (id) => companies.find((c) => c.id === id);
   const freeSlot = () => { const used = new Set(companies.map((c) => c.slot)); for (let i = 0; i < PLOTS.length; i++) if (!used.has(i)) return i; return -1; };
   function addCompany({ id, name, color, agents: n = 2, paid = false }, quiet) {
-    name = clean(name, 28); const slot = freeSlot(); if (!name || slot < 0) return null;
+    name = clean(name, site ? 100 : 28); const slot = freeSlot(); if (!name || slot < 0) return null;
     id = id || 'c' + (++serial) + '-' + plain(name).replace(/ /g, '-'); if (byId(id)) return null;
     const plan = clamp(n | 0 || 1, 1, 3), c = { id, name, color: color || PALETTE[made % PALETTE.length], paid: !!paid, plan, fee: feeFor(plan), slot, members: [] };
     for (let i = 0; i < plan; i++) c.members.push({ id: id + ':' + i, spec: carrierSpec(made * 3 + i, c.color), agent: null, letter: null });
-    made++; companies.push(c); hooks.built(c, quiet);
+    c.design0 = made; made++; companies.push(c); hooks.built(c, quiet);
     // they walk out one update apart, so that no single update builds them all
     if (!quiet) c.members.forEach((m, i) => { m.waiting = true; arrivals.push({ c, m, first: i === 0 }); });
     hooks.changed(); return id;
@@ -81,7 +85,24 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     return () => { if (byId(c.id)) return; if (companies.some((o) => o.slot === c.slot)) c.slot = freeSlot(); if (c.slot < 0) return; companies.splice(Math.min(i, companies.length), 0, c); hooks.built(c, true); hooks.changed(); };
   }
 
+  /** A closed company keeps its building and has nobody to send out; one that opens again gets its carrier back. */
+  function setClosed(id, closed) {
+    const c = byId(id); if (!c || !!c.closed === closed) return; c.closed = closed;
+    if (closed) { for (const m of c.members) { if (m.letter) toDesk(m.letter); m.letter = null; if (m.agent) vanish(m.agent); } c.members = []; }
+    else c.members.push({ id: id + ':0', spec: carrierSpec(c.design0 * 3, c.color), agent: null, letter: null });
+    hooks.changed();
+  }
+
   // ---- letters ------------------------------------------------------------------------------------------------------
+  const toDesk = (l) => { if (!letters.has(l.id) || desk.queue.includes(l)) return; l.status = 'queued'; desk.queue.push(l); hooks.changed(); };
+  /** Real feedback that was already waiting when the page opened, or whose company has nobody in the town: it is on the desk. */
+  function letterOnDesk(e) { if (letters.has(e.id)) return; const c = byId(e.company); const l = { id: e.id, company: e.company, companyName: c?.name || e.company, color: c?.color, text: 'New feedback', theme: null, status: 'arrived', verdict: null, note: '' }; letters.set(e.id, l); toDesk(l); }
+  /** Checked on its page: it leaves the desk. */
+  function settle(id) {
+    const l = letters.get(id); if (!l) return; letters.delete(id); const i = desk.queue.indexOf(l); if (i >= 0) desk.queue.splice(i, 1);
+    for (const c of companies) for (const m of c.members) if (m.letter === l) { m.letter = null; if (m.agent) { m.agent.holding = false; life.prop(m.agent, { file: false }); } }
+    hooks.changed();
+  }
   function feedback({ id, company, text, theme }) {
     const c = byId(company); text = clean(text, 240); if (!c || !text) return null;
     id = id || 'm' + (++serial); if (letters.has(id)) return null;
@@ -131,7 +152,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     if (calm) yield* life.goTo(a, ox, oz, { run: true, near: 1 }); else yield* life.travel(a, ox, oz);
     if (Math.hypot(a.pos.x - ox, a.pos.z - oz) > 3.5) yield* jumpTo(a, ox, oz);
     a.stand = 'wave'; a.faceTo = Math.PI; a.label = 'handing the letter over'; yield* life.wait(1.2);
-    life.prop(a, { file: false }); a.holding = false; m.letter = null; if (l.status === 'carried') { l.status = 'queued'; desk.queue.push(l); hooks.changed(); } say(cast.feedback, 'Thank you, ' + a.def.name + '!'); a.stand = 'idle';
+    life.prop(a, { file: false }); a.holding = false; m.letter = null; if (l.status === 'carried') toDesk(l); say(cast.feedback, 'Thank you, ' + a.def.name + '!'); a.stand = 'idle';
   }
   function* goHome(a) {
     a.label = 'going home'; const p = PLOTS[a.company.slot]; if (p.tier === 1) { const d = doorOf(p); yield* life.goTo(a, d.x, d.z, { run: false, near: 1 }); } else yield* jumpTo(a, clamp(p.x, -26, 26), -31);
@@ -147,6 +168,8 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
     const home = SPOT.feedback; let t = 0;
     for (;;) {
       a.t = 0; t += life.dt; stand(a, t % 9 < 1.6 ? 'think' : 'idle', 0.1); life.prop(a, { file: desk.checked.length > 0 }); a.label = desk.checked.length ? 'holding the checked folder' : 'waiting for letters at the office';
+      // On the console the check is made by the owner on its page: the letters only lie here until then.
+      if (site) { if (desk.queue.length) a.label = 'keeping the new feedback until it is checked'; yield; continue; }
       if (t > 16) { t = 0; if (!desk.queue.length) perform(a, 'two'); }
       if (desk.queue.length && !busy(a)) {
         const l = desk.queue[0]; life.prop(a, { file: false }); a.stand = 'think'; a.label = 'reading a letter'; yield* life.wait(1.4); perform(a, 'one'); a.stand = 'wave'; yield* life.wait(1);
@@ -267,6 +290,7 @@ export function createSim(world, heroes, hooks, { random = Math.random, calm = f
   const waiting = () => [...improvements.values()].filter((i) => i.ready && i.state === 'wait');
   const sim = {
     companies, letters, improvements, payments, cast, desk, dojo, health, agents, life, heroes, waiting, perform, get trained() { return live ? [] : TRAINED; },
+    setClosed, settle, letterOnDesk, add: addCompany,
     get live() { return live; }, byId, VERDICTS,
     stats() { const bringing = companies.reduce((n, c) => n + c.members.filter((m) => m.letter).length, 0); return { companies: companies.length, playing: agents.filter((a) => a.company && a.kind === 'play').length, bringing, waiting: Math.min(MAX_CARDS, waiting().length), all: waiting().length }; },
     setDemo(v) { demo = v; },

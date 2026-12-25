@@ -7,7 +7,7 @@ import type { TownFiles } from "../src/workspace/town-routes.ts";
  * shared and not copied, three.js at the exact version the town uses, and the site's two typefaces. A module
  * that is not named here is not served.
  */
-const MODULES = ["boot", "main", "live", "feed-events", "bubbles", "season", "world", "build", "layout", "sky", "effects", "cars", "buildings", "park", "people", "outcome", "sim", "data", "nav", "traffic", "play", "roles", "move", "sound"];
+const MODULES = ["boot", "main", "live", "icons", "feed-events", "bubbles", "season", "world", "build", "layout", "sky", "effects", "cars", "buildings", "park", "people", "outcome", "sim", "data", "nav", "traffic", "play", "roles", "move", "sound"];
 
 export function townFiles(): TownFiles {
   const town = new URL("./town/", import.meta.url);

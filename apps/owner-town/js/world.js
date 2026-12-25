@@ -7,6 +7,7 @@ import { createPark } from '../../town/js/park.js';
 import { createCars } from '../../town/js/cars.js';
 import { createEffects } from '../../town/js/effects.js';
 import { createSky } from '../../town/js/sky.js';
+import { createSeason } from '../../town/js/season.js';
 import { companyHouse, payHouse, feedHouse, dojoHouse, towerHouse, petals } from './houses.js';
 import { createLand } from './land.js';
 import { townPlace, PLACE_KINDS, plannedPlace } from './places.js';
@@ -62,7 +63,7 @@ function fireworks() {
   p.frustumCulled = false; return p;
 }
 
-export function createWorld(renderer, { mobile = false, calm = false } = {}) {
+export function createWorld(renderer, { mobile = false, calm = false, site = false } = {}) {
   // drawn exactly as the company town draws: the same renderer settings, materials, sky, lights and shadows
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1; renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1.6, 1, 900), obstacles = [], map = lightMap(), rnd = rng(21), ctx = { mobile, obstacles, light: map.light, shade: map.shade, hill: true };
@@ -87,7 +88,11 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
   torii(k, 0, 43.6, 0.8); map.light(0, 44, 7, '#ff9a5a', 0.7);
   for (const [a, b] of [[-28, -12], [12, 28]]) lanternRow(k, a, 57.4, b, 57.4, 6);
   lanternRow(k, -8, 42.5, -5, 42.5, 2); lanternRow(k, 5, 42.5, 8, 42.5, 2);
-  for (const [kind, [x, z]] of Object.entries(PLANS)) { k.at(x, 0, z, 0, (q) => plannedPlace(q, kind)); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); map.light(x, z + 4, 7); }
+  for (const [kind, [x, z]] of Object.entries(PLANS)) {
+    // in the console's town there is no Agent Maker: its plot is a small garden
+    if (site && kind === 'maker') { const m = townPlace('garden'); m.position.set(x, 0, z); m.scale.setScalar(0.8); m.castShadow = false; scene.add(m); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); continue; }
+    k.at(x, 0, z, 0, (q) => plannedPlace(q, kind)); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); map.light(x, z + 4, 7);
+  }
   const add = (kit, o) => { const m = kit.mesh({ ...o }); scene.add(m); return m; };
   add(g, { cast: false }); add(k);
   const land = createLand(scene, { shade: map.shade });
@@ -134,22 +139,32 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
     const [dx, dz] = OWN.trainer; for (let i = 0; i < 3; i++) bars.setMatrixAt(i, M.compose(V.set(dx - 7.4 + i * 0.9, 1.55, dz + 9.2), Q.identity(), S.set(1, 0.25 + (i + 1) * 0.3 + fill * (0.75 - i * 0.16), 1))); bars.instanceMatrix.needsUpdate = true;
   }
 
+  const season = createSeason(scene, ctx);
   const houses = new Map(), size = new THREE.Vector2(); let designs = 0, distant = false, casters = null;
   /** How one house is drawn from here: from far off the plain version of it, and no shadow. */
-  const dress = (h) => { const plain = distant && h.p.tier === 1; if (plain) h.low ||= companyHouse(h.c.design, h.c.color, true).mesh.geometry; h.mesh.geometry = plain ? h.low : h.full; h.mesh.castShadow = !distant && h.p.tier === 1; };
+  /** A closed company's house is drawn without its colours, greyed and darker. */
+  const dimmed = (g) => { const out = g.clone(), c = out.getAttribute('color'); for (let i = 0; i < c.count; i++) { const v = (c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1) * 0.5 + 0.1; c.setXYZ(i, v * 0.96, v * 0.96, v); } const fx = out.getAttribute('fx'); if (fx) for (let i = 0; i < fx.count; i++) if (fx.getX(i) > 0) fx.setX(i, 0); return out; };
+  const dress = (h) => {
+    const plain = distant && h.p.tier === 1; if (plain) h.low ||= companyHouse(h.c.design, h.c.color, true).mesh.geometry; const g = plain ? h.low : h.full;
+    h.mesh.geometry = h.dim ? (h.greys.get(g) || h.greys.set(g, dimmed(g)).get(g)) : g; h.mesh.castShadow = !distant && h.p.tier === 1;
+  };
   const world = {
     scene, camera, sky, blobs, fx: { burst: fx.burst, jet: fx.jet }, links: fx.links, link: fx.link, obstacles, houses, loopLength: LOOP, loop, curbOf, nearestS, play: park.play,
     cars: cars.cars, freeCar: cars.freeCar, hour: 10, night: 0, // for walking round and flying over: the body of each house, a little forward because the houses are large
     buildings: Object.fromEntries(PLOTS.filter((p) => p.tier === 1).map((p, i) => ['plot' + i, { x: p.x + Math.sin(p.ry) * 0.8, z: p.z + Math.cos(p.ry) * 0.8, ry: p.ry, roof: { y: 15 } }])),
     takeCar(color) { return cars.takeCar(color); },
-    setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(world.hour); },
+    setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(season.night ? 22 : world.hour); },
+    /** The one way in for seasons and festivals, as in the company town: `{ season, festival, night }`. */
+    setSeason(ids) { season.set(ids); if (ids?.season !== undefined) falling.visible = !calm && ids.season !== 'winter'; world.setHour(world.hour); },
+    /** A closed company: dimmed, not removed. */
+    dim(id, on) { const h = houses.get(id); if (h && !!h.dim !== on) { h.dim = on; dress(h); } },
     /** A company's house on its plot. Returns how it is drawn. */
     plot(c, index) {
       let h = houses.get(c.id); const p = PLOTS[index];
-      if (!h) { c.design ??= designs++; h = companyHouse(c.design, c.color, p.tier > 1); h.full = h.mesh.geometry; h.k = SCALE[p.tier]; h.mesh.scale.setScalar(h.k); h.pop = 1; h.c = c; scene.add(h.mesh); houses.set(c.id, h); }
+      if (!h) { c.design ??= designs++; h = companyHouse(c.design, c.color, p.tier > 1); h.greys = new Map(); h.full = h.mesh.geometry; h.k = SCALE[p.tier]; h.mesh.scale.setScalar(h.k); h.pop = 1; h.c = c; scene.add(h.mesh); houses.set(c.id, h); }
       h.p = p; h.index = index; h.mesh.position.set(p.x, 0, p.z); h.mesh.rotation.y = p.ry; dress(h); return h;
     },
-    unplot(c) { const h = houses.get(c.id); if (h) { scene.remove(h.mesh); h.full.dispose(); h.low?.dispose(); houses.delete(c.id); } },
+    unplot(c) { const h = houses.get(c.id); if (h) { scene.remove(h.mesh); h.full.dispose(); h.low?.dispose(); for (const g of h.greys.values()) g.dispose(); houses.delete(c.id); } },
     /** From far off (the whole town) everything is drawn more plainly, so that sixty houses stay cheap. */
     detail(far) {
       if (far === distant) return; distant = far;
@@ -161,7 +176,7 @@ export function createWorld(renderer, { mobile = false, calm = false } = {}) {
     /** The town's own places stand on every plot that no company's house has come up on. */
     settle() { places.forEach((m) => { if (m) m.visible = true; }); for (const h of houses.values()) if (places[h.index] && (h.pop >= 1 || h.boom)) places[h.index].visible = false; },
     update(dt, time, people, state) {
-      U.uTime.value = time; sky.update(dt, time); renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
+      U.uTime.value = time; sky.update(dt, time); season.update(time); renderer.getSize(size); sky.flyM.uniforms.px.value = size.y * renderer.getPixelRatio();
       park.update(dt, time, world.night, renderer.domElement.height); cars.update(dt, world.night); fx.update(dt, time, camera); moveTram(dt, people); desks(state.letters, state.fill);
     },
   };

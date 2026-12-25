@@ -23,6 +23,7 @@ beforeAll(async () => {
   api = calls(db.pool);
   f = files(api);
   dash = new pg.Pool({ ...baseConfig(), database: db.name, max: 2, options: "-c role=wf_carrier" });
+  dash.on("error", () => {}); // the database is dropped WITH (FORCE) at teardown
   boss = await api.company("acme");
   beta = await api.company("beta");
   sam = await api.person(boss, "sam", ["sales"]);

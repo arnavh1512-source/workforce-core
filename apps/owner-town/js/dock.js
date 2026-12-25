@@ -5,7 +5,7 @@ export const NARROW = 760;
 export const capCount = (n) => (n > 99 ? '99+' : n ? String(n) : '');
 
 /** $: the element maker; items(): companies as {id, name, color, count, needs, state, order}. */
-export function createDock({ $, fixed, items, icons, onCompany, onChange }) {
+export function createDock({ $, fixed, items, icons, onCompany, onChange, keys: homes = ['feedback', 'trainer', 'pay', 'owner'] }) {
   const phone = () => innerWidth < NARROW;
   const chips = $('ul', { class: 'chips' }), dock = $('nav', { class: 'dock', 'aria-label': 'Buildings' }, chips);
   const make = (key, name, icon, color, fn, extra = {}) => {
@@ -24,7 +24,7 @@ export function createDock({ $, fixed, items, icons, onCompany, onChange }) {
   const rows = $('ul', { class: 'poprows' }), empty = $('p', { class: 'soft' });
   const moreBox = $('div', { class: 'pop card', role: 'dialog', 'aria-label': 'All companies', hidden: true }, $('h2', {}, 'All companies'), search, empty, rows);
   const menuBox = $('div', { class: 'pop menu card', role: 'dialog', 'aria-label': 'Menu', hidden: true },
-    ['talk', 'map', 'list'].map((k) => { const f = fixed.find((x) => x.key === k); return $('button', { class: 'btn', type: 'button', onclick: () => { toggle(null); f.fn(); } }, f.name); }));
+    ['talk', 'map', 'list'].flatMap((k) => fixed.filter((x) => x.key === k)).map((f) => { return $('button', { class: 'btn', type: 'button', onclick: () => { toggle(null); f.fn(); } }, f.name); }));
   let open = null, sig = '';
   const opener = () => (open === 'more' ? more.b : menu.b);
   function toggle(which, quiet) {
@@ -83,26 +83,28 @@ export function createDock({ $, fixed, items, icons, onCompany, onChange }) {
     for (const c of list) {
       let k = companies.get(c.id); if (!k) { k = make(c.id, c.name, icons.company, c.color, () => onCompany(c.id)); k.b.classList.add('co'); companies.set(c.id, k); }
       set(k.em, capCount(c.count)); k.b.title = c.name; k.b.setAttribute('aria-label', `${c.name}, ${c.state}`);
+      // the console's town shows a company's state on its button as well, by a shape on its colour
+      if (c.sign && k.sign !== c.sign.cls) { k.sign = c.sign.cls; k.dot ||= k.b.appendChild($('i', { class: 'sign-dot', 'aria-hidden': 'true' })); k.dot.className = 'sign-dot ' + c.sign.cls; k.dot.textContent = c.sign.mark; }
     }
     const order = list.slice().sort((a, b) => b.needs - a.needs || b.order - a.order), F = (k) => fx.get(k).li, focus = chips.contains(document.activeElement) ? document.activeElement : null;
     dock.classList.toggle('narrow', narrow);
     const place = (nodes) => { if (nodes.length !== chips.children.length || nodes.some((n, i) => chips.children[i] !== n)) chips.replaceChildren(...nodes); if (focus && focus.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true }); };
-    const houses = ['feedback', 'trainer', 'pay', 'owner'].map(F);
+    const houses = homes.map(F), talk = fx.has('talk') ? [F('talk')] : [];
     if (narrow) {
       set(more.label, `Companies (${list.length})`); set(more.em, capCount(list.reduce((s, c) => s + c.count, 0))); place([...houses, more.li, menu.li]);
       more.b.setAttribute('aria-label', `Companies, ${list.length}`);
     } else {
       set(more.label, `More (${list.length})`); set(more.em, '99+');
       // all of them first, to measure; the changes are made before the next picture is drawn
-      place([F('talk'), ...houses, ...order.map((c) => companies.get(c.id).li), more.li, F('map'), F('list')]);
+      place([...talk, ...houses, ...order.map((c) => companies.get(c.id).li), more.li, F('map'), F('list')]);
       labels(order);
       const css = getComputedStyle(chips), gap = parseFloat(css.columnGap) || 0, wide = (li) => li.getBoundingClientRect().width + gap;
-      let room = dock.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + gap - [F('talk'), ...houses, F('map'), F('list')].reduce((s, li) => s + wide(li), 0);
+      let room = dock.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + gap - [...talk, ...houses, F('map'), F('list')].reduce((s, li) => s + wide(li), 0);
       const widths = order.map((c) => wide(companies.get(c.id).li)); let n = order.length;
       if (widths.reduce((s, w) => s + w, 0) > room) { room -= wide(more.li); for (n = 0; n < order.length && room >= widths[n]; n++) room -= widths[n]; }
       const rest = order.slice(n);
       set(more.label, `More (${rest.length})`); set(more.em, capCount(rest.reduce((s, c) => s + c.count, 0))); more.b.setAttribute('aria-label', `More companies, ${rest.length} not shown`);
-      place([F('talk'), ...houses, ...order.slice(0, n).map((c) => companies.get(c.id).li), ...(rest.length ? [more.li] : []), F('map'), F('list')]);
+      place([...talk, ...houses, ...order.slice(0, n).map((c) => companies.get(c.id).li), ...(rest.length ? [more.li] : []), F('map'), F('list')]);
     }
     if (open === 'menu' && !narrow) toggle(null, true); if (open === 'more' && !narrow && !more.li.isConnected) toggle(null, true);
   }

@@ -79,6 +79,7 @@ nav details > a { padding-left: 1.25rem !important; }
 .back a:hover { background: var(--well-hover); }
 .back .i { width: 1.125rem; height: 1.125rem; margin-left: -.25rem; }
 .view-slot:empty { display: none; }
+.back.views a[aria-current="page"] { background: var(--ink); color: var(--on-ink); }
 .title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin: .5rem 0 1.25rem; }
 
 /* ---- rhythm of a page ---- */

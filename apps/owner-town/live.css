@@ -1,0 +1,55 @@
+/* What the console's own town adds (ADR-0084), on top of town.css, the company town's live.css and owner.css. */
+.head { width: 310px; }
+.head nav { gap: 5px; flex-wrap: nowrap; } .head nav .btn { font-size: 12.5px; padding: 4px 9px; min-height: 36px; white-space: nowrap; }
+.head nav .btn[hidden] { display: none; }
+.head .counts button.n { border: 0; cursor: pointer; }
+.counts span { font-size: 12px; line-height: 1.1; }
+.stars .face canvas, .p-head .face canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
+/* the bottom row wraps here as in the standalone owner town, never scrolls */
+.dock .chips { flex-wrap: wrap; }
+.dock .chip { max-width: none; min-height: 58px; font-size: 13px; }
+.dock .chip.co { width: 108px; }
+.dock .chip[data-chip=help] { min-width: 62px; }
+/* a company's state on its button: a shape on the colour */
+.chip .sign-dot, .name i, .sign i { font-style: normal; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font: 800 11px/1 var(--body); color: #fff; flex: none; }
+.chip .sign-dot { position: absolute; top: 1px; left: 5px; box-shadow: 0 0 0 2px var(--paper); }
+/* the states in the colours of the console's pages (src/console/look/console.css) */
+.fine, .name[data-state=fine] { --s: #17663f; } .quiet, .name[data-state=quiet] { --s: #7a5000; } .needs, .noadmin, .name[data-state=needs], .name[data-state=noadmin] { --s: #a4231b; } .closed, .name[data-state=closed] { --s: #5a566b; }
+.chip .sign-dot, .name[data-state] i, .sign i { background: var(--s); }
+/* name boards: the shape, the name, and under them the word when something is not fine */
+.name[data-state] { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 5px; max-width: 170px; border-bottom-color: var(--s); }
+.name[data-state] .co-name { min-width: 0; max-width: 128px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.name[data-state] small { grid-column: 1 / -1; font: 800 11px/1.1 var(--body); color: var(--s); }
+.name[data-state=needs], .name[data-state=noadmin] { box-shadow: 0 0 0 2px var(--s), 0 1px 5px rgba(40, 40, 70, .3); }
+.name[data-state=closed] { background: #e6e6ea; color: #4a4d57; }
+.name.far[data-state] { max-width: 126px; column-gap: 3px; } .name.far[data-state] .co-name { max-width: 96px; } .name.far[data-state] small { display: none; } .name.far i { width: 13px; height: 13px; font-size: 9px; }
+.name.own i { background: var(--coral); margin: 0 0 0 6px; }
+.sign { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; color: var(--s); white-space: nowrap; }
+/* what waits, on the right, under the clock; it steps aside for the panel */
+.column { left: auto; right: var(--gap); top: calc(var(--clock-bottom, 72px) + 12px); width: 290px; max-height: calc(100dvh - var(--clock-bottom, 72px) - var(--dock-h, 88px) - 24px); }
+.needs h2 { justify-self: end; }
+.need:hover { transform: translateX(-3px); }
+body.looking .column, body.popping .column { visibility: hidden; }
+.welcome { position: fixed; z-index: 5; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(340px, calc(100vw - 32px)); padding: 18px 22px 20px; text-align: center; }
+.welcome h2 { font-size: 21px; } .welcome p { margin: 6px 0 14px; line-height: 1.4; }
+.welcome[hidden] { display: none; }
+.side { top: calc(var(--clock-bottom, 72px) + 12px); bottom: calc(var(--dock-h, 88px) + 8px); }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+.state { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 14px; font-size: 14px; } .facts dt { color: var(--soft); } .facts dd { margin: 0; font-weight: 800; }
+.deps { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.deps li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; background: var(--well); border-radius: 12px; padding: 4px 8px 4px 4px; min-width: 0; overflow-wrap: anywhere; }
+.deps .mark { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; color: #fff; flex: none; } .deps .mark .ic svg { width: 16px; height: 16px; }
+.rows button.plain { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--blue); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.pill.urgent { background: var(--coral-soft); color: var(--coral-dark); }
+.p-head h2 { overflow-wrap: anywhere; }
+.banner { bottom: calc(var(--dock-h, 108px) + 8px); }
+#notices { top: var(--gap); }
+#notices a, .banner a:not(.btn) { color: var(--blue); }
+@media (max-width: 1100px) and (min-width: 721px) { .head { width: 280px; } .column { width: 240px; } #notices { width: min(360px, calc(100vw - 16px)); } }
+@media (max-width: 720px) {
+  .head { width: auto; } .head .counts { display: none; }
+  .column { top: auto; bottom: calc(var(--dock-h, 120px) + 8px); left: 8px; right: 8px; width: auto; max-height: 24dvh; }
+  .side { bottom: 0; top: auto; max-height: 62dvh; }
+  body.sheet .column, body.sheet .welcome { display: none; }
+}

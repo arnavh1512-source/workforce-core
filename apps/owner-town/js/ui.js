@@ -1,8 +1,8 @@
 // Everything on top of the town, in the same places and with the same class names as the company town (town.css),
 // with the few additions in owner.css: header with live counts, clock, face buttons, cards that need you, the chat, the
 // building buttons, the side panel, name boards and speech bubbles. Outside text is only ever set as text.
-import { Vector3 } from 'three';
 import { createDock } from './dock.js';
+import { createBoards } from './boards.js';
 import { PLANS } from './layout.js';
 
 const $ = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v; else if (k in e && k !== 'list' && k !== 'form') e[k] = v; else e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c); return e; };
@@ -167,70 +167,18 @@ export function createUI({ sim, world, root, over, app }) {
   document.fonts?.ready.then(() => { dock.layout(true); measure(); });
   addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (dock.open) return dock.close(); if (setBox && !setBox.hidden) return settings('back'); if (clock.classList.contains('open')) clock.classList.remove('open'); else if (!chat.hidden && (chat.contains(document.activeElement) || !state.kind)) closeChat(); else if (state.kind) close(); else if (oks.classList.contains('open')) { oks.classList.remove('open'); measure(); } });
 
-  // ---- what floats over the town: name boards, star tags, bubbles. Names are placed first; a bubble never covers one. ---------------------
-  const NUDGE = [[0, 0], [-0.12, 0], [0.12, 0], [-0.25, 0], [0.25, 0]]; for (let i = 1; i < 15; i++) NUDGE.push([0, -i], [0, i * 0.7], [-0.55, 1 - i], [0.55, 1 - i], [-1.05, 1 - i], [1.05, 1 - i]);
-  const boards = new Map(), planned = [], v = new Vector3(); let W = innerWidth, Hh = innerHeight, blocks = [];
-  function measure() { later(() => { W = innerWidth; Hh = innerHeight; const r = document.documentElement.style; dock.layout(); r.setProperty('--dock-h', Math.ceil(Hh - dock.el.getBoundingClientRect().top) + 'px'); r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); r.setProperty('--stars-bottom', starBtns.getBoundingClientRect().bottom + 'px'); r.setProperty('--clock-bottom', clock.getBoundingClientRect().bottom + 'px'); document.body.classList.toggle('chatting', !chat.hidden); blocks = [head, starBtns, clock, panel, chat, toastBox, dock.el.firstChild, ...oks.children, ...dock.pops, ...(setBox ? [setBox] : [])].filter((e) => !e.hidden && e.offsetParent !== undefined && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none').map((e) => { const q = e.getBoundingClientRect(); return [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]; }).filter((q) => q[2] - q[0] > 10); }); }
+  // ---- what floats over the town (boards.js) ---------------------------------------------------------------------------
+  let boards = null;
+  function measure() { later(() => { const W = innerWidth, Hh = innerHeight, r = document.documentElement.style; dock.layout(); r.setProperty('--dock-h', Math.ceil(Hh - dock.el.getBoundingClientRect().top) + 'px'); r.setProperty('--stars-top', head.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--head-h', starBtns.getBoundingClientRect().bottom - 8 + 'px'); r.setProperty('--oks-top', clock.getBoundingClientRect().bottom + 8 + 'px'); r.setProperty('--chat-top', starBtns.getBoundingClientRect().bottom + 10 + 'px'); r.setProperty('--stars-bottom', starBtns.getBoundingClientRect().bottom + 'px'); r.setProperty('--clock-bottom', clock.getBoundingClientRect().bottom + 'px'); document.body.classList.toggle('chatting', !chat.hidden); boards?.block([head, starBtns, clock, panel, chat, toastBox, dock.el.firstChild, ...oks.children, ...dock.pops, ...(setBox ? [setBox] : [])]); }); }
   addEventListener('resize', () => { dock.close(); measure(); }); measure();
-  const screen = (x, y, z) => { v.set(x, y, z).project(world.camera); return v.z < 1 && v.z > -1 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * Hh] : null; };
-  const overlaps = (b, r) => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1];
-  function board(key, make) { let b = boards.get(key); if (!b) { const el = $('button', { class: 'name', type: 'button' }); over.append(el); b = { el, x: -1e4, y: -1e4, text: null, w: 0, h: 0 }; make(el); boards.set(key, b); } return b; }
-  function put(b, x, y) { x = Math.round(x); y = Math.round(y); if (x !== b.x || y !== b.y) { b.x = x; b.y = y; b.el.style.transform = `translate(${x}px,${y}px)`; } }
-  const size = (b, text) => { if (b.text !== text) { b.text = text; b.w = 0; } };
-  const tags = ORDER.map((k) => { const el = $('div', { class: 'startag' }, N(k)); el.style.setProperty('--c', H[k].color); over.append(el); return { k, el, w: 0 }; });
-  const bubbles = Array.from({ length: 8 }, () => { const name = $('b'), text = $('span'), tail = $('i'), el = $('div', { class: 'bub' }, name, text, tail); over.append(el); return { el, name, text, tail, a: null, say: null, w: 0, h: 0 }; });
-  const KIND = { phone: 30, talk: 14, soft: 5, thought: 9 };
-  /** Where each company's board hangs: over its front wall. */
-  const anchor = (c) => { const h = world.houses.get(c.id); if (!h || h.pop < 0.8) return null; const p = h.p; const out = (h.front + 0.6) * h.k; return screen(p.x + Math.sin(p.ry) * out, h.sign.y * h.k + 0.9, p.z + Math.cos(p.ry) * out); };
-  function frame() {
-    const placed = []; // [x0,y0,x1,y1] of everything with a name on it
-    const want = new Set();
-    for (const [kind, label] of [['help', 'Help Agent, planned'], ['maker', 'Agent Maker, planned']]) { const [x, z] = PLANS[kind], p = screen(x, 7.5, z); if (p) planned.push({ key: '@' + kind, name: label, p, rank: 0.5, fn: () => show('planned', kind) }); }
-    for (const t of tags) {
-      const a = sim.cast[t.k], p = screen(a.pos.x, a.pos.y + 3.6 * (a.person.scale || 1.3) + 0.5, a.pos.z); if (!t.w) t.w = t.el.offsetWidth;
-      let on = !!p && p[0] > 0 && p[0] < W && p[1] > 20 && p[1] < Hh; t.el.classList.toggle('on', on); if (!on) continue;
-      let x = Math.max(4, Math.min(W - t.w - 4, p[0] - t.w / 2)), y = p[1] - 24; const taken = () => placed.find((q) => overlaps(q, [x, y, x + t.w, y + 26])) || blocks.find((q) => overlaps(q, [x, y, x + t.w, y + 26]));
-      for (let i = 0; i < 5; i++) { const hit = taken(); if (!hit) break; y = hit[1] - 28; }
-      if (taken() || y < 2) { t.el.classList.remove('on'); continue; }
-      placed.push([x - 2, y - 2, x + t.w + 2, y + 28]); t.el.style.transform = `translate3d(${x | 0}px,${y | 0}px,0)`;
-    }
-    const boardsList = planned.splice(0);
-    for (const [k, [name]] of Object.entries(PLACES)) { const [x, z] = OWNPOS[k], p = screen(x, 6.3, z + 8.6); if (p) boardsList.push({ key: '@' + k, name: k === 'owner' ? 'You' : name, p, rank: 0, fn: () => show('place', k), n: k === 'owner' ? sim.waiting().length : 0 }); }
-    for (const c of sim.companies) { const p = anchor(c); if (p) boardsList.push({ key: c.id, name: c.name, p, rank: world.houses.get(c.id).p.tier, fn: () => show('company', c.id), due: !c.paid, color: c.color }); }
-    boardsList.sort((a, b) => a.rank - b.rank || b.p[1] - a.p[1]);
-    for (const q of boardsList) {
-      const b = board(q.key, (el) => { el.onclick = q.fn; if (q.key[0] === '@') el.classList.add('own'); else el.style.setProperty('--c', q.color); });
-      want.add(q.key); const text = q.name + (q.n || '') + (q.due ? '*' : ''); if (b.text !== text) { size(b, text); b.el.replaceChildren(...[q.due && $('span', { class: 'due' }), document.createTextNode(q.name), q.n && $('i', {}, String(q.n))].filter(Boolean)); b.el.setAttribute('aria-label', q.name + (q.due ? ', payment waiting' : '')); }
-      { const far = q.rank > 1 || sim.companies.length > 19 && app.isWhole(); if (b.el.classList.contains('far') !== far) { b.el.classList.toggle('far', far); b.w = 0; } }
-      const inView = q.p[0] > -10 && q.p[0] < W + 10 && q.p[1] > 0 && q.p[1] < Hh;
-      b.el.style.visibility = inView ? '' : 'hidden'; if (!inView) continue; if (!b.w) { b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; }
-      let x = Math.max(b.w / 2 + 3, Math.min(W - b.w / 2 - 3, q.p[0])) - b.w / 2, y = q.p[1] - b.h;
-      // the nearest free place: where it belongs, then a little up, down or aside; never on a card or another name
-      let spot = null; const free = (X, Y) => Y > 2 && Y + b.h < Hh - 2 && !placed.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h])) && !blocks.some((r) => overlaps(r, [X, Y, X + b.w, Y + b.h]));
-      for (const [dx, dy] of NUDGE) { const X = Math.max(3, Math.min(W - b.w - 3, x + dx * b.w)), Y = y + dy * (b.h + 2); if (free(X, Y)) { spot = [X, Y]; break; } }
-      // with no free place near by it is left out: the company is still in the bottom row and the list
-      if (spot && q.rank > 1 && !app.isWhole() && Math.abs(spot[1] - y) > b.h * 1.5) spot = null;
-      b.el.style.visibility = spot ? '' : 'hidden'; if (!spot) continue; [x, y] = spot;
-      placed.push([x, y, x + b.w, y + b.h]); put(b, x, y);
-    }
-    for (const [k, b] of boards) if (!want.has(k)) { b.el.remove(); boards.delete(k); }
-    // bubbles
-    const live = new Set(), chosen = state.kind === 'agent' ? app.actor(state.id) : null;
-    for (const p of bubbles) if (p.a && (p.a.say !== p.say || p.a.gone)) { p.a = null; p.el.classList.remove('on'); }
-    for (const p of bubbles) if (p.a) live.add(p.a);
-    const max = phone() ? 3 : 6;
-    for (const a of sim.agents) { if (live.size >= max) break; if (!a.say || live.has(a) || a.say.until - sim.life.time < 0.5) continue; const p = bubbles.find((q) => !q.a); if (!p) break; p.a = a; p.say = a.say; live.add(a); p.el.className = 'bub ' + a.say.kind; p.name.textContent = a.say.kind === 'soft' ? '' : a.def.name; p.name.style.display = a.say.kind === 'soft' ? 'none' : ''; p.text.textContent = a.say.text; p.w = p.el.offsetWidth; p.h = p.el.offsetHeight; }
-    const used = [];
-    for (const p of bubbles.filter((q) => q.a).sort((x, y) => (y.a === chosen) - (x.a === chosen) || KIND[y.say.kind] - KIND[x.say.kind])) {
-      const a = p.a, at = screen(a.pos.x, a.pos.y + 3.2 * (a.person.scale || 1.2), a.pos.z); let spot = null;
-      if (at && at[0] > 0 && at[0] < W && at[1] > 0 && at[1] < Hh) for (const [dx, up] of [[0, 0], [-0.4, 0], [0.4, 0], [-0.45, 0.8], [0.45, 0.8], [0, 1.1], [-0.9, 0.3], [0.9, 0.3]]) {
-        const x = Math.max(6, Math.min(W - p.w - 6, at[0] - p.w / 2 + dx * p.w)), y = at[1] - 10 - p.h - up * p.h, r = [x - 3, y - 3, x + p.w + 3, y + p.h + 9];
-        if (y > 4 && y + p.h < Hh - 2 && !placed.some((q) => overlaps(q, r)) && !used.some((q) => overlaps(q, r)) && !blocks.some((q) => overlaps(q, r))) { spot = [x, y, r]; break; }
-      }
-      p.el.classList.toggle('on', !!spot); if (!spot) continue; used.push(spot[2]); p.el.style.transform = `translate3d(${spot[0] | 0}px,${spot[1] | 0}px,0)`; p.tail.style.transform = `translateX(${Math.max(12, Math.min(p.w - 12, at[0] - spot[0])) | 0}px)`;
-    }
-  }
-  const OWNPOS = app.own;
+  boards = createBoards({
+    sim, world, over, app, $, phone, chosen: () => (state.kind === 'agent' ? app.actor(state.id) : null),
+    signs: () => [
+      ...[['help', 'Help Agent, planned'], ['maker', 'Agent Maker, planned']].map(([kind, name]) => ({ key: '@' + kind, name, pos: [PLANS[kind][0], 7.5, PLANS[kind][1]], rank: 0.5, show: () => show('planned', kind) })),
+      ...Object.entries(PLACES).map(([k, [name]]) => ({ key: '@' + k, name: k === 'owner' ? 'You' : name, pos: [app.own[k][0], 6.3, app.own[k][1] + 8.6], rank: 0, n: k === 'owner' ? sim.waiting().length : 0, show: () => show('place', k) })),
+    ],
+    company: (c) => ({ key: c.name + (c.paid ? '' : '*'), label: c.name + (c.paid ? '' : ', payment waiting'), parts: [!c.paid && $('span', { class: 'due' }), c.name], show: () => show('company', c.id) }),
+  });
   let tick = 0;
   function slow() {
     const s = sim.stats(); for (const k of ['companies', 'playing', 'bringing']) if (num[k].textContent !== String(s[k])) num[k].textContent = s[k];
@@ -241,6 +189,6 @@ export function createUI({ sim, world, root, over, app }) {
   function setPaused(p) { pauseBtn.innerHTML = p ? I.play : I.pause; pauseBtn.setAttribute('aria-label', p ? 'Resume the town' : 'Pause the town'); } setPaused(false);
   function setHour(h) { if (!slider.matches(':active')) slider.value = h; const m = Math.floor(h * 60 / 10) * 10, t = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; if (clockOut.textContent !== t) { clockOut.textContent = t; slider.setAttribute('aria-valuetext', t); } }
   return { show, close, toast, measure, setPaused, setHour, openChat, send, state, refresh: slow,
-    update(dt) { tick -= dt; if (tick <= 0) { tick = 0.4; slow(); } if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastBox.hidden = true; } frame(); },
-    centre() { if (phone()) return { x: 0, y: document.body.classList.contains('sheet') ? 0.2 : 0 }; return { x: ((!chat.hidden ? (short() ? -190 : 190) : 0) - (!panel.hidden ? 190 : 0)) / W, y: 0 }; } };
+    update(dt) { tick -= dt; if (tick <= 0) { tick = 0.4; slow(); } if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastBox.hidden = true; } boards.frame(); },
+    centre() { if (phone()) return { x: 0, y: document.body.classList.contains('sheet') ? 0.2 : 0 }; return { x: ((!chat.hidden ? (short() ? -190 : 190) : 0) - (!panel.hidden ? 190 : 0)) / innerWidth, y: 0 }; } };
 }

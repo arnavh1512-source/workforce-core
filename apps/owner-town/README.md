@@ -5,8 +5,10 @@ central park, companies along it (then a second and third street), and the owner
 Each company is a building; small agents carry its feedback (never its files) to the Feedback Agent, the Trainer goes
 through it, and the final review reaches the owner's tower. A plain page: no build step.
 
-Everything shown is **made up** (`js/data.js`) until real news arrives. It sends nothing anywhere and cannot move
-money. It has no login of its own: whoever publishes it must put it behind one, so that only the owner can open it.
+**In the owner's console it is the real dashboard** (`/town`, [ADR-0084](../../docs/adr/0084-owner-town-is-the-owners-dashboard.md)):
+behind the console's sign-in, a building for each real company, nothing made up, read only. What follows about made-up
+news is the standalone page. It sends nothing anywhere and cannot move money. The standalone page has no login of its
+own: whoever publishes it must put it behind one, so that only the owner can open it.
 
 ## Run it
 
@@ -45,13 +47,16 @@ the server, and act there.
 - `js/dock.js`: the bottom row (never scrolls; the rest behind "More"). `js/land.js`, `js/places.js`: the countryside and
   the town's own places on empty plots.
 - `js/heroes.js`, `js/herofx.js`, `js/slime.js` (stands alone, for reuse), `js/chars.js`: the characters.
-- `js/ui.js`, `owner.css` (on top of `../town/town.css`), `js/main.js`.
+- `js/ui.js`, `owner.css` (on top of `../town/town.css`), `js/main.js`. `js/boards.js`: name boards and bubbles.
+- The console's town only: `js/boot.js`, `js/live.js`, `js/feed-events.js`, `live.css`. The console serves a fixed
+  list of files (`../owner-town-files.ts`).
 - `js/skins.js`: an optional folder beside this page can offer other looks in a Characters choice. It is ignored by git
   and is not part of the product; `test/unit/owner-town-skins.test.ts` keeps it that way.
 
 ## Limits
 
-- At most 16 carriers are outside at once (10 on a phone). There are plots for 75 companies.
+- At most 16 carriers are outside at once (10 on a phone). There are plots for 61 companies.
 - On the opening view only the companies on the ring are sure to have a name board; "Whole town" shows them all.
-- The Help Agent and Agent Maker are only buttons marked planned.
+- On the standalone page the Help Agent and Agent Maker are only buttons marked planned. In the console's town the Help
+  desk is a place like the others, and there is no Agent Maker: its plot is a small garden.
 - A removed company's open letters are set aside with it (undo brings them back).

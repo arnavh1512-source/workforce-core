@@ -27,6 +27,7 @@ export async function runnerWorld() {
   pool.on("error", () => {});
   const carrier = new pg.Pool({ ...baseConfig(), database: db.name, max: 2, options: "-c role=wf_carrier" });
   const member = new pg.Pool({ ...baseConfig(), database: db.name, max: 4, options: "-c role=wf_member" });
+  for (const p of [pool, carrier, member]) p.on("error", () => {}); // the database is dropped WITH (FORCE) at teardown
   carrier.on("error", () => {});
   member.on("error", () => {});
   const dir = await mkdtemp(join(tmpdir(), "wf-runner-test-"));

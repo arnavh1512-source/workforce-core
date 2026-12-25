@@ -4,37 +4,41 @@ import { createSound } from '../../town/js/sound.js';
 import { peopleDetail } from '../../town/js/people.js';
 import { createWorld } from './world.js';
 import { createSim } from './sim.js';
-import { createUI } from './ui.js';
 import { createChar } from './chars.js';
 import { createHeroFx } from './herofx.js';
 import { makeHeroes } from './heroes.js';
 import { createSlime } from './slime.js';
 import { toy, U } from '../../town/js/build.js';
-import { loadPack, withPack } from './skins.js';
-import { PLOTS, OWN } from './layout.js';
+import { PLOTS, OWN, PLANS } from './layout.js';
 
 const canvas = document.getElementById('view'), hello = document.getElementById('hello'), query = new URLSearchParams(location.search);
 const mobile = matchMedia('(pointer: coarse)').matches || innerWidth <= 720, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// In the owner's console (ADR-0084) the town is real: live.js feeds it, and the made-up news and the looks are never loaded.
+const site = document.documentElement.dataset.town === 'owner';
 const KEY = 'ownerTown.cast', store = (v) => { try { if (v !== undefined) localStorage.setItem(KEY, v); return localStorage.getItem(KEY); } catch { return null; } };
 
 async function boot() {
+  const screen = site ? await import('./live.js') : await import('./ui.js'), data = site ? null : await import('./data.js'), skins = site ? null : await import('./skins.js');
+  const reading = site ? screen.readFeed() : null;
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
-  catch { document.getElementById('hello-text').textContent = 'This browser cannot draw 3D pictures (WebGL is off). Another browser or device should work.'; return; }
+  catch { const t = document.getElementById('hello-text'); t.textContent = 'This browser cannot draw 3D pictures (WebGL is off). Another browser or device should work. '; if (site) t.append(Object.assign(document.createElement('a'), { href: '/simple?why=webgl', textContent: 'Open the simple page' })); return; }
   let ratio = Math.min(devicePixelRatio || 1, mobile ? 1.5 : 2); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
-  const world = createWorld(renderer, { mobile, calm }), { scene, camera } = world, sound = createSound(), fx = createHeroFx(scene);
+  const world = createWorld(renderer, { mobile, calm, site }), { scene, camera } = world, sound = createSound(), fx = createHeroFx(scene);
+  { const { season, festival } = document.documentElement.dataset; if (site && season) world.setSeason({ season, festival }); }
   let ui = null, sim = null, shake = 0, time = 0;
   const at = new THREE.Vector3(), burst = (x, y, z, kind) => { if (!calm || kind === 'dust') world.fx.burst(at.set(x, y, z), kind); };
   const flashAt = (x, y, z) => { if (!calm) burst(x, y + 1, z, 'sparkle'); };
 
   // ---- who plays the roles -----------------------------------------------------------------------------------------------
-  const pack = await loadPack();
+  const pack = skins && await skins.loadPack();
   const usual = makeHeroes({ fx, burst, flash: (a) => flashAt(a.pos.x, 3, a.pos.z) });
   const chosen = pack && (query.get('cast') || store()) !== 'usual' ? 'pack' : 'usual';
-  const heroes = chosen === 'pack' ? withPack(usual, pack.pack({ THREE, createChar, createSlime, toy, fx, burst, flash: (a) => flashAt(a.pos.x, 3, a.pos.z) }).heroes) : usual;
+  const heroes = chosen === 'pack' ? skins.withPack(usual, pack.pack({ THREE, createChar, createSlime, toy, fx, burst, flash: (a) => flashAt(a.pos.x, 3, a.pos.z) }).heroes) : usual;
 
-  const own = OWN, designs = { van: [] };
+  // on the console the help desk is a place like the other four
+  const own = site ? { ...OWN, help: PLANS.help } : OWN, designs = { van: [] };
   const hooks = {
     cap: mobile ? 10 : 16, crowd: mobile ? 36 : 40,
     built(c) { world.plot(c, c.slot); refit = true; }, popped(c) { const h = world.houses.get(c.id); if (!h || calm) return; h.pop = 0; h.boom = false; h.mesh.scale.setScalar(0.001 * h.k); },
@@ -45,36 +49,42 @@ async function boot() {
     van(c) { const car = world.takeCar('#12b886'); if (!car) { sim.received(); return; } const p = PLOTS[c.slot]; designs.van.push({ car, x: clamp(p.x, -31, 31), to: own.pay[0] }); },
   };
   let refit = true;
-  sim = createSim(world, heroes, hooks, { calm, demo: query.get('demo') !== '0' });
+  sim = createSim(world, heroes, hooks, { calm, demo: !site && query.get('demo') !== '0', site, data });
 
   // ---- portraits: the same 3D characters, drawn once ------------------------------------------------------------------------
-  const faces = new Map(), studio = new THREE.Scene(), eye = new THREE.PerspectiveCamera(22, 1, 1, 60), head = new THREE.Vector3();
+  const faces = new Map(), urls = new Map(), studio = new THREE.Scene(), eye = new THREE.PerspectiveCamera(22, 1, 1, 60), head = new THREE.Vector3();
   studio.background = new THREE.Color('#bfe8ff'); studio.add(new THREE.HemisphereLight('#eef6ff', '#c8a8b8', 1.6)); { const d = new THREE.DirectionalLight('#fff4e0', 1.9); d.position.set(3, 6, 8); studio.add(d); }
-  function portrait(key, spec) {
-    let url = faces.get(key); if (url) return url;
+  function drawn(key, spec) {
+    const kept = faces.get(key); if (kept) return kept;
     const S = 256, p = heroes[key] ? heroes[key].create() : createChar(spec); p.pose = 'talk'; studio.add(p.root); for (let i = 0; i < 4; i++) p.update(0.1, 0.3);
     p.headWorld(head); const slime = p.role === 'slime'; eye.position.set(1.2, head.y - (slime ? 0.4 : 0.1), slime ? 9.5 : 8.6); eye.lookAt(0, head.y - (slime ? 1.1 : 0.35), 0);
     // drawn in a corner of the town's own canvas, so it is shaded exactly like the town, then copied out
     const css = S / renderer.getPixelRatio(), night = U.uNight.value; U.uNight.value = 0; renderer.setViewport(0, 0, css, css); renderer.setScissor(0, 0, css, css); renderer.setScissorTest(true); renderer.render(studio, eye);
     const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d').drawImage(canvas, 0, canvas.height - S, S, S, 0, 0, S, S);
-    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); U.uNight.value = night; p.dispose(); url = c.toDataURL(); faces.set(key, url); return url;
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); U.uNight.value = night; p.dispose(); faces.set(key, c); return c;
   }
+  const portrait = (key, spec) => urls.get(key) || urls.set(key, drawn(key, spec).toDataURL()).get(key);
+  /** The same face as a picture of its own: the console's policy allows no data: addresses. */
+  const face = (key, spec) => { const c = document.createElement('canvas'); c.width = c.height = 96; c.getContext('2d').drawImage(drawn(key, spec), 0, 0, 96, 96); return c; };
 
   const app = {
-    paused: false, hour: query.has('h') ? +query.get('h') : 10, sound, own, portrait, pack: chosen, packs: pack && [['usual', 'Town heroes'], ['pack', pack.name || 'My characters']],
+    paused: false, hour: query.has('h') ? +query.get('h') : 10, sound, own, portrait, face, pack: chosen, packs: pack && [['usual', 'Town heroes'], ['pack', pack.name || 'My characters']],
     choose(v) { store(v); const u = new URL(location.href); u.searchParams.delete('cast'); location.replace(u); },
     actors: () => sim.agents, actor: (id) => sim.agents.find((a) => a.id === id),
     setPaused(p) { app.paused = p; ui.setPaused(p); }, setHour(h) { app.hour = ((h % 24) + 24) % 24; world.setHour(app.hour); ui.setHour(app.hour); },
     focus(kind, id) {
-      cam.follow = null; if (!kind) return; const near = innerWidth < 720 ? 62 : 48;
+      cam.follow = null; if (!kind) return; const near = (innerWidth < 720 ? 62 : 48) * (site ? 1.45 : 1); // the real town is fuller: a step further back
       if (kind === 'agent') { const a = app.actor(id); if (a) { cam.follow = a; cam.flyDist(clamp(cam.goal.d, 24, 44)); } }
       else if (kind === 'place') cam.flyTo(own[id][0], own[id][1] + 4, near + 6);
-      else if (kind === 'company') { const c = sim.byId(id); if (c) { const p = PLOTS[c.slot]; cam.flyTo(p.x + Math.sin(p.ry) * 8, p.z + Math.cos(p.ry) * 8, near); } }
+      else if (kind === 'company') { const c = sim.byId(id); if (c) { const p = PLOTS[c.slot]; const out = site ? 2 : 8; cam.flyTo(p.x + Math.sin(p.ry) * out, p.z + Math.cos(p.ry) * out, near); if (site) cam.goal.pitch = 0.98; /* from higher, so that no house in front hides it */ } }
     },
     whole() { cam.home(true); }, isWhole: () => cam.isWhole,
   };
-  ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app });
-  sim.start();
+  // the console is read before the first picture, so that nothing but what is real is ever shown
+  const first = await reading;
+  if (site) sim.start();
+  ui = screen.createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile, first });
+  if (!site) sim.start();
 
   // ---- the camera: the company town's angle, the closest view that shows the ring and your four houses clear of the cards --------
   const cam = createRig();
@@ -86,13 +96,14 @@ async function boot() {
       const house = (x, z, ry, w, h) => { const s = Math.sin(ry), c = Math.cos(ry); for (const lx of [-w, w]) pts.push([x + lx * c + 4 * s, 0.5, z - lx * s + 4 * c], [x + lx * c - 4 * s, h, z - lx * s - 4 * c]); };
       for (const p of whole ? [...new Set(sim.companies.map((c) => PLOTS[c.slot]))] : []) house(p.x, p.z, p.ry, 8, 14);
       for (const p of PLOTS) if (p.tier === 1) house(p.x, p.z, p.ry, 6, 8); // the same view whether a company or the town's own place stands there
-      for (const [x, z] of Object.values(own)) pts.push([x - 9, 0, z + 11], [x + 9, 0, z + 11], [x, 18, z]);
+      for (const [x, z] of Object.values(OWN)) pts.push([x - 9, 0, z + 11], [x + 9, 0, z + 11], [x, 18, z]);
+      if (site) for (const [x, z] of Object.values(PLANS)) pts.push([x - 4, 0, z + 5], [x + 4, 0, z + 5], [x, 6, z]);
       pts.push([-40, 0, -34], [40, 0, -34], [-40, 0, 46], [40, 0, 46], [0, 4, r.edge - 8]); // the ring, and a little sky
       return pts;
     }
     function fit(whole) {
       const W = innerWidth, H = innerHeight, probe = camera.clone(), v = new THREE.Vector3(); probe.clearViewOffset(); probe.aspect = W / H; probe.fov = W / H < 0.8 ? 40 : 32; probe.updateProjectionMatrix();
-      const cards = [...document.querySelectorAll('.head, .stars, .clock, .dock .chips')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
+      const cards = [...document.querySelectorAll('.head, .stars, .clock, .dock .chips, .column')].map((e) => e.getBoundingClientRect()).filter((q) => q.width > 10).map((q) => [q.left - 4, q.top - 4, q.right + 4, q.bottom + 4]);
       const top = document.querySelector('.stars')?.getBoundingClientRect(), pts = points(whole), bottom = H - 88, roof = innerWidth <= 720 ? (top?.bottom || 150) : 60;
       const ok = (x, z, d, pitch) => {
         const cp = Math.cos(pitch); probe.position.set(x, 1.4 + Math.sin(pitch) * d, z + cp * d); probe.lookAt(x, 1.4, z); probe.updateMatrixWorld();
@@ -180,7 +191,7 @@ async function boot() {
     // bodies are built in the gaps between frames, so that calling someone out costs an update nothing
     if (!preparing) { preparing = true; const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60)); idle(() => { preparing = false; sim.prepare(); }); }
   }
-  window.ownerTown = sim.api;
+  if (!site) window.ownerTown = sim.api;
   window.town = { sim, ui, app, cam, world, renderer, step, cost, project, heroes, fx, manual: query.has('manual') };
   app.setHour(app.hour); ui.refresh(); ui.measure();
   await new Promise((r) => setTimeout(r, 30));

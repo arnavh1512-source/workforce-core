@@ -101,7 +101,8 @@ export class Sessions {
     this.byId.set(s.id, s);
     return s;
   }
-  get(id: string | undefined): Session | null {
+  /** `touch` false: looked at without counting as use, for what a page asks for by itself. */
+  get(id: string | undefined, touch = true): Session | null {
     if (!id) return null;
     const s = this.byId.get(id);
     if (!s) return null;
@@ -110,7 +111,7 @@ export class Sessions {
       this.byId.delete(id);
       return null;
     }
-    s.lastSeen = now;
+    if (touch) s.lastSeen = now;
     return s;
   }
   destroy(id: string): void {

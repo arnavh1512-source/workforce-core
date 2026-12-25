@@ -1,6 +1,8 @@
 # The owner's dashboard data
 
-`GET /owner/dashboard.json` in the operator console, after signing in. Read only; it sends no cross-origin headers, so only a page served by the console itself (or a program holding the session cookie) can read it. The console's pages carry no scripts today, so a 3D dashboard needs a decision on how it is served.
+`GET /owner/dashboard.json` in the operator console, after signing in. Read only; it sends no cross-origin headers, so only a page served by the console itself (or a program holding the session cookie) can read it.
+
+The owner's 3D town (`/town`, [ADR-0084](adr/0084-owner-town-is-the-owners-dashboard.md)) does not read this file: it has its own smaller feed, `/town/feed`, without any text or amount.
 
 ```
 {
@@ -57,9 +59,9 @@ The console's page **Proof** (`/owner/worth`) shows the same with months, a sent
 | `/owner/plans/<company>` | `base`, `perDepartment` (rupees, such as 1500.50), `departments`, `reference` |
 | `/owner/plan-changes/<id>/undo` | |
 
-The Help Agent's actions are under `/help` (ADR-0053). On an owner's town, `helpMessage` rings the red phone at the help desk and `helpAnswered` quiets it; that town is not on this branch.
+The Help Agent's actions are under `/help` (ADR-0053). In the console's town the help desk shows how many conversations wait, urgent first.
 
-The Agent Maker's actions are under `/maker` ([agent-maker.md](agent-maker.md)). A payment carrying a quote's reference is not listed as unmatched. On an owner's town, `agentReady` is the moment a new agent walks out of the workshop; that town is not on this branch.
+The Agent Maker's actions are under `/maker` ([agent-maker.md](agent-maker.md)). A payment carrying a quote's reference is not listed as unmatched. The console's town has no Agent Maker.
 
 ## Connecting Razorpay later
 Nothing is connected and no adapter is built. When you decide to:

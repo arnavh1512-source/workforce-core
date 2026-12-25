@@ -14,6 +14,8 @@ import { asRoleCommit, createObjective, createTask, freshDb, type TestDb } from 
 import { makers, WORK } from "../../../test/db/outcome-helpers.ts";
 import { agents, calls, files } from "../../../test/db/workspace-helpers.ts";
 import { domainPages } from "../../pages.ts";
+import { loadScene } from "../../../src/console/scene.ts";
+import { ownerTownFiles } from "../../owner-town-files.ts";
 
 /**
  * ADR-0055, ADR-0056: every page of the owner's console that can be reached, and
@@ -106,7 +108,9 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const lists = ["/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
+// The owner's town (ADR-0084): its page, its feed and every file, each held to the same as any page.
+const TOWN = ["/town", "/town/feed", ...loadScene("/town", ownerTownFiles()).paths];
+const lists = [...TOWN, "/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
 
 // Sign-in and its files hold nothing of a company; a request and a help message are written to the owner;
 // no practice run can exist for a closed company (starting one is refused); an AI trial run is read from the

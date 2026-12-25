@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from "node:http";
 import type { Upload } from "./body.ts";
 import type { NavItem, Safe } from "./html.ts";
 
@@ -31,6 +32,9 @@ export type PageContext = {
   /** Reads a multipart upload (text fields and at most one file) and checks its CSRF token, as form(). */
   multipart(limitBytes: number): Promise<Upload | null>;
   audit(action: string, target: string, details: Record<string, unknown>): Promise<void>;
+  /** ADR-0084, for the town: what the browser sent with the request, and an answer under headers of one's own. */
+  headers?: IncomingHttpHeaders;
+  respond?(status: number, headers: Record<string, string>, body: string | Buffer): void;
 };
 
 export type DomainRoute = { method: "GET" | "POST"; path: RegExp; handler: (c: PageContext) => Promise<void> };

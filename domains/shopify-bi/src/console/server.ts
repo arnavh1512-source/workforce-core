@@ -124,6 +124,9 @@ export function isLoopback(host: string): boolean {
   return !!m && m.slice(1).every((x) => Number(x) <= 255);
 }
 
+/** ADR-0084: "The town / Simple page", at the top of every page. */
+const viewSwitch = (path: string) => html`<p class="back views"><a href="/town">The town</a><a href="/simple"${path === "/" || path === "/simple" ? html` aria-current="page"` : ""}>Simple page</a></p>`;
+
 export class ConsoleServer {
   readonly o: Required<Omit<ConsoleOptions, "now">> & { now: () => Date };
   readonly server: Server;
@@ -175,6 +178,11 @@ export class ConsoleServer {
               return (await this.checkCsrf(c, m.fields.get("_csrf"))) ? m : null;
             },
             audit: (action, target, details) => db.audit(this.o.pool, this.op(c), action, target, details),
+            headers: c.req.headers,
+            respond: (status, headers, body) => {
+              c.res.writeHead(status, { ...SECURITY_HEADERS, ...headers });
+              c.res.end(body);
+            },
           };
           await r.handler(ctx);
         });
@@ -250,11 +258,14 @@ export class ConsoleServer {
     res.writeHead(status, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS, ...script, ...headers });
     res.end(body);
   }
+  private get hasTown() {
+    return this.o.pages.some((p) => p.domain === "town");
+  }
   private page(c: Ctx, title: string, body: Safe, status = 200, extra: { refreshSeconds?: number; heading?: string } = {}): void {
     const path = c.url.pathname;
     const action = c.req.method === "GET" && ["/", "/simple", "/companies"].includes(path) && this.o.pages.some((p) => p.domain === "companies")
       ? { action: { href: path === "/companies" ? "#add" : "/companies#add", label: "Add a company" } } : {};
-    this.send(c.res, status, layout(title, c.stopped ? html`${c.stopped}${body}` : body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, path, badges: c.badges ?? {}, ...action, ...extra }));
+    this.send(c.res, status, layout(title, c.stopped ? html`${c.stopped}${body}` : body, { csrf: c.session?.csrf ?? "", user: c.session?.username ?? "", extraNav: this.extraNav, path, badges: c.badges ?? {}, ...action, ...(this.hasTown ? { viewSwitch: viewSwitch(path) } : {}), ...extra }));
   }
   /** What waits, for the menu. A count that cannot be read is left out: it never stops a page (the stop switch least of all). */
   private async badges(): Promise<Record<string, number>> {
@@ -311,7 +322,8 @@ export class ConsoleServer {
       return this.send(res, 400, layout("Bad request", html`<p class="warn">That address could not be read.</p>`));
     }
     const sid = cookies(req, this.o.secureCookies).get("wfc_session");
-    const session = this.o.sessions.get(sid);
+    // ADR-0084: the town's feed is asked again and again by itself, so it does not count as the owner being there.
+    const session = this.o.sessions.get(sid, url.pathname !== "/town/feed");
     for (const r of this.routes) {
       if (r.method !== req.method) continue;
       const m = r.path.exec(url.pathname);
@@ -324,9 +336,11 @@ export class ConsoleServer {
           await db.audit(this.o.pool, session.username, "csrf_rejected", url.pathname, { why: "cross-origin request" });
           return this.send(res, 403, layout("Forbidden", html`<p class="warn">Cross-origin request refused.</p>`));
         }
-        // ADR-0051: every page says so while agents are stopped.
-        c.stopped = await stopBanner(this.o.pool);
-        if (req.method === "GET") c.badges = await this.badges();
+        // ADR-0051: every page says so while agents are stopped. The town's files and feed are no pages: its page asks itself (ADR-0084).
+        if (!/^\/town(\/|$)/.test(url.pathname)) {
+          c.stopped = await stopBanner(this.o.pool);
+          if (req.method === "GET") c.badges = await this.badges();
+        }
       }
       return r.handler(c);
     }
@@ -490,7 +504,8 @@ export class ConsoleServer {
 
     // ---- 1. home ----
     // The plain home has an address of its own, so that another home (the town) can take "/" in one line.
-    this.route("GET", /^\/$/, (c) => this.simpleHome(c));
+    // ADR-0084: THE OWNER LANDS IN THE TOWN. The one line: a browser asking for "/" goes to the town; "/simple" is the same home in words.
+    this.route("GET", /^\/$/, async (c) => (this.hasTown && /text\/html/.test(c.req.headers.accept ?? "") ? this.redirect(c.res, "/town?start") : this.simpleHome(c)));
     this.route("GET", /^\/simple$/, (c) => this.simpleHome(c));
     this.route("POST", /^\/gates\/(\d+)\/decide$/, async (c) => {
       const f = await this.form(c);

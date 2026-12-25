@@ -13,7 +13,7 @@ header.site { position: fixed; z-index: 5; top: var(--gap); left: var(--gap); pa
 .head .counts { margin-top: 10px; } .counts li:last-child { flex-grow: 1.4; }
 .head nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
 .head nav form { margin: 0; }
-.head nav .btn:not(.go) { color: var(--ink); text-decoration: none; }
+a.btn:not(.go) { color: var(--ink); }
 .head nav .btn { font-size: 13px; padding: 4px 11px; min-height: 36px; }
 
 .column { position: fixed; z-index: 4; left: var(--gap); top: calc(var(--head-h, 190px) + 12px); width: 310px; max-height: calc(100dvh - var(--head-h, 190px) - 110px); overflow-y: auto; display: grid; gap: 9px; align-content: start; scrollbar-width: none; }
