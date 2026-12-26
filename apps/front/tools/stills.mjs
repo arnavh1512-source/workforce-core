@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadScene } from "../../../src/console/scene.ts";
 import { frontFiles } from "../../front-files.ts";
+import { PLACES } from "../../town/js/layout.js";
 
 const { chromium } = createRequire(import.meta.url)(process.env.WF_PLAYWRIGHT ?? join(dirname(process.execPath), "../lib/node_modules/playwright"));
 const img = fileURLToPath(new URL("../img/", import.meta.url));
@@ -62,6 +63,12 @@ const SHOTS = {
   "d-roofs": [1.2, at({ at: [30, 2, -30], az: -36, el: 30, tile: [31, -31, 28, 19, 8], top: 13 }), 1600, 900],
 };
 
+/** Each department's own house on its own piece of ground, seen from its front, a little from the side. */
+for (const { id, x, z, ry, h } of PLACES) if (!["townhall", "skyport"].includes(id)) {
+  const turned = Math.abs(Math.sin(ry)) > 0.5, side = Math.cos(ry), across = Math.sin(ry), cx = x + across * 2.5, cz = z + side * 2.5;
+  SHOTS[`h-${id}`] = [1.2, at({ at: [cx, h * 0.55, cz], az: ry * 180 / Math.PI - (x > 10 ? -30 : 30), el: 24, tile: [cx, cz, turned ? 11.5 : 14, turned ? 14 : 11.5, 8], top: h + 6 }, { lines: false, sheets: false, roof: true }), 1200, 675];
+}
+
 const scene = loadScene("/front", frontFiles().filter((f) => f.at !== "img/"));
 const PAGE = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/front/front.css"><style>html,body{background:transparent!important}</style><body style="margin:0;background:transparent"><canvas id="c" style="display:block;width:100vw;height:100vh"></canvas><script src="/front/vendor/gsap.min.js"></script><script type="module">
 import { createFilm } from '/front/js/film.js';
@@ -97,7 +104,7 @@ for (const name of names) {
   const png = join(work, `${name}.png`);
   // drawn at twice the size and brought down, so that no edge is left jagged
   writeFileSync(png, await page.screenshot({ omitBackground: true, scale: "device", timeout: 90_000 }));
-  const quality = name === "hero" ? "40" : name.startsWith("p-") ? "28" : "25";
+  const quality = name === "hero" ? "40" : name.startsWith("p-") ? "28" : name.startsWith("h-") ? "34" : "25";
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-c:v", "libwebp", "-quality", quality, "-preset", "drawing", "-compression_level", "6", join(out, `${name}.webp`)]);
   if (process.env.WF_OUT) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, join(out, `${name}.png`)]);
   console.log(name, `${Date.now() - start} ms`, JSON.stringify(stats));

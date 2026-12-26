@@ -2,7 +2,7 @@
 // everything on the stage is worked out from it, so scrolling back plays it backwards. A frame is drawn only
 // when something has changed. The camera is composed for the screen it is on: the words' side stays bare paper.
 import * as THREE from 'three';
-import { createModel, breathe, CUT_GLSL } from './model.js';
+import { createModel, breathe, CUT_GLSL, WAVE, WAVE_GLSL } from './model.js';
 import { CHAPTERS, tint } from './palette.js';
 import { loop, LOOP } from '../town/layout.js';
 
@@ -37,17 +37,16 @@ function outline([cx, cz, hx, hz, n], steps = 72) {
 }
 /** The block's own thickness, below the ground. */
 const DEEP = -2.6;
-// The day: the ground behind the town (palette.js), sun, sky light, how far into the night.
-const [C0, C1, C2, C3, C4, C5, C6, C7] = CHAPTERS.map((c) => c.bg);
+// The day: the ground behind the town and the lights on it (palette.js), sun, sky light, how far into the night.
+// each ground and its lights hold while the words are read, and turn while none are
+const [G0, G1, G2, G3, G4, G5, G6, G7] = CHAPTERS.map(({ bg, glow, far }) => ({ bg, glow, far }));
 const NOON = { sun: '#fff1da', sunI: 2.7, sky: '#dcebff', ground: '#b5a98f', hemiI: 1.45, night: 0 };
-const DUSK = { bg: C6, sun: '#ff9d6e', sunI: 1.7, sky: '#a48ae0', ground: '#4b3560', hemiI: 1.4, night: 0.55 };
-/** Between the first chapter's sky and its ground: morning light. */
-const HAZE = '#ffeccb';
-// each colour holds while its words are read, and turns while none are
+const MORNING = { ...NOON, ...G0, sun: '#ffdfb4', sunI: 2.9 };
+const DUSK = { ...G6, sun: '#ff9d6e', sunI: 1.7, sky: '#a48ae0', ground: '#4b3560', hemiI: 1.4, night: 0.55 };
 const DAY = [
-  [0, { ...NOON, bg: C0, top: CHAPTERS[0].top, sun: '#ffdfb4', sunI: 2.9 }], [0.5, { ...NOON, bg: C0, top: CHAPTERS[0].top, sun: '#ffdfb4', sunI: 2.9 }],
-  ...[C1, C2, C3, C4, C5].flatMap((bg, i) => [[i + 0.92, { ...NOON, bg }], [i + 1.72, { ...NOON, bg }]]),
-  [5.94, DUSK], [6.7, DUSK], [7, { bg: C7, sun: '#8fa4ea', sunI: 0.8, sky: '#5f70b4', ground: '#20223a', hemiI: 1.15, night: 1 }],
+  [0, MORNING], [0.5, MORNING],
+  ...[G1, G2, G3, G4, G5].flatMap((g, i) => [[i + 0.92, { ...NOON, ...g }], [i + 1.72, { ...NOON, ...g }]]),
+  [5.94, DUSK], [6.7, DUSK], [7, { ...G7, sun: '#8fa4ea', sunI: 0.8, sky: '#5f70b4', ground: '#20223a', hemiI: 1.15, night: 1 }],
 ];
 /** The departments in the order they light up: round the town, clockwise from the north west. */
 export const ORDER = ['support', 'finance', 'sales', 'legal', 'marketing', 'reports', 'it', 'operations', 'inventory', 'frontdesk', 'procurement', 'hr', 'invoice'];
@@ -166,18 +165,19 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   let sideFor = '';
   // the sea round the whole town, with a pale edge where it ends and where it meets the sand
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    transparent: true, uniforms: { uTime: { value: 0 }, uNight: G.uNight },
+    transparent: true, uniforms: { uTime: { value: 0 }, uNight: G.uNight, uWave: G.uWave },
     vertexShader: 'varying vec2 w; void main(){ w = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec2 w; uniform float uTime, uNight;
+      ${WAVE_GLSL}
       float ring(vec2 h){ vec2 q = abs(w) / h; return pow(pow(q.x, 4.0) + pow(q.y, 4.0), 0.25); }
       void main(){
         float r = ring(vec2(86.0, 89.0)), wave = sin(w.x * 0.16 + uTime * 0.5) * 0.004 + sin(w.y * 0.21 - uTime * 0.4) * 0.004;
-        float edge = fwidth(r); if (r > 1.0 + edge) discard;
+        float edge = fwidth(r), behind = waveAt(w + vec2(0.0, 11.0)); if (r > 1.0 + edge || behind < 0.0) discard;
         float near = 1.0 - smoothstep(0.865, 0.95, r + wave);
         vec3 c = mix(vec3(0.03, 0.36, 0.78), vec3(0.16, 0.68, 0.86), near);
         float foam = abs(r + wave * 2.0 - 0.905); c = mix(c, vec3(0.86, 0.97, 1.0), 0.55 * (1.0 - smoothstep(0.002, 0.005, foam)));
         c = mix(c, vec3(0.72, 0.93, 1.0), 0.5 * smoothstep(0.988, 0.993, r));
-        c = mix(c, c * vec3(0.16, 0.2, 0.42), uNight);
+        c = mix(c, c * vec3(0.16, 0.2, 0.42), uNight) + vec3(1.0, 0.9, 0.7) * exp(-behind * 0.25) * 0.8;
         gl_FragColor = vec4(c, 1.0 - smoothstep(1.0, 1.0 + edge, r));
         #include <colorspace_fragment>
       }`,
@@ -249,7 +249,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   await breathe();
   // ---- state
   const state = { t: 0, w: 1, h: 1, textRight: 0, heroBottom: 0, top: 70, bottom: 58, picked: null, lift: Object.fromEntries(Object.keys(houses).map((id) => [id, 0])), dim: 0, clock: 0, hop: Object.fromEntries(Object.keys(houses).map((id) => [id, 0])), lean: 0, tip: 0, waving: null, glow: 0, hue: null, hueIn: 0, accepted: 0, decided: false, still: null };
-  const bg = new THREE.Color(), top = new THREE.Color(), mid = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color(), target = V(0, 0, 0), qa = new THREE.Quaternion();
+  const bg = new THREE.Color(), glow = new THREE.Color(), far = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color(), target = V(0, 0, 0), qa = new THREE.Quaternion();
   let queued = 0, lidOn = true, timer = 0, shadowsFor = '';
   const lidMeshes = inside.lid.children;
 
@@ -328,10 +328,9 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   function light(t) {
     const [p0, p1, x] = between(DAY, t);
     bg.set(p0.bg).lerp(c1.set(p1.bg), x);
-    top.set(p0.top ?? p0.bg).lerp(c1.set(p1.top ?? p1.bg), x);
-    mid.set(p0.top ? HAZE : p0.bg).lerp(c1.set(p1.top ? HAZE : p1.bg), x);
-    // the department that is picked lends the ground its colour
-    if (state.hue && state.hueIn > 0) { const q = state.hueIn * ramp(t, 4.7, 4.9) * (1 - ramp(t, 5.6, 5.72)); bg.lerp(c1.set(state.hue), q); top.lerp(c1, q); mid.lerp(c1, q); }
+    glow.set(p0.glow).lerp(c1.set(p1.glow), x); far.set(p0.far).lerp(c1.set(p1.far), x);
+    // the department that is picked lends the light its colour
+    if (state.hue && state.hueIn > 0) glow.lerp(c1.set(state.hue), state.hueIn * ramp(t, 4.7, 4.9) * (1 - ramp(t, 5.6, 5.72)));
     sun.color.set(p0.sun).lerp(c1.set(p1.sun), x); sun.intensity = lerp(p0.sunI, p1.sunI, x);
     hemi.color.set(p0.sky).lerp(c1.set(p1.sky), x); hemi.groundColor.set(p0.ground).lerp(c2.set(p1.ground), x); hemi.intensity = lerp(p0.hemiI, p1.hemiI, x);
     G.uNight.value = lerp(p0.night, p1.night, x);
@@ -366,13 +365,12 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   function live(t) {
     const now = state.still ? 3 : state.clock, whole = cut.uCut.value.z > 60;
     sea.material.uniforms.uTime.value = now;
-    lively.cars.forEach(({ car, wheels }, i) => {
+    lively.cars.forEach((car, i) => {
       const lane = i % 2 ? 1 : -1, s = (((i * LOOP / 6 + lane * now * 6.2) % LOOP) + LOOP) % LOOP;
       loop(s, lane, road); loop((s + lane * 0.8 + LOOP) % LOOP, lane, ahead);
       car.visible = shown(road.x, road.z) && !(state.still?.only);
       if (!car.visible) return;
       car.position.set(road.x, road.y ?? 0.12, road.z); car.rotation.y = Math.atan2(ahead.x - road.x, ahead.z - road.z);
-      for (const w of wheels) w.rotation.x = now * 13;
     });
     const sky = whole && !state.still?.only && !(t > 4.4 && t < 6.7);
     lively.clouds.forEach((m, i) => { const [x, y, z] = m.userData.from; m.visible = sky; m.position.set(x + Math.sin(now * 0.05 + i * 1.7) * 12, y + Math.sin(now * 0.3 + i) * 0.8, z); });
@@ -460,7 +458,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     renderer.setClearColor(bg, 0);
     renderer.render(scene, camera);
     if (still?.only) for (const m of [...groups.model(), ...lidMeshes]) m.material.colorWrite = true;
-    onFrame({ t, bg: `#${bg.getHexString()}`, top: `#${top.getHexString()}`, mid: `#${mid.getHexString()}` });
+    onFrame({ t, bg: `#${bg.getHexString()}`, glow: `#${glow.getHexString()}`, far: `#${far.getHexString()}`, low: 1 - ramp(t, 0.55, 0.95) });
   }
   const redraw = () => { queued ||= requestAnimationFrame(draw); };
 
@@ -485,13 +483,15 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     const textures = new Set([G.uShade.value]);
     for (const [o] of meshes) for (const m of [o.material].flat()) if (m.map) textures.add(m.map);
     for (const t of textures) { renderer.initTexture(t); await breathe(); }
-    for (const [o] of meshes) { await renderer.compileAsync(o, camera, scene); await breathe(); }
+    // the same shape in the same material is made ready once
+    const once = new Set(), first = meshes.filter(([o]) => { const k = `${o.geometry.uuid}${[o.material].flat().map((m) => m.uuid)}`; return !o.userData.like && !once.has(k) && once.add(k); });
+    for (const [o] of first) { await renderer.compileAsync(o, camera, scene); await breathe(); }
     renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
     for (const [o] of meshes) o.visible = false;
     renderer.shadowMap.needsUpdate = true; // the shadow picture exists before anything reads it
     renderer.render(scene, camera);
     await settled();
-    for (const [o] of meshes) { o.visible = true; renderer.render(scene, camera); o.visible = false; await settled(); }
+    for (const [o] of first) { o.visible = true; renderer.render(scene, camera); o.visible = false; await settled(); }
     for (const [o, was] of meshes) o.visible = was;
     renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
@@ -515,11 +515,16 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   }
   const wake = () => { if (!off && !life && !document.hidden) { last = 0; life = requestAnimationFrame(tick); } };
   if (!keep) document.addEventListener('visibilitychange', wake);
-  /** The town wakes: house after house takes a hop, from the hall round to the front. */
-  function greet() {
+  /** The town is drawn onto the page by a wave of light, and each house jumps as it is reached. */
+  function greet(draw) {
     if (off) return;
-    [...ORDER.slice(1, 3), 'townhall', ...ORDER.slice(3), ORDER[0]].forEach((id, i) => {
-      gsap.timeline({ delay: 0.15 + i * 0.07 }).to(state.hop, { [id]: 5, duration: 0.24, ease: 'power2.out' }).to(state.hop, { [id]: 0, duration: 0.5, ease: 'bounce.out' });
+    const far = 210, long = draw ? 2.3 : 0;
+    if (draw) gsap.fromTo(G.uWave, { value: 0 }, { value: far, duration: long, ease: 'power1.inOut', onComplete: () => { G.uWave.value = 1e4; } });
+    [...ORDER, 'townhall'].forEach((id) => {
+      const { x, z } = houses[id].place, way = Math.hypot(x - WAVE.x, z - WAVE.z) / far;
+      // when a wave that eases in and out gets there
+      const at = way < 0.5 ? Math.sqrt(way / 2) : 1 - Math.sqrt((1 - way) / 2);
+      gsap.timeline({ delay: 0.12 + at * (long || 1) }).to(state.hop, { [id]: 5, duration: 0.24, ease: 'power2.out' }).to(state.hop, { [id]: 0, duration: 0.5, ease: 'bounce.out' });
     });
     wake();
   }
@@ -527,7 +532,8 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   return {
     renderer,
     /** Call once the size is known: after it, frames are drawn. */
-    async start() { await warm(); ready = true; redraw(); greet(); },
+    /** `draw`: nothing of the town has been seen yet, so it is drawn onto the page. */
+    async start(draw = false) { await warm(); draw &&= !off; if (draw) G.uWave.value = 0; ready = true; redraw(); greet(draw); },
     /** One house jumps and is lit for a moment. */
     wave(id) {
       if (state.waving !== id) { state.waving = id; state.glow = 0; }
@@ -585,7 +591,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     dispose() {
       cancelAnimationFrame(queued); cancelAnimationFrame(life); off = true; clearTimeout(timer);
       document.removeEventListener('visibilitychange', wake);
-      gsap.killTweensOf([state, state.hop, state.lift]);
+      gsap.killTweensOf([state, state.hop, state.lift, G.uWave]);
       canvas.removeEventListener('webglcontextlost', lost);
       scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } });
       renderer.dispose();

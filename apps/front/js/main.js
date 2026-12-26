@@ -46,7 +46,7 @@ for (const row of rows) {
   button.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pick(row.dataset.house); });
 }
 
-// ---- headlines rise line by line, once ----
+// ---- headlines rise word by word out of their line's mask, once ----
 const headlines = calm ? [] : $$('.ch h1, .ch h2').filter((h) => !h.closest('.glance'));
 function split(h) {
   const text = h.dataset.text ??= h.textContent.trim();
@@ -60,10 +60,15 @@ function split(h) {
   }
   h.textContent = '';
   h.setAttribute('aria-label', text);
+  let n = 0;
   h.append(...lines.map((line) => {
     const mask = Object.assign(document.createElement('span'), { className: 'ln' });
     mask.setAttribute('aria-hidden', 'true');
-    mask.append(Object.assign(document.createElement('i'), { textContent: line.text }));
+    for (const word of line.text.trim().split(' ')) {
+      const i = Object.assign(document.createElement('i'), { textContent: word });
+      i.style.setProperty('--w', String(n++));
+      mask.append(i, ' ');
+    }
     return mask;
   }));
 }
@@ -287,13 +292,15 @@ async function run() {
   }
 
   let ground = '';
-  function lit({ t, bg, top, mid }) {
-    // ink or light words, by how dark the paper behind them is now
-    if (ground !== bg + top + mid) {
-      ground = bg + top + mid;
+  function lit({ t, bg, glow, far, low }) {
+    // ink or light words, by how dark the ground behind them is now
+    const now = `${bg}${glow}${far}${low.toFixed(3)}`;
+    if (ground !== now) {
+      ground = now;
       const next = isDark(bg) ? 'dark' : '';
       if (next !== tone) { tone = next; root.dataset.tone = next; }
-      root.style.setProperty('--sky', bg); root.style.setProperty('--top', top); root.style.setProperty('--mid', mid);
+      root.style.setProperty('--sky', bg);
+      for (const [name, value] of [['--glow', glow], ['--far', far], ['--gx', `${lerp(74, 50, low).toFixed(1)}%`], ['--gy', `${lerp(58, 96, low).toFixed(1)}%`]]) stage.style.setProperty(name, value);
     }
     if (t > 4.29 && t < 4.48) takeOver(t); // the frame has just moved the sheet
   }
@@ -375,13 +382,17 @@ async function run() {
   if (card.offsetWidth) film.setCard(drawCard());
   film.set(clock.t || 0.0005);
   stagecraft(clock.t);
-  await film.start();
+  // the picture stands in only where the town is long in coming; where it has not been seen, the town is drawn on
+  const poster = $('.poster', stage), unseen = scrollY < innerHeight * 0.3 && Number(getComputedStyle(poster).opacity) < 0.05;
+  if (unseen) poster.style.display = 'none';
+  await film.start(unseen);
   if (gone) return;
 
   let wait = 0;
   addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (!film) return; size(); film.setCard(drawCard()); time(); ScrollTrigger.refresh(); }, 180); });
   // the town leans a little towards the pointer
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') film?.lean(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => film?.lean(0, 0));
   // point at a department's tile on the first screen, and its house in the town answers
   for (const tile of $$('.glance [data-house]')) {
     const answer = () => { if (clock.t < 0.6) film?.wave(tile.dataset.house); };

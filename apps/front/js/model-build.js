@@ -70,10 +70,12 @@ function anchored(data) {
   }
   for (const s of sum.values()) { s[0] /= s[2]; s[1] /= s[2]; s[2] = 1; }
   // what hangs in the air (a lamp's head, the top of a tree) goes with the nearest thing that stands under it
-  const standing = [...sum.values()].filter((s) => s[3] < 0.8);
+  const cells = new Map(), cell = (x, z) => `${Math.floor(x / 3)},${Math.floor(z / 3)}`;
+  for (const s of sum.values()) if (s[3] < 0.8) { const k = cell(s[0], s[1]); cells.get(k)?.push(s) ?? cells.set(k, [s]); }
+  const near = (s) => [-3, 0, 3].flatMap((dx) => [-3, 0, 3].flatMap((dz) => cells.get(cell(s[0] + dx, s[1] + dz)) || []));
   for (const s of sum.values()) if (s[3] >= 0.8) {
     let best = null, far = 9;
-    for (const g of standing) { const d = (g[0] - s[0]) ** 2 + (g[1] - s[1]) ** 2; if (d < far) { far = d; best = g; } }
+    for (const g of near(s)) { const d = (g[0] - s[0]) ** 2 + (g[1] - s[1]) ** 2; if (d < far) { far = d; best = g; } }
     if (best) { s[4] = best[0]; s[5] = best[1]; }
   }
   data.anchor = new Float32Array(n * 3);
@@ -151,15 +153,26 @@ function cabinets() {
 
 /** The town's own cars, painted, on their wheels. */
 function cars() {
-  const c = new THREE.Color();
+  const c = new THREE.Color(), wheel = part(wheels());
+  /** Several parts as one, each moved to its place. */
+  const joined = (list) => {
+    const out = { index: [] }; let from = 0;
+    for (const name of ['position', 'normal', 'color', 'fx']) out[name] = [];
+    for (const [p, [x, y, z]] of list) {
+      for (let i = 0; i < p.position.length; i += 3) out.position.push(p.position[i] + x, p.position[i + 1] + y, p.position[i + 2] + z);
+      for (const name of ['normal', 'color', 'fx']) for (const v of p[name]) out[name].push(v);
+      for (const i of p.index) out.index.push(i + from);
+      from += p.position.length / 3;
+    }
+    return Object.fromEntries(Object.entries(out).map(([name, v]) => [name, name === 'index' ? new Uint32Array(v) : new Float32Array(v)]));
+  };
   return ['beetle', 'roadster', 'jeep', 'pickup', 'beetle', 'roadster'].map((kind, i) => {
     const g = carBody(kind), colour = g.attributes.color.array;
     c.set(CAR_COLORS[i]);
     for (const [from, to] of g.userData.paint) for (let v = from; v < to; v++) { colour[v * 3] *= c.r; colour[v * 3 + 1] *= c.g; colour[v * 3 + 2] *= c.b; }
-    return part(g);
+    return joined([[part(g), [0, 0, 0]], [wheel, [0, 0.32, 1.25]], [wheel, [0, 0.32, -1.25]]]);
   });
 }
-function wheel() { return part(wheels()); }
 
 function cloud() {
   const k = new Kit();
@@ -194,5 +207,5 @@ export function buildShapes() {
   });
 
   map.shade(OUTCOME.x, OUTCOME.z, 9, 5, 0, 0.55, 2.6);
-  return { park, houses, hall: { place: { id: 'outcome', x: OUTCOME.x, z: OUTCOME.z, ry: 0, w: 17, h: 6, color: '#ffb52e' }, body: hall() }, cabinets: cabinets(), cars: cars(), wheel: wheel(), cloud: cloud(), balloon: balloon(), shade: map.bytes(), rect: [RECT.x, RECT.z, RECT.size, RECT.size] };
+  return { park, houses, hall: { place: { id: 'outcome', x: OUTCOME.x, z: OUTCOME.z, ry: 0, w: 17, h: 6, color: '#ffb52e' }, body: hall() }, cabinets: cabinets(), cars: cars(), cloud: cloud(), balloon: balloon(), shade: map.bytes(), rect: [RECT.x, RECT.z, RECT.size, RECT.size] };
 }

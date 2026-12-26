@@ -89,11 +89,11 @@ export const departmentIndex = (_s: unknown, files: boolean): Safe => html`${ope
   <ul class="index">${PUBLIC_DEPARTMENTS.map((x) => html`<li class="d-${x.house}"><a href="${x.path}"><h2>${names(x.slug)}</h2><p>${DEPARTMENTS[x.slug]!.does}</p></a></li>`)}</ul>
   <p class="actions">${askButton}<a class="button" href="/starting">Which one to start with</a></p>`;
 
-export const departmentPage = (x: Department) => (): Safe => {
+export const departmentPage = (x: Department) => (_s: unknown, files: boolean): Safe => {
   const e = worked(x.example), name = names(x.slug);
   const cell = (n: number, column: number) => (e.money.includes(column) ? rupees(n) : n.toLocaleString("en-IN"));
   return html`<div class="department d-${x.house}">
-  <div class="opening"><h1>${name}</h1><div class="under"><p class="lead">${x.problem}</p></div></div>
+  <div class="panel"><div class="opening"><h1>${name}</h1><div class="under"><p class="lead">${x.problem}</p></div></div>${files ? html`<img class="band house" src="/front/img/h-${x.house}.webp" width="1200" height="675" decoding="async" alt="">` : ""}</div>
   <section class="part"><h2>What people ask it</h2><ul class="asks-list">${x.asks.map((q) => html`<li>${q}</li>`)}</ul></section>
   <section class="part"><h2>One worked example</h2><div>
     <figure class="result"><div class="sheet"><p class="from">${name}, in Outcome. Made-up example.</p>

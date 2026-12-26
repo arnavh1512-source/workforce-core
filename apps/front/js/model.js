@@ -15,6 +15,9 @@ const shapes = () => new Promise((done, failed) => {
  * The base of the model is a rounded block, cut where the shot ends: `uCut` is its middle and half sizes, `uCutN`
  * how square its corners are. What stands outside is not drawn; a house or a tree goes or stays whole.
  */
+/** The town is drawn onto the page by a wave that starts at its near left corner: how far a point is behind its front. */
+export const WAVE = { x: -70, z: 78 };
+export const WAVE_GLSL = `uniform float uWave; float waveAt(vec2 p) { return uWave - distance(p, vec2(${WAVE.x.toFixed(1)}, ${WAVE.z.toFixed(1)})) + sin(p.x * 0.21) * 2.2 + sin(p.y * 0.17 + p.x * 0.06) * 2.6; }`;
 export const CUT_GLSL = `float cutAt(vec2 p, vec4 c, float n) { vec2 q = abs(p - c.xy) / c.zw; return pow(pow(q.x, n) + pow(q.y, n), 1.0 / n) - 1.0; }`;
 
 /** Puts the cut into a material. `own` is the middle of the thing when it is one house; a merged part carries it per vertex. */
@@ -31,7 +34,7 @@ function cutInto(shader, cut, own, merged) {
 export async function createModel() {
   const data = await shapes();
   const G = {
-    uQuiet: { value: 0 }, uNight: { value: 0 }, uShade: { value: null },
+    uQuiet: { value: 0 }, uWave: { value: 1e4 }, uNight: { value: 0 }, uShade: { value: null },
     uRect: { value: new THREE.Vector4(...data.rect) }, uRim: { value: new THREE.Color('#ffffff') },
   };
   /** the cut of the base, as it is seen; and the cut the shadows were last worked out for */
@@ -54,7 +57,9 @@ export async function createModel() {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vFx; varying vec3 vWP;
-          uniform vec3 uHue, uRim; uniform float uTrue, uTint, uQuiet, uNight, uLit, uTone; uniform sampler2D uShade; uniform vec4 uRect;`)
+          uniform vec3 uHue, uRim; uniform float uTrue, uTint, uQuiet, uNight, uLit, uTone; uniform sampler2D uShade; uniform vec4 uRect;
+          ${WAVE_GLSL}`)
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nfloat behind = waveAt(vWP.xz); if (behind < 0.0) discard;')
         .replace('#include <color_fragment>', `
           float luma = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
           vec3 quiet = mix(vColor.rgb, vec3(luma * 0.8 + 0.12) * vec3(0.97, 0.99, 1.06), 0.62);
@@ -65,6 +70,7 @@ export async function createModel() {
           diffuseColor.rgb *= 1.0 - lm.a * exp(-hy * 1.3) * 0.62;
           diffuseColor.rgb *= (0.9 + 0.1 * smoothstep(-0.2, 3.5, vWP.y)) * uTone;`)
         .replace('#include <emissivemap_fragment>', `
+          totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * exp(-behind * 0.22) * 1.6;
           float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
           totalEmissiveRadiance += uRim * fr * fr * fr * 0.07;
           totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * fr * fr * fr * uTrue * (1.0 - uNight) * 0.22;
@@ -119,14 +125,15 @@ export async function createModel() {
   for (const body of data.cars) {
     const car = new THREE.Group();
     loose(body, metal, car);
-    const wheels = [1.25, -1.25].map((z) => { const w = loose(data.wheel, metal, car); w.position.set(0, 0.32, z); return w; });
     const shade = new THREE.Mesh(spot, under); shade.position.y = 0.06; car.add(shade);
-    scene.add(car); lively.cars.push({ car, wheels });
+    if (lively.cars.length) for (const o of car.children) o.userData.like = true; // made ready with the first car
+    scene.add(car); lively.cars.push(car);
   }
   const fleece = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#8f9fb8', dithering: true });
   fleece.userData.depth = undefined;
   for (const at of [[-62, 34, -58, 1.15], [58, 40, -70, 1.4], [88, 26, 10, 0.95], [-96, 24, 30, 0.9]]) {
-    const m = loose(data.cloud, fleece, scene); m.receiveShadow = false; m.position.set(at[0], at[1], at[2]); m.scale.setScalar(at[3]); m.userData.from = at; lively.clouds.push(m);
+    // one shape for all of them
+    const m = lively.clouds.length ? lively.clouds[0].clone() : loose(data.cloud, fleece, scene); scene.add(m); m.receiveShadow = false; m.userData = {}; m.position.set(at[0], at[1], at[2]); m.scale.setScalar(at[3]); m.userData.from = at; lively.clouds.push(m);
   }
   lively.balloon = loose(data.balloon, new THREE.MeshLambertMaterial({ vertexColors: true, dithering: true }), scene);
   lively.balloon.receiveShadow = false; lively.balloon.scale.setScalar(1.35);

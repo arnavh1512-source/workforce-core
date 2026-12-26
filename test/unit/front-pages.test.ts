@@ -240,7 +240,7 @@ describe("the public files", () => {
     const light = tokens(/:root \{[\s\S]*?\}/.exec(css)![0]), dark = tokens(/:root\[data-tone="dark"\] \{[^}]*\}/.exec(css)![0]);
     // the grounds of the film and the still page, and the bands of the other pages, are all in one file (ADR-0097)
     const palette = served("/front/js/palette.js")!.body.toString("utf8"), part = (from: string, to: string) => palette.slice(palette.indexOf(from), palette.indexOf(to));
-    const papers = [...(part("CHAPTERS", "DEPARTMENTS") + part("BANDS", "CALL")).matchAll(/'(#[0-9a-f]{6})'/g)].map((m) => m[1]!);
+    const papers = [...(part("CHAPTERS", "DEPARTMENTS") + part("BANDS", "CALL")).matchAll(/(?:bg|glow|blue|yellow|mint|violet|night|coral|peach): '(#[0-9a-f]{6})'/g)].map((m) => m[1]!); // the second light is laid on in part: front-colours.test.ts
     expect(papers.length).toBeGreaterThanOrEqual(16);
     expect(served("/front/js/film.js")!.body.toString("utf8")).not.toMatch(/bg: '#/);
     for (const paper of new Set(papers)) {
