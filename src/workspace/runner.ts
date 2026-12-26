@@ -70,6 +70,8 @@ export type JobContext = {
   files(): Promise<JobFile[]>;
   /** The goal of a split job (ADR-0073). */
   goal(): Promise<JobGoal>;
+  /** The whole goal behind this request, where the request holds only its start (ADR-0092). */
+  goalWords?(): Promise<string | null>;
   /** The company's own notes and kept answers, and which answers this job was given. */
   memory?: { get(): Promise<JobMemory>; used(ids: string[]): Promise<void> };
   /** The department whose note is to be drafted. */
@@ -333,6 +335,7 @@ export class Runner {
           provider: (standIn) => real ?? new FakeAgentProvider(standIn()),
           files: () => this.files(job),
           goal: () => this.call<JobGoal>("wr_goal", job.job, job.fence),
+          goalWords: () => this.call<string | null>("wr_goal_words", job.job, job.fence),
           memory: { get: () => this.call<JobMemory>("wr_memory", job.job, job.fence), used: (ids) => this.call<void>("wr_memory_used", job.job, job.fence, ids) },
           howto: () => this.call<{ department: string; name: string }>("wr_howto", job.job, job.fence),
           briefing: { get: () => this.call<unknown>("wr_briefing", job.job, job.fence), set: (body) => this.call<void>("wr_briefing_set", job.job, job.fence, JSON.stringify(body)) },

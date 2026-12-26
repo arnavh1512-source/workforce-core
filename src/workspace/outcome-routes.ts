@@ -1,7 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { BadRequest, first } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
-import { draftText, masked, toDocument } from "./export/document.ts";
+import { checkExport } from "./export/check.ts";
+import { draftText, masked, toDocument, type ResultData } from "./export/document.ts";
 import { docx } from "./export/docx.ts";
 import { pdf, pdfCan } from "./export/pdf.ts";
 import { xlsx } from "./export/xlsx.ts";
@@ -49,6 +50,7 @@ const REFUSED: Record<string, [status: number, text: string]> = {
   WF304: [429, "You have asked a hundred times in the last 24 hours. Ask again tomorrow. Nothing was asked."],
   WF258: [400, "Choose a department, not Outcome."],
   WF259: [409, "That request is not open any more. Reload the page."],
+  export_differs: [500, "The file did not come out the same as the result, so it was not given to you. Copy the text instead, or try another kind of file."],
 };
 const TYPES = {
   pdf: "application/pdf",
@@ -58,12 +60,17 @@ const TYPES = {
 type Format = keyof typeof TYPES;
 const day = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s) ? s : null);
 
-/** The result as a file, or null where that format cannot hold it. */
-function made(r: Result, format: string): { name: string; data: Buffer; format: Format } | null {
+/** The result as a file, or null where that format cannot hold it. One that reads back differently is not given (ADR-0092). */
+export function made(r: ResultData & { id: string }, format: string, writers = { pdf, docx, xlsx }): { name: string; data: Buffer; format: Format } | null {
   const doc = toDocument(r);
   if (format !== "pdf" && format !== "docx" && format !== "xlsx") return null;
   if ((format === "pdf" && !pdfCan(doc)) || (format === "xlsx" && !r.table)) return null;
-  const data = format === "pdf" ? pdf(doc) : format === "docx" ? docx(doc) : xlsx(doc);
+  const data = writers[format](doc);
+  const why = checkExport(doc, format, data);
+  if (why) {
+    console.error(`workspace: a download was refused, result ${r.id} as ${format}: ${why}`);
+    throw Object.assign(new Error("the file differs from the result"), { code: "export_differs" });
+  }
   // Cut between letters: half an emoji cannot be written into a file name.
   const stem = [...doc.title.replace(/[/\\\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, 150).join("") || "result";
   return { name: `${stem}.${format}`, data, format };

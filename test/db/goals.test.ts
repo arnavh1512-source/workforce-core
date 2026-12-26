@@ -321,6 +321,85 @@ describe("after it is given out", () => {
   });
 });
 
+describe("a goal longer than the request holds (0074)", () => {
+  const END = "Above all: give no discount over 7 percent to anyone.";
+  const LONG = `Sell 20% more before Diwali. ${"Keep every shop stocked and call the large buyers first. ".repeat(30)}${END}`;
+  type Shown = { request: string; docs: string[]; text: string };
+  /** A model that opens the list of files and the goal document, if there is one. */
+  const reader = (seen: Shown[]): FakeBehavior => (t) => {
+    if (!("request" in t.input)) return { submit: { rules: [], alerts: [], cash: [] } };
+    if ("answer" in t.input) return { submit: { mistakes: [] } };
+    if (t.turn === 0) return { call: [{ name: "list_files", input: {} }, { name: "read_document", input: { file: "company-goal.txt" } }] };
+    const [list, doc] = t.lastResults.filter((r) => r.callId).map((r) => (JSON.parse(r.content) as { data: { documents?: Array<{ file: string }>; text?: string } }).data);
+    seen.push({ request: String(t.input.request), docs: list!.documents!.map((d) => d.file), text: doc!.text ?? "" });
+    return { submit: { kind: "delivered", title: "Plan", short: { answer: { text: "I read the goal.", cites: [], suggestion: false }, actions: [] }, sections: [], question: null, missing: [] } };
+  };
+  const goalWords = (job: string, fence: number) => w.pool.query(`SELECT wf.wr_goal_words($1, $2) AS v`, [job, fence]).then((r) => r.rows[0].v as string | null);
+
+  it("the department's agent reads the whole of it as a document, down to the last line; people still see it short", async () => {
+    await work(); // what earlier tests left waiting
+    const a = await world("gl-long");
+    expect(LONG.length).toBeGreaterThan(1700);
+    const goal = await draft(a.boss, false, LONG);
+    await w.store.goalGive(a.boss.token, goal, PARTS);
+    const asks = await w.rows(`SELECT question FROM wf.ws_asks WHERE company = 'gl-long'`);
+    for (const q of asks) {
+      expect(String(q.question)).not.toContain(END);
+      expect(String(q.question).length).toBeLessThan(1600);
+    }
+    const seen: Shown[] = [];
+    await work(() => new FakeAgentProvider(reader(seen)));
+    expect(seen).toHaveLength(2);
+    for (const s of seen) {
+      expect(s.request).toContain("company-goal.txt");
+      expect(s.docs).toEqual(["company-goal.txt"]);
+      expect(s.text.endsWith(END)).toBe(true);
+    }
+    // Each department still has its own task only.
+    expect(seen.map((s) => [/which products/.test(s.request), /what we can spend/.test(s.request)]).sort()).toEqual([[false, true], [true, false]]);
+    const sales = await w.store.goalTasks(a.sales.token, "sales");
+    expect(sales[0]!.task).toBe(PARTS[0]!.task);
+    const r = await w.store.result(a.boss.token, (await partOf(a.boss, goal, "sales")).result!);
+    expect(r.sources.map((s) => s.label)).not.toContain("company-goal.txt");
+  });
+
+  it("a short goal is in the request whole, and no document is made", async () => {
+    await work();
+    const a = await world("gl-short");
+    await given(a.boss, [PARTS[0]!]);
+    const seen: Shown[] = [];
+    await work(() => new FakeAgentProvider(reader(seen)));
+    expect(seen[0]!.docs).toEqual([]);
+    expect(seen[0]!.request).not.toContain("company-goal.txt");
+  });
+
+  it("only the runner that holds the job gets the words, and only the goal of that job", async () => {
+    await work();
+    const a = await world("gl-held"), b = await world("gl-held-b");
+    await w.store.goalGive(a.boss.token, await draft(a.boss, false, LONG), [PARTS[0]!]);
+    await w.store.goalGive(b.boss.token, await draft(b.boss, false, LONG.replace("Diwali", "Holi")), [PARTS[0]!]);
+    const first = (await w.pool.query(`SELECT wf.wr_claim('t', 60, false) AS v`)).rows[0].v as { job: string; fence: number; company: string };
+    expect(await goalWords(first.job, first.fence)).toContain(first.company === "gl-held" ? "Diwali" : "Holi");
+    expect(await pgCode(goalWords(first.job, first.fence + 1))).toBe("WF272");
+    const [{ may }] = await w.rows(`SELECT has_function_privilege('wf_runner', 'wf.wr_goal_words(uuid, bigint)', 'EXECUTE') AND NOT has_function_privilege('wf_member', 'wf.wr_goal_words(uuid, bigint)', 'EXECUTE') AS may`);
+    expect(may).toBe(true);
+  });
+
+  it("rolls back and forth, and the request's own words are never rewritten", async () => {
+    const db = await freshDb({ fromTemplate: false });
+    try {
+      await migrateUp(db.pool, MIGRATIONS);
+      const there = async () => Number((await db.pool.query(`SELECT count(*) AS n FROM pg_proc WHERE pronamespace = 'wf'::regnamespace AND proname = 'wr_goal_words'`)).rows[0].n);
+      await migrateDownThrough(db.pool, "whole_goal");
+      expect(await there()).toBe(0);
+      await migrateUp(db.pool, MIGRATIONS);
+      expect(await there()).toBe(1);
+    } finally {
+      await db.drop();
+    }
+  });
+});
+
 describe("rolling back", () => {
   it("cancels work of a goal that still waits, so that none of it reads more than before", async () => {
     const db = await freshDb({ fromTemplate: false });

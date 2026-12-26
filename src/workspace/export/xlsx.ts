@@ -11,7 +11,8 @@ const RISKY = /^[\s]*[=+\-@]|^[\t\r\n]/;
 const column = (i: number): string => (i >= 26 ? column(Math.floor(i / 26) - 1) : "") + String.fromCharCode(65 + (i % 26));
 
 function cell(ref: string, value: string, bold: boolean): string {
-  if (!bold && NUMBER.test(value)) return `<c r="${ref}"><v>${value}</v></c>`;
+  // Excel keeps fifteen figures of a number; a longer one stays text, or it would open changed.
+  if (!bold && NUMBER.test(value) && value.replace(/^-?[0.]*|\./g, "").length <= 15) return `<c r="${ref}"><v>${value}</v></c>`;
   const style = RISKY.test(value) ? 2 : bold ? 1 : 0;
   return `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ""}><is><t xml:space="preserve">${xml(value.slice(0, 32_000))}</t></is></c>`;
 }

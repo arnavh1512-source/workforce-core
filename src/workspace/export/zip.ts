@@ -38,6 +38,8 @@ export function zip(files: ReadonlyArray<readonly [name: string, content: string
   return Buffer.concat([...parts, central, end]);
 }
 
-/** Text for XML: characters XML cannot hold are left out, the rest escaped. */
+/** Characters XML cannot hold are left out. */
+export const clean = (s: string): string => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|\p{Surrogate}/gu, "");
+/** Text for XML: what it cannot hold left out, the rest escaped. */
 export const xml = (s: string): string =>
-  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|\p{Surrogate}/gu, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  clean(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

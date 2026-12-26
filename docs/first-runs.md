@@ -36,6 +36,8 @@ The first two are why the reviewer was added. It cost $0.01 to $0.03 an answer a
 
 **Not run yet:** 28 of the 54 questions, among them the marketing plan, the sales head, the forecast, the 2027 cash plan, operations and the Apple board paper. One run a question is not an accuracy rate.
 
+**The stricter exam ([ADR-0092](adr/0092-whole-goals-stricter-exam-checked-downloads.md), 2026-12-26) has not been run on the real model:** not the fifteen new questions (among them the three mistakes above), not `--k`, not the limits for each department. It was tested with a fake model only.
+
 **The owner's review (2026-12-24): 8 of 10**, fit for a pilot with a person checking. What it asked for, and what was done: [ADR-0064](adr/0064-company-briefing.md). While testing that, a fault was found that the real runs had met: `ask_table` refused a share asked for as a percent, though its own description says to ask so. Fixed. None of this has been run on the real model yet.
 
 ---

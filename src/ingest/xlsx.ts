@@ -1,4 +1,4 @@
-import { ZipError, zipEntries, zipRead } from "./zip.ts";
+import { ZIP_LIMITS, ZipError, zipEntries, zipRead } from "./zip.ts";
 
 /**
  * Reading an uploaded .xlsx (ADR-0036): the first worksheet (or a named one)
@@ -80,15 +80,17 @@ const colIndex = (ref: string) => {
   return n - 1;
 };
 
-export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number } = {}): { sheets: string[]; rows: string[][]; truncated: boolean } {
-  const entries = zipEntries(buf);
-  const wb = zipRead(buf, "xl/workbook.xml", entries)?.toString("utf8");
+export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number; zip?: typeof ZIP_LIMITS } = {}): { sheets: string[]; rows: string[][]; truncated: boolean } {
+  const limits = opts.zip ?? ZIP_LIMITS;
+  const entries = zipEntries(buf, limits);
+  const read = (name: string) => zipRead(buf, name, entries, limits);
+  const wb = read("xl/workbook.xml")?.toString("utf8");
   if (!wb) throw new ZipError("not an xlsx workbook");
   const sheets = [...startTags(wb, "sheet")].flatMap((a) => {
     const name = attr(a, "name"), rid = attr(a, "r:id");
     return name !== undefined && rid ? [{ name: xmlText(name), rid }] : [];
   });
-  const rels = zipRead(buf, "xl/_rels/workbook.xml.rels", entries)?.toString("utf8") ?? "";
+  const rels = read("xl/_rels/workbook.xml.rels")?.toString("utf8") ?? "";
   // The id is the file's own text: compared exactly, never made into a pattern.
   const target = (rid: string) => {
     let t = "";
@@ -99,9 +101,9 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number }
   if (!pick) throw new ZipError(opts.sheet ? `no sheet named ${opts.sheet}` : "the workbook has no sheets");
   const path = target(pick.rid);
   if (!/^xl\/worksheets\/[A-Za-z0-9_.-]+\.xml$/.test(path)) throw new ZipError("unexpected worksheet path");
-  const sheetXml = zipRead(buf, path, entries)?.toString("utf8");
+  const sheetXml = read(path)?.toString("utf8");
   if (!sheetXml) throw new ZipError("the worksheet is missing");
-  const sst = zipRead(buf, "xl/sharedStrings.xml", entries)?.toString("utf8") ?? "";
+  const sst = read("xl/sharedStrings.xml")?.toString("utf8") ?? "";
   const shared = [...elements(sst, "si")].map((e) => textOf(e.body));
   const maxRows = Math.min(opts.maxRows ?? XLSX_MAX_ROWS, XLSX_MAX_ROWS);
   const rows: string[][] = [];

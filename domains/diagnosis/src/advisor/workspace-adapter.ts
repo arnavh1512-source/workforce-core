@@ -19,6 +19,10 @@ import { safeFileName } from "../ingest/common.ts";
  */
 const reasonOf = (detail: string): Reason => (/spend_cap/.test(detail) ? "spend_cap" : /budget_exhausted|token_limit/.test(detail) ? "budget" : /provider/.test(detail) ? "provider" : /no file/.test(detail) ? "bad_file" : "failed");
 
+/** The whole of a long goal, as a file of this job only (ADR-0092). Its words are data, as every document's. */
+const GOAL_FILE = "company-goal.txt";
+const READ_THE_GOAL = `\n\nThe goal above is cut short. Read the document ${GOAL_FILE} for the whole of it before you answer: something that matters may stand at its end.`;
+
 /** Stands in while real AI is off: it opens the files and says so, and answers nothing it cannot. */
 export const standInAdvisor = (): FakeBehavior => {
   let files = 0;
@@ -93,8 +97,12 @@ export const roleAdapter: Adapter = async (c) => {
   const company = await c.memory?.get();
   const toldBefore = company ? pickAnswers(`${c.job.question ?? ""} ${c.job.about?.asked ?? ""}`, company.answers) : [];
   if (toldBefore.length) await c.memory!.used(toldBefore.map((a) => a.id));
+  // Added after the briefing, which is of the company's own files and is kept between jobs.
+  const goal = c.job.standIn ? null : await c.goalWords?.();
+  const given = goal ? [{ name: GOAL_FILE, data: Buffer.from(goal) }, ...files] : files;
+  const request = `${c.job.question ?? ""}${goal ? READ_THE_GOAL : ""}`;
   // Asked just before the work: an admin may have allowed or forbidden changes while the job waited.
-  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed(), mayAsk: (await c.asking?.departments()) ?? [] }, { request: c.job.question ?? "", today, files, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, ...(company ? { memory: { ourWay: company.note, toldBefore, notes: company.others } } : {}), who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
+  const out = await advise({ ...d, tools: TOOLS, mayChange: await c.changes.allowed(), mayAsk: (await c.asking?.departments()) ?? [] }, { request, today, files: given, role: card.role, earlier: c.job.about ? { asked: (c.job.about.asked ?? "").slice(0, 2000), title: c.job.about.title.slice(0, 200), answer: c.job.about.text.slice(0, 20_000) } : null, briefing, ...(company ? { memory: { ourWay: company.note, toldBefore, notes: company.others } } : {}), who: all ? "owner" : Object.hasOwn(ROLE_CARDS, department) ? [department as never] : [] });
   if (await c.spend.stopped?.(c.company)) return { status: "stopped" };
   if (out.status === "failed") return { status: "failed", reason: reasonOf(out.reason) };
   const work = toWork(out, { title: card.title, scope, files: files.map((f) => safeFileName(f.name)) });

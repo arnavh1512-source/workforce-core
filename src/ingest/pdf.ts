@@ -151,8 +151,8 @@ function* streamsOf(raw: string): Generator<{ dict: string; start: number }> {
   }
 }
 
-export function extractPdfText(buf: Buffer): { text: string; pages: number; streams: number; truncated: boolean } {
-  if (buf.length > PDF_LIMITS.maxBytes) throw new PdfError(`the file is over ${PDF_LIMITS.maxBytes} bytes`);
+export function extractPdfText(buf: Buffer, limits: typeof PDF_LIMITS = PDF_LIMITS): { text: string; /** The text of each stream that holds some. */ parts: string[]; pages: number; streams: number; truncated: boolean } {
+  if (buf.length > limits.maxBytes) throw new PdfError(`the file is over ${limits.maxBytes} bytes`);
   if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") throw new PdfError("not a PDF file");
   const raw = buf.toString("latin1");
   if (/\/Encrypt\b/.test(raw)) throw new PdfError("the PDF is encrypted; text cannot be read");
@@ -161,17 +161,17 @@ export function extractPdfText(buf: Buffer): { text: string; pages: number; stre
   let streams = 0;
   let size = 0;
   let truncated = false;
-  let budget = PDF_LIMITS.maxTotalBytes;
+  let budget = limits.maxTotalBytes;
   let endstream = 0;
   for (const { dict, start } of streamsOf(raw)) {
-    if (++streams > PDF_LIMITS.maxStreams) throw new PdfError("too many streams");
+    if (++streams > limits.maxStreams) throw new PdfError("too many streams");
     if (/\/Subtype\s*\/(Image|XML)|\/Type\s*\/(XObject|EmbeddedFile|Metadata|XRef|ObjStm)/.test(dict)) continue;
     // Not a length kept in another object ("/Length 12 0 R").
     const lenM = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict);
     // Searched on from the last one found, not again from every stream.
     if (!lenM && endstream >= 0 && endstream < start) endstream = raw.indexOf("endstream", start);
     const end = lenM ? start + Number(lenM[1]) : endstream;
-    if (end < start || end - start > PDF_LIMITS.maxStreamBytes) continue;
+    if (end < start || end - start > limits.maxStreamBytes) continue;
     if (budget <= 0) {
       truncated = true;
       break;
@@ -179,10 +179,10 @@ export function extractPdfText(buf: Buffer): { text: string; pages: number; stre
     let data = buf.subarray(start, end);
     if (/\/FlateDecode/.test(dict)) {
       try {
-        data = inflateSync(data, { maxOutputLength: PDF_LIMITS.maxStreamBytes });
+        data = inflateSync(data, { maxOutputLength: limits.maxStreamBytes });
       } catch {
         // Unpacking stopped somewhere: count the most it can have produced (deflate gives at most 1,032 to 1).
-        budget -= Math.min(PDF_LIMITS.maxStreamBytes, data.length * 1_032);
+        budget -= Math.min(limits.maxStreamBytes, data.length * 1_032);
         continue;
       }
     } else if (/\/Filter/.test(dict)) continue; // other filters: not read
@@ -191,9 +191,9 @@ export function extractPdfText(buf: Buffer): { text: string; pages: number; stre
     if (t) {
       out.push(t);
       size += t.length;
-      if (size > PDF_LIMITS.maxChars) break;
+      if (size > limits.maxChars) break;
     }
   }
-  const text = out.join("\n").slice(0, PDF_LIMITS.maxChars);
-  return { text, pages, streams, truncated: truncated || size > PDF_LIMITS.maxChars };
+  const text = out.join("\n").slice(0, limits.maxChars);
+  return { text, parts: out, pages, streams, truncated: truncated || size > limits.maxChars };
 }
