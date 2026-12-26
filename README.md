@@ -54,7 +54,7 @@ Those tools follow steps that somebody builds first: when this happens, do that.
 | 5 | Admin | Drops in files: Excel, CSV, PDF, Word or text |
 | 6 | Admin | Connects tools, if wanted: Shopify, Razorpay, Keka, Meta Ads, Google Drive |
 | 7 | Admin | Invites people and chooses the departments each one sees |
-| 8 | Everyone | Takes the short tour, does a practice task, and asks the first real question |
+| 8 | Everyone | Asks the first question: the site offers ones the company's own files can answer |
 
 There is nothing to install and nobody can sign up by themselves: people join by a link from their admin.
 

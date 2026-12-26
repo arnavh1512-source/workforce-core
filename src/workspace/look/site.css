@@ -286,11 +286,11 @@ select.month { width: auto; }
 .directory a > .i, .directory summary > .i, .directory button > .i { width: 1.125rem; height: 1.125rem; margin: 0 .25rem; }
 .directory b { font: 700 .75rem/1.4 var(--body); background: var(--wait-soft); color: var(--wait); border-radius: 999px; padding: 0 .4375rem; }
 .directory.foot { margin-top: auto; padding-top: .375rem; border-top: 1px solid var(--ink-hover); }
-.account summary { list-style: none; }
-.account summary::-webkit-details-marker { display: none; }
-.account summary > .chev { transition: transform .2s var(--ease); }
-.account[open] summary > .chev { transform: rotate(180deg); }
-.account .in { padding-left: .75rem; }
+.account summary, .places summary { list-style: none; }
+.account summary::-webkit-details-marker, .places summary::-webkit-details-marker { display: none; }
+.account summary > .chev, .places summary > .chev { transition: transform .2s var(--ease); }
+.account[open] summary > .chev, .places[open] summary > .chev { transform: rotate(180deg); }
+.account .in, .places .in { padding-left: .75rem; }
 .account p { margin: .25rem .5rem; font-size: .8125rem; overflow-wrap: anywhere; }
 .account hr { border: 0; border-top: 1px solid var(--ink-hover); margin: .25rem 0; }
 @media (max-height: 47rem) and (min-width: 47.51rem) {
@@ -611,3 +611,17 @@ form.answers fieldset { margin-bottom: .625rem; }
 .blueprint dd { margin: 0; min-width: 0; }
 .blueprint ul, .blueprint ol { margin: 0; padding-left: 1.25rem; }
 @media (max-width: 34rem) { .blueprint { grid-template-columns: 1fr; gap: .25rem; } .blueprint dd { margin-bottom: .625rem; } }
+/* ---- the easy start (ADR-0094) ---- */
+.first-day { padding: 1.5rem; margin-bottom: 1.75rem; border: 2px solid var(--ink); }
+.desk > .first-day > h2 { margin: 0 0 .5rem; font-size: 1.5rem; }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .5rem 0 1.25rem; padding: 0; color: var(--soft); font-size: .875rem; }
+.steps li { display: flex; align-items: center; gap: .4rem; }
+.steps b, .steps .i { width: 1.5rem; height: 1.5rem; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; }
+.steps .is-done { color: var(--ok); }
+.steps .is-now { font-weight: 700; color: var(--ink); }
+.steps .is-now b { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .625rem; }
+.kinds button { width: 100%; min-height: 3.25rem; margin: 0; }
+.asks form { margin: 0; }
+.asks form button { margin: 0; white-space: nowrap; }
+.desk > details.more { margin-top: 1.5rem; }

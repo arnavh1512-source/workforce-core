@@ -80,7 +80,41 @@ const colIndex = (ref: string) => {
   return n - 1;
 };
 
-export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number; zip?: typeof ZIP_LIMITS } = {}): { sheets: string[]; rows: string[][]; truncated: boolean } {
+/** Excel's own number formats that show a day. The ones that show only a time of day are not among them. */
+const DAY_FORMAT = (id: number) => (id >= 14 && id <= 17) || id === 22 || (id >= 27 && id <= 31) || id === 36 || (id >= 50 && id <= 58);
+/** Does a format written by a person show a day, month or year? Quoted words, colours and escaped signs say nothing about it. */
+function showsDay(code: string): boolean {
+  let plain = "";
+  for (let i = 0; i < code.length && i < 300; i++) {
+    const ch = code[i]!;
+    if (ch === "\\" || ch === "_" || ch === "*") i++;
+    else if (ch === '"' || ch === "[") {
+      const end = code.indexOf(ch === "[" ? "]" : '"', i + 1);
+      if (end < 0) break;
+      i = end;
+    } else plain += ch;
+  }
+  return /[dy]|mmm/i.test(plain) && !/general/i.test(plain);
+}
+/** Which cell styles show a day: a date in Excel is a plain number, and only its style says so. */
+function dayStyles(xml: string): Set<number> {
+  const own = new Map([...startTags(xml, "numFmt")].map((a) => [Number(attr(a, "numFmtId")), showsDay(xmlText(attr(a, "formatCode") ?? ""))]));
+  const days = new Set<number>();
+  let i = 0;
+  for (const part of elements(xml, "cellXfs")) for (const a of startTags(part.body, "xf")) {
+    const id = Number(attr(a, "numFmtId"));
+    if (own.get(id) ?? DAY_FORMAT(id)) days.add(i);
+    i++;
+  }
+  return days;
+}
+
+/**
+ * `dates`: a number whose style shows a day is written as that day (with the
+ * time, if it has one), and the noise of Excel's own arithmetic is taken off.
+ * `unread` names the other sheets that hold something.
+ */
+export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number; zip?: typeof ZIP_LIMITS; dates?: boolean } = {}): { sheets: string[]; rows: string[][]; truncated: boolean; unread?: string[] } {
   const limits = opts.zip ?? ZIP_LIMITS;
   const entries = zipEntries(buf, limits);
   const read = (name: string) => zipRead(buf, name, entries, limits);
@@ -105,6 +139,9 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number; 
   if (!sheetXml) throw new ZipError("the worksheet is missing");
   const sst = read("xl/sharedStrings.xml")?.toString("utf8") ?? "";
   const shared = [...elements(sst, "si")].map((e) => textOf(e.body));
+  const days = opts.dates ? dayStyles(read("xl/styles.xml")?.toString("utf8") ?? "") : new Set<number>();
+  // Workbooks from older Macs count from 1904.
+  const since1904 = [...startTags(wb, "workbookPr")].some((a) => /^(?:1|true)$/.test(attr(a, "date1904") ?? "")) ? 1462 : 0;
   const maxRows = Math.min(opts.maxRows ?? XLSX_MAX_ROWS, XLSX_MAX_ROWS);
   const rows: string[][] = [];
   let cellCount = 0;
@@ -135,6 +172,11 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number; 
       else if (t === "inlineStr") value = textOf(c.body);
       else if (t === "b") value = v === "1" ? "TRUE" : "FALSE";
       else value = v !== undefined ? xmlText(v).slice(0, XLSX_MAX_CELL_CHARS) : "";
+      if (opts.dates && t === "n" && value.length < 40 && value.trim() !== "" && Number.isFinite(Number(value))) {
+        const n = Number(value);
+        if (days.has(Number(attr(c.attrs, "s") ?? "0"))) value = excelMoment(n + since1904) ?? value;
+        else if (/[.e]/i.test(value)) value = plainNumber(n);
+      }
       while (cells.length < idx) cells.push("");
       cells[idx] = value;
       chars += value.length;
@@ -148,7 +190,29 @@ export function readXlsx(buf: Buffer, opts: { sheet?: string; maxRows?: number; 
     while (rows.length < rowNo - 1) rows.push([]); // keep spreadsheet row numbers
     rows.push(cells);
   }
-  return { sheets: sheets.map((s) => s.name), rows, truncated };
+  const holds = (rid: string) => {
+    try {
+      const x = read(target(rid));
+      return x !== null && (x.includes("<v>") || x.includes("<is>"));
+    } catch {
+      return true; // too large or damaged: not known to be empty
+    }
+  };
+  return { sheets: sheets.map((s) => s.name), rows, truncated, ...(opts.dates ? { unread: sheets.filter((s) => s !== pick && holds(s.rid)).map((s) => s.name) } : {}) };
+}
+
+/**
+ * 0.30000000000000004 is 0.3: Excel shows 15 digits and stores 17. Six decimals are kept (six digits below 1):
+ * a longer run of digits says nothing about money, and would be masked as an account number.
+ */
+function plainNumber(n: number): string {
+  const s = String(Math.abs(n) >= 1 ? Number(Number(n.toPrecision(15)).toFixed(6)) : Number(n.toPrecision(6)));
+  return s.includes("e") ? String(n) : s;
+}
+function excelMoment(serial: number): string | null {
+  const day = excelSerialDate(serial);
+  const seconds = Math.min(86_399, Math.round((serial % 1) * 86_400));
+  return day && seconds > 0 ? `${day} ${new Date(seconds * 1000).toISOString().slice(11, 19)}` : day;
 }
 
 /** Excel's serial day number (1900 date system) as YYYY-MM-DD. */

@@ -164,6 +164,9 @@ Also decided and still to be built: made agents doing real work (19), late payme
     - **Owner decides:** a button that opens the person's own WhatsApp with the reminder filled in, sent by the person (decision 42 says no WhatsApp).
     - **By 13 May 2027:** the data law. Take out and erase a company's data, a plan for a data breach, the agreement checked by a lawyer (dates to be confirmed by the lawyer).
     - **Not:** AI that calls or writes to strangers for customers, a voice receptionist, a plain reminder app, reading bills into Tally, "replaces an employee", hiring decisions.
+67. **Can we trust this file?** (2026-12-26, the owner said yes to it): each file is checked by code when it is added, and the answer repeats what was found.
+
+68. **An easy start** (2026-12-27). The owner: "i feel they will lack the knowledge of how to use this software at its best level thats what i fear the most". The software makes the first move: one step at a time, and questions from the company's own files.
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.

@@ -94,5 +94,7 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0090](0090-established-companies.md) | Made for established companies: ten kinds of business, practice files and a demo of a manufacturer, and Outcome, worth and the owner's pages made quick with much stored work | Built, tried with made-up data only |
 | [0091](0091-indian-time.md) | India's time everywhere: times people read, and the day and month the software counts | Built, tried with made-up data only |
 | [0092](0092-whole-goals-stricter-exam-checked-downloads.md) | An agent gets a goal's whole words; the exam runs questions several times and holds cases with no figure to give; a download is read back before it is given out | Built, tried with a fake model; no real AI |
+| [0093](0093-file-check.md) | Can we trust this file? Code checks each file when it is added: totals left out of sums, rows entered twice, files with the same rows, unread sheets and amounts; the answer repeats it. Excel dates are read as dates | Built. Not yet with real AI |
+| [0094](0094-easy-start.md) | An easy start: one step at a time on the first day, questions the company's own files can answer, what to ask next, a weekly report with one press, fewer departments in the list | Built. No real owner has tried it |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

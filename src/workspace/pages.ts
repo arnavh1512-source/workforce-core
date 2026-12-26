@@ -21,7 +21,7 @@ export const STYLE = readFileSync(new URL("./look/site.css", import.meta.url), "
 
 const PRODUCT = "Workforce";
 /** What a page's frame shows: what waits where, and which entry is the one being read. */
-export type Rail = { path: string; waiting: Record<string, number>; results: number };
+export type Rail = { path: string; waiting: Record<string, number>; results: number; /** An admin's departments in use; the others are one press away. Absent: all are shown (ADR-0094). */ used?: string[] };
 
 const document = (title: string, body: Safe, refresh?: string, theme?: string): string =>
   html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${refresh ? html`<meta http-equiv="refresh" content="60; url=${refresh}">` : ""}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css">${theme ? html`<link rel="stylesheet" href="/static/season-${theme}.css">` : ""}</head>${body}</html>`.value;
@@ -41,11 +41,16 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
   const link = (href: string, inner: Safe | string, extra: Safe | "" = "", cls = "") =>
     html`<li${cls ? html` class="${cls}"` : ""}><a href="${href}"${current(rail.path, href)}>${inner}${extra}</a></li>`;
   const item = (href: string, ico: Safe, label: string, extra: Safe | "" = "") => link(href, html`${ico}<span class="label">${label}</span>`, extra);
-  const mine = inTownOrder(me.departments);
+  const all = inTownOrder(me.departments);
+  const front = all.filter((d) => !rail.used || rail.used.includes(d.slug) || rail.waiting[d.slug] || here(rail.path, `/d/${d.slug}`));
+  // Two or fewer are not worth hiding.
+  const mine = all.length - front.length > 2 ? front : all;
+  const others = all.filter((d) => !mine.includes(d));
+  const place = (d: Department) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`);
   const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/repeats", "Repeated work"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ...(me.isAdmin ? ([["/business", "Our kind of business"]] as Array<[string, string]>) : []), ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
   const open = account.some(([href]) => here(rail.path, href));
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${me.town ? item("/town", TOWN, "The town") : ""}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
-    ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
+    ${mine.map(place)}${others.length ? html`<li><details class="places"><summary>${icon("plus")}<span class="label">${mine.length ? `${others.length} more departments` : "All departments"}</span>${icon("chev", "i chev")}</summary><ul class="directory in">${others.map(place)}</ul></details></li>` : ""}</ul>
     <ul class="directory foot">${item("/help", icon("info"), help.unread ? `Get help (${help.unread} new)` : "Get help")}
     ${me.isAdmin ? html`${item("/goals", icon("check"), "Goals")}${item("/changes", icon("clock"), "Changes")}${item("/people", icon("person"), "People")}${item("/stop", icon("warn"), "Stop agents")}` : ""}
     <li><details class="account"${open ? html` open` : ""}><summary>${avatar(me.name)}<span class="label"><bdi>${me.name}</bdi></span>${icon("chev", "i chev")}</summary><ul class="directory in">${account.map(([href, label]) => link(href, label))}
@@ -139,7 +144,7 @@ function switchedOffWords(me: Me): string | null {
 }
 
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
-export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = ""): Safe {
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = "", /** the first day (ADR-0094): then the rest of the desk is folded away */ first: { card: Safe; tour: Safe | "" } | null = null): Safe {
   const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
     html`<li>${who}<div class="grow"><span class="name">${title}</span><span class="meta">${meta}</span></div>${dept ?? ""}<a class="btn" href="${href}">${button}</a></li>`;
   const slugOf = (name: string) => me.departments.find((d) => d.name === name)?.slug;
@@ -161,6 +166,12 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
       <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
       <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form>${report}</div></section>` : "";
   const goals = me.isAdmin && me.departments.length ? html`<section class="panel goalbox">${goalForm(me)}<p><a href="/goals">All goals</a></p></section>` : "";
+  const hello = html`<p class="quiet-line">Hello ${me.name}. You are signed in at ${me.companyName}.</p>`;
+  const waitingRows = rows.length ? html`<ul class="list rows">${rows}</ul>` : "";
+  if (first) return html`<div class="desk">${first.card}
+    ${rows.length ? html`<section><h2>Waiting for you</h2>${waitingRows}</section>` : ""}
+    <details class="more"><summary>Everything else on your desk</summary>${first.tour}${ambrose}${goals}${report}${news}${drop ? uploadForm(me, "/drop") : ""}${start}</details>
+    <form class="inline" method="post" action="/checklist/hide">${csrfField(me.csrf)}<button class="quiet">Skip this and show me everything</button></form>${hello}</div>`;
   return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>${switchedOffWords(me) ?? "You are not in a department yet. Ask a company admin to add you."}</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
@@ -168,9 +179,9 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
         <ul class="chips only-phone">${inTownOrder(me.departments).map((d) => html`<li class="d-${d.slug}"><a href="/d/${d.slug}">${key(d.slug)}<span>${d.name}${waiting[d.slug] ? html`<small>${waiting[d.slug]} new in the Courier</small>` : ""}</span></a></li>`)}</ul>`}
     <section><h2>Waiting for you</h2>
     ${counts && counts.suggestions + counts.questions ? html`<p><a href="/suggestions">${plural(counts.suggestions, "suggestion")} waiting</a> · <a href="/questions">${plural(counts.questions, "question")} waiting</a></p>` : ""}
-    ${rows.length ? html`<ul class="list rows">${rows}</ul>` : me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>Nothing waits for you.</p><p>Drop a file or ask a department for work whenever you like.</p></div>` : html`<p class="empty">Nothing waits for you.</p>`}
+    ${waitingRows || (me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>Nothing waits for you.</p><p>Drop a file or ask a department for work whenever you like.</p></div>` : html`<p class="empty">Nothing waits for you.</p>`)}
     ${drop && me.departments.length ? html`<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}</section>
-    <p class="quiet-line">Hello ${me.name}. You are signed in at ${me.companyName}.</p></div>`;
+    ${hello}</div>`;
 }
 
 export function accountPage(me: Me, notice?: Safe, news: Safe | "" = ""): Safe {

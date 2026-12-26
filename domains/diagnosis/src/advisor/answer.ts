@@ -148,7 +148,7 @@ function whatIs(s: RunState, resultId: string, key: string): string {
   return `${q.measure} ${v(q.value)}${q.distinct ?? ""}${q.dividedBy ? ` / ${v(q.dividedBy)}` : ""} in ${q.file}${q.matching.length ? ` matching ${q.matching.map((w) => `${w.column} ${w.op} ${w.value ?? ""}`).join(" and ")}` : ""}${q.where.length ? ` where ${q.where.map((w) => `${w.column} ${w.op} ${w.value ?? ""}`).join(" and ")}` : ""}${key === "all" ? "" : `, for ${key}`}`.slice(0, 400);
 }
 
-export type Rendered = { text: string; problems: string[]; /** The same, each figure followed by what it is. */ audited: string; /** Agreed ways to count that this answer used. */ counted: Rule[] };
+export type Rendered = { text: string; problems: string[]; /** The same, each figure followed by what it is. */ audited: string; /** Agreed ways to count that this answer used. */ counted: Rule[]; /** The results its figures come from. */ cited: string[] };
 export type Shared = { rules: readonly Rule[]; /** What the briefing says: its figures were put in by code, so they may be repeated. */ known: readonly string[]; /** The company's own notes and kept answers: an amount or an address in them counts as one in a document does. */ company?: readonly string[]; /** What free_tools returned in this run (ADR-0072): its words, and the names and addresses of the programs. */ listed?: readonly string[]; programs?: readonly string[] };
 const NONE: Shared = { rules: [], known: [] };
 /** Where code puts the urgent matters: under the short answer, above the detail. */
@@ -262,7 +262,8 @@ function render(raw: Answer, s: RunState, lib: Library, request: string, auditin
   if (a.missing.length) out.push("", "What the files do not show:", ...a.missing.map((m) => `- ${m}`));
   if (a.kind === "question" && !a.question) problems.push("kind is question, but there is no question");
   // One number, one way to count it, in every answer about this company.
-  const uses = [...new Set(saw.flatMap((x) => x.cites.map((c) => c.resultId)))].map((id) => heldToRules(shared.rules, s, id));
+  const cited = [...new Set(saw.flatMap((x) => x.cites.map((c) => c.resultId)))];
+  const uses = cited.map((id) => heldToRules(shared.rules, s, id));
   problems.push(...uses.flatMap((u) => u.problems));
   // The Finance checks do the judging: every cited figure is worked out again, and typed numbers and outside averages are refused.
   const ctx: CheckContext = { results: new Map(s.results.entries()), recompute: s.recompute, records: lib.where, findings: new Map() };
@@ -278,5 +279,5 @@ function render(raw: Answer, s: RunState, lib: Library, request: string, auditin
     }));
   }
   problems.push(...inventedAddresses(a, lib, request, [...(shared.listed ?? []), ...(shared.company ?? [])]));
-  return { text: out.join("\n"), problems: [...new Set(problems)], counted: shared.rules.filter((r) => uses.some((u) => u.used.includes(r))) };
+  return { text: out.join("\n"), problems: [...new Set(problems)], cited, counted: shared.rules.filter((r) => uses.some((u) => u.used.includes(r))) };
 }

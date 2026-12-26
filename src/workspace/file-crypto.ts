@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -186,3 +186,6 @@ export const openAiKey = (dataKey: Buffer, company: string, keyVersion: number, 
 const toolKeyAad = (company: string, tool: string, keyVersion: number) => JSON.stringify(["wf-workspace-tool-key", company, tool, keyVersion]);
 export const sealToolKey = (dataKey: Buffer, company: string, tool: string, keyVersion: number, plain: Buffer) => seal(dataKey, toolKeyAad(company, tool, keyVersion), plain);
 export const openToolKey = (dataKey: Buffer, company: string, tool: string, keyVersion: number, nonce: Buffer, sealed: Buffer) => unseal(dataKey, toolKeyAad(company, tool, keyVersion), nonce, sealed);
+
+/** For comparing files (ADR-0093): what is kept of a file's rows means nothing without the company's data key. */
+export const rowSketchKey = (dataKey: Buffer) => createHmac("sha256", dataKey).update("wf-workspace-file-check").digest();

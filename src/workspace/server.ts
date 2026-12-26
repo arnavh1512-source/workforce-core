@@ -39,6 +39,9 @@ import { accessRoutes } from "./access-routes.ts";
 import { deviceName, KEPT_SECONDS, keptRoutes, keptSection } from "./kept.ts";
 import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
 import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, type Cookies } from "./look-routes.ts";
+import { BUSINESS_KINDS } from "./business-kinds.ts";
+import { pick } from "./file-questions.ts";
+import { firstAnswer, firstDay, startCard } from "./start-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
@@ -170,7 +173,7 @@ const same = (a: string | undefined, b: string | undefined) => {
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
-type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
+type SignedCtx = Ctx & { /** the page shows the tour in its own place */ ownTour?: boolean; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
 /** Reads the request's files one at a time, after checking the form token. */
 export type Receive = (onFile: (file: UploadedFile) => Promise<void>) => Promise<void>;
 /** `upload`: the form is multipart; a number: one file, and at most this many bytes; "many": up to 50 files. */
@@ -397,7 +400,11 @@ export class WorkspaceServer {
     const help = await this.store.helpStatus(c.session);
     // A repeated job the person's agent brings (ADR-0087), on the desk, What's new and a department's page.
     if (status < 400) body = html`${await repeatTop(this.o.pool, c.me, c.session, c.url.pathname)}${body}`;
+    // An admin has every department: those of their kind of business and those in use are listed, the others stand one press away.
+    const b = c.me.isAdmin ? await businessStore(this.o.pool).get(c.session) : null;
+    const kind = b?.kind && Object.hasOwn(BUSINESS_KINDS, b.kind) ? BUSINESS_KINDS[b.kind]! : null;
     const rail = {
+      ...(b ? { used: [...(await businessStore(this.o.pool).used(c.session)), ...(kind ? [...Object.keys(kind.departments), ...kind.files.map((f) => f.department)] : [])] } : {}),
       path: c.url.pathname,
       waiting: await this.store.parcelCounts(c.session),
       results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
@@ -406,7 +413,7 @@ export class WorkspaceServer {
     // ADR-0082: nothing playful beside a refusal, a warning about the account or stopped agents.
     const calm = status >= 400 || !playful(c.url.pathname) || !stop || stop.stopped || !!help.outage || news.some((n) => n.security);
     const dress = calm ? null : dressPage({ me: c.me, path: c.url.pathname, body, look: await lookStore(this.o.pool).get(c.session), now: this.now(), cookies: this.pageCookies(c.req, c.res) });
-    this.send(c.res, status, view.signedIn(c.me, title, body, news, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh, dress));
+    this.send(c.res, status, view.signedIn(c.me, title, body, news, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, c.ownTour ? "" : tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh, dress));
   }
   private now(): Date {
     return this.o.now?.() ?? new Date();
@@ -843,7 +850,13 @@ export class WorkspaceServer {
       const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
       const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
       const report = c.me.isAdmin && c.me.departments.some((d) => d.slug === "reports") ? reportBox(c.me, await reportStore(this.o.pool).list(c.session)) : "";
-      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news, report)}`);
+      const tour = await this.store.tour(c.session), desk = await this.desk(c);
+      const day = this.files ? firstDay(c.me, tour, business, this.o.realAi === true, []) : null;
+      if (day?.step === "ask") day.questions = pick(await this.files!.tables(c.session), 3);
+      const answer = day ? "" : firstAnswer(c.me, tour, await this.store.outcome(c.session));
+      if (day || answer) c.ownTour = true;
+      const first = answer ? { card: answer, tour: tourCard(c.me, tour, "/") } : day ? { card: startCard(c.me, day, beforeLine({ jobs: 0, averageMicro: null }, this.o.realAi === true)), tour: tourCard(c.me, tour, "/") } : null;
+      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, desk, start, news, report, first)}`);
     });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);
