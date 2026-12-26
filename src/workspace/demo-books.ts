@@ -23,6 +23,7 @@ const QUOTES = "Open quotations (made up).csv";
 const PURCHASES = "Purchase register (made up).csv";
 const STOCK = "Stock summary (made up).csv";
 const DISPATCH = "Dispatch log (made up).csv";
+const COMPLAINTS = "Complaints (made up).csv";
 
 const csv = (header: string, lines: ReadonlyArray<ReadonlyArray<string | number>>) => `${[header, ...lines.map((l) => l.join(","))].join("\n")}\n`;
 export const demoRows = (text: string): string[][] => text.trim().split("\n").slice(1).map((l) => l.split(","));
@@ -53,8 +54,12 @@ export function demoFiles(today: Date = new Date()): DemoFile[] {
   const purchases = Array.from({ length: 30 }, (_, i) => {
     const [supplier, item, rate, rise, lead] = pick(SUPPLIERS, i), month = Math.floor(i / SUPPLIERS.length);
     const at = Math.round(rate * (1 + (rise * month) / 5)), qty = 100 + ((i * 13) % 9) * 25;
-    return [day(165 - month * 30 - (i % 5)), supplier, item, qty, at, qty * at, lead + (rise > 0.05 ? month : 0)];
+    const ago = 165 - month * 30 - (i % 5);
+    return [day(ago), supplier, item, qty, at, qty * at, lead + (rise > 0.05 ? month : 0), `B-${5101 + i}`, ago > 30 ? day(ago - 30) : ""];
   });
+  // One bill of the bearing supplier came a second time and was paid a second time.
+  const again = purchases[17]!;
+  purchases.splice(18, 0, [day(58), ...again.slice(1, 8), day(29)] as typeof again);
   const stock: Array<[string, string, number, number, string]> = [
     ["Monoblock pump 3 HP", "Pumps", 64, 889_600, day(2)], ["Submersible pump 5 HP", "Pumps", 41, 1_049_600, day(5)], ["Gate valve 100 mm", "Valves", 310, 945_500, day(3)],
     ["Butterfly valve 150 mm", "Valves", 122, 634_400, day(11)], ["Mechanical seal kit", "Spares", 480, 456_000, day(1)], ["Impeller set", "Spares", 160, 304_000, day(24)],
@@ -76,7 +81,7 @@ export function demoFiles(today: Date = new Date()): DemoFile[] {
     file("sales", SALES, csv("Date,Invoice,Dealer,Salesman,Product line,Item,Qty,Value,Material cost", sales)),
     file("sales", QUOTES, csv("Quotation,Dealer,Salesman,Value,Last contact,Status", quotes)),
     file("sales", "Price list (made up).csv", csv("item,list price", ITEMS.map(([item, , price]) => [item, price]))),
-    file("procurement", PURCHASES, csv("Date,Supplier,Item,Qty,Rate,Amount,Days to deliver", purchases)),
+    file("procurement", PURCHASES, csv("Date,Supplier,Item,Qty,Rate,Amount,Days to deliver,Bill,Paid", purchases)),
     file("inventory", STOCK, csv("Item,Product line,Qty,Value,Last issued", stock)),
     file("operations", DISPATCH, csv("Order,Dealer,Promised,Dispatched,Value,Reason", dispatch)),
     file("operations", "Plant opening checklist (made up).txt", "Compressor pressure checked. Test bench calibrated. Fire exits clear. Dispatch bay empty by 10.\n"),
@@ -85,7 +90,7 @@ export function demoFiles(today: Date = new Date()): DemoFile[] {
     file("hr", "Headcount and exits (made up).csv", csv("Team,People,Joined this year,Left this year", [["Plant", 118, 22, 17], ["Sales", 26, 7, 6], ["Accounts", 9, 1, 0], ["Dispatch and stores", 21, 6, 5], ["Service", 14, 2, 1]])),
     file("hr", "Holiday calendar (made up).csv", "date,holiday\n2027-01-26,Republic Day\n2027-03-22,Holi\n"),
     file("legal", "Contracts and renewals (made up).csv", csv("Party,Contract,Ends,Penalty", [[DEALERS[9]!, "Annual supply", day(-38), "0.5% a week of delay"], ["Bhavani Castings", "Rate contract", day(-21), "none"], ["Factory landlord", "Lease", day(-160), "three months notice"]])),
-    file("customer_support", "Complaints (made up).csv", csv("Date,Dealer,Complaint,Status", [[day(14), DEALERS[3]!, "Valve arrived damaged", "open"], [day(9), DEALERS[6]!, "Pump seal leaking", "open"], [day(5), DEALERS[1]!, "Wrong size sent", "closed"], [day(2), DEALERS[3]!, "Carton broken in transit", "open"]])),
+    file("customer_support", COMPLAINTS, csv("Date,Dealer,Complaint,Status", [[day(14), DEALERS[3]!, "Valve arrived damaged", "open"], [day(9), DEALERS[6]!, "Pump seal leaking", "open"], [day(5), DEALERS[1]!, "Wrong size sent", "closed"], [day(2), DEALERS[3]!, "Carton broken in transit", "open"]])),
     file("it", "Access list (made up).csv", csv("Person,System,Still employed", [["P-01", "Accounting software", "yes"], ["P-02", "Corporate net banking", "yes"], ["P-07", "Accounting software", "no"]])),
     file("marketing", "Campaign ideas (made up).md", "# Ideas\n- Monsoon scheme for slow dealers\n- Stall at the irrigation trade fair\n"),
     file("reports", "Management meeting points (made up).txt", "Collections, late dispatches and old stock, every Monday.\n"),
@@ -100,6 +105,7 @@ export const QUESTION = {
   prices: "Which suppliers have raised prices or stretched lead times?",
   stock: "What is the value of dead stock, and where is it lying?",
   dispatch: "Which orders are late for dispatch, and why?",
+  losing: "Where are we losing money, and why?",
   advisor: "What are the three biggest problems in our business right now?",
 } as const;
 
@@ -162,6 +168,13 @@ export function demoAnswers(today: Date = new Date()): DemoAnswer[] {
   const sentLate = orders.filter((x) => x.sent && x.sent > x.promised);
   const waitingValue = sum(waiting.map((x) => x.value));
 
+  // One answer across four departments: the amount from one, the reason from another.
+  const paid = rows(PURCHASES).filter((r) => r[8]);
+  const twice = paid.find((r, i) => paid.findIndex((x) => x[1] === r[1] && x[7] === r[7]) < i)!;
+  const [, hurt] = rows(COMPLAINTS).find((r) => r[2] === "Valve arrived damaged" && r[3] === "open")!;
+  const stuck = sum(open.filter((x) => x.dealer === hurt && x.late > 0).map((x) => x.amount));
+  const still = dead.reduce((a, b) => (b.idle > a.idle ? b : a));
+
   const list: DemoAnswer[] = [
     answer("invoices", QUESTION.ageing, [RECEIVABLES], "Debtor ageing by salesman",
       `${lakh(total)} is receivable, of which ${lakh(oldTotal)} is more than 60 days past due.`, `Call ${worst[0]!.d} first.`,
@@ -187,6 +200,14 @@ export function demoAnswers(today: Date = new Date()): DemoAnswer[] {
       `${waiting.length} orders worth ${lakh(waitingValue)} are past their date and not sent; ${sentLate.length} more left late.`, `Start with ${waiting[0]!.id} for ${waiting[0]!.dealer}.`,
       [{ heading: "Why", text: bullets([...new Set(waiting.concat(sentLate).map((x) => x.why).filter(Boolean))].map((why) => `${why}: ${waiting.concat(sentLate).filter((x) => x.why === why).length} orders`)) }],
       table(["Order", "Dealer", "Promised", "Value", "Reason"], waiting.map((x) => [x.id, x.dealer, x.promised, lakh(x.value), x.why]))),
+    answer(null, QUESTION.losing, [RECEIVABLES, COMPLAINTS, STOCK, PURCHASES], "Where the money is, and why",
+      `${lakh(stuck)} is overdue from ${hurt}, who has an open complaint: valves arrived damaged. ${lakh(deadTotal)} lies in stock that does not move, and one bill of ${lakh(Number(twice[5]))} was paid twice.`,
+      `Settle the damaged valves with ${hurt} first, then ask for the payment.`,
+      [{ heading: "Why they may not be paying", text: `Accounts sees ${lakh(stuck)} overdue. Customer support has the reason: ${hurt} reported damaged valves and nobody closed it.` },
+        { heading: "Stock that does not move", text: `${still.item} has not been issued for ${still.idle} days.` },
+        { heading: "A bill paid twice", text: `${twice[1]}, bill ${twice[7]}: the same number, the same amount, two payments. Ask for it back.` }],
+      table(["Where", "Amount", "Why", "Who should act"], [[`Overdue from ${hurt}`, lakh(stuck), "Valves arrived damaged, complaint still open", "Customer support, then Finance"],
+        ["Stock that does not move", lakh(deadTotal), "Old models, no issue for 180 days or more", "Sales and Inventory"], ["A bill paid twice", lakh(Number(twice[5])), `Bill ${twice[7]} entered two times`, "Procurement"]])),
     answer(null, QUESTION.advisor, [RECEIVABLES, DISPATCH, STOCK], "Three things for this week",
       `Old receivables of ${lakh(oldTotal)}, unsent orders of ${lakh(waitingValue)} and dead stock of ${lakh(deadTotal)}.`, `Call ${worst[0]!.d} about their overdue invoices.`,
       [{ heading: "1. Money stuck with dealers", text: `${lakh(oldTotal)} of ${lakh(total)} is more than 60 days past due. ${worst[0]!.d} has the most.` },

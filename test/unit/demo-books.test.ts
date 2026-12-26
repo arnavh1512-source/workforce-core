@@ -49,6 +49,20 @@ describe("the demo company's books", () => {
     expect(work(QUESTION.quotes).answer).toContain(`${open.length} quotations are open, worth ${lakh(add(open, 3))}`);
     expect(work(QUESTION.advisor).answer).toContain(lakh(add(old, 5)));
   });
+  it("finds money across departments, and says why: a bill paid twice, stock that lies still, a dealer whose goods came damaged", () => {
+    const w = work(QUESTION.losing);
+    const bills = rows("Purchase register").filter((r) => r[8]);
+    const twice = bills.filter((r) => bills.filter((x) => x[1] === r[1] && x[7] === r[7]).length > 1);
+    expect(twice).toHaveLength(2);
+    expect(twice[0]!.slice(1, 6)).toEqual(twice[1]!.slice(1, 6));
+    const dead = rows("Stock summary").filter((r) => r[4]! < "2026-06-28");
+    const hurt = rows("Complaints").find((r) => r[2] === "Valve arrived damaged" && r[3] === "open")![1]!;
+    const stuck = rows("Receivables").filter((r) => r[0] === hurt && r[4]! < "2026-12-25");
+    expect(stuck.length).toBeGreaterThan(0);
+    expect(w.table.rows.map((r) => [r[0], r[1]])).toEqual([[`Overdue from ${hurt}`, lakh(add(stuck, 5))], ["Stock that does not move", lakh(add(dead, 3))], ["A bill paid twice", lakh(Number(twice[0]![5]))]]);
+    expect(w.table.rows[0]![2]).toContain("damaged");
+    expect(w.sources).toHaveLength(4);
+  });
   it("has a prepared answer for each of the goal's tasks", () => {
     for (const g of GOAL_TASKS) expect([g.department in DEPARTMENTS, answers.some((a) => a.question === g.task && a.department === g.department)]).toEqual([true, true]);
   });
