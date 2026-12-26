@@ -157,6 +157,13 @@ Also decided and still to be built: made agents doing real work (19), late payme
     - **Later:** cheaper overnight runs, copying a company's settings, counting how often each check fires.
     - **No:** agents that act without a yes after a good record (decision: a person decides); chat channels; the guide's tips for clinics and small shops (not our buyers any more).
 65. **Indian time everywhere** (2026-12-26, the owner's wish): built, 0073, ADR-0091.
+66. **Research on how businesses really use AI** (from the owner, 2026-12-26, 256 entries; most success numbers there come from sellers, marked as such). It agrees with decision 60 and sharpens it: the few who get money from AI pick one job they can count, measure it every week, and follow up. Through the five steps:
+    - **"Find my money" becomes a weekly loop, not one answer.** (a) Fixed figures by code from the five files, the same every week; no "ask anything" as the headline. (b) The first week is kept as the baseline, so each later page shows "first week" beside "now". (c) Every case gets a person, a date and an outcome (paid, disputed, credit note, written off); a promise not kept comes back by itself. (d) Ambrose's Monday word on top: what changed in rupees, three things to do, what was promised and not done. (e) The value page counts what the files show, apart from what people say. This folds the research's items 1, 4 and 5 and the list part of item 2 into one build.
+    - **Not promised yet:** lost tax credit and dead stock. Nobody has numbers for India; real files must show them first.
+    - **After the first company:** a read-only Tally connection (the top wish; needs a Windows helper and a look at Tally's terms); a seat for the company's accountant with a "checked" mark; reading customer orders.
+    - **Owner decides:** a button that opens the person's own WhatsApp with the reminder filled in, sent by the person (decision 42 says no WhatsApp).
+    - **By 13 May 2027:** the data law. Take out and erase a company's data, a plan for a data breach, the agreement checked by a lawyer (dates to be confirmed by the lawyer).
+    - **Not:** AI that calls or writes to strangers for customers, a voice receptionist, a plain reminder app, reading bills into Tally, "replaces an employee", hiring decisions.
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
