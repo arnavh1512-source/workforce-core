@@ -1,6 +1,8 @@
 // The home page's behaviour. The words are all in the page already; this answers presses, lets headlines rise,
 // and, where the film runs (mode.js has decided), turns scrolling into the one number the film is drawn from.
 // On a small screen the same scroll moves the pictures' layers instead.
+import { isDark } from './palette.js';
+
 const root = document.documentElement;
 const $ = (s, at = document) => at.querySelector(s), $$ = (s, at = document) => [...at.querySelectorAll(s)];
 const ramp = (t, a, b) => { const q = Math.min(1, Math.max(0, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
@@ -284,11 +286,15 @@ async function run() {
     atDepartments = here;
   }
 
-  function lit({ t, bg }) {
+  let ground = '';
+  function lit({ t, bg, top, mid }) {
     // ink or light words, by how dark the paper behind them is now
-    const next = parseInt(bg.slice(1, 3), 16) + parseInt(bg.slice(3, 5), 16) + parseInt(bg.slice(5, 7), 16) < 400 ? 'dark' : '';
-    if (next !== tone) { tone = next; root.dataset.tone = next; }
-    root.style.setProperty('--sky', bg);
+    if (ground !== bg + top + mid) {
+      ground = bg + top + mid;
+      const next = isDark(bg) ? 'dark' : '';
+      if (next !== tone) { tone = next; root.dataset.tone = next; }
+      root.style.setProperty('--sky', bg); root.style.setProperty('--top', top); root.style.setProperty('--mid', mid);
+    }
     if (t > 4.29 && t < 4.48) takeOver(t); // the frame has just moved the sheet
   }
 
@@ -374,6 +380,13 @@ async function run() {
 
   let wait = 0;
   addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (!film) return; size(); film.setCard(drawCard()); time(); ScrollTrigger.refresh(); }, 180); });
+  // the town leans a little towards the pointer
+  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') film?.lean(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
+  // point at a department's tile on the first screen, and its house in the town answers
+  for (const tile of $$('.glance [data-house]')) {
+    const answer = () => { if (clock.t < 0.6) film?.wave(tile.dataset.house); };
+    tile.addEventListener('pointerenter', answer); tile.addEventListener('focusin', answer);
+  }
   // point at a house
   let at = null;
   const under = (e) => (film && clock.t > 4.8 && clock.t < 5.8 && !e.target.closest?.('.words, a, button') ? film.pick(e.clientX, e.clientY) : null);

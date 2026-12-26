@@ -1,4 +1,4 @@
-// Takes the public site's still pictures from the real scene (they are what is seen before the film is ready,
+// Takes the public site's still pictures from the real scene, with nothing behind it: the page gives the ground (they are what is seen before the film is ready,
 // without WebGL or scripts, on small screens and with less movement asked). Needs Playwright's Chromium and
 // ffmpeg on the build machine only.
 // Run: node --experimental-strip-types apps/front/tools/stills.mjs [name ...]
@@ -17,7 +17,7 @@ const img = fileURLToPath(new URL("../img/", import.meta.url));
 
 /** name: [t, how it is framed, width, height]. The hero is framed as the film's first frame on a wide screen. */
 const at = (shot, more = {}) => ({ shot, ...more });
-const TOWN = [0, 11, 76, 79, 4], BLOCK = [-44.5, -19, 11.5, 14, 8], HALL_TILE = [0, 67.5, 12.4, 8.2, 8];
+const TOWN = [0, 11, 86, 89, 4], BLOCK = [-44.5, -19, 11.5, 14, 8], HALL_TILE = [0, 67.5, 12.4, 8.2, 8];
 const DAWN = { at: [-2, 2, 6], az: -22, el: 26, tile: TOWN, top: 16 };
 const HIGH = { at: [-30, 0, 8], az: -7, el: 47, tile: [-31, 6, 26, 37, 8], top: 10 };
 const WORK = { at: [-45, 7.5, -19], az: 55, el: 32, tile: BLOCK, top: 19 };
@@ -45,7 +45,7 @@ const SHOTS = {
   "p-ask": [1.2, at(HIGH), 720, 900],
   "p-ask-line": [1.8, layer("line", HIGH), 720, 900],
   "p-work": [2.5, at(WORK, { sheets: false, lines: false, roof: false }), 720, 900],
-  "p-work-white": [1.2, at(WORK, { white: true, roof: true }), 720, 900],
+  "p-work-white": [1.25, at(WORK, { white: true, roof: true }), 720, 900],
   "p-work-roof": [2.01, layer("roof", WORK), 720, 900],
   "p-ring": [3.5, layer("ring", WORK), 720, 900],
   "p-hall": [4.12, at(HALL, { lines: false }), 720, 900],
@@ -97,8 +97,8 @@ for (const name of names) {
   const png = join(work, `${name}.png`);
   // drawn at twice the size and brought down, so that no edge is left jagged
   writeFileSync(png, await page.screenshot({ omitBackground: true, scale: "device", timeout: 90_000 }));
-  const quality = name === "hero" || name.startsWith("door") ? "78" : name.startsWith("p-") ? "66" : "76";
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-c:v", "libwebp", "-quality", quality, "-compression_level", "6", join(out, `${name}.webp`)]);
+  const quality = name === "hero" ? "40" : name.startsWith("p-") ? "28" : "25";
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-c:v", "libwebp", "-quality", quality, "-preset", "drawing", "-compression_level", "6", join(out, `${name}.webp`)]);
   if (process.env.WF_OUT) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, join(out, `${name}.png`)]);
   console.log(name, `${Date.now() - start} ms`, JSON.stringify(stats));
   await page.close();

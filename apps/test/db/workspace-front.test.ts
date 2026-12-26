@@ -228,6 +228,19 @@ describe.skipIf(!playwright)("in a real browser", () => {
     await context.close();
   });
 
+  it("on a small laptop the six departments of the first screen are all there, with the town under them", { timeout: 120_000 }, async () => {
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }]) {
+      const { context, page, problems } = await open({ viewport });
+      await page.waitForSelector(".stage.ready", { timeout: 60_000 });
+      const [last, line] = await page.evaluate(() => { const d = (globalThis as any).document; return [d.querySelector(".glance").getBoundingClientRect().bottom, d.querySelector(".reel").getBoundingClientRect().top]; });
+      expect(line - last, `${viewport.width}`).toBeGreaterThan(200);
+      await page.hover('.glance [data-house="sales"]'); // its house answers, and nothing breaks
+      await page.waitForTimeout(400);
+      expect(problems).toEqual([]);
+      await context.close();
+    }
+  });
+
   it("by keyboard: the skip link, every department, and the answer", { timeout: 240_000 }, async () => {
     const { context, page, problems } = await open();
     await page.waitForSelector(".stage.ready", { timeout: 120_000 });

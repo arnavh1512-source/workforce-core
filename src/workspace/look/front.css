@@ -30,18 +30,18 @@
 .door legend { font-weight: 600; font-size: 0.95rem; padding: 0; margin-bottom: 10px; }
 .door fieldset.wanted { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 8px; }
 .door .wanted legend { float: left; width: 100%; grid-column: 1 / -1; }
-.door .wanted label { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; margin: 0; padding: 8px 12px; border-radius: 12px; background: #dfdad2; font-weight: 600; font-size: 0.9rem; line-height: 1.2; cursor: pointer; transition: background-color 0.09s linear; }
+.door .wanted label { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; margin: 0; padding: 8px 12px; border-radius: 12px; background: rgb(255 255 255 / 0.55); font-weight: 600; font-size: 0.9rem; line-height: 1.2; cursor: pointer; transition: background-color 0.09s linear; }
 .door .wanted input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.door .wanted svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: #6a6e7e; }
+.door .wanted svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: #3c425a; }
 .door .wanted span { min-width: 0; }
-.door .wanted label:hover { background: #d5cfc5; }
+.door .wanted label:hover { background: rgb(255 255 255 / 0.8); }
 .door .wanted label:has(> input:checked) { background: color-mix(in srgb, var(--hue) 20%, #fbfaf7); box-shadow: inset 0 0 0 2px var(--hue); }
 .door .wanted label:has(> input:checked) svg { color: var(--hue); }
 .door .wanted label:has(> input:focus-visible) { outline: 3px solid var(--blue, #2f49a8); outline-offset: 2px; }
 .door .d-invoices { --hue: #2f78d8; } .door .d-customer_support { --hue: #47912a; } .door .d-front_desk { --hue: #c98d10; }
 
 .door button { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 50px; padding: 0 22px; border: 1px solid #161a2b; border-radius: 999px; background: #161a2b; color: #f4f1ea; font: 600 1rem/1.2 "WF Text", system-ui, sans-serif; cursor: pointer; transition: transform 0.09s; }
-.door button::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: #2f49a8; transform: translateY(102%); transition: transform 0.1s; }
+.door button::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: #1c2f8a; transform: translateY(102%); transition: transform 0.1s; }
 .door button:hover::before { transform: none; }
 .door button:active { transform: scale(0.98); }
 .door [data-passkey] { display: grid; gap: 8px; }
@@ -52,7 +52,7 @@
 .door .warn-text:empty { display: none; }
 .door .desk details { border: 0; margin: 1em 0; }
 .door .desk summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 0.2em; }
-.door code { white-space: nowrap; font-size: 1em; background: #dfdad2; border-radius: 6px; padding: 1px 7px; }
+.door code { white-space: nowrap; font-size: 1em; background: rgb(255 255 255 / 0.55); border-radius: 6px; padding: 1px 7px; }
 .door .doorway a { display: inline-block; padding-block: 10px; margin-right: 1rem; }
 .door .doorway .owner { color: var(--soft, #474d63); font-size: 0.85rem; }
 

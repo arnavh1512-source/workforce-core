@@ -97,5 +97,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0093](0093-file-check.md) | Can we trust this file? Code checks each file when it is added: totals left out of sums, rows entered twice, files with the same rows, unread sheets and amounts; the answer repeats it. Excel dates are read as dates | Built. Not yet with real AI |
 | [0094](0094-easy-start.md) | An easy start: one step at a time on the first day, questions the company's own files can answer, what to ask next, a weekly report with one press, fewer departments in the list | Built. No real owner has tried it |
 | [0095](0095-find-my-money.md) | Find my money: four lists in, one page each week. Late money, stock that lies still, bills twice and dearer prices, with what may be the reason, a person and an outcome for each case, beside the first week. By code alone | Built. Not tried on a real company's lists |
+| [0097](0097-colour-on-the-public-site.md) | Colour and movement on the public site | Built (2026-12-27) |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

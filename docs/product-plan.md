@@ -176,6 +176,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 72. **"So simple that my mother can use it easily"** (2026-12-27, the owner; and of the public site: "if my mother goes to it she should know what this does"). The desk begins for everybody with one box, three questions to press and their own answers. The public site says in one sentence what it is: an assistant that has read all your company's files. Open: whether people should land on the simple page instead of the town (46), which the owner decides.
 
+73. **The public site is in colour and moves** (2026-12-27, the owner: "make it awwwards or dribble level of site with colours", "with cool motion designs too"). The town in its own colours, a colour for each chapter and each page, a town that lives and answers ([ADR-0097](adr/0097-colour-on-the-public-site.md)). It replaces the white model of 54.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

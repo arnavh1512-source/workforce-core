@@ -6,6 +6,8 @@
 The owner: the public site should be at awards level (product plan, decision 54), and the product behind the sign-in is a 3D town.
 
 ## Decisions
+*(Changed by [ADR-0097](0097-colour-on-the-public-site.md): the town is in its own colours, and moves by itself.)*
+
 1. **One idea: the town as an architect's model, and colour means work.** The town's own geometry (`apps/town/js`, unchanged) under one matte material. Nothing is coloured until it works.
 2. **Six pages, not ten:** home, safety, questions, contact, privacy, terms. Departments, tools, "how it works" and "Try it" are folded into home and questions; their old addresses redirect. `/ask-for-access` leads to contact until a form is built.
 3. **The film is scroll alone.** One number (0 to 7, a whole number per chapter) drives camera, time of day and everything that happens, so it runs backwards too. The page scrolls natively; nothing is locked. A frame is drawn only when something changes.

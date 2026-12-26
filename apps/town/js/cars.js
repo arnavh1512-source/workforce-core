@@ -5,7 +5,7 @@ import { Kit, toy, shadowRange, lathe, cone, rbox, ball, cyl, torus, puck, capsu
 const PAINT = '#ffffff', WHEEL_R = 0.42;
 export const CAR_COLORS = ['#ff5f52', '#ffc42e', '#38b6ff', '#4cc98a', '#ff8fc0', '#ff9a3d', '#9b7be8', '#f7f3ea'];
 
-function body(kind) {
+export function body(kind) {
   const k = new Kit(), paint = []; k.minShadow = 0.45;
   const P = (g, o) => { const a = k.pos.length / 3; k.add(g, PAINT, { gloss: 0.7, ...o }); paint.push([a, k.pos.length / 3]); };
   const len = kind === 'jeep' ? 3.9 : kind === 'pickup' ? 4.4 : 4.1, w = 2.15, y = 0.62;
@@ -33,7 +33,7 @@ function body(kind) {
   k.add(torus(0.3, 0.035, 5, 10, Math.PI * 0.7), '#4b5170', { p: [0, 0.78, fz + 0.02], r: [0, 0, Math.PI * 1.15] }); k.add(rbox(0.6, 0.18, 0.04, 0.02), '#ffffff', { p: [0, 0.5, -fz - 0.07] });
   k.minShadow = 0; const g = k.build(); g.userData.paint = paint; g.userData.kind = kind; return g;
 }
-function wheels() {
+export function wheels() {
   const k = new Kit();
   for (const s of [-1, 1]) {
     k.add(lathe([[0.18, 0], [0.36, 0], [WHEEL_R, 0.07], [WHEEL_R, 0.23], [0.34, 0.3], [0.001, 0.3]], 14), '#33364d', { p: [s * 0.82, 0, 0], r: [0, 0, -s * Math.PI / 2] }); k.add(cone(0.24, 0.06, 10), '#ffffff', { p: [s * 1.14, 0, 0], r: [0, 0, -s * Math.PI / 2] });

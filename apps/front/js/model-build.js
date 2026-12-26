@@ -5,6 +5,7 @@ import { Kit, rbox, cyl, box, ball, puck } from '../town/build.js';
 import { PLACES, OUTCOME } from '../town/layout.js';
 import { createBuildings } from '../town/buildings.js';
 import { createPark } from '../town/park.js';
+import { body as carBody, wheels, CAR_COLORS } from '../town/cars.js';
 
 const RECT = { n: 512, size: 156, x: 0, z: 11 };
 /** The roof of the house that opens starts here. */
@@ -64,11 +65,19 @@ function anchored(data) {
   for (let i = 0; i < data.index.length; i += 3) for (let k = 1; k < 3; k++) up[find(data.index[i + k])] = find(data.index[i]);
   const sum = new Map();
   for (let i = 0; i < n; i++) {
-    const r = find(i), s = sum.get(r) || sum.set(r, [0, 0, 0]).get(r);
-    s[0] += data.position[i * 3]; s[1] += data.position[i * 3 + 2]; s[2]++;
+    const r = find(i), s = sum.get(r) || sum.set(r, [0, 0, 0, 1e9]).get(r);
+    s[0] += data.position[i * 3]; s[1] += data.position[i * 3 + 2]; s[2]++; s[3] = Math.min(s[3], data.position[i * 3 + 1]);
+  }
+  for (const s of sum.values()) { s[0] /= s[2]; s[1] /= s[2]; s[2] = 1; }
+  // what hangs in the air (a lamp's head, the top of a tree) goes with the nearest thing that stands under it
+  const standing = [...sum.values()].filter((s) => s[3] < 0.8);
+  for (const s of sum.values()) if (s[3] >= 0.8) {
+    let best = null, far = 9;
+    for (const g of standing) { const d = (g[0] - s[0]) ** 2 + (g[1] - s[1]) ** 2; if (d < far) { far = d; best = g; } }
+    if (best) { s[4] = best[0]; s[5] = best[1]; }
   }
   data.anchor = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const s = sum.get(find(i)); data.anchor[i * 3] = s[0] / s[2]; data.anchor[i * 3 + 1] = s[1] / s[2]; data.anchor[i * 3 + 2] = 1; }
+  for (let i = 0; i < n; i++) { const s = sum.get(find(i)); data.anchor[i * 3] = s[4] ?? s[0]; data.anchor[i * 3 + 1] = s[5] ?? s[1]; data.anchor[i * 3 + 2] = 1; }
   return data;
 }
 
@@ -140,6 +149,32 @@ function cabinets() {
   return part(k.build());
 }
 
+/** The town's own cars, painted, on their wheels. */
+function cars() {
+  const c = new THREE.Color();
+  return ['beetle', 'roadster', 'jeep', 'pickup', 'beetle', 'roadster'].map((kind, i) => {
+    const g = carBody(kind), colour = g.attributes.color.array;
+    c.set(CAR_COLORS[i]);
+    for (const [from, to] of g.userData.paint) for (let v = from; v < to; v++) { colour[v * 3] *= c.r; colour[v * 3 + 1] *= c.g; colour[v * 3 + 2] *= c.b; }
+    return part(g);
+  });
+}
+function wheel() { return part(wheels()); }
+
+function cloud() {
+  const k = new Kit();
+  for (const [x, y, z, a, b, c] of [[0, 0, 0, 5, 3.2, 4], [4.6, -0.5, 0.6, 3.8, 2.5, 3.2], [-4.8, -0.6, 0.3, 4, 2.5, 3.4], [8, -1.1, 0, 2.5, 1.6, 2.3], [-8.2, -1.2, -0.3, 2.6, 1.6, 2.3], [1.8, 1.3, -0.8, 3.2, 2.4, 2.8]]) k.add(ball(16, 10), '#ffffff', { p: [x, y, z], s: [a, b, c] });
+  return part(k.build());
+}
+function balloon() {
+  const k = new Kit(), gores = ['#ff5f4e', '#fff3dc', '#ffc42e', '#2fbf98', '#fff3dc', '#3f9bff'];
+  const shape = [[0.35, -4.2], [1.4, -3.2], [2.9, -1.2], [3.45, 0.8], [3, 2.5], [1.6, 3.6], [0.01, 4]].map(([x, y]) => new THREE.Vector2(x, y));
+  for (let i = 0; i < 12; i++) k.add(new THREE.LatheGeometry(shape, 3, i / 6 * Math.PI, Math.PI / 6), gores[i % 6], { p: [0, 7.5, 0] });
+  k.add(rbox(1.7, 1.2, 1.7, 0.25, 2), '#b9783f', { p: [0, 0.4, 0] });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) k.add(cyl(0.05, 0.05, 2.6, 5), '#8a5428', { p: [x * 0.6, 2.2, z * 0.6] });
+  return part(k.build());
+}
+
 export function buildShapes() {
   const map = groundMap(), ctx = { mobile: false, obstacles: [], light: map.light, shade: map.shade };
 
@@ -159,5 +194,5 @@ export function buildShapes() {
   });
 
   map.shade(OUTCOME.x, OUTCOME.z, 9, 5, 0, 0.55, 2.6);
-  return { park, houses, hall: { place: { id: 'outcome', x: OUTCOME.x, z: OUTCOME.z, ry: 0, w: 17, h: 6, color: '#3d5a9e' }, body: hall() }, cabinets: cabinets(), shade: map.bytes(), rect: [RECT.x, RECT.z, RECT.size, RECT.size] };
+  return { park, houses, hall: { place: { id: 'outcome', x: OUTCOME.x, z: OUTCOME.z, ry: 0, w: 17, h: 6, color: '#ffb52e' }, body: hall() }, cabinets: cabinets(), cars: cars(), wheel: wheel(), cloud: cloud(), balloon: balloon(), shade: map.bytes(), rect: [RECT.x, RECT.z, RECT.size, RECT.size] };
 }

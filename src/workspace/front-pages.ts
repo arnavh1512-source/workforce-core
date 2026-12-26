@@ -1,7 +1,7 @@
 /**
  * The public site (decisions 50, 52 and 54, ADR-0086): what anyone sees before signing in. No database and
  * nothing about any company. The home page is one story told twice over from the same words: a film of the
- * town as a white model, and, without WebGL, without scripts, on small screens or with less movement asked,
+ * town in its own colours, and, without WebGL, without scripts, on small screens or with less movement asked,
  * a still page with pictures of each scene. Every sentence is here, in HTML. What it says about departments
  * and tools comes from the tables the app itself uses; what it says about safety is what
  * docs/security/never-break.md has a test for.
@@ -35,7 +35,7 @@ const NAV: ReadonlyArray<[path: string, label: string]> = [["/what-it-does", "Wh
 const FOOT: ReadonlyArray<[path: string, label: string]> = [["/what-it-does", "What it does"], ["/departments", "Departments"], ["/find-my-money", "Find my money"], ["/starting", "Starting"], ["/safety", "Safety"], ["/questions-and-answers", "Questions"], ["/contact", "Contact"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/login", "Sign in"]];
 
 const MARK = new Safe('<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.2 12 3l10 8.2V21H2z"/><path class="door" d="M9.4 21v-6.2h5.2V21z"/></svg>');
-export type FrontPage = { path: string; title: string; description: string; body: (s: FrontSettings, files: boolean) => Safe };
+export type FrontPage = { path: string; title: string; description: string; /** The colour of its band (front.css); without one, blue. */ colour?: string; body: (s: FrontSettings, files: boolean) => Safe };
 
 /** A picture of one scene of the film, for the still page. */
 const still = (files: boolean, name: string, alt: string) =>
@@ -64,7 +64,7 @@ export const GLANCE: ReadonlyArray<[slug: string, helps: string]> = [
 ];
 const glance = (): Safe => html`<div class="glance"><p class="top">Things people can ask it</p><ul>${GLANCE.map(([slug, helps]) => {
   const d = PUBLIC_DEPARTMENTS.find((x) => x.slug === slug)!;
-  return html`<li class="d-${d.house}"><h2><a href="${d.path}">${DEPARTMENTS[slug]!.name}</a></h2><p>${helps}</p></li>`;
+  return html`<li class="d-${d.house}" data-house="${d.house}"><a href="${d.path}"><h2>${DEPARTMENTS[slug]!.name}</h2><p>${helps}</p></a></li>`;
 })}</ul>
     <p class="source">It prepares, and you decide. It never sends or pays. <a href="/departments">All thirteen departments</a> <a href="/find-my-money">An example, start to end</a></p></div>`;
 
@@ -91,23 +91,23 @@ const chapter = (id: string, extra: Safe | string, words: Safe) =>
 
 const home = (s: FrontSettings, files: boolean): Safe => html`
   ${files ? html`<div class="stage" aria-hidden="true"><canvas id="town"></canvas><img class="poster" src="/front/img/hero.webp" width="1600" height="1000" fetchpriority="high" alt=""></div>` : ""}
-  ${chapter("dawn", scene(files, "dawn", "A white model of a small town at dawn: a house for each department around a park.", [["town", "base"]]), html`
+  ${chapter("dawn", scene(files, "dawn", "A small town in the morning: a house for each department around a park.", [["town", "base"]]), html`
     <h1 id="h-dawn">An assistant that has read all your company's files.</h1>
     <div class="after"><p class="lead">Ask it in plain words, as you would ask a person. It looks in your Excel and Tally lists and your papers, finds the answer, and writes it up for you. There is one for each department.</p>
     <p class="actions">${askButton}<a class="button" href="#ask">See it work</a></p></div>
     ${glance()}`)}
-  ${chapter("ask", scene(files, "ask", "A line of blue light runs along the streets of the model to one building.", [["ask", "base"], ["ask-line", "line"]]), html`
+  ${chapter("ask", scene(files, "ask", "A line of red light runs along the streets of the town to one building.", [["ask", "base"], ["ask-line", "line"]]), html`
     <h2 id="h-ask">You ask.</h2>
     <p class="question" data-question="${QUESTION}">${QUESTION}</p>
     <p>Type it the way you would say it to a colleague.</p>
     <p class="more"><a href="/what-it-does">Everything it does</a></p>`)}
-  ${chapter("work", scene(files, "work", "Only the Invoices building has its colour. Its roof is lifted and three invoices stand in the air above it.", [["work", "base"], ["work-white", "white"], ["work-roof", "roof"]],
+  ${chapter("work", scene(files, "work", "The Invoices building is lit. Its roof is lifted and three invoices stand in the air above it.", [["work", "base"], ["work-white", "white"], ["work-roof", "roof"]],
     html`${EXAMPLE.map(([customer, amount], i) => html`<p class="leaf leaf-${i + 1}" aria-hidden="true"><span>${customer}</span><strong>${rupees(amount)}</strong></p>`)}`), html`
     <h2 id="h-work">One department does the work.</h2>
     <p>The Invoices agent opens the files you may see. Our software adds up the figures, so the AI does not have to guess a sum.</p>
     ${ledger("work")}
     <p class="more"><a href="/departments/invoices">More about Invoices</a></p>`)}
-  ${chapter("check", scene(files, "check", "A second line of light goes round the building, checking the work.", [["work", "base"], ["ring", "ring"]]), html`
+  ${chapter("check", scene(files, "check", "A line of white light goes round the building, checking the work.", [["work", "base"], ["ring", "ring"]]), html`
     <h2 id="h-check">A second agent reads it first.</h2>
     ${ledger("check")}
     <p class="verdict">Read and passed on. Checks can miss things, so read it too.</p>
@@ -129,7 +129,7 @@ const home = (s: FrontSettings, files: boolean): Safe => html`
     <p class="more"><a href="/what-it-does#answer">What a result holds</a></p>`)}
   ${chapter("departments", scene(files, "departments", "The whole town seen from above, every department's house in its own colour.", [["depts-white", "base"], ["depts", "colour"]]), html`
     <h2 id="h-departments">Thirteen departments.</h2>
-    <p>Pick one to see a question people ask it. Start with one or two. The white houses are the Town Hall and Outcome. <a href="/departments">All departments</a></p>
+    <p>Pick one to see a question people ask it. Start with one or two. The house with the clock is the Town Hall; the hall with the columns is Outcome. <a href="/departments">All departments</a></p>
     <ul class="depts">${PUBLIC_DEPARTMENTS.map((x) => {
       const d = DEPARTMENTS[x.slug]!;
       return html`<li class="d-${x.house}" data-house="${x.house}"><button type="button" aria-pressed="false">${d.name}</button><div class="what"><p class="asks">${x.asks[0]!}</p><p>${x.comesBack}</p><p class="never">It will never: ${d.never.join(" ").toLowerCase()} <a href="${x.path}">All about ${d.name}</a></p></div></li>`;
@@ -256,16 +256,16 @@ const terms = (s: FrontSettings): Safe => html`${opening("Terms.", "Short, for n
 
 export const FRONT: readonly FrontPage[] = [
   { path: "/", title: "AI agents for your departments", description: "An AI assistant for each department of your company. Ask in plain words; it looks in your Excel and Tally lists, finds the answer and writes it up.", body: home },
-  { path: "/find-my-money", title: "Find my money", description: "Where a company's money is stuck or lost, what may be the reason and who should act, from lists out of Tally or Excel.", body: findMyMoney },
-  { path: "/what-it-does", title: "What it does", description: "The whole product: asking, answers, decisions, files, regular work, tools, and for whom it fits.", body: whatItDoes },
-  { path: "/departments", title: "Departments", description: "The thirteen departments and what each one's agent looks after.", body: departmentIndex },
-  ...PUBLIC_DEPARTMENTS.map((x): FrontPage => ({ path: x.path, title: `${DEPARTMENTS[x.slug]!.name} department`, description: x.problem, body: departmentPage(x) })),
-  { path: "/starting", title: "Starting", description: "Which departments first, what your people bring, a four-week trial, cost and what IT will ask.", body: starting },
-  { path: "/safety", title: "Safety", description: "How data is protected, and what is not covered.", body: safety },
-  { path: "/questions-and-answers", title: "Questions", description: "Questions from the person who decides, from finance, HR, IT and the people using it.", body: questions },
-  { path: "/contact", title: "Contact", description: "How to write to us.", body: contact },
-  { path: "/privacy", title: "Privacy (draft)", description: "Draft privacy notice.", body: privacy },
-  { path: "/terms", title: "Terms (draft)", description: "Draft terms.", body: terms },
+  { path: "/find-my-money", title: "Find my money", description: "Where a company's money is stuck or lost, what may be the reason and who should act, from lists out of Tally or Excel.", colour: "band-mint", body: findMyMoney },
+  { path: "/what-it-does", title: "What it does", description: "The whole product: asking, answers, decisions, files, regular work, tools, and for whom it fits.", colour: "band-blue", body: whatItDoes },
+  { path: "/departments", title: "Departments", description: "The thirteen departments and what each one's agent looks after.", colour: "band-peach", body: departmentIndex },
+  ...PUBLIC_DEPARTMENTS.map((x): FrontPage => ({ path: x.path, title: `${DEPARTMENTS[x.slug]!.name} department`, description: x.problem, colour: `d-${x.house}`, body: departmentPage(x) })),
+  { path: "/starting", title: "Starting", description: "Which departments first, what your people bring, a four-week trial, cost and what IT will ask.", colour: "band-yellow", body: starting },
+  { path: "/safety", title: "Safety", description: "How data is protected, and what is not covered.", colour: "band-mint", body: safety },
+  { path: "/questions-and-answers", title: "Questions", description: "Questions from the person who decides, from finance, HR, IT and the people using it.", colour: "band-violet", body: questions },
+  { path: "/contact", title: "Contact", description: "How to write to us.", colour: "band-coral", body: contact },
+  { path: "/privacy", title: "Privacy (draft)", description: "Draft privacy notice.", colour: "band-night", body: privacy },
+  { path: "/terms", title: "Terms (draft)", description: "Draft terms.", colour: "band-night", body: terms },
 ];
 
 const links = (items: ReadonlyArray<[string, string]>, current: string) => items.map(([href, label]) => html`<a href="${href}"${href === current ? html` aria-current="page"` : ""}>${label}</a>`);
@@ -287,7 +287,7 @@ export function frontDocument(page: FrontPage, s: FrontSettings, files: boolean)
   const isHome = page.path === "/";
   const head = !files ? "" : html`<link rel="preload" href="/front/fonts/display-500.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/front/fonts/text-400.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/front/front.css">${isHome ? html`<script src="/front/js/mode.js" data-page="home"></script><script type="module" src="/front/js/main.js"></script>` : ""}`;
   return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${page.title} · ${s.name}</title><meta name="description" content="${page.description}"><link rel="canonical" href="${page.path}">${head}</head>
-<body class="public ${isHome ? "home" : "inner"}"><a class="skip" href="#main">Skip to the page</a>
+<body class="public ${isHome ? "home" : `inner ${page.colour ?? "band-blue"}`}"><a class="skip" href="#main">Skip to the page</a>
 ${pageHead(s, page.path)}
 <main id="main" tabindex="-1">${page.body(s, files)}</main>
 ${pageFoot(s, page.path)}</body></html>`.value;

@@ -18,11 +18,11 @@ export function frontFiles(): readonly SceneFolder[] {
   const front = new URL("./front/", import.meta.url);
   const require = createRequire(import.meta.url);
   return [
-    { at: "js/", folder: new URL("js/", front), names: ["mode.js", "main.js", "film.js", "model.js", "model-worker.js", "model-build.js"] },
+    { at: "js/", folder: new URL("js/", front), names: ["mode.js", "palette.js", "main.js", "film.js", "model.js", "model-worker.js", "model-build.js"] },
     { at: "", folder: front, names: ["front.css"] },
     { at: "img/", folder: new URL("img/", front), names: FRONT_PICTURES.map((n) => `${n}.webp`) },
     { at: "fonts/", folder: new URL("fonts/", front), names: ["text-400.woff2", "text-600.woff2", "display-500.woff2"] },
-    { at: "town/", folder: new URL("./town/js/", import.meta.url), names: ["build.js", "layout.js", "buildings.js", "park.js", "sky.js"] },
+    { at: "town/", folder: new URL("./town/js/", import.meta.url), names: ["build.js", "layout.js", "buildings.js", "park.js", "sky.js", "cars.js"] },
     { at: "vendor/", folder: dirname(require.resolve("three")), names: ["three.module.min.js", "three.core.min.js"] },
     { at: "vendor/", folder: dirname(require.resolve("gsap")), names: ["gsap.min.js", "ScrollTrigger.min.js"] },
   ];

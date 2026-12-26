@@ -3,6 +3,8 @@
 // when something has changed. The camera is composed for the screen it is on: the words' side stays bare paper.
 import * as THREE from 'three';
 import { createModel, breathe, CUT_GLSL } from './model.js';
+import { CHAPTERS, tint } from './palette.js';
+import { loop, LOOP } from '../town/layout.js';
 
 const ramp = (t, a, b) => { const q = Math.min(1, Math.max(0, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
 const lerp = (a, b, q) => a + (b - a) * q;
@@ -11,7 +13,7 @@ const FOV = 23;
 
 // What each shot holds: the point looked at, from which way (degrees from the south) and how high, and the block
 // of the model it shows: middle x and z, half width and depth, how square its corners, and how tall it stands.
-const TOWN = { tile: [0, 11, 76, 79, 4] };
+const TOWN = { tile: [0, 11, 86, 89, 4] };
 const BLOCK = { tile: [-44.5, -19, 11.5, 14, 8], top: 19 };
 const DAWN = { at: [-2, 2, 6], az: -22, el: 21, rw: 64, rh: 27, hero: true, ...TOWN, top: 16 };
 const ASK = { at: [-30, 0, 6], az: -7, el: 47, tile: [-31, 6, 26, 37, 8], top: 10 };
@@ -35,21 +37,24 @@ function outline([cx, cz, hx, hz, n], steps = 72) {
 }
 /** The block's own thickness, below the ground. */
 const DEEP = -2.6;
-// The day: paper colour behind the model, sun, sky light, how far into the night.
-const PALE = { bg: '#e9e6e1', sun: '#fff0dc', sunI: 2.6, sky: '#dbe3f6', ground: '#ada599', hemiI: 1.6, night: 0 };
+// The day: the ground behind the town (palette.js), sun, sky light, how far into the night.
+const [C0, C1, C2, C3, C4, C5, C6, C7] = CHAPTERS.map((c) => c.bg);
+const NOON = { sun: '#fff1da', sunI: 2.7, sky: '#dcebff', ground: '#b5a98f', hemiI: 1.45, night: 0 };
+const DUSK = { bg: C6, sun: '#ff9d6e', sunI: 1.7, sky: '#a48ae0', ground: '#4b3560', hemiI: 1.4, night: 0.55 };
+/** Between the first chapter's sky and its ground: morning light. */
+const HAZE = '#ffeccb';
+// each colour holds while its words are read, and turns while none are
 const DAY = [
-  [0, { bg: '#ece5dd', sun: '#ffdcbc', sunI: 2.9, sky: '#d7dff5', ground: '#aaa097', hemiI: 1.55, night: 0 }],
-  [1.2, PALE], [4, PALE], [5, { ...PALE, bg: '#e4e3e3' }], [5.72, { ...PALE, bg: '#e4e3e3' }],
-  [6, { bg: '#2b3961', sun: '#ffac7d', sunI: 1.7, sky: '#8d9cd0', ground: '#453c55', hemiI: 1.45, night: 0.55 }],
-  [6.62, { bg: '#2b3961', sun: '#ffac7d', sunI: 1.7, sky: '#8d9cd0', ground: '#453c55', hemiI: 1.45, night: 0.55 }],
-  [7, { bg: '#121a33', sun: '#8fa4ea', sunI: 0.8, sky: '#5f70b4', ground: '#20223a', hemiI: 1.15, night: 1 }],
+  [0, { ...NOON, bg: C0, top: CHAPTERS[0].top, sun: '#ffdfb4', sunI: 2.9 }], [0.5, { ...NOON, bg: C0, top: CHAPTERS[0].top, sun: '#ffdfb4', sunI: 2.9 }],
+  ...[C1, C2, C3, C4, C5].flatMap((bg, i) => [[i + 0.92, { ...NOON, bg }], [i + 1.72, { ...NOON, bg }]]),
+  [5.94, DUSK], [6.7, DUSK], [7, { bg: C7, sun: '#8fa4ea', sunI: 0.8, sky: '#5f70b4', ground: '#20223a', hemiI: 1.15, night: 1 }],
 ];
 /** The departments in the order they light up: round the town, clockwise from the north west. */
 export const ORDER = ['support', 'finance', 'sales', 'legal', 'marketing', 'reports', 'it', 'operations', 'inventory', 'frontdesk', 'procurement', 'hr', 'invoice'];
 /** Where the three example sheets stand, and what is on them. */
 export const EXAMPLE = [['Sample Distributors', '18,40,000', '42 days late'], ['Sample Retail', '7,25,000', '12 days late'], ['Sample Exports', '12,60,000', '27 days late']];
 
-const INK_BLUE = new THREE.Color('#3f5bd0'), SECOND = new THREE.Color('#6e8cf0');
+const LINE = new THREE.Color('#ff3f26'), SECOND = new THREE.Color('#ffffff');
 
 /** A line of light: a tube that is drawn up to `uP` of its length; `uWave` above zero is a pulse on its way. */
 function lineMesh(cut, curves, radius, color, opacity = 1) {
@@ -105,7 +110,7 @@ const sheetTexture = (name, amount, late) => paper(384, 512, (g) => {
   g.fillStyle = '#5b6178'; g.font = '400 30px "WF Text", sans-serif'; g.fillText('Invoice, example', 34, 122);
   g.fillStyle = '#d9d6cf'; for (let i = 0; i < 4; i++) { g.fillRect(34, 166 + i * 40, 200 - (i % 3) * 30, 13); g.fillRect(278, 166 + i * 40, 72, 13); }
   g.fillStyle = '#5b6178'; g.fillText(late, 34, 368);
-  g.fillStyle = '#3f5bd0'; g.fillRect(34, 396, 316, 4);
+  g.fillStyle = '#5a9bee'; g.fillRect(34, 396, 316, 4);
   g.fillStyle = '#1b2033'; g.font = '500 54px "WF Display", sans-serif'; g.textAlign = 'right'; g.fillText(`₹${amount}`, 350, 460);
 });
 
@@ -132,7 +137,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const { scene, houses, G, cut, shadowCut } = await createModel();
+  const { scene, houses, lively, G, cut, shadowCut } = await createModel();
   await breathe();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 4, 3000);
 
@@ -156,9 +161,28 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   const table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), tableMaterial);
   table.position.y = DEEP; table.receiveShadow = true; scene.add(table);
   // the side of the block, where the base is cut
-  const side = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: '#d5cec3', dithering: true, side: THREE.DoubleSide }));
+  const side = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: '#c98f5a', dithering: true, side: THREE.DoubleSide }));
   side.frustumCulled = false; scene.add(side);
   let sideFor = '';
+  // the sea round the whole town, with a pale edge where it ends and where it meets the sand
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, uniforms: { uTime: { value: 0 }, uNight: G.uNight },
+    vertexShader: 'varying vec2 w; void main(){ w = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 w; uniform float uTime, uNight;
+      float ring(vec2 h){ vec2 q = abs(w) / h; return pow(pow(q.x, 4.0) + pow(q.y, 4.0), 0.25); }
+      void main(){
+        float r = ring(vec2(86.0, 89.0)), wave = sin(w.x * 0.16 + uTime * 0.5) * 0.004 + sin(w.y * 0.21 - uTime * 0.4) * 0.004;
+        float edge = fwidth(r); if (r > 1.0 + edge) discard;
+        float near = 1.0 - smoothstep(0.865, 0.95, r + wave);
+        vec3 c = mix(vec3(0.03, 0.36, 0.78), vec3(0.16, 0.68, 0.86), near);
+        float foam = abs(r + wave * 2.0 - 0.905); c = mix(c, vec3(0.86, 0.97, 1.0), 0.55 * (1.0 - smoothstep(0.002, 0.005, foam)));
+        c = mix(c, vec3(0.72, 0.93, 1.0), 0.5 * smoothstep(0.988, 0.993, r));
+        c = mix(c, c * vec3(0.16, 0.2, 0.42), uNight);
+        gl_FragColor = vec4(c, 1.0 - smoothstep(1.0, 1.0 + edge, r));
+        #include <colorspace_fragment>
+      }`,
+  }));
+  sea.position.set(0, -1.05, 11); sea.renderOrder = -1; scene.add(sea);
   // the corners of every house: it stands on the block whole or not at all
   const footprints = Object.values(houses).map((house) => {
     const { x, z, ry, w } = house.place, c = Math.cos(ry), s = Math.sin(ry);
@@ -172,7 +196,8 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
       const [x, z] = corners.reduce((a, b) => (out(b) > out(a) ? b : a));
       for (const m of house.mats) m.userData.middle.value.set(x, z, 1);
     }
-    side.visible = tile[2] < 60; // the whole town has its own shore
+    side.visible = tile[2] < 60; // the whole town has its own shore and its sea
+    sea.visible = !side.visible;
     const key = tile.map((v) => v.toFixed(2)).join();
     if (!side.visible || key === sideFor) return;
     sideFor = key;
@@ -187,7 +212,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   // ---- the question runs along the streets to one building, and the answer from it to Outcome
   const asked = street([[14, 71], [3, 57], [3, 46], [-32, 46], [-32, -19], [-39.5, -19]]);
   const answered = street([[-39.5, -16], [-30, -16], [-30, 44], [-3, 44], [-3, 61.5]]);
-  const q = lineMesh(cut, [asked], 0.55, INK_BLUE), qGlow = lineMesh(cut, [asked], 1.5, INK_BLUE, 0.16), a = lineMesh(cut, [answered], 0.55, INK_BLUE), aGlow = lineMesh(cut, [answered], 1.5, INK_BLUE, 0.16);
+  const q = lineMesh(cut, [asked], 0.4, LINE), qGlow = lineMesh(cut, [asked], 1.5, LINE, 0.22), a = lineMesh(cut, [answered], 0.4, LINE), aGlow = lineMesh(cut, [answered], 1.5, LINE, 0.22);
   const ringCurve = new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => V(-47 + Math.cos(i / 40 * Math.PI * 2) * 7.6, 0.8, -19 + Math.sin(i / 40 * Math.PI * 2) * 11.6)), true);
   const ring = lineMesh(cut, [ringCurve], 0.34, SECOND), ringGlow = lineMesh(cut, [ringCurve], 1.1, SECOND, 0.2);
   const hallPlace = houses.townhall.place;
@@ -223,8 +248,8 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
 
   await breathe();
   // ---- state
-  const state = { t: 0, w: 1, h: 1, textRight: 0, heroBottom: 0, top: 70, bottom: 58, picked: null, lift: Object.fromEntries(Object.keys(houses).map((id) => [id, 0])), dim: 0, accepted: 0, decided: false, still: null };
-  const bg = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color(), target = V(0, 0, 0), qa = new THREE.Quaternion();
+  const state = { t: 0, w: 1, h: 1, textRight: 0, heroBottom: 0, top: 70, bottom: 58, picked: null, lift: Object.fromEntries(Object.keys(houses).map((id) => [id, 0])), dim: 0, clock: 0, hop: Object.fromEntries(Object.keys(houses).map((id) => [id, 0])), lean: 0, tip: 0, waving: null, glow: 0, hue: null, hueIn: 0, accepted: 0, decided: false, still: null };
+  const bg = new THREE.Color(), top = new THREE.Color(), mid = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color(), target = V(0, 0, 0), qa = new THREE.Quaternion();
   let queued = 0, lidOn = true, timer = 0, shadowsFor = '';
   const lidMeshes = inside.lid.children;
 
@@ -284,7 +309,8 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
       shot = between2(p0, p1, x);
       f = fit(shot);
     }
-    const az = shot.az * Math.PI / 180, el = shot.el * Math.PI / 180;
+    // the town turns a little towards the pointer
+    const az = (shot.az + state.lean) * Math.PI / 180, el = (shot.el + state.tip) * Math.PI / 180;
     target.set(...shot.at);
     camera.position.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(f.dist).add(target);
     camera.lookAt(target);
@@ -302,6 +328,10 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   function light(t) {
     const [p0, p1, x] = between(DAY, t);
     bg.set(p0.bg).lerp(c1.set(p1.bg), x);
+    top.set(p0.top ?? p0.bg).lerp(c1.set(p1.top ?? p1.bg), x);
+    mid.set(p0.top ? HAZE : p0.bg).lerp(c1.set(p1.top ? HAZE : p1.bg), x);
+    // the department that is picked lends the ground its colour
+    if (state.hue && state.hueIn > 0) { const q = state.hueIn * ramp(t, 4.7, 4.9) * (1 - ramp(t, 5.6, 5.72)); bg.lerp(c1.set(state.hue), q); top.lerp(c1, q); mid.lerp(c1, q); }
     sun.color.set(p0.sun).lerp(c1.set(p1.sun), x); sun.intensity = lerp(p0.sunI, p1.sunI, x);
     hemi.color.set(p0.sky).lerp(c1.set(p1.sky), x); hemi.groundColor.set(p0.ground).lerp(c2.set(p1.ground), x); hemi.intensity = lerp(p0.hemiI, p1.hemiI, x);
     G.uNight.value = lerp(p0.night, p1.night, x);
@@ -310,21 +340,45 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   }
 
   function colours(t) {
-    const all = ramp(t, 4.72, 4.92), night = ramp(t, 6.62, 7), white = state.still?.white;
+    const night = ramp(t, 6.62, 7), quiet = state.still?.white, seen = ramp(t, 4.72, 4.92) * (1 - ramp(t, 5.6, 5.8));
+    // the rest of the town is quieter while one house works, and while one is picked
+    G.uQuiet.value = quiet ? 0.45 : Math.max(ramp(t, 1.3, 1.6) * (1 - ramp(t, 3.6, 3.75)) * 0.3, state.dim * seen * 0.55);
     ORDER.forEach((id, i) => {
-      const at = 4.8 + i * 0.033;
-      let v = id === 'invoice' ? ramp(t, 1.47, 1.72) : ramp(t, at, at + 0.14);
-      v *= 1 - night * 0.55;
-      if (id !== state.picked) v *= 1 - state.dim * all * 0.88;
-      if (white) v = 0;
-      for (const m of houses[id].mats) m.userData.uTrue.value = v;
-      houses[id].group.position.y = state.lift[id] * 2.8;
+      const at = 4.8 + i * 0.033, turn = ramp(t, at, at + 0.07) * (1 - ramp(t, at + 0.07, at + 0.2));
+      let v = id === 'invoice' ? ramp(t, 1.47, 1.72) * (1 - ramp(t, 3.7, 3.9)) : 0;
+      if (id === state.picked) v = Math.max(v, seen);
+      if (id === state.waving) v = Math.max(v, state.glow);
+      if (quiet) v = 0;
+      for (const m of houses[id].mats) m.userData.uTrue.value = v * (1 - night * 0.55);
+      // in turn, round the town, each house takes a small hop; the picked one stands up
+      houses[id].group.position.y = state.lift[id] * 2.8 + (state.still ? 0 : turn * 2.2 + state.hop[id]);
     });
-    houses.townhall.mats[0].userData.uTrue.value = white ? 0 : ramp(t, 5.85, 6.1) * (1 - night * 0.55) * (1 - state.dim * 0.88);
-    // the hall takes colour when the work is accepted, and only then
-    houses.outcome.mats[0].userData.uTrue.value = white ? 0 : state.accepted * ramp(t, 3.9, 4.0) * (1 - ramp(t, 4.7, 5) * 0.5) * (1 - state.dim);
+    houses.townhall.group.position.y = state.still ? 0 : state.hop.townhall;
+    houses.townhall.mats[0].userData.uTrue.value = quiet ? 0 : ramp(t, 5.85, 6.1) * (1 - night * 0.55);
+    // the hall turns gold when the work is accepted, and only then
+    houses.outcome.mats[0].userData.uTrue.value = quiet ? 0 : state.accepted * ramp(t, 3.9, 4.0) * (1 - ramp(t, 4.7, 5));
     const lit = ramp(t, 3.7, 4.05) * (1 - ramp(t, 4.66, 4.86));
     light3.forEach((m, i) => { m.material.uniforms.uA.value = lit * (0.16 + state.accepted * 0.12) * (1 - i * 0.18); m.visible = lit > 0.01; });
+  }
+
+  /** What moves by itself, by the clock and not by the scroll. Outside the base that is shown, it is not there. */
+  const road = {}, ahead = {}, shown = (x, z) => { const c = cut.uCut.value; return (Math.abs(x - c.x) / c.z) ** cut.uCutN.value + (Math.abs(z - c.y) / c.w) ** cut.uCutN.value < 0.94; };
+  function live(t) {
+    const now = state.still ? 3 : state.clock, whole = cut.uCut.value.z > 60;
+    sea.material.uniforms.uTime.value = now;
+    lively.cars.forEach(({ car, wheels }, i) => {
+      const lane = i % 2 ? 1 : -1, s = (((i * LOOP / 6 + lane * now * 6.2) % LOOP) + LOOP) % LOOP;
+      loop(s, lane, road); loop((s + lane * 0.8 + LOOP) % LOOP, lane, ahead);
+      car.visible = shown(road.x, road.z) && !(state.still?.only);
+      if (!car.visible) return;
+      car.position.set(road.x, road.y ?? 0.12, road.z); car.rotation.y = Math.atan2(ahead.x - road.x, ahead.z - road.z);
+      for (const w of wheels) w.rotation.x = now * 13;
+    });
+    const sky = whole && !state.still?.only && !(t > 4.4 && t < 6.7);
+    lively.clouds.forEach((m, i) => { const [x, y, z] = m.userData.from; m.visible = sky; m.position.set(x + Math.sin(now * 0.05 + i * 1.7) * 12, y + Math.sin(now * 0.3 + i) * 0.8, z); });
+    lively.balloon.visible = whole && !state.still?.only && t < 4.4 || t > 6.7 && !state.still?.only;
+    lively.balloon.position.set(22 + Math.sin(now * 0.09) * 10, 23 + Math.sin(now * 0.45) * 1.4, 26 + Math.cos(now * 0.09) * 7);
+    lively.balloon.rotation.y = now * 0.12;
   }
 
   function open(t) {
@@ -381,12 +435,12 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   }
 
   /** For the layered pictures: draws one kind of thing alone, everything else only hiding what is behind it. */
-  const groups = { model: () => Object.values(houses).flatMap((h) => h.group.children.filter((c) => c.isMesh && !sheets.includes(c))).concat(scene.children.filter((c) => c.isMesh && ![head, work, table, side, q, qGlow, a, aGlow, ring, ringGlow, boss].includes(c))), roof: () => lidMeshes, line: () => [q, qGlow], ring: () => [ring, ringGlow], arcs: () => [boss] };
+  const groups = { model: () => Object.values(houses).flatMap((h) => h.group.children.filter((c) => c.isMesh && !sheets.includes(c))).concat(scene.children.filter((c) => c.isMesh && ![head, work, table, side, sea, q, qGlow, a, aGlow, ring, ringGlow, boss, ...lively.clouds, lively.balloon].includes(c))), roof: () => lidMeshes, line: () => [q, qGlow], ring: () => [ring, ringGlow], arcs: () => [boss] };
   function only(name) {
     const chosen = new Set(groups[name]());
     for (const m of [...groups.model(), ...lidMeshes]) m.material.colorWrite = chosen.has(m);
     for (const m of [q, qGlow, a, aGlow, ring, ringGlow, boss]) if (!chosen.has(m)) m.visible = false;
-    for (const m of [...sheets, head, work, table, side, ...light3]) m.visible = false;
+    for (const m of [...sheets, head, work, table, side, sea, ...light3]) m.visible = false;
     if (name === 'roof') for (const m of lidMeshes) { m.material.opacity = 1; inside.lid.visible = true; }
   }
 
@@ -394,7 +448,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     queued = 0;
     if (!ready) return;
     const t = state.t, still = state.still;
-    pose(t); light(t); colours(t); open(t); arrive(t); light2(t);
+    pose(t); light(t); colours(t); live(t); open(t); arrive(t); light2(t);
     if (still) {
       for (const m of sheets) if (still.sheets === false) m.visible = false;
       if (still.lines === false) for (const m of [q, qGlow, a, aGlow, ring, ringGlow, boss, head]) m.visible = false;
@@ -402,10 +456,11 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
       if (still.roof === true) { inside.lid.position.set(0, 0, 0); inside.lid.rotation.x = 0; inside.lid.visible = true; for (const m of lidMeshes) m.material.opacity = 1; }
       if (still.only) only(still.only);
     }
-    renderer.setClearColor(bg, still?.clear ? 0 : 1);
+    // the ground is the page's own (front.css); the town stands on it with nothing behind
+    renderer.setClearColor(bg, 0);
     renderer.render(scene, camera);
     if (still?.only) for (const m of [...groups.model(), ...lidMeshes]) m.material.colorWrite = true;
-    onFrame({ t, bg: `#${bg.getHexString()}` });
+    onFrame({ t, bg: `#${bg.getHexString()}`, top: `#${top.getHexString()}`, mid: `#${mid.getHexString()}` });
   }
   const redraw = () => { queued ||= requestAnimationFrame(draw); };
 
@@ -445,11 +500,42 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   }
 
   let ready = false;
+  // ---- the town by itself: about thirty pictures a second, only while it is on the screen, and not on a computer
+  // that draws without a graphics card or cannot keep up
+  let life = 0, last = 0, late = 0, off = soft;
+  function tick(now) {
+    life = 0;
+    if (off || document.hidden || !ready) return;
+    const gap = now - last;
+    if (gap >= 31) {
+      if (last && gap < 1000) { state.clock += Math.min(gap, 60) / 1000; late = gap > 70 ? late + 1 : Math.max(0, late - 0.2); if (late > 24) { off = true; return; } }
+      last = now; redraw();
+    }
+    life = requestAnimationFrame(tick);
+  }
+  const wake = () => { if (!off && !life && !document.hidden) { last = 0; life = requestAnimationFrame(tick); } };
+  if (!keep) document.addEventListener('visibilitychange', wake);
+  /** The town wakes: house after house takes a hop, from the hall round to the front. */
+  function greet() {
+    if (off) return;
+    [...ORDER.slice(1, 3), 'townhall', ...ORDER.slice(3), ORDER[0]].forEach((id, i) => {
+      gsap.timeline({ delay: 0.15 + i * 0.07 }).to(state.hop, { [id]: 5, duration: 0.24, ease: 'power2.out' }).to(state.hop, { [id]: 0, duration: 0.5, ease: 'bounce.out' });
+    });
+    wake();
+  }
   const screen = (p) => ({ x: (p.x + 1) / 2 * state.w, y: (1 - p.y) / 2 * state.h });
   return {
     renderer,
     /** Call once the size is known: after it, frames are drawn. */
-    async start() { await warm(); ready = true; redraw(); },
+    async start() { await warm(); ready = true; redraw(); greet(); },
+    /** One house jumps and is lit for a moment. */
+    wave(id) {
+      if (state.waving !== id) { state.waving = id; state.glow = 0; }
+      gsap.killTweensOf(state.hop, id);
+      gsap.timeline({ onUpdate: redraw }).to(state, { glow: 1, duration: 0.2, overwrite: 'auto' }).to(state.hop, { [id]: 8, duration: 0.22, ease: 'power2.out' }, 0).to(state.hop, { [id]: 0, duration: 0.55, ease: 'bounce.out' }).to(state, { glow: 0, duration: 0.6 }, '+=0.5');
+    },
+    /** Where the pointer is, from -1 to 1 each way. */
+    lean(x, y) { if (!off) gsap.to(state, { lean: x * 5, tip: -y * 1.6, duration: 0.9, ease: 'power2.out', overwrite: 'auto' }); },
     get t() { return state.t; },
     set(t) { if (Math.abs(t - state.t) < 0.0004) return; state.t = t; redraw(); },
     /** For the pictures: one exact frame, drawn now. */
@@ -477,7 +563,8 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     select(id) {
       state.picked = id;
       for (const k of Object.keys(state.lift)) gsap.to(state.lift, { [k]: k === id ? 1 : 0, duration: 0.28, ease: 'power3.out', overwrite: 'auto', onUpdate: redraw });
-      gsap.to(state, { dim: id ? 1 : 0, duration: 0.2, ease: 'power2.out', overwrite: 'auto', onUpdate: redraw });
+      if (id) state.hue = tint(id);
+      gsap.to(state, { hueIn: id ? 1 : 0, dim: id ? 1 : 0, duration: 0.2, ease: 'power2.out', overwrite: 'auto', onUpdate: redraw });
     },
     /** The department under a point of the canvas, or null. */
     pick(x, y) {
@@ -496,7 +583,9 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }),
     dispose() {
-      cancelAnimationFrame(queued); clearTimeout(timer);
+      cancelAnimationFrame(queued); cancelAnimationFrame(life); off = true; clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
+      gsap.killTweensOf([state, state.hop, state.lift]);
       canvas.removeEventListener('webglcontextlost', lost);
       scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } });
       renderer.dispose();

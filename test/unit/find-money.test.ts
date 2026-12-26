@@ -122,5 +122,5 @@ describe("as a whole", () => {
     const b = book("Purchases.csv", `Date,Supplier,Item,Qty,Rate,Amount,Bill\n${rows}\n`), t = performance.now();
     findMoney([b]);
     expect(performance.now() - t).toBeLessThan(5000);
-  });
+  }, 20_000); // making the list takes time too; the five seconds are for reading it
 });

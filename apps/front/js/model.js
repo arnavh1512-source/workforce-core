@@ -1,5 +1,5 @@
-// The town as an architect's model: one matte porcelain material over all of it, each house able to take its
-// department's colour, and everything far from what is being looked at gone quietly into the paper.
+// The town in its own colours, under one matte material (ADR-0097). What works at a moment is lit: brighter, with
+// a warm rim, while the rest goes a little quieter.
 import * as THREE from 'three';
 
 /** Gives the page its turn between the heavy steps. */
@@ -31,7 +31,7 @@ function cutInto(shader, cut, own, merged) {
 export async function createModel() {
   const data = await shapes();
   const G = {
-    uClay: { value: new THREE.Color('#ebe7e0') }, uNight: { value: 0 }, uShade: { value: null },
+    uQuiet: { value: 0 }, uNight: { value: 0 }, uShade: { value: null },
     uRect: { value: new THREE.Vector4(...data.rect) }, uRim: { value: new THREE.Color('#ffffff') },
   };
   /** the cut of the base, as it is seen; and the cut the shadows were last worked out for */
@@ -42,8 +42,8 @@ export async function createModel() {
   G.uShade.value = map;
 
   /** One material per thing that can take colour; they share one compiled program. */
-  function porcelain(hue = '#3d5a9e', opts = {}, { at = null, merged = false } = {}) {
-    const own = { uTrue: { value: 0 }, uHue: { value: new THREE.Color(hue) }, uLit: { value: 1 }, uTone: { value: 1 } };
+  function porcelain(hue = '#3d5a9e', opts = {}, { at = null, merged = false, tint = 0 } = {}) {
+    const own = { uTrue: { value: 0 }, uTint: { value: tint }, uHue: { value: new THREE.Color(hue) }, uLit: { value: 1 }, uTone: { value: 1 } };
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, dithering: true, ...opts });
     const middle = { value: new THREE.Vector3(at?.[0] || 0, at?.[1] || 0, at ? 1 : 0) };
     m.onBeforeCompile = (sh) => {
@@ -54,14 +54,12 @@ export async function createModel() {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vFx; varying vec3 vWP;
-          uniform vec3 uClay, uHue, uRim; uniform float uTrue, uNight, uLit, uTone; uniform sampler2D uShade; uniform vec4 uRect;`)
+          uniform vec3 uHue, uRim; uniform float uTrue, uTint, uQuiet, uNight, uLit, uTone; uniform sampler2D uShade; uniform vec4 uRect;`)
         .replace('#include <color_fragment>', `
           float luma = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float tone = smoothstep(0.02, 0.62, luma);
-          vec3 clay = uClay * mix(0.79, 1.05, tone);
-          vec3 work = uHue * mix(0.72, 1.5, tone);
-          work = mix(work, uClay * 1.08, smoothstep(0.74, 0.92, luma));
-          diffuseColor.rgb = mix(clay, work, uTrue);
+          vec3 quiet = mix(vColor.rgb, vec3(luma * 0.8 + 0.12) * vec3(0.97, 0.99, 1.06), 0.62);
+          vec3 work = mix(vColor.rgb, uHue * mix(0.75, 1.5, luma), uTint) * 1.1;
+          diffuseColor.rgb = mix(mix(vColor.rgb, quiet, uQuiet), work, uTrue);
           vec4 lm = texture2D(uShade, (vWP.xz - uRect.xy) / uRect.zw + 0.5);
           float hy = max(vWP.y, 0.0);
           diffuseColor.rgb *= 1.0 - lm.a * exp(-hy * 1.3) * 0.62;
@@ -69,6 +67,7 @@ export async function createModel() {
         .replace('#include <emissivemap_fragment>', `
           float fr = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
           totalEmissiveRadiance += uRim * fr * fr * fr * 0.07;
+          totalEmissiveRadiance += vec3(1.0, 0.74, 0.36) * fr * fr * fr * uTrue * (1.0 - uNight) * 0.22;
           totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.22) * 1.5;
           if (vFx.x < 0.0) totalEmissiveRadiance += vec3(1.0, 0.58, 0.24) * min(-vFx.x, 1.1) * uNight * uLit * 0.95;
           totalEmissiveRadiance += uHue * uTrue * uNight * 0.16;`);
@@ -104,8 +103,7 @@ export async function createModel() {
   };
 
   const rest = porcelain('#3d5a9e', {}, { merged: true }), floor = porcelain();
-  floor.userData.uTone.value = 0.86; // the ground a shade darker, so that what stands on it reads
-  await breathe();
+    await breathe();
   for (const [i, part] of data.park.entries()) {
     const m = mesh(part, i === 0 ? floor : rest, scene);
     m.position.fromArray(part.at);
@@ -113,9 +111,30 @@ export async function createModel() {
     await breathe();
   }
 
+  // what moves by itself: the cars on the ring road, the clouds and a balloon. None throws a shadow that is worked out.
+  const lively = { cars: [], clouds: [], balloon: null };
+  const loose = (piece, material, parent) => { const m = mesh(piece, material, parent); m.castShadow = false; return m; };
+  const metal = porcelain(), under = new THREE.MeshBasicMaterial({ color: '#0b1430', transparent: true, opacity: 0.22, depthWrite: false });
+  const spot = new THREE.CircleGeometry(1.9, 20).rotateX(-Math.PI / 2).scale(0.85, 1, 1.35);
+  for (const body of data.cars) {
+    const car = new THREE.Group();
+    loose(body, metal, car);
+    const wheels = [1.25, -1.25].map((z) => { const w = loose(data.wheel, metal, car); w.position.set(0, 0.32, z); return w; });
+    const shade = new THREE.Mesh(spot, under); shade.position.y = 0.06; car.add(shade);
+    scene.add(car); lively.cars.push({ car, wheels });
+  }
+  const fleece = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#8f9fb8', dithering: true });
+  fleece.userData.depth = undefined;
+  for (const at of [[-62, 34, -58, 1.15], [58, 40, -70, 1.4], [88, 26, 10, 0.95], [-96, 24, 30, 0.9]]) {
+    const m = loose(data.cloud, fleece, scene); m.receiveShadow = false; m.position.set(at[0], at[1], at[2]); m.scale.setScalar(at[3]); m.userData.from = at; lively.clouds.push(m);
+  }
+  lively.balloon = loose(data.balloon, new THREE.MeshLambertMaterial({ vertexColors: true, dithering: true }), scene);
+  lively.balloon.receiveShadow = false; lively.balloon.scale.setScalar(1.35);
+  await breathe();
+
   const houses = {};
   for (const { place, body, lid } of [...data.houses, data.hall]) {
-    const own = { at: [place.x, place.z] };
+    const own = { at: [place.x, place.z], tint: place.id === 'outcome' ? 0.42 : 0 };
     // the one that opens is seen from inside as well
     const material = porcelain(place.color, lid ? { side: THREE.DoubleSide } : {}, own);
     const house = { place, group: group(place), material, mats: [material], lid: null };
@@ -133,5 +152,5 @@ export async function createModel() {
     houses[place.id] = house;
     await breathe();
   }
-  return { scene, houses, G, cut, shadowCut };
+  return { scene, houses, lively, G, cut, shadowCut };
 }
