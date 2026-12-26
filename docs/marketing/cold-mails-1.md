@@ -16,6 +16,8 @@ Nonwoven fabrics. Rs 265.7 crore, profit 14.8 crore (FY2025, group). Score 9/10.
 > 
 > I make software that reads your Tally lists and tells you three things: who is late, why, and whom to call first.
 > 
+> Here is a one-minute video of how it works: [site link]
+> 
 > May I show you on a sample company? It takes 15 minutes.
 
 ## 2. Gujarat Flotex Pvt Ltd, Ahmedabad / Chhatral
@@ -29,6 +31,8 @@ Upholstery and curtain fabrics. Rs 543 crore, profit 36.4 crore (FY2026 provisio
 > I read in Crisil's July report that you keep about 135 to 150 days of stock.
 > 
 > I make software here in Ahmedabad. It reads your stock and sales lists and shows which fabric is not selling, how much money is stuck in it, and what to clear first.
+> 
+> Here is a one-minute video of how it works: [site link]
 > 
 > May I show you on a sample company? It takes 15 minutes.
 
@@ -44,6 +48,8 @@ Water treatment chemicals, export. Rs 94.8 crore (FY2025). Score 8/10. Debtor da
 > 
 > I make software that reads your Tally lists and tells you three things: who is late, why, and whom to call first.
 > 
+> Here is a one-minute video of how it works: [site link]
+> 
 > May I show you on a sample company? It takes 15 minutes.
 
 ## 4. Gujarat Craft Industries Ltd, Santej, near Ahmedabad
@@ -57,6 +63,8 @@ Bulk bags, woven bags, tarpaulins, export. Rs 202.9 crore, profit 2.7 crore (FY2
 > I read in Acuité's report that your sales grew last year but profit went down a little, and that customers in the US and Europe now get longer to pay.
 > 
 > I make software here in Ahmedabad. It reads your sales and cost lists and shows which customers make you money and which cost you money.
+> 
+> Here is a one-minute video of how it works: [site link]
 > 
 > May I show you on a sample company? It takes 15 minutes.
 
@@ -72,6 +80,8 @@ Tiles. Rs 190 crore (audited year in the report). Score 6/10. Receivables of 133
 > 
 > I make software that reads your Tally lists and tells your team each Monday who is late, why, and whom to call first.
 > 
+> Here is a one-minute video of how it works: [site link]
+> 
 > May I show you on a sample company? It takes 15 minutes.
 
 **Below every mail:** name, company, phone, business address, and "If this is not for you, answer no and I will not write again."
@@ -84,10 +94,11 @@ Tiles. Rs 190 crore (audited year in the report). Score 6/10. Receivables of 133
 ## Left out, and why
 Sunrise Glass (outlook negative), NJA Industries (lives from state tenders, tight cash), Gujarat Colourlam (own site not reachable), Carysil and Gujarat Themis (fit later, no sharp reason to write today), J G Hosiery, Mallcom, Machino and Virgo (head office or main business not in Gujarat, or not checked).
 
-## How it is sent
-1. A second web address only for these mails, never the product's own, with one mailbox in the founder's name.
-2. Three to four weeks of ordinary mails first, so that it does not land in spam. Then 5 a day, never more than 20.
-3. Plain text, no link, no picture, no tracking. Tuesday to Thursday, 9 to 11.
-4. Claude finds, checks, writes, sorts the answers and proposes times. The founder says yes to each batch before it goes out and takes the calls.
-5. Stop for the week if two mails bounce or anyone complains.
-6. Company mailboxes only, no private addresses. Ask the lawyer about India's data protection law before more than these few.
+## How it is sent (the owner's decision, 2026-12-26: 20 a day, with our site and a video)
+1. From a new Gmail in the founder's name, never the personal one. Own web address later.
+2. Up in steps, because a new mailbox that writes to 20 strangers on its first day is taken for spam: week 1 ordinary mails to people known, week 2 five a day, week 3 ten, week 4 on **twenty a day**. The second mail counts in the twenty.
+3. One link only: our site, with the video at the top. Never a video as attachment, no tracking. A link can cost some delivery: send half of the first 40 without it and compare the answers.
+4. Twenty a day is about 60 new companies a week, each still with one checked fact of its own. No fact, no mail.
+5. Claude finds, checks, writes, sorts the answers and proposes times. The founder says yes to each day's batch and takes the calls.
+6. Stop for the week if more than 2 in 100 bounce or anyone reports spam. "No" is final.
+7. Company mailboxes only, no private addresses. Ask the lawyer about India's data protection law before the first full week.

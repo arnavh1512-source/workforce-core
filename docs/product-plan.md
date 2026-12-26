@@ -148,7 +148,7 @@ Also decided and still to be built: made agents doing real work (19), late payme
     5. Then the first real company, one or two departments, four weeks.
 
 61. **Marketing kit** (2026-12-26, with the owner's starred repositories): [marketing/](marketing/README.md). One buyer (makers and distributors in Gujarat that sell on credit and use Tally), one offer ("First Month, Finance"), first ten talks by hand, no ads and no mass mails before three companies stayed. Prices and the promise "you do not pay" are proposals until the owner says yes.
-62. **Cold mails to owners, done by Claude** (2026-12-26): [first five](marketing/cold-mails-1.md), found in public rating reports. Few and personal, a yes from the owner for each batch, not before the demo works. This is marketing for Workforce; the product itself still sends no mails.
+62. **Cold mails to owners, done by Claude** (2026-12-26): [first five](marketing/cold-mails-1.md), found in public rating reports. Twenty a day after a slow start, each with one checked fact, our site and a one-minute video, a yes from the owner for each batch, not before the demo works. This is marketing for Workforce; the product itself still sends no mails.
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
