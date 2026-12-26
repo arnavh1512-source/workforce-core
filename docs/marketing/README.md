@@ -1,6 +1,6 @@
 # Marketing kit
 
-Made on 2026-12-26 with the methods of the owner's starred repositories (read, not run). Everything here is a draft: the owner sends, posts and pays. Nobody was contacted.
+Made on 2026-12-26 with the methods of the owner's starred repositories (read, not run). Everything here is a draft. From 2026-12-26 Claude does the marketing (finding, writing, sorting answers); the owner says yes to each batch, pays, and takes the calls. First five mails: [cold-mails-1.md](cold-mails-1.md). Nobody was contacted.
 
 | Repository | Used for | When |
 |---|---|---|
