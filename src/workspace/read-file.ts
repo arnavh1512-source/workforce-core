@@ -38,7 +38,7 @@ export const readAndMask = (kind: Kind, data: Buffer, limits = READ_LIMITS): Pro
 export const CHECK_LIMITS = { timeoutMs: 20_000, memoryMb: 768 };
 const lanes: Array<Promise<unknown>> = [Promise.resolve(), Promise.resolve()];
 let next = 0;
-/** Whether a file can be trusted (ADR-0076). Never throws: a file that cannot be checked is said to be so. */
+/** Whether a file can be trusted (ADR-0093). Never throws: a file that cannot be checked is said to be so. */
 export function checkInThread(kind: Kind, data: Buffer, key: Buffer, limits = CHECK_LIMITS): Promise<FileCheck> {
   const lane = next++ % lanes.length;
   const run = lanes[lane]!.then(() => inThread<FileCheck>("./check-worker.ts", { kind, data: new Uint8Array(data), key: new Uint8Array(key) }, limits, () => UNCHECKED));

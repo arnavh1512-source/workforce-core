@@ -102,7 +102,9 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 44. **Building goes on before the real company and the real AI** (2026-12-25, the owner's decision). Next, from the owner's orchestration plan: Ambrose's regular report, a company's own playbooks, remembering the answers people give, sorting long lists cheaply. Ambrose on Slack waits for the pilot. Agents asking other agents is measured first. Competitors' ads: only if the official ad libraries allow it.
 
-45. **Can we trust this file?** (2026-12-26, the owner said yes to it): each file is checked by code when it is added, and the answer repeats what was found.
+67. **Can we trust this file?** (2026-12-26, the owner said yes to it): each file is checked by code when it is added, and the answer repeats what was found.
+
+68. **An easy start** (2026-12-27). The owner: "i feel they will lack the knowledge of how to use this software at its best level thats what i fear the most". The software makes the first move: one step at a time, and questions from the company's own files.
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.

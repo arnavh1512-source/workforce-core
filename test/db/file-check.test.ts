@@ -4,7 +4,7 @@ import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { freshDb, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
 import { agents, calls, files, newHash } from "./workspace-helpers.ts";
 
-/** What the file check found (0064, ADR-0076): who may see and store it, and which files are said to be alike. */
+/** What the file check found (0064, ADR-0093): who may see and store it, and which files are said to be alike. */
 let db: TestDb;
 let api: ReturnType<typeof calls>, f: ReturnType<typeof files>, g: ReturnType<typeof agents>;
 type Who = { token: string; id: string; email: string; company: string };
@@ -28,7 +28,7 @@ const sheet = (from: number, to: number) => Buffer.from("Bill,Amount\n" + Array.
 const get = (w: Who, id: string) => api.member("ws_file_check", w.token, id) as Promise<Checked>;
 const set = (w: Who, id: string, c: FileCheck, over: Partial<FileCheck> = {}) => {
   const x = { ...c, ...over };
-  return api.member("ws_file_check_set", w.token, id, x.version, x.readable, x.rows, JSON.stringify(x.findings), x.period && JSON.stringify(x.period), x.head, x.sketch) as Promise<Checked>;
+  return api.member("ws_file_check_set", w.token, id, x.version, x.readable, x.rows, JSON.stringify(x.findings), x.period && JSON.stringify(x.period), x.head, x.sketch, x.columns && JSON.stringify(x.columns)) as Promise<Checked>;
 };
 const added = async (w: Who, dept: string, name: string, data: Buffer) => {
   const id = await f.add(w.token, dept, name);
@@ -57,7 +57,7 @@ describe("the check of a file", () => {
     const id = await f.add(sam.token, "sales", "two.csv"), c = checkFile("csv", sheet(5000, 5004), key);
     await set(sam, id, c);
     expect((await set(sam, id, c, { rows: 99 })).check!.rows).toBe(4);
-    expect((await set(sam, id, c, { rows: 98, version: 2 })).check!.rows).toBe(98);
+    expect((await set(sam, id, c, { rows: 98, version: c.version + 1 })).check!.rows).toBe(98);
     const copy = await api.member("ws_file_duplicate", sam.token, id);
     expect(await get(sam, copy)).toMatchObject({ check: { rows: 98 }, alike: [{ name: "two.csv", share: 100 }] });
   });
@@ -89,6 +89,19 @@ describe("the check of a file", () => {
     expect(file).toBeTruthy();
     expect((await get(sam, id)).check).toMatchObject({ rows: 100 });
   });
+  it("what the tables hold is told for one's own departments, without naming a file or opening it (0065)", async () => {
+    const tables = (w: Who, d: string | null) => api.member("ws_file_questions", w.token, d) as Promise<Array<Record<string, unknown>>>;
+    await added(hana, "hr", "leave.csv", Buffer.from("Employee,Days\nAsha,3\nOm,2\n"));
+    const hr = await tables(hana, null);
+    expect(hr[0]).toEqual({ department: "hr", columns: [{ name: "Employee", type: "text" }, { name: "Days", type: "number" }], period: null });
+    expect(new Set(hr.map((t) => t.department))).toEqual(new Set(["hr"]));
+    expect(await pgCode(tables(sam, "hr"))).toBe("WF151");
+    const views = async () => (await db.pool.query(`SELECT count(*)::int AS n FROM wf.ws_changes WHERE who = $1`, [a.id])).rows[0].n;
+    const before = await views();
+    expect(new Set((await tables(a, null)).map((t) => t.department))).toEqual(new Set(["hr", "sales"]));
+    expect(await views()).toBe(before);
+    expect(await pgCode(set(sam, await f.add(sam.token, "sales", "bad.csv"), checkFile("csv", sheet(0, 5), key), { columns: {} as never }))).toBe("WF153");
+  });
   it("an admin looking in from outside is written down, as for the file itself", async () => {
     const { id } = await added(hana, "hr", "pay.csv", sheet(0, 9));
     await get(a, id);
@@ -101,8 +114,8 @@ describe("rollback of 0064", () => {
   it("takes the checks away with data in place, keeps the files, and applies again", async () => {
     const count = async () => (await db.pool.query(`SELECT count(*)::int AS n FROM wf.ws_files`)).rows[0].n;
     const before = await count();
-    await migrateDown(db.pool, MIGRATIONS, 1);
-    expect((await db.pool.query(`SELECT to_regclass('wf.ws_file_checks') AS t, (SELECT count(*)::int FROM pg_proc WHERE proname ~ '^(_fc_|ws_file_check)') AS n`)).rows[0]).toEqual({ t: null, n: 0 });
+    await migrateDown(db.pool, MIGRATIONS, 2);
+    expect((await db.pool.query(`SELECT to_regclass('wf.ws_file_checks') AS t, (SELECT count(*)::int FROM pg_proc WHERE proname ~ '^(_fc_|ws_file_check|ws_file_questions)') AS n`)).rows[0]).toEqual({ t: null, n: 0 });
     expect(await count()).toBe(before);
     await migrateUp(db.pool, MIGRATIONS);
     expect((await added(sam, "sales", "again.csv", sheet(0, 5))).checked.check).toMatchObject({ rows: 5 });

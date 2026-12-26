@@ -19,6 +19,7 @@ What must be true before real files, a pilot, or a paying company. Tick a line o
 - [ ] **Each kind of change made and undone once in a real test shop and a real ad account.**
 - [ ] A hard question on Opus, and asking further, on the site.
 - [ ] **The other 28 exam questions,** and the whole exam with the model chosen by the work (`pnpm agent:exam --model fit`).
+- [ ] **Three business owners watched on their first day** ([ADR-0094](adr/0094-easy-start.md)), without help, for half an hour each. Where they stop is mended first.
 - [ ] **A real company's messy files,** with a person checking every answer.
 - [ ] **A person reads the know-how notes** in `playbooks/`, above all the law and tax ones.
 - [ ] A company can take its data with it, and have everything deleted.

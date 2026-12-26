@@ -1,4 +1,4 @@
-# ADR-0076: Can we trust this file?
+# ADR-0093: Can we trust this file?
 
 **Status:** Implemented with made-up data only (2026-12-26). Code: `src/ingest/any-table.ts`, `src/ingest/clean.ts` (moved from the diagnosis domain, unchanged), the `dates` option of `src/ingest/xlsx.ts`, `src/workspace/file-check{,-pages}.ts`, `check-worker.ts`, `domains/diagnosis/src/advisor/trust.ts`, migration 0064_file_check. On ADR-0043, ADR-0048 and ADR-0063.
 

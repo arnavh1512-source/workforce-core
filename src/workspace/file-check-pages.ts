@@ -2,7 +2,7 @@ import { ageText, alikeText } from "../ingest/any-table.ts";
 import { html, type Safe } from "../console/html.ts";
 import type { AlikeFile, FileCheck } from "./file-check.ts";
 
-/** "Can we trust this file?" (ADR-0076). Its words are ours, but column, sheet and file names are people's: always escaped. */
+/** "Can we trust this file?" (ADR-0093). Its words are ours, but column, sheet and file names are people's: always escaped. */
 export const isDoubtful = (c: FileCheck | null, alike: readonly AlikeFile[]): boolean => !!c && (alike.length > 0 || c.findings.some((f) => f.problem));
 
 /** The day in India, where the companies are. */

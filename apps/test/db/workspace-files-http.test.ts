@@ -151,7 +151,7 @@ describe("adding, listing, opening and downloading", () => {
     expect((await sam.browser.get(`/files/${id}`)).text).toContain("Download it to open it");
   });
 
-  it("tells the person who adds a file what is wrong with it, before anybody relies on it (ADR-0076)", async () => {
+  it("tells the person who adds a file what is wrong with it, before anybody relies on it (ADR-0093)", async () => {
     const bills = "Date,Bill,Customer,Amount\n2026-11-01,A1,Ravi,1000\n2026-11-02,A2,Meena,2000\n2026-11-03,A3,Asha,3000\n";
     const twice = await sam.browser.upload("sales", "bills.csv", `${bills}2026-11-03,A3,Asha,3000\n,,Total,9000\n`);
     const id = await fileId("bills.csv");

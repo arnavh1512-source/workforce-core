@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { maskAll } from "./extract.ts";
 import { CHECK_VERSION, type Checked } from "./file-check.ts";
+import type { TableShape } from "./file-questions.ts";
 import { checkInThread, readAndMask } from "./read-file.ts";
 import { newDataKey, openBlob, readKeyRing, rowSketchKey, sealAiKey, sealBlob, sealToolKey, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
@@ -107,7 +108,7 @@ export class WorkspaceFiles {
   private async check(session: string, id: string, kind: Kind, data: Buffer, key: Buffer): Promise<Checked | null> {
     try {
       const c = await checkInThread(kind, data, rowSketchKey(key));
-      return await this.call<Checked>("ws_file_check_set", tokenHash(session), id, c.version, c.readable, c.rows, JSON.stringify(c.findings), c.period && JSON.stringify(c.period), c.head, c.sketch);
+      return await this.call<Checked>("ws_file_check_set", tokenHash(session), id, c.version, c.readable, c.rows, JSON.stringify(c.findings), c.period && JSON.stringify(c.period), c.head, c.sketch, c.columns && JSON.stringify(c.columns));
     } catch (err) {
       console.error(`workspace file check error: ${(err as { code?: string }).code ?? (err as Error).name}`);
       return null;
@@ -125,6 +126,9 @@ export class WorkspaceFiles {
       return had; // its page must still open, to rename it or take it away
     }
   }
+
+  /** What the newest tables hold, of one department or of all I may open; never which file. */
+  tables = (session: string, department: string | null = null) => this.call<TableShape[]>("ws_file_questions", tokenHash(session), department);
 
   /** How many problems each of these files has; one that is not there was not checked. */
   problems = (session: string, ids: string[]) => this.call<Record<string, number>>("ws_file_checks", tokenHash(session), ids);

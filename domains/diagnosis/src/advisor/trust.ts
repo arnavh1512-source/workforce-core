@@ -3,7 +3,7 @@ import type { RunState } from "../team/run-state.ts";
 import { findingsFor, type Ask, type Library } from "./tables.ts";
 
 /**
- * How far the files behind an answer can be trusted (ADR-0076). Code writes it
+ * How far the files behind an answer can be trusted (ADR-0093). Code writes it
  * under the answer, from the figures the answer cites: a right sum of a wrong
  * file is a wrong number, and the person has to hear it.
  */

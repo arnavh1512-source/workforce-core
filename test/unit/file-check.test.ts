@@ -8,7 +8,7 @@ import { makeXlsx, makeZip } from "../../src/testing/office-fixtures.ts";
 import { checkFile } from "../../src/workspace/file-check.ts";
 import { checkSection } from "../../src/workspace/file-check-pages.ts";
 
-/** Can this file be trusted (ADR-0076)? What real companies' files look like: totals, copies, sheets, Excel's own dates. */
+/** Can this file be trusted (ADR-0093)? What real companies' files look like: totals, copies, sheets, Excel's own dates. */
 const csv = (name: string, text: string) => ({ name, data: Buffer.from(text) });
 const HEAD = "Date,Invoice,Customer,Amount\n";
 const SALES = `${HEAD}2026-11-01,A1,Ravi,1000\n2026-11-02,A2,Meena,2000\n2026-11-03,A3,Asha,3000\n`;

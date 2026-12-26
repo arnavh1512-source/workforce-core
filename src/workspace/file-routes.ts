@@ -5,6 +5,8 @@ import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
 import { FileTooLarge, type WorkspaceFiles } from "./files.ts";
 import { checkSection, today } from "./file-check-pages.ts";
+import { questionsFor } from "./file-questions.ts";
+import { askList } from "./start-pages.ts";
 import { panel } from "./agent-pages.ts";
 import { agentRoutes, sorterNow } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
@@ -97,7 +99,9 @@ export function fileRoutes(site: FileSite): void {
     const preview = f.state === "active" && view.TEXT_KINDS.has(f.kind) ? view.textPreview((await files.open(c.session, f.id)).data) : null;
     const open = c.me.isAdmin && f.state === "active" ? openSection(c.me, f.id, await site.store.wantedAllowed(c.session, f.id)) : undefined;
     const checked = f.state === "active" ? await files.checked(c.session, f.id) : null;
-    await site.show(c, "File", view.filePage(c.me, f, preview, open, checked ? checkSection(checked.check, checked.alike, today()) : undefined));
+    const can = checked?.check?.columns ? questionsFor({ department: f.department, columns: checked.check.columns, period: checked.check.period }) : [];
+    const ask = can.length ? html`<h2>Ask about it</h2>${askList(c.me, can.map((question) => ({ department: f.department, question })))}<p class="quiet-line">Each is a new request. <a href="/d/${f.department}/ask">Ask something else</a></p>` : undefined;
+    await site.show(c, "File", view.filePage(c.me, f, preview, open, checked ? checkSection(checked.check, checked.alike, today()) : undefined, ask));
   });
   on("GET", `/files/(${UUID})/download`, async (c) => {
     const f = await files.open(c.session, c.params[0]!);

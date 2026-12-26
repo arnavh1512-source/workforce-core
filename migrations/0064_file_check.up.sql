@@ -1,4 +1,4 @@
--- 0064: Can we trust this file? (ADR-0076)
+-- 0064: Can we trust this file? (ADR-0093)
 --   * ws_file_checks keeps, for each stored content, what the app's check found: repeated rows,
 --     sheets not read, amounts not readable. A copy shares its content, so it shares the check.
 --   * What is kept of the rows is keyed hashes, made with the company's data key, which the

@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { BadRequest, first } from "../console/body.ts";
-import { html, type Safe } from "../console/html.ts";
+import { csrfField, html, type Safe } from "../console/html.ts";
 import { draftText, masked, toDocument } from "./export/document.ts";
 import { docx } from "./export/docx.ts";
 import { pdf, pdfCan } from "./export/pdf.ts";
@@ -11,8 +11,9 @@ import * as view from "./outcome-pages.ts";
 import { changesSection } from "./change-pages.ts";
 import { worthSection } from "./worth-pages.ts";
 import type { Tool } from "../connectors/types.ts";
-import { DEPARTMENTS, WORDS } from "./guide-words.ts";
-import { kindQuestions } from "./business-kinds.ts";
+import { WORDS } from "./guide-words.ts";
+import { examplesFor, pick, WEEKLY } from "./file-questions.ts";
+import { askList } from "./start-pages.ts";
 import type { Me, Result, WorkspaceStore } from "./store.ts";
 
 /** The Outcome pages (ADR-0055). Sign-in, origin and the form token are checked before these run; the database decides who sees what. */
@@ -97,10 +98,17 @@ export function outcomeRoutes(site: OutcomeSite): void {
   });
 
   const R = `/outcome/results/(${UUID})`;
+  /** Found good, by an admin, in a department with no regular work yet: the same thing every Monday, with one press. */
+  const weeklyOffer = async (c: OutcomeCtx, r: Result): Promise<Safe | ""> => {
+    const question = Object.hasOwn(WEEKLY, r.department) ? WEEKLY[r.department]! : null;
+    if (!question || !c.me.isAdmin || r.practice || r.status !== "accepted" || (await store.schedules(c.session)).some((s) => s.department === r.department)) return "";
+    return html`<section class="further"><h2>Want this every Monday?</h2><p>${question}</p><form method="post" action="/d/${r.department}/regular">${csrfField(c.me.csrf)}<input type="hidden" name="question" value="${question}"><input type="hidden" name="when" value="week:1"><button>Yes, every Monday</button></form>
+      <p class="quiet-line">Each one costs about as much as asking once. You can stop it any time under Ask for work.</p></section>`;
+  };
   const open = async (c: OutcomeCtx, notice?: Safe, status?: number) => {
     const r = await store.result(c.session, c.params[0]!);
     // The page says "made without real AI" in a banner of its own; copies and downloads carry it in the title.
-    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools), worthSection(c.me, r.id, await store.worthOf(c.session, r.id)), site.sites), status);
+    await site.show(c, toDocument({ ...r, standIn: false }).title, view.resultPage(c.me, r, !!site.files, notice, await site.after(c.session, r.id), changesSection(c.me, r.id, await store.resultChanges(c.session, r.id), site.tools), worthSection(c.me, r.id, await store.worthOf(c.session, r.id)), site.sites, await weeklyOffer(c, r)), status);
   };
   on("GET", R, (c) => open(c));
   on("GET", `${R}/evidence/(\\d{1,4})`, async (c) => {
@@ -172,22 +180,21 @@ export function outcomeRoutes(site: OutcomeSite): void {
     const department = await store.department(c.session, slug);
     const [page, regular] = [await store.outcome(c.session, { department: slug }), await store.schedules(c.session)];
     // "Try this" (ADR-0061): a number picks one of our own examples; nothing from the address is put into the box.
-    const truth = DEPARTMENTS[slug];
     const n = c.url.searchParams.get("try");
     // The kind of business the admin chose has its own questions (ADR-0075).
-    const own = kindQuestions(site.kind ? await site.kind(c.session) : null, slug);
-    const examples = own ?? truth?.examples;
-    const filled = examples && n && /^[123]$/.test(n) ? examples[Number(n) - 1]! : "";
-    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), filled ? html`<p class="note">${WORDS.tried}</p>` : undefined, await site.before(c.session, slug), filled, own));
+    const examples = examplesFor(site.kind ? await site.kind(c.session) : null, slug);
+    const can = site.files ? pick(await site.files.tables(c.session, slug), 3) : [];
+    const filled = n && /^[123]$/.test(n) ? examples[Number(n) - 1] ?? "" : "";
+    await site.show(c, `${department.name}: ask for work`, view.askPage(c.me, department, page.asks, regular.filter((s) => s.department === slug), filled ? html`<p class="note">${WORDS.tried}</p>` : undefined, await site.before(c.session, slug), filled, examples, can.length ? html`<h2>Your files can answer these</h2>${askList(c.me, can)}` : ""));
   };
   on("GET", `/d/(${SLUG})/ask`, askPage);
   on("POST", `/d/(${SLUG})/ask`, async (c) => {
     await store.askRole(c.session, c.params[0]!, field(c, "question"));
-    site.redirect(c.res, `/d/${c.params[0]}/ask`);
+    site.redirect(c.res, field(c, "then") === "start" ? "/" : `/d/${c.params[0]}/ask`);
   });
   on("POST", "/ask", async (c) => {
     await store.askAdvisor(c.session, field(c, "question"));
-    site.redirect(c.res, "/outcome#asked");
+    site.redirect(c.res, field(c, "then") === "start" ? "/" : "/outcome#asked");
   });
   on("POST", `/d/(${SLUG})/regular`, async (c) => {
     const when = /^(day|week|month):(\d{1,2})$/.exec(field(c, "when"));

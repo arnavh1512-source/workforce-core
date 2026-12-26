@@ -18,7 +18,7 @@ const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back 
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
 
 /** The department's own colour and building, then its files; `below` is what waits, the activity and the permissions. */
-export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe, /** tasks from the admin, and files others ask for (ADR-0073, ADR-0074) */ top?: Safe, /** problems the check found, by file (ADR-0076) */ problems: Record<string, number> = {}): Safe {
+export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe, /** tasks from the admin, and files others ask for (ADR-0073, ADR-0074) */ top?: Safe, /** problems the check found, by file (ADR-0093) */ problems: Record<string, number> = {}): Safe {
   const slug = page.department.slug;
   const last = page.files.at(-1);
   const add = uploadForm(me, `/d/${slug}/files`, `Add to ${page.department.name}`);
@@ -54,14 +54,14 @@ export function textPreview(data: Buffer): Safe {
   return html`${cut ? html`<p class="warn">Only the first 200 KB are shown. Download the file for all of it.</p>` : ""}<pre>${text}</pre>`;
 }
 
-export function filePage(me: Me, f: FileInfo, preview: Safe | null, admin?: Safe, check?: Safe): Safe {
+export function filePage(me: Me, f: FileInfo, preview: Safe | null, admin?: Safe, check?: Safe, /** what it can answer (ADR-0094) */ questions?: Safe): Safe {
   const where = departmentName(me, f.department);
   const facts = html`<p>${f.kind}, ${size(f.size)}, added by ${f.addedBy}, ${when(f.addedAt)}, in ${where}.</p>
     <p><a href="/files/${f.id}/history">History and undo</a></p>`;
   if (f.state !== "active") return html`<h2>${name(f.name)}</h2>${facts}<p class="warn">This file is in the bin. Put it back to open or change it.</p><p><a href="/d/${f.department}/bin">Bin</a></p>`;
   const shown = preview ?? (IMAGE_KINDS.has(f.kind) ? html`<p><img src="/files/${f.id}/image" alt="the file"></p>` : html`<p>This kind is not shown here. Download it to open it.</p>`);
   const others = me.departments.filter((d) => d.slug !== f.department);
-  return html`<h2>${name(f.name)}</h2>${facts}<p><a class="btn" href="/files/${f.id}/download">Download</a></p>${check ?? ""}${shown}
+  return html`<h2>${name(f.name)}</h2>${facts}<p><a class="btn" href="/files/${f.id}/download">Download</a></p>${check ?? ""}${questions ?? ""}${shown}
     <h2>Rename</h2>${post(me, `/files/${f.id}/rename`, html`<input type="text" name="name" value="${f.name}" maxlength="200" required><button>Rename</button>`)}
     <h2>Move</h2>${others.length
       ? post(me, `/files/${f.id}/move`, html`<select name="department" required><option value="">Choose a department</option>${others.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select><button>Move</button>`)

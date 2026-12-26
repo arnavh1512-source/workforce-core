@@ -47,7 +47,7 @@ export function leftPage(me: Me, l: Left, others: Array<{ id: string; name: stri
     <p><a href="/left">Files left behind</a></p>`;
 }
 
-export type Added = { name: string; /** null: it was added. */ refused: string | null; /** Where to read what the check found (ADR-0076), if it found a problem. */ look: string | null };
+export type Added = { name: string; /** null: it was added. */ refused: string | null; /** Where to read what the check found (ADR-0093), if it found a problem. */ look: string | null };
 
 /** What happened to each of several files. */
 export function addedPage(results: Added[], unlisted: number, back: string, label = "Your files that are not filed yet"): Safe {

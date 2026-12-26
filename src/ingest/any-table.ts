@@ -4,7 +4,7 @@ import { readXlsx } from "./xlsx.ts";
 
 /**
  * Any table a company has, as it is (ADR-0063), and whether it can be trusted
- * (ADR-0076). The agents and the company site read a file with this one reader,
+ * (ADR-0093). The agents and the company site read a file with this one reader,
  * so a person who adds a file is told exactly what the agents will meet.
  */
 export type ColumnType = "money" | "number" | "date" | "text";

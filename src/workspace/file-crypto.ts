@@ -187,5 +187,5 @@ const toolKeyAad = (company: string, tool: string, keyVersion: number) => JSON.s
 export const sealToolKey = (dataKey: Buffer, company: string, tool: string, keyVersion: number, plain: Buffer) => seal(dataKey, toolKeyAad(company, tool, keyVersion), plain);
 export const openToolKey = (dataKey: Buffer, company: string, tool: string, keyVersion: number, nonce: Buffer, sealed: Buffer) => unseal(dataKey, toolKeyAad(company, tool, keyVersion), nonce, sealed);
 
-/** For comparing files (ADR-0076): what is kept of a file's rows means nothing without the company's data key. */
+/** For comparing files (ADR-0093): what is kept of a file's rows means nothing without the company's data key. */
 export const rowSketchKey = (dataKey: Buffer) => createHmac("sha256", dataKey).update("wf-workspace-file-check").digest();

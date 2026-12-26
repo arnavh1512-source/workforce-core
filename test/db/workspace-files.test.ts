@@ -452,7 +452,7 @@ describe("a caller's temporary schema", () => {
   it("is searched last by every function of this step, so it cannot stand in for a type or table", async () => {
     const fns = await rows(`SELECT p.proname, p.proconfig FROM pg_proc p WHERE p.pronamespace = 'wf'::regnamespace
       AND p.proname ~ '^(_fc_|ws_file|ws_owner_file|workspace_blobs|_ws_(file|copy_name|outsider))' ORDER BY 1`);
-    expect(fns.length).toBe(36); // 29, and 7 of the file check (0064)
+    expect(fns.length).toBe(37); // 29, 7 of the file check (0064) and 1 of the easy start (0065)
     for (const fn of fns) expect({ fn: fn.proname, config: fn.proconfig }).toEqual({ fn: fn.proname, config: ["search_path=pg_catalog, wf, pg_temp"] });
   });
 });
