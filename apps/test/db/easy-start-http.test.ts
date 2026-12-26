@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WorkspaceServer } from "../../../src/workspace/server.ts";
 import { tokenHash } from "../../../src/workspace/store.ts";
 import { hashPassword, verifyPassword } from "../../../domains/shopify-bi/src/console/auth.ts";
+import { BUSINESS_KINDS } from "../../../src/workspace/business-kinds.ts";
 import { DEPARTMENTS } from "../../../src/workspace/guide-words.ts";
 import { runnerWorld, type RunnerWorld } from "../../../test/db/runner-helpers.ts";
 import { adminConfig } from "../../../test/db/helpers.ts";
@@ -101,6 +102,8 @@ async function staff(admin: Browser, id: string, name: string, departments: stri
   await b.signIn(id, `${name}@${id}.test`);
   return b;
 }
+/** A kind every version of the list has. */
+const KIND = BUSINESS_KINDS.other!;
 const work = async () => {
   while (await w.runner().runOnce());
   for (let i = 0; i < 6; i++) await w.carry();
@@ -120,12 +123,12 @@ describe("a company's first day", () => {
     // The first step stands alone: the rest of the desk is folded away.
     expect(home.indexOf("Everything else on your desk")).toBeLessThan(home.indexOf("Ask Ambrose anything"));
 
-    expect((await boss.act("/business", [["kind", "online_shop"], ["then", "start"]])).location).toBe("/");
+    expect((await boss.act("/business", [["kind", "other"], ["then", "start"]])).location).toBe("/");
     home = (await boss.get("/")).text;
-    expect(step(home)).toContain("Add one file: Orders export");
-    expect(front(home).sort()).toEqual(["customer_support", "finance", "inventory", "marketing", "reports", "sales"]);
+    expect(step(home)).toContain(`Add one file: ${KIND.files[0].name}`);
+    expect(front(home).sort()).toEqual([...new Set([...Object.keys(KIND.departments), ...KIND.files.map((f) => f.department)])].sort());
     for (const slug of Object.keys(DEPARTMENTS)) expect(rail(home), slug).toContain(`href="/d/${slug}"`);
-    expect(step(home)).toContain('action="/d/sales/files?start&#61;1"');
+    expect(step(home)).toContain(`action="/d/${KIND.files[0].department}/files?start&#61;1"`);
 
     expect(await boss.upload("/d/sales/files?start=1", "orders.csv", ORDERS)).toEqual({ status: 303, location: "/" });
     home = (await boss.get("/")).text;
@@ -150,7 +153,7 @@ describe("a company's first day", () => {
   });
   it("shows a file with a problem first", async () => {
     const boss = await company("bad");
-    await boss.act("/business", [["kind", "online_shop"]]);
+    await boss.act("/business", [["kind", "other"]]);
     const r = await boss.upload("/d/sales/files?start=1", "orders.csv", `${ORDERS}2026-11-30,2026-1130,Ravi 2,Tea 2,102\n`);
     expect(r.location).toMatch(/^\/files\/.*#check$/);
     const page = (await boss.get(r.location!.split("#")[0]!)).text;
