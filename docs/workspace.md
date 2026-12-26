@@ -51,6 +51,8 @@ Open a department from the home page to see its files.
 5. Moving needs two departments: sign in as the Finance user (Finance and Invoices) and move a file between them.
 6. As admin, open a file in any department, then look at **Changes**: it is recorded.
 
+**Can we trust this file?** Each file is checked when it is added ([ADR-0076](adr/0076-file-check.md)). To try it, add a CSV with the same bill twice and a "Total" row at the end: the file opens with what was found. An answer that uses the file says it again under **About the files**.
+
 **The key file.** Stored files are encrypted. The key is one file on your machine, `~/.workforce/workspace-master.key`.
 - Make it once with `pnpm workspace:key create` (with the same database settings as `pnpm migrate`).
 - **Back it up, somewhere separate from the database backup. Without it no stored file can ever be opened.**

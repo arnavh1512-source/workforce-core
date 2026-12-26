@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { maskAll } from "./extract.ts";
-import { readAndMask } from "./read-file.ts";
-import { newDataKey, openBlob, readKeyRing, sealAiKey, sealBlob, sealToolKey, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
+import { CHECK_VERSION, type Checked } from "./file-check.ts";
+import { checkInThread, readAndMask } from "./read-file.ts";
+import { newDataKey, openBlob, readKeyRing, rowSketchKey, sealAiKey, sealBlob, sealToolKey, unwrapDataKey, wrapDataKey } from "./file-crypto.ts";
 import { fileKind, type Kind } from "./file-kind.ts";
 import { tokenHash, type Department } from "./store.ts";
 import { callFn } from "../console/db.ts";
@@ -73,14 +74,16 @@ export class WorkspaceFiles {
     return { version, ...sealToolKey(key, company, tool, version, Buffer.from(plain)) };
   }
 
-  /** Decides the kind from content and name, encrypts, and stores. Returns the file's id. */
+  /** Decides the kind from content and name, encrypts, stores, and checks whether it can be trusted. Returns the file's id. */
   async add(session: string, department: string, name: string, data: Buffer): Promise<string> {
     if (data.length > MAX_FILE_BYTES) throw new FileTooLarge("a file is 20 MB at most");
     const kind = fileKind(name, data);
     const { company, version, key } = await this.dataKey(session);
     const blob = randomUUID();
     const sealed = sealBlob(key, company, blob, version, data);
-    return this.call<string>("ws_file_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content);
+    const id = await this.call<string>("ws_file_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content);
+    await this.check(session, id, kind, data, key);
+    return id;
   }
 
   /**
@@ -95,8 +98,36 @@ export class WorkspaceFiles {
     const blob = randomUUID();
     const sealed = sealBlob(key, company, blob, version, data);
     const safeName = maskAll(name.trim()) ?? `file.${kind}`;
-    return this.call<string>("ws_inbox_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content, safeName.slice(0, 300), read.text, read.unreadable);
+    const id = await this.call<string>("ws_inbox_add", tokenHash(session), department, name, kind, blob, version, sealed.nonce, sealed.content, safeName.slice(0, 300), read.text, read.unreadable);
+    await this.check(session, id, kind, data, key);
+    return id;
   }
+
+  /** Checks a file and keeps the result with its content. The file is already stored, so nothing here may fail its upload. */
+  private async check(session: string, id: string, kind: Kind, data: Buffer, key: Buffer): Promise<Checked | null> {
+    try {
+      const c = await checkInThread(kind, data, rowSketchKey(key));
+      return await this.call<Checked>("ws_file_check_set", tokenHash(session), id, c.version, c.readable, c.rows, JSON.stringify(c.findings), c.period && JSON.stringify(c.period), c.head, c.sketch);
+    } catch (err) {
+      console.error(`workspace file check error: ${(err as { code?: string }).code ?? (err as Error).name}`);
+      return null;
+    }
+  }
+
+  /** What the check found in a file or in one's own Inbox file; one that was never checked (older, or from a connected tool) is checked now. */
+  async checked(session: string, id: string, inbox = false): Promise<Checked> {
+    const had = await this.call<Checked>("ws_file_check", tokenHash(session), id);
+    if ((had.check && had.check.version >= CHECK_VERSION) || !had.mayCheck) return had;
+    try {
+      const f = await (inbox ? this.openItem(session, id) : this.open(session, id));
+      return (await this.check(session, id, f.kind, f.data, (await this.dataKey(session)).key)) ?? had;
+    } catch {
+      return had; // its page must still open, to rename it or take it away
+    }
+  }
+
+  /** How many problems each of these files has; one that is not there was not checked. */
+  problems = (session: string, ids: string[]) => this.call<Record<string, number>>("ws_file_checks", tokenHash(session), ids);
 
   /** An Inbox file in the clear, for the person who added it. */
   openItem = (session: string, item: string) => this.opened("ws_inbox_content", session, item);

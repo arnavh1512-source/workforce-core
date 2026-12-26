@@ -4,6 +4,7 @@ import { html, type Safe } from "../console/html.ts";
 import * as view from "./file-pages.ts";
 import { checkImage, KindRefused } from "./file-kind.ts";
 import { FileTooLarge, type WorkspaceFiles } from "./files.ts";
+import { checkSection, today } from "./file-check-pages.ts";
 import { panel } from "./agent-pages.ts";
 import { agentRoutes, sorterNow } from "./agent-routes.ts";
 import { courierRoutes } from "./courier-routes.ts";
@@ -84,7 +85,7 @@ export function fileRoutes(site: FileSite): void {
     // Only the page that lists the newest files counts as having seen them.
     if (below) await site.store.filesSeen(c.session, c.params[0]!);
     const links = query || c.url.searchParams.has("before") ? undefined : departmentLinks(c.params[0]!);
-    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links, top));
+    await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links, top, await files.problems(c.session, page.files.map((f) => f.id))));
   });
   on("GET", `/d/(${SLUG})/bin`, async (c) => {
     const page = await files.bin(c.session, c.params[0]!, uuidOr(c.url.searchParams.get("before")));
@@ -95,7 +96,8 @@ export function fileRoutes(site: FileSite): void {
     const f = await files.info(c.session, c.params[0]!);
     const preview = f.state === "active" && view.TEXT_KINDS.has(f.kind) ? view.textPreview((await files.open(c.session, f.id)).data) : null;
     const open = c.me.isAdmin && f.state === "active" ? openSection(c.me, f.id, await site.store.wantedAllowed(c.session, f.id)) : undefined;
-    await site.show(c, "File", view.filePage(c.me, f, preview, open));
+    const checked = f.state === "active" ? await files.checked(c.session, f.id) : null;
+    await site.show(c, "File", view.filePage(c.me, f, preview, open, checked ? checkSection(checked.check, checked.alike, today()) : undefined));
   });
   on("GET", `/files/(${UUID})/download`, async (c) => {
     const f = await files.open(c.session, c.params[0]!);

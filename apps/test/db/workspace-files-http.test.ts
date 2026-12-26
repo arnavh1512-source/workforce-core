@@ -151,6 +151,28 @@ describe("adding, listing, opening and downloading", () => {
     expect((await sam.browser.get(`/files/${id}`)).text).toContain("Download it to open it");
   });
 
+  it("tells the person who adds a file what is wrong with it, before anybody relies on it (ADR-0076)", async () => {
+    const bills = "Date,Bill,Customer,Amount\n2026-11-01,A1,Ravi,1000\n2026-11-02,A2,Meena,2000\n2026-11-03,A3,Asha,3000\n";
+    const twice = await sam.browser.upload("sales", "bills.csv", `${bills}2026-11-03,A3,Asha,3000\n,,Total,9000\n`);
+    const id = await fileId("bills.csv");
+    expect([twice.status, twice.location]).toEqual([303, `/files/${id}#check`]);
+    const page = (await sam.browser.get(`/files/${id}`)).text;
+    expect(page).toContain("Row 5 is exactly the same as an earlier row");
+    expect(page).toContain("Row 6 is a total");
+    expect((await sam.browser.get("/d/sales")).text).toContain(`href="/files/${id}#check"`);
+    // The same rows again, under another name; and a good file, which goes straight to the list.
+    await sam.browser.upload("sales", "bills final.csv", bills);
+    expect((await sam.browser.get(`/files/${await fileId("bills final.csv")}`)).text).toMatch(/<bdi>bills\.csv<\/bdi>/);
+    const good = await sam.browser.upload("sales", "other.csv", "Bill,Amount\nX1,1\nX2,2\n");
+    expect(good.location).toBe("/d/sales");
+    expect((await sam.browser.get(`/files/${await fileId("other.csv")}`)).text).toContain("No problem found");
+    // One from before the check, or from a connected tool, is checked when its page is opened.
+    await db.pool.query(`DELETE FROM wf.ws_file_checks`);
+    expect((await a.browser.get(`/files/${id}`)).text).toContain("Not checked yet");
+    expect((await sam.browser.get(`/files/${id}`)).text).toContain("Row 5 is exactly the same");
+    expect(await count("ws_file_checks")).toBe(1);
+  });
+
   it("shows a long text file only in part, saying so", async () => {
     await sam.browser.upload("sales", "long.csv", `a,b\n${"x".repeat(200 * 1024)}END-OF-FILE`);
     const page = (await sam.browser.get(`/files/${await fileId("long.csv")}`)).text;

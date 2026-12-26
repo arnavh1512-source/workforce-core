@@ -1,9 +1,7 @@
 import { extractMasked } from "../../../../src/workspace/extract.ts";
-import { checkCsvFile, parseCsv } from "../../../../src/ingest/csv.ts";
-import { parseAmount, parseDate, type DateOrder } from "../../../../src/ingest/values.ts";
+import { buildTable, findAlike, moneyOf, numberOf, rawRows, type AnyTable, type Finding, type Row } from "../../../../src/ingest/any-table.ts";
 import { ids, type ComputeResult, type Figure, type Unit } from "../compute/result.ts";
-import { clean as cleanText, isBlank, safeFileName } from "../ingest/common.ts";
-import { rowsOfFile, type Rows } from "../ingest/table.ts";
+import { clean as cleanText, safeFileName } from "../ingest/common.ts";
 import { evaluate } from "../team/results.ts";
 
 /**
@@ -12,113 +10,21 @@ import { evaluate } from "../team/results.ts";
  * nobody planned for can be answered. Text is masked on the way in and is data
  * for good. All arithmetic is code; the model only says what to add up.
  */
-export type ColumnType = "money" | "number" | "date" | "text";
-export type Column = { name: string; type: ColumnType; blank: number; unreadable: number };
-export type Row = { id: number; row: number; cells: Record<string, string | null>; values: Record<string, number | string | null> };
-export type Table = { /** Which connected tool gave the file; a name proves nothing. */ link?: string; file: string; columns: Column[]; rows: Row[]; notes: string[] };
+/** `file`: its name. `link`: which connected tool gave the file; a name proves nothing. `notes`: what the agent has to know of it. */
+export type Table = AnyTable & { link?: string; file: string; notes: string[] };
+export type { Column, ColumnType, Row } from "../../../../src/ingest/any-table.ts";
 export type Doc = { file: string; text: string };
 export type Upload = { name: string; data: Buffer; link?: string };
 export type Library = { tables: Table[]; docs: Doc[]; unread: Array<{ file: string; why: string }>; where: Map<number, { file: string; row: number }>; /** Complete email addresses the files hold. The models never read them. */ mail: Set<string> };
 /** Bounded, so that a long run of letters costs no more than its length. */
 export const EMAIL = /[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}/g;
 
-const MAX_ROWS = 200_000;
-const MAX_CSV_BYTES = 25 * 1024 * 1024;
 const MAX_DOC_CHARS = 40_000;
-const MONEY_NAME = /amount|price|total|cost|paid|balance|debit|credit|fee|tax|gst|salary|rent|revenue|sales value|value|mrp|discount|refund|spend|budget|income|expense|₹|\brs\b|inr/i;
-/** Shown as rupees only what is rupees. */
-const OTHER_MONEY = /\b(?:eur|euro|usd|gbp|aed)\b|[$€£]/i;
-const COUNT_NAME = /qty|quantity|units?|count|orders|clicks|stock|days|no\.?$|number/i;
-
-function numberOf(text: string): number | null {
-  const t = text.trim().replace(/%$/, "");
-  return /^-?(?:\d+|\d{1,3}(?:,\d{2,3})+)(?:\.\d+)?$/.test(t) ? Number(t.replaceAll(",", "")) : null;
-}
-/** Paise. "(500)" and "-500" are both minus 500. */
-function moneyOf(text: string): number | null {
-  const t = text.trim();
-  const minus = /^-|^\(.*\)$|^₹\s*-/.test(t);
-  const v = parseAmount(t.replace(/^\((.*)\)$/, "$1").replace(/^-\s*/, "").replace(/^(₹\s*)-\s*/, "$1"));
-  return v === null ? null : minus ? -v : v;
-}
-type Parsed = ReturnType<typeof parseDate>;
-/** Reading a date is the slowest part of a large file, and the same dates repeat: each text is read once per file. */
-function dateReader() {
-  const seen = new Map<string, Parsed>();
-  return (text: string, order?: DateOrder): Parsed => {
-    const key = `${order ?? ""} ${text}`;
-    let d = seen.get(key);
-    if (!d) seen.set(key, (d = parseDate(text, "UTC", order)));
-    return d;
-  };
-}
-const isoDay = (d: Parsed): string | null => ("iso" in d ? d.iso.slice(0, 10) : null);
-/** Day first unless a date in the column can only be month first. */
-function orderOf(cells: string[], parse: ReturnType<typeof dateReader>): { order: DateOrder; assumed: boolean } {
-  let unclear = false;
-  for (const c of cells) {
-    const d = parse(c);
-    if ("ambiguous" in d) unclear = true;
-    if ("order" in d && d.order) return { order: d.order, assumed: false };
-  }
-  return { order: "dmy", assumed: unclear };
-}
-
-function rowsOf(u: Upload): Rows {
-  if (!/\.csv$/i.test(u.name)) return rowsOfFile({ fileName: u.name, data: u.data }, ["csv", "xlsx"]);
-  const bad = checkCsvFile({ fileName: u.name, contentType: "text/csv", data: u.data }, MAX_CSV_BYTES);
-  if (bad) throw new Error(bad);
-  return { rows: parseCsv(new TextDecoder("utf-8").decode(u.data), { keepBlankRows: true }), excel: false, truncated: false, notes: [] };
-}
-
 function readTable(u: Upload, nextId: () => number): Table {
-  const src = rowsOf(u);
-  // Masking is slow and most cells repeat (a city, a status), so each different text is masked once.
-  const seen = new Map<string, string>();
-  const clean = (raw: string) => {
-    const had = seen.get(raw);
-    if (had !== undefined) return had;
-    const c = cleanText(raw);
-    seen.set(raw, c);
-    return c;
-  };
-  const rows = src.rows;
-  const filled = rows.slice(0, 15).map((r) => r.filter((c) => c?.trim()).length);
-  const h = filled.indexOf(Math.max(...filled));
-  if (h < 0 || !filled[h]) throw new Error("the file has no rows");
-  const names: string[] = [];
-  for (const [i, raw] of rows[h]!.entries()) {
-    const base = clean(raw ?? "").slice(0, 60) || `Column ${i + 1}`;
-    let name = base;
-    for (let n = 2; names.some((x) => x.toLowerCase() === name.toLowerCase()); n++) name = `${base} (${n})`;
-    names.push(name);
-  }
-  const body = rows.slice(h + 1).map((r, i) => ({ r, row: h + 2 + i })).filter(({ r }) => r.some((c) => c?.trim()));
-  const kept = body.slice(0, MAX_ROWS);
-  const notes = [...src.notes, ...(body.length > kept.length || src.truncated ? [`only the first ${kept.length} rows were read; the file has more`] : [])];
-  const out: Row[] = kept.map(({ r, row }) => ({ id: nextId(), row, cells: Object.fromEntries(names.map((n, i) => [n, isBlank(r[i]) ? null : clean(r[i]!).slice(0, 2000)])), values: {} }));
-  const parse = dateReader();
-  const dateOf = (c: string, order: DateOrder) => isoDay(parse(c, order));
-  const columns = names.map((name): Column => {
-    const cells = out.flatMap((r) => (r.cells[name] === null ? [] : [r.cells[name]!]));
-    const share = (f: (s: string) => unknown) => (cells.length ? cells.filter((c) => f(c) !== null).length / cells.length : 0);
-    const { order, assumed } = orderOf(cells, parse);
-    const type: ColumnType = share((c) => dateOf(c, order)) >= 0.8 ? "date"
-      : cells.some((c) => /₹|^rs\b|^inr/i.test(c)) && share(moneyOf) >= 0.8 ? "money"
-      : MONEY_NAME.test(name) && !OTHER_MONEY.test(name.replaceAll("_", " ")) && !COUNT_NAME.test(name) && share(moneyOf) >= 0.8 ? "money"
-      : share(numberOf) >= 0.8 ? "number" : "text";
-    if (type === "date" && assumed) notes.push(`"${name}": no date shows whether the day or the month comes first; day first was assumed`);
-    const read = (c: string) => (type === "date" ? dateOf(c, order) : type === "money" ? moneyOf(c) : type === "number" ? numberOf(c) : c);
-    let unreadable = 0;
-    for (const r of out) {
-      const c = r.cells[name];
-      r.values[name] = c == null ? null : read(c);
-      if (c != null && r.values[name] === null) unreadable++;
-    }
-    return { name, type, blank: out.length - cells.length, unreadable };
-  });
-  return { file: safeFileName(u.name), columns, rows: out, notes, ...(u.link ? { link: u.link } : {}) };
+  return { ...buildTable(rawRows(u.name, u.data), cleanText, nextId), file: safeFileName(u.name), notes: [], ...(u.link ? { link: u.link } : {}) };
 }
+/** For the agent: what was found, and how to reach a total that is wanted for itself. */
+const notesOf = (t: Table) => [...t.findings.map((f) => f.text), ...(t.leftOut.length ? [`To look up a total by its name, filter: ${[...new Set(t.leftOut.map((r) => `"${r.column}" eq "${r.cells[r.column]}"`))].slice(0, 5).join(", ")}`] : [])];
 
 /** Text of several lines, masked as a file is: line by line, so that lists stay lists. */
 export const maskLines = (text: string) => text.split("\n").map((l) => /^\s*/.exec(l)![0].replace(/\r/g, "") + cleanText(l)).join("\n");
@@ -148,12 +54,14 @@ export function readLibrary(files: readonly Upload[]): Library {
       }
       if (/\.(png|jpe?g)$/i.test(f.name)) throw new Error("a picture, which cannot be read yet");
       const t = readTable(f, () => ++id);
-      for (const r of t.rows) lib.where.set(r.id, { file, row: r.row });
+      for (const r of [...t.rows, ...t.leftOut]) lib.where.set(r.id, { file, row: r.row });
       lib.tables.push(t);
     } catch (err) {
       lib.unread.push({ file, why: (err as Error).message.slice(0, 200) });
     }
   }
+  findAlike(lib.tables);
+  for (const t of lib.tables) t.notes = notesOf(t);
   read.set(files, lib);
   return lib;
 }
@@ -227,7 +135,8 @@ export function askTable(lib: Library, q: Ask): ComputeResult {
     if (!c) throw new Error(`${t.file} has no column "${n}" (columns: ${[...types.values()].map((x) => x.name).join(", ")})`);
     return c;
   };
-  const rows = t.rows.map((r) => ({ r, v: { ...r.values, ...extra(r) } as Record<string, number | string | null> }));
+  const wide = (rs: readonly Row[]) => rs.map((r) => ({ r, v: { ...r.values, ...extra(r) } as Record<string, number | string | null> }));
+  const rows = wide(t.rows);
   type Full = (typeof rows)[number];
 
   const tester = (ws: readonly Where[]) => {
@@ -253,7 +162,13 @@ export function askTable(lib: Library, q: Ask): ComputeResult {
     });
     return (x: Full) => tests.every((f) => f(x));
   };
-  const kept = rows.filter(tester(q.where));
+  let kept = rows.filter(tester(q.where));
+  // A total is in no figure, unless it alone is what was asked for by name ("Total assets").
+  if (!kept.length && t.leftOut.length) {
+    const named = t.leftOut.filter((r) => q.where.some((w) => (w.op === "eq" || w.op === "contains") && w.column.toLowerCase() === r.column.toLowerCase()));
+    kept = wide(named).filter(tester(q.where));
+    if (kept.length) notes.push("this is a total as the file itself writes it");
+  }
 
   const rowValue = (e: RowValue) => {
     const cols = e.names.map((n) => ({ name: n.name, c: column(n.column) }));
@@ -328,8 +243,18 @@ export function askTable(lib: Library, q: Ask): ComputeResult {
   figures.sort((a, b) => (q.order === "name" ? 0 : q.order === "largest" ? num(b) - num(a) : num(a) - num(b)) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   if (left) notes.push(`${left} row(s) have no usable value and are left out, not counted as zero`);
   if (figures.length > q.limit) notes.push(`${figures.length - q.limit} more group(s) not shown`);
+  const doubts = findingsFor(lib, q).filter((f) => f.problem);
+  const level = doubts.some((f) => f.kind === "cut" || f.kind === "total_wrong") ? "low" : doubts.length ? "medium" : "high";
   return {
     tool: "ask_table", params: { query: JSON.stringify(q) }, figures: figures.slice(0, q.limit),
-    confidence: { level: "high", reason: `${kept.length} matching row(s)` }, assumptions: [], skipped: [], notes,
+    confidence: { level, reason: doubts.length ? doubts.map((f) => f.text).join(" ").slice(0, 300) : `${kept.length} matching row(s)` }, assumptions: [], skipped: [], notes,
   };
+}
+
+/** What was found in the files a question reads, as far as it touches the columns it uses. */
+export function findingsFor(lib: Library, q: Ask): Array<Finding & { file: string }> {
+  const plain = (c: string) => c.toLowerCase().replace(PERIOD, "$1");
+  const used = new Set([...(q.value?.names ?? []), ...(q.dividedBy?.names ?? []), ...q.where, ...q.matching].map((x) => plain(x.column)).concat(q.groupBy.map(plain), q.distinct ? [plain(q.distinct)] : [], q.lookup ? [plain(q.lookup.column), plain(q.lookup.matches), ...q.lookup.take.map(plain)] : []));
+  const files = new Set([q.file, ...(q.lookup ? [q.lookup.file] : [])].map((f) => f.toLowerCase()));
+  return lib.tables.filter((t) => files.has(t.file.toLowerCase())).flatMap((t) => t.findings.filter((f) => f.column === undefined || used.has(f.column.toLowerCase())).map((f) => ({ ...f, file: t.file })));
 }

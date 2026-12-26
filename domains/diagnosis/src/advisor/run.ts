@@ -21,6 +21,7 @@ import { ADVISOR } from "./roles.ts";
 import { MODEL_FOR, sizeOf, type Size } from "./size.ts";
 import { maskLines, readLibrary, type Upload } from "./tables.ts";
 import { advisorState, advisorTools, knowHow } from "./tools.ts";
+import { aboutFiles } from "./trust.ts";
 
 /**
  * The company advisor (ADR-0063): a request in the owner's own words, the
@@ -223,8 +224,10 @@ async function answerOn(d: AdvisorDeps, q: Question, size: Size, model?: ModelOv
     problems = [...r.problems, ...doubts].slice(0, 30).map((p) => p.slice(0, 500));
     if (round === ROUNDS || !problems.length) {
       const counted = r.counted.length ? `\n\nHow these numbers are counted, the same in every answer:\n${r.counted.map((x) => `- ${x.name}: ${x.means}`).join("\n")}` : "";
+      const trust = aboutFiles(r.cited, state, lib, q.today);
+      const files = trust.length ? `\n\n## About the files\n${trust.map((x) => `- ${x}`).join("\n")}` : "";
       const changes = book.list();
-      const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files)) + counted;
+      const body = r.text.replace(URGENT_HERE, () => urgentBlock(b, who, q.today, q.files)) + counted + files;
       // A refused answer says so before anything else, and nothing it prepared goes on.
       const text = problems.length ? refused(body, problems, r.problems.length > 0, changes.length > 0) : body;
       return { status: answer.kind, text, answer, problems, rounds: round, reviewed, size, ...(changes.length && !problems.length ? { changes } : {}), ...(asking.list().length ? { requests: asking.list() } : {}) };

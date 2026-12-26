@@ -47,13 +47,13 @@ export function leftPage(me: Me, l: Left, others: Array<{ id: string; name: stri
     <p><a href="/left">Files left behind</a></p>`;
 }
 
-export type Added = { name: string; /** null: it was added. */ refused: string | null };
+export type Added = { name: string; /** null: it was added. */ refused: string | null; /** Where to read what the check found (ADR-0076), if it found a problem. */ look: string | null };
 
 /** What happened to each of several files. */
 export function addedPage(results: Added[], unlisted: number, back: string, label = "Your files that are not filed yet"): Safe {
   const added = results.filter((r) => !r.refused).length;
   return html`<p><strong>${added} added, ${results.length - added + unlisted} refused.</strong></p>
-    ${table(["Name", "Result"], results.map((r) => [name(r.name.slice(0, 200)), r.refused ? html`<span class="warn">Refused: ${r.refused}</span>` : html`Added`]))}
+    ${table(["Name", "Result"], results.map((r) => [name(r.name.slice(0, 200)), r.refused ? html`<span class="warn">Refused: ${r.refused}</span>` : r.look ? html`Added. <a class="warn" href="${r.look}#check">Look at this first</a>` : html`Added`]))}
     ${unlisted ? html`<p>And ${unlisted} more, not added.</p>` : ""}<p><a href="${back}">${label}</a></p>`;
 }
 
@@ -67,12 +67,12 @@ export function inboxPage(me: Me, inbox: Inbox, sorter: Sorter): Safe {
     <p><a href="/suggestions">Suggestions</a> · <a href="/questions">Questions</a>${d ? html` · <a href="/d/${d.slug}">Back to ${d.name}</a>` : ""}</p>`;
 }
 
-export function itemPage(me: Me, i: InboxItem, preview: Safe | null, sorter: Sorter): Safe {
+export function itemPage(me: Me, i: InboxItem, preview: Safe | null, sorter: Sorter, check?: Safe): Safe {
   const head = html`<h2>${name(i.name)}</h2><p>${i.kind}, ${size(i.size)}, added ${when(i.addedAt)}.</p><p>${stands(i, sorter)}.</p>`;
   if (i.state === "placed") return html`${head}<p><a href="/files/${i.file}">The filed copy</a></p>`;
   if (i.state === "removed") return html`${head}${post(me, `/inbox/${i.id}/restore`, html`<button>Put it back in the Inbox</button>`)}<p><a href="/drop">Your Inbox</a></p>`;
   return html`${head}${i.unreadable ? html`<p class="warn">The File Sorter could not read this file. Scanned pages and pictures are not read yet.</p>` : ""}
-    <p><a href="/inbox/${i.id}/download">Download</a></p>${preview ?? ""}
+    <p><a href="/inbox/${i.id}/download">Download</a></p>${check ?? ""}${preview ?? ""}
     <h2>File it yourself</h2>${post(me, `/inbox/${i.id}/place`, html`<label>Department <select name="department">${me.departments.map((d) => html`<option value="${d.slug}" ${d.slug === i.department ? html`selected` : ""}>${d.name}</option>`)}</select></label>
       <label>Name <input type="text" name="name" value="${i.name}" maxlength="200"></label><button>File it</button>`, "place")}
     <h2>Not needed</h2>${post(me, `/inbox/${i.id}/remove`, html`<button>Remove from the Inbox</button>`)}

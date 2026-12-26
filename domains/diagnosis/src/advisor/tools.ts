@@ -58,7 +58,7 @@ export function advisorTools(s: RunState, lib: Library, rules: readonly Rule[] =
   const mine = (ctx: ToolContext) => {
     if (ctx.identity.projectId !== s.project) throw new Error("this run belongs to another client");
   };
-  const show = (id: string, r: StoredResult) => ({ resultId: id, notes: r.notes, figures: r.figures.map((f) => ({ key: f.key, display: display(f), rows: f.recordIds.length, ...(f.unknown ? { unknown: f.unknown } : {}) })) });
+  const show = (id: string, r: StoredResult) => ({ resultId: id, notes: r.notes, ...(r.confidence.level === "high" ? {} : { careful: r.confidence.reason }), figures: r.figures.map((f) => ({ key: f.key, display: display(f), rows: f.recordIds.length, ...(f.unknown ? { unknown: f.unknown } : {}) })) });
   const tools: ToolAdapter[] = teamTools(s, (x) => x).filter((t) => t.name === "calculate");
   const add = <I,>(t: ToolAdapter<I>) => tools.push(t as ToolAdapter);
   add<Record<string, never>>({

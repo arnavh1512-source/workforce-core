@@ -1,5 +1,6 @@
 import { Worker } from "node:worker_threads";
 import type { Extracted } from "./extract.ts";
+import { UNCHECKED, type FileCheck } from "./file-check.ts";
 import type { Kind } from "./file-kind.ts";
 
 /**
@@ -8,23 +9,39 @@ import type { Kind } from "./file-kind.ts";
  * "too large"; the file itself is kept.
  */
 export const READ_LIMITS = { timeoutMs: 15_000, memoryMb: 384 };
+type Limits = typeof READ_LIMITS;
 
-export function readAndMask(kind: Kind, data: Buffer, limits = READ_LIMITS): Promise<Extracted> {
+/** `failed` gives the answer when the thread gave none: out of time or memory, or it broke. */
+function inThread<T>(script: string, workerData: Record<string, unknown>, limits: Limits, failed: (why: "limits" | "broke") => T): Promise<T> {
   return new Promise((resolve) => {
-    const worker = new Worker(new URL("./extract-worker.ts", import.meta.url), {
-      workerData: { kind, data: new Uint8Array(data) },
+    const worker = new Worker(new URL(script, import.meta.url), {
+      workerData,
       resourceLimits: { maxOldGenerationSizeMb: limits.memoryMb },
       execArgv: ["--experimental-strip-types", "--no-warnings"],
     });
-    const done = (r: Extracted) => {
+    const done = (r: T) => {
       clearTimeout(timer);
       void worker.terminate();
       resolve(r);
     };
-    const gaveUp: Extracted = { text: null, unreadable: "too_large" };
-    const timer = setTimeout(() => done(gaveUp), limits.timeoutMs);
+    const timer = setTimeout(() => done(failed("limits")), limits.timeoutMs);
     worker.once("message", done);
-    worker.once("error", (err) => done({ text: null, unreadable: (err as { code?: string }).code === "ERR_WORKER_OUT_OF_MEMORY" ? "too_large" : "damaged" }));
-    worker.once("exit", () => done(gaveUp));
+    worker.once("error", (err) => done(failed((err as { code?: string }).code === "ERR_WORKER_OUT_OF_MEMORY" ? "limits" : "broke")));
+    worker.once("exit", () => done(failed("limits")));
   });
+}
+
+export const readAndMask = (kind: Kind, data: Buffer, limits = READ_LIMITS): Promise<Extracted> =>
+  inThread<Extracted>("./extract-worker.ts", { kind, data: new Uint8Array(data) }, limits, (why) => ({ text: null, unreadable: why === "limits" ? "too_large" : "damaged" }));
+
+/** A check holds the whole table, so it may use more memory, and only two run at once. */
+export const CHECK_LIMITS = { timeoutMs: 20_000, memoryMb: 768 };
+const lanes: Array<Promise<unknown>> = [Promise.resolve(), Promise.resolve()];
+let next = 0;
+/** Whether a file can be trusted (ADR-0076). Never throws: a file that cannot be checked is said to be so. */
+export function checkInThread(kind: Kind, data: Buffer, key: Buffer, limits = CHECK_LIMITS): Promise<FileCheck> {
+  const lane = next++ % lanes.length;
+  const run = lanes[lane]!.then(() => inThread<FileCheck>("./check-worker.ts", { kind, data: new Uint8Array(data), key: new Uint8Array(key) }, limits, () => UNCHECKED));
+  lanes[lane] = run.catch(() => undefined);
+  return run;
 }
