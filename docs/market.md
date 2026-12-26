@@ -9,7 +9,8 @@ Read on 2026-12-26 from the pages named. Numbers of sellers are their own claims
 | [Lindy](https://www.lindy.ai/pricing), [Relevance AI](https://relevanceai.com/pricing) | Build-your-own agents | The customer has to build |
 | [n8n](https://n8n.io/pricing/) | Step-by-step flows, 20 to 667 euro a month | Somebody has to build and mend them |
 | [Zoho Zia agents](https://www.zoho.com/zia/agents/) | Agents inside Zoho | Zoho only |
-| Tally itself, and small add-ons | Drafts vouchers from bills and bank statements | Booking, not chasing, deciding or other departments |
+| Tally itself | Drafts vouchers from bills and bank statements | Booking only |
+| **CredFlow, Takkada, Biz Analyst** | Payment reminders and Tally on the phone, Rs 3,000 to 15,000 a YEAR | Yes, and cheap. We must not compete there ([offer](marketing/offer.md)) |
 
 So "nobody does this" is not true. What we did not find: agents for every department of an Indian company of 50 to 1,000 people that starts from the files it has today, with a price it can be told.
 

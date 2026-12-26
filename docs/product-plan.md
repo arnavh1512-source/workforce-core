@@ -142,7 +142,7 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 60. **Fewer features, one thing nobody forgets** (2026-12-26, from [market.md](market.md); the owner: "so irresistible that people can't think of a replacement", "go deep"). Order from now on:
     1. **Real AI before more features.** Thirty real runs on believable files, read one by one, faults fixed, run again. It needs the owner's yes and a top-up.
-    2. **"Find my money": the first ten minutes.** A company drops its outstanding list (as Tally gives it) and gets: what is stuck, with whom, since when, whom to call today and what to say, what looks wrong. Sums by code, words by the agent. It works before anything else is set up and is what we show first.
+    2. **"Find my money": five files, one page.** Outstanding, stock with ages, purchases, sales with cost, GSTR-2B. What is stuck and WHY (joined with complaints, dispatch, credit notes), what lies unsold, what was bought dearer or paid twice, which customers cost more than they bring, tax credit not claimed. Rupees by code, reasons by the agents, a person for each. Corrected the same day: a list of who owes money alone is sold by others for Rs 3,000 to 15,000 a year.
     3. **The value page:** money found, money that came in after it, hours given back, each confirmed by a person of the company, beside the fee. Never guessed.
     4. **"Take this over":** besides noticing repeated work, a person can simply say it: "do this every Monday". No flow to draw, no freelancer.
     5. Then the first real company, one or two departments, four weeks.
