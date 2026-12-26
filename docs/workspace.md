@@ -111,6 +111,9 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
 
+## Find my money
+In the demo, sign in as the admin and open **Find my money**. The demo's lists are read at once. Open a case, give it to somebody, say what came of it. Then add a newer outstanding list on the same page and see what changed ([ADR-0095](adr/0095-find-my-money.md)).
+
 ## The first day
 A new company's admin sees one step at a time on Home: the kind of business, one file, one question ([ADR-0094](adr/0094-easy-start.md)). To try it, sign in to the demo as the admin, choose **Online shop** and press **Ask this** beside a question. **Skip this and show me everything** ends it.
 

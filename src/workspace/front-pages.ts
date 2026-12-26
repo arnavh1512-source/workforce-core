@@ -9,6 +9,7 @@
 import { html, Safe } from "../console/html.ts";
 import { PUBLIC_DEPARTMENTS, rupees } from "./front-departments.ts";
 import { departmentIndex, departmentPage, starting, TRIED, whatItDoes } from "./front-more.ts";
+import { findMyMoney } from "./front-money.ts";
 import { ASK, askButton, detail, list, opening } from "./front-parts.ts";
 import { DEPARTMENTS } from "./guide-words.ts";
 
@@ -31,7 +32,7 @@ export const MOVED: ReadonlyArray<[from: string, to: string, status: 301 | 302]>
 ];
 
 const NAV: ReadonlyArray<[path: string, label: string]> = [["/what-it-does", "What it does"], ["/departments", "Departments"], ["/starting", "Starting"], ["/safety", "Safety"], ["/questions-and-answers", "Questions"], ["/login", "Sign in"]];
-const FOOT: ReadonlyArray<[path: string, label: string]> = [["/what-it-does", "What it does"], ["/departments", "Departments"], ["/starting", "Starting"], ["/safety", "Safety"], ["/questions-and-answers", "Questions"], ["/contact", "Contact"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/login", "Sign in"]];
+const FOOT: ReadonlyArray<[path: string, label: string]> = [["/what-it-does", "What it does"], ["/departments", "Departments"], ["/find-my-money", "Find my money"], ["/starting", "Starting"], ["/safety", "Safety"], ["/questions-and-answers", "Questions"], ["/contact", "Contact"], ["/privacy", "Privacy"], ["/terms", "Terms"], ["/login", "Sign in"]];
 
 const MARK = new Safe('<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11.2 12 3l10 8.2V21H2z"/><path class="door" d="M9.4 21v-6.2h5.2V21z"/></svg>');
 export type FrontPage = { path: string; title: string; description: string; body: (s: FrontSettings, files: boolean) => Safe };
@@ -51,6 +52,21 @@ const layers = (files: boolean, id: string, alt: string, pictures: ReadonlyArray
 
 const scene = (files: boolean, id: string, alt: string, pictures: ReadonlyArray<[name: string, layer: string]>, over: Safe | string = "") =>
   html`${still(files, id, alt)}${layers(files, id, alt, pictures, over)}`;
+
+/** The product in one look, on the first screen: what the agents of six departments make better. The rest are one press away. */
+export const GLANCE: ReadonlyArray<[slug: string, helps: string]> = [
+  ["sales", "Why sales fell, and what to do next."],
+  ["customer_support", "What customers complain about most, and how to stop it."],
+  ["operations", "Where orders get stuck, and the steps that fix it."],
+  ["inventory", "What to order this week, and what does not move."],
+  ["invoices", "Who pays late, what may be the reason, and a polite reminder."],
+  ["hr", "A job post, a fair comparison, a plan for the first week."],
+];
+const glance = (): Safe => html`<div class="glance"><ul>${GLANCE.map(([slug, helps]) => {
+  const d = PUBLIC_DEPARTMENTS.find((x) => x.slug === slug)!;
+  return html`<li class="d-${d.house}"><h2><a href="${d.path}">${DEPARTMENTS[slug]!.name}</a></h2><p>${helps}</p></li>`;
+})}</ul>
+    <p class="source">You ask in your own words, a person decides. It never sends or pays. <a href="/departments">All thirteen departments</a> <a href="/find-my-money">An example, start to end</a></p></div>`;
 
 // ---- the home page -----------------------------------------------------------
 /** The made-up job the film does. The total is worked out here, as the product works its sums out in code. */
@@ -76,9 +92,10 @@ const chapter = (id: string, extra: Safe | string, words: Safe) =>
 const home = (s: FrontSettings, files: boolean): Safe => html`
   ${files ? html`<div class="stage" aria-hidden="true"><canvas id="town"></canvas><img class="poster" src="/front/img/hero.webp" width="1600" height="1000" fetchpriority="high" alt=""></div>` : ""}
   ${chapter("dawn", scene(files, "dawn", "A white model of a small town at dawn: a house for each department around a park.", [["town", "base"]]), html`
-    <h1 id="h-dawn">An AI agent for each department of your company.</h1>
-    <div class="after"><p class="lead">Ask in your own words. It goes through your company's files, does the work and hands it back finished. Your people stay in charge.</p>
-    <p class="actions">${askButton}<a class="button" href="#ask">See it work</a></p></div>`)}
+    <h1 id="h-dawn">Your files go in. Finished work comes out.</h1>
+    <div class="after"><p class="lead">An AI agent for each department of your company. It reads your Excel files, Tally exports and documents, finds what could be better, and does the desk work.</p>
+    <p class="actions">${askButton}<a class="button" href="#ask">See it work</a></p></div>
+    ${glance()}`)}
   ${chapter("ask", scene(files, "ask", "A line of blue light runs along the streets of the model to one building.", [["ask", "base"], ["ask-line", "line"]]), html`
     <h2 id="h-ask">You ask.</h2>
     <p class="question" data-question="${QUESTION}">${QUESTION}</p>
@@ -176,6 +193,9 @@ const QA: readonly Group[] = [
     ["Do you have single sign-on, an outside security test or certificates?", "Not yet. There is no sign-in with your Google or Microsoft accounts, no outside company has tested the product, and we hold no ISO 27001 or SOC 2 certificate."],
   ]],
   ["leaders", "From the person who decides", [
+    ["Do our people need to know anything about AI?", "No. They write what they want as they would to a colleague, or press a question that is offered. One person sets up the AI account once, with steps on the page or together with us."],
+    ["Will it work for us?", "Open the page of a department you know well. It shows what people ask, one worked example, the files it needs and what it does not do. If your people ask such things every week and the files exist, it can help. What it does also says for whom it does not fit yet."],
+    ["Does it work with Tally?", "With what you export from it, as Excel or CSV. It does not connect to Tally by itself, and it writes nothing into it."],
     ["What does it take over?", "Finding, adding up, comparing and writing the first draft. Calls, approvals, payments and judgement stay with your people."],
     ["Who is in charge?", "Your admin. They choose who sees which department, can stop all agents with one button, and say yes before anything is changed in a connected tool."],
     ["How do we know it is worth it?", "From your own counts: what was accepted or marked not right, what your people say it saved, and what each job cost on your key."],
@@ -235,7 +255,8 @@ const terms = (s: FrontSettings): Safe => html`${opening("Terms.", "Short, for n
   ])}<p>Questions: <a href="mailto:${s.contact}">${s.contact}</a>.</p>`;
 
 export const FRONT: readonly FrontPage[] = [
-  { path: "/", title: "AI agents for your departments", description: "An AI agent for each department of your company. You ask in your own words and it hands back finished work.", body: home },
+  { path: "/", title: "AI agents for your departments", description: "Your files go in, finished work comes out: an AI agent for each department of your company reads your Excel files and Tally exports and says what needs doing.", body: home },
+  { path: "/find-my-money", title: "Find my money", description: "Where a company's money is stuck or lost, what may be the reason and who should act, from lists out of Tally or Excel.", body: findMyMoney },
   { path: "/what-it-does", title: "What it does", description: "The whole product: asking, answers, decisions, files, regular work, tools, and for whom it fits.", body: whatItDoes },
   { path: "/departments", title: "Departments", description: "The thirteen departments and what each one's agent looks after.", body: departmentIndex },
   ...PUBLIC_DEPARTMENTS.map((x): FrontPage => ({ path: x.path, title: `${DEPARTMENTS[x.slug]!.name} department`, description: x.problem, body: departmentPage(x) })),

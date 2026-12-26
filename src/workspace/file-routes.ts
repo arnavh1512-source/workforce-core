@@ -86,7 +86,7 @@ export function fileRoutes(site: FileSite): void {
     }
     // Only the page that lists the newest files counts as having seen them.
     if (below) await site.store.filesSeen(c.session, c.params[0]!);
-    const links = query || c.url.searchParams.has("before") ? undefined : departmentLinks(c.params[0]!);
+    const links = query || c.url.searchParams.has("before") ? undefined : departmentLinks(c.params[0]!, view.fileLinks(c.params[0]!, true));
     await site.show(c, page.department.name, view.departmentFilesPage(c.me, page, query, below, links, top, await files.problems(c.session, page.files.map((f) => f.id))));
   });
   on("GET", `/d/(${SLUG})/bin`, async (c) => {

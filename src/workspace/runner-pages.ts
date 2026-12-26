@@ -7,16 +7,26 @@ import type { AiKeyState, Me } from "./store.ts";
 const day = (at: string) => when(at, false);
 export const realAiNote = (real: boolean): Safe =>
   real ? html`<p class="note">Real AI is switched on: jobs use your company's key, and Anthropic bills your company.</p>`
-    : html`<p class="warn">Real AI is switched off on this installation. Jobs run with a scripted stand-in: every result says "Test result made without real AI", your key is not sent anywhere and nothing is billed.</p>`;
+    : html`<p class="warn">Real AI is switched off here for now. You can try everything: each result says "Test result made without real AI", your key is not sent anywhere and nothing is billed.</p>`;
 
 const STATUS = { untested: "Not tested yet", working: "Working", not_working: "Not working: check the key, or make a new one and replace it" } as const;
+
+/** For somebody who has never heard of any of this. Done once, by one person, in about ten minutes. */
+const HOW_TO_GET = html`<section class="panel"><h2>How to get a key, once</h2><ol>
+  <li>Open <a href="https://console.anthropic.com/settings/keys" rel="noreferrer">console.anthropic.com</a> and make an account with your company's email.</li>
+  <li>Under Billing, add a little credit with a card. It is used up as your agents work.</li>
+  <li>Under API keys, press Create key. Give it any name, such as Workforce.</li>
+  <li>Copy the key. It is shown there only once. Paste it here.</li></ol>
+  <p>Would you rather do it together? <a href="/help">Write to us</a>. Never send the key itself to anybody, not to us either.</p></section>`;
 
 export function aiKeyPage(me: Me, k: AiKeyState, real: boolean, notice?: Safe): Safe {
   const post = (to: string, label: string) => html`<form method="post" action="${to}">${csrfField(me.csrf)}<button>${label}</button></form>`;
   return html`${notice ?? ""}${realAiNote(real)}
-    <p>Your company's agents use your own Anthropic API key. It is stored encrypted and is never shown again, to you or to ${ownerName()}. ${ownerName()} sees only whether a key is set and whether it works.</p>
+    <p>The agents need an AI to think with, as a machine needs power. The AI comes from a company called Anthropic. Yours is an account of your own there, so you see and pay exactly what you use. The key is a long password that lets your agents, and nobody else, use that account.</p>
+    ${k.set ? "" : HOW_TO_GET}
+    <p class="quiet-line">The key is stored encrypted and is never shown again, to you or to ${ownerName()}. ${ownerName()} sees only whether a key is set and whether it works.</p>
     ${k.set
-      ? html`<p>A key ending in <code>${k.last4}</code> was set on ${day(k.setAt!)}. ${k.testing ? "It is waiting to be tested by the agents' runner." : STATUS[k.status!]}${k.testedAt ? ` (${day(k.testedAt)})` : ""}.</p>
+      ? html`<p>A key ending in <code>${k.last4}</code> was set on ${day(k.setAt!)}. ${k.testing ? "It is being tested." : STATUS[k.status!]}${k.testedAt ? ` (${day(k.testedAt)})` : ""}.</p>
         ${post("/ai-key/test", "Test the key")}${real ? "" : html`<p><small>While real AI is off, a test only checks that the key can be opened. It stays "Not tested".</small></p>`}
         ${post("/ai-key/open", "Replace the key")}
         <details><summary>Remove the key</summary><p>Removing cannot be undone: you would have to enter the key again. Jobs then wait.</p>${post("/ai-key/remove", "Remove the key")}</details>`
@@ -25,5 +35,5 @@ export function aiKeyPage(me: Me, k: AiKeyState, real: boolean, notice?: Safe): 
 
 export const aiKeyForm = (me: Me, problem?: string): Safe =>
   html`${problem ? html`<p class="warn">${problem}</p>` : ""}<form method="post" action="/ai-key/set" autocomplete="off">${csrfField(me.csrf)}
-    <label>Anthropic API key <input type="password" name="ai_key" autocomplete="off" required minlength="20" maxlength="400"></label><button>Save the key</button></form>
-    <p>It is shown to nobody afterwards. <a href="/ai-key">Cancel</a></p>`;
+    <label>The key (it begins with sk-ant-) <input type="password" name="ai_key" autocomplete="off" required minlength="20" maxlength="400"></label><button>Save the key</button></form>
+    <p>It is shown to nobody afterwards. <a href="/ai-key">Cancel</a></p>${HOW_TO_GET}`;

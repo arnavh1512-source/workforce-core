@@ -282,6 +282,13 @@ describe("every signed-in page and action, against other companies and other peo
     worth_preview: { path: "/worth/share/preview", fields: [["totals", "yes"]], adminOnly: true },
     worth_share: { path: "/worth/share", fields: [["totals", "yes"]], adminOnly: true },
     worth_stop: { path: "/worth/share/stop", adminOnly: true },
+    // Find my money (ADR-0095); its own rules are in find-money-http.test.ts. Somebody who is no admin sees the cases given to them.
+    "GET ^/find-money$": { path: "/find-money" },
+    find_lists: { path: "/find-money/lists", fields: [["file", NONE], ["skip", "yes"]], adminOnly: true },
+    "GET find": { path: `/find-money/${NONE}` },
+    find_give: { path: `/find-money/${NONE}/give`, adminOnly: true },
+    find_say: { path: `/find-money/${NONE}/say`, fields: [["outcome", "paid"]] },
+    find_undo: { path: "/find-money/said/1/undo" },
     // Goals (ADR-0073); their own rules are in goals-http.test.ts.
     "GET ^/goals$": { path: "/goals", adminOnly: true },
     goal_create: { path: "/goals", fields: [["words", "g"], ["how", "hand"]], adminOnly: true },

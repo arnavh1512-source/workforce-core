@@ -17,6 +17,9 @@ const from = (path: string) => html`<input type="hidden" name="from" value="${pa
 const back = (slug: string, label: string) => html`<p><a href="/d/${slug}">Back to ${label}</a></p>`;
 const departmentName = (me: Me, slug: string) => me.departments.find((d) => d.slug === slug)?.name ?? slug.replaceAll("_", " ");
 
+/** Where files go to and come from. */
+export const fileLinks = (slug: string, fetch: boolean): Safe => html`<a class="btn" href="/d/${slug}/courier">Courier: send files to another department</a>${fetch ? html`<a class="btn" href="#ask">Ask Dash to fetch a file</a>` : ""}<a class="btn" href="/d/${slug}/bin">Bin: files that were removed</a>`;
+
 /** The department's own colour and building, then its files; `below` is what waits, the activity and the permissions. */
 export function departmentFilesPage(me: Me, page: FilePage, query: string, below?: Safe, links?: Safe, /** tasks from the admin, and files others ask for (ADR-0073, ADR-0074) */ top?: Safe, /** problems the check found, by file (ADR-0093) */ problems: Record<string, number> = {}): Safe {
   const slug = page.department.slug;
@@ -25,7 +28,7 @@ export function departmentFilesPage(me: Me, page: FilePage, query: string, below
   const row = (f: FilePage["files"][number]) => html`<li>${fileIcon(f.kind)}<div class="grow"><a class="name" href="/files/${f.id}">${name(f.name)}</a>
     <span class="meta"><span>${f.addedBy}</span>${when(f.addedAt)}<span class="num">${size(f.size)}</span>${problems[f.id] ? html`<span><a class="warn" href="/files/${f.id}#check">Look at this first</a></span>` : ""}</span></div>
     <span class="side"><a class="btn quiet" href="/files/${f.id}">Open<span class="sr"> ${f.name}</span></a><a class="btn quiet" href="/files/${f.id}/download">Download<span class="sr"> ${f.name}</span></a></span></li>`;
-  return html`<div class="roof d-${slug}"><div>${links ?? ""}<p class="links"><a class="btn" href="/d/${slug}/courier">Courier</a><a class="btn" href="/d/${slug}/bin">Bin</a>${below ? html`<a class="btn" href="#ask">Ask Dash to fetch a file</a>` : ""}</p></div>${building(slug)}</div>
+  return html`<div class="roof d-${slug}"><div>${links ?? html`<p class="links">${fileLinks(slug, !!below)}</p>`}</div>${building(slug)}</div>
     ${top ?? ""}
     <h2>Files</h2>${!page.files.length && !query
       ? html`<div class="empty-room">${building(slug)}<p>No files yet. Drop the first one here: only people in ${page.department.name} and company admins can open it.</p>${add}</div>`

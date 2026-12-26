@@ -115,6 +115,17 @@ const SIGNED: Record<string, Signed> = {
   // 0064: Ambrose's regular report; its own rules are in workspace-advisor-schedule.test.ts.
   ws_schedule_set_advisor: { args: () => ["a report", "week", 1], adminOnly: true },
   ws_advisor_schedules: { args: () => [], adminOnly: true },
+  // 0077: Find my money; its own rules are in find-money.test.ts.
+  ws_find_sources: { args: () => [], adminOnly: true },
+  ws_find_content: { args: () => [bFile.id], adminOnly: true, cross: () => [bFile.id] },
+  ws_find_skip: { args: () => [bFile.id, true], adminOnly: true, cross: () => [bFile.id, true] },
+  ws_find_save: { args: () => ["m", "{}", "[]", "{}", "[]"], adminOnly: true },
+  ws_find_page: { args: () => [] },
+  ws_find_case: { args: () => [X().uid], cross: () => [X().uid] },
+  ws_find_give: { args: () => [X().uid, null, null], adminOnly: true, cross: () => [X().uid, null, null] },
+  ws_find_say: { args: () => [X().uid, "paid", null, ""], cross: () => [X().uid, "paid", null, ""] },
+  ws_find_undo: { args: () => [1], cross: () => [1] },
+  ws_find_home: { args: () => [] },
   // 0061: goals; their own rules are in goals.test.ts.
   ws_goal_create: { args: () => ["a made-up goal", null, false], adminOnly: true },
   ws_goal_split: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },

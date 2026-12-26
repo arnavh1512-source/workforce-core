@@ -29,7 +29,7 @@ They read one book. We found none that puts the departments together and says wh
 | Sales register with cost | Customers and products that cost more than they bring | Sales, the owner |
 | Purchase register against GSTR-2B | Tax credit not claimed because the supplier did not file | Finance |
 
-Each answer: rupees (sums by software), the ten biggest cases, the reason, the next step, the person. The five together make the owner's Monday page by Ambrose. *Not built as one thing yet: the parts exist, the page is next. Not proven with real AI.*
+Each answer: rupees (sums by software), the ten biggest cases, the reason, the next step, the person. The five together make the owner's Monday page by Ambrose. *Built on 2026-12-27 for the first four lists ([ADR-0095](../adr/0095-find-my-money.md)). GSTR-2B is not there: do not promise it. Not tried on a real company's lists yet.*
 
 ## Why they hesitate, and what answers it
 | What stops them | What we put in |

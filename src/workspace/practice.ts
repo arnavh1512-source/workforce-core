@@ -24,7 +24,7 @@ function work(p: Practice["file"], kind: "report" | "text", title: string, answe
     nextStep: "Read it, try Accept, then remove the practice.",
     sources: [{ label: `The made-up file ${p.name}`, detail: p.text }],
     sections, ...(table ? { table } : {}),
-    agent: "Practice stand-in", level: "entry",
+    agent: "Practice", level: "entry",
   };
 }
 

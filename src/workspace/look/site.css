@@ -625,3 +625,18 @@ form.answers fieldset { margin-bottom: .625rem; }
 .asks form { margin: 0; }
 .asks form button { margin: 0; white-space: nowrap; }
 .desk > details.more { margin-top: 1.5rem; }
+
+/* ---- Find my money (ADR-0095) ---- */
+.figures { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin: 0 0 1rem; padding: 0; }
+.figures h3 { margin: 0; font-size: 1rem; }
+.big { margin: .25rem 0; font: 700 2rem/1.2 var(--display); }
+.first3 { counter-reset: n; }
+.first3 > li::before { counter-increment: n; content: counter(n); flex: none; width: 1.75rem; font: 700 1.25rem/1 var(--display); }
+.side > b.num { white-space: nowrap; }
+.desk > .findbox { margin-bottom: 1.75rem; }
+.findbox h2, main > .panel > h2:first-child { margin-top: 0; }
+.pair { display: inline-block; margin: 0 1.5rem .25rem 0; }
+.pair b { font-size: 1.125rem; }
+.roof details.more { margin: .5rem 0 0; }
+.roof details.more .links { margin-top: .5rem; }
+.desk > .goalbox > form { margin-top: .5rem; }

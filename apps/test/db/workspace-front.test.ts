@@ -169,7 +169,7 @@ describe.skipIf(!playwright)("in a real browser", () => {
     };
     await follow();
     await page.waitForURL(`${base}/?hop=1`); // not signed in: one step, then the public home, and no loop
-    expect(await page.locator("h1", { hasText: "An AI agent for each department" }).count()).toBe(1);
+    expect(await page.locator("h1", { hasText: "Finished work" }).count()).toBe(1);
 
     await page.goto(`${base}/login`);
     await page.fill('input[name="company"]', company);

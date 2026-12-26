@@ -46,6 +46,8 @@ const worth = (text: string, excel: boolean): number | null => {
   const m = moneyOf(text, excel);
   return m === null ? numberOf(text) : m / 100;
 };
+/** "1-Apr-26", as Tally writes a day: a year of two digits is in this century. */
+const fullYear = (t: string) => t.replace(/^(\d{1,2}([/.-])(?:\d{1,2}|[A-Za-z]{3,9})\2)(\d{2})(?=$|[ ,])/, "$120$3");
 type Parsed = ReturnType<typeof parseDate>;
 /** Reading a date is the slowest part of a large file, and the same dates repeat: each text is read once per file. */
 function dateReader() {
@@ -53,10 +55,12 @@ function dateReader() {
   return (text: string, order?: DateOrder): Parsed => {
     const key = `${order ?? ""} ${text}`;
     let d = seen.get(key);
-    if (!d) seen.set(key, (d = parseDate(text, "UTC", order)));
+    if (!d) seen.set(key, (d = parseDate(fullYear(text), "UTC", order)));
     return d;
   };
 }
+/** One day as a person or Tally writes it, day first; null when it is none. */
+export const dayIn = (text: string): string | null => isoDay(parseDate(fullYear(text.trim()), "UTC", "dmy"));
 const isoDay = (d: Parsed): string | null => ("iso" in d ? d.iso.slice(0, 10) : null);
 /** Day first unless a date in the column can only be month first. */
 function orderOf(cells: string[], parse: ReturnType<typeof dateReader>): { order: DateOrder; assumed: boolean } {

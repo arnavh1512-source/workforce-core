@@ -66,7 +66,8 @@ export function agentRoutes(site: FileSite): void {
    * a department's page, so the files go into that department, not to an Inbox.
    */
   const upload = async (c: FileCtx, department: string | null, straight = false) => {
-    const to = c.url.searchParams.get("start") === "1" ? "/" : straight ? `/d/${department}` : department ? `/d/${department}/inbox` : "/drop";
+    const find = c.url.searchParams.get("find") === "1";
+    const to = c.url.searchParams.get("start") === "1" ? "/" : find ? "/find-money" : straight ? `/d/${department}` : department ? `/d/${department}/inbox` : "/drop";
     if (department) await store.inbox(c.session, department); // not my department: not found, before anything
     const results: view.Added[] = [];
     let unlisted = 0;
@@ -96,7 +97,7 @@ export function agentRoutes(site: FileSite): void {
       // A file with a problem opens at what was found; any other goes back to the list.
       return site.redirect(c.res, results[0]!.look ? `${results[0]!.look}#check` : to);
     }
-    await site.show(c, "Files added", view.addedPage(results, unlisted, to, to === "/" ? "Go on" : straight ? "Back to the department" : undefined));
+    await site.show(c, "Files added", view.addedPage(results, unlisted, to, to === "/" || find ? "Go on" : straight ? "Back to the department" : undefined));
   };
   /** Back to the page the button was on; only our own, never an address from outside. */
   const back = (c: FileCtx) => site.redirect(c.res, new RegExp(`^(/suggestions|/d/${SLUG})$`).test(field(c, "from")) ? field(c, "from") : "/suggestions");

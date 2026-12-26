@@ -52,7 +52,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${me.town ? item("/town", TOWN, "The town") : ""}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map(place)}${others.length ? html`<li><details class="places"><summary>${icon("plus")}<span class="label">${mine.length ? `${others.length} more departments` : "All departments"}</span>${icon("chev", "i chev")}</summary><ul class="directory in">${others.map(place)}</ul></details></li>` : ""}</ul>
     <ul class="directory foot">${item("/help", icon("info"), help.unread ? `Get help (${help.unread} new)` : "Get help")}
-    ${me.isAdmin ? html`${item("/goals", icon("check"), "Goals")}${item("/changes", icon("clock"), "Changes")}${item("/people", icon("person"), "People")}${item("/stop", icon("warn"), "Stop agents")}` : ""}
+    ${me.isAdmin ? html`${item("/find-money", icon("search"), "Find my money")}${item("/goals", icon("check"), "Goals")}${item("/changes", icon("clock"), "Changes")}${item("/people", icon("person"), "People")}${item("/stop", icon("warn"), "Stop agents")}` : ""}
     <li><details class="account"${open ? html` open` : ""}><summary>${avatar(me.name)}<span class="label"><bdi>${me.name}</bdi></span>${icon("chev", "i chev")}</summary><ul class="directory in">${account.map(([href, label]) => link(href, label))}
       <li><form method="post" action="/logout">${csrfField(me.csrf)}<button>Sign out</button></form></li></ul></details></li></ul>`;
 }
@@ -144,7 +144,7 @@ function switchedOffWords(me: Me): string | null {
 }
 
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
-export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = "", /** the first day (ADR-0094): then the rest of the desk is folded away */ first: { card: Safe; tour: Safe | "" } | null = null): Safe {
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = "", /** the first day (ADR-0094): then the rest of the desk is folded away */ first: { card: Safe; tour: Safe | "" } | null = null, /** Find my money (ADR-0095) */ find: Safe | "" = ""): Safe {
   const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
     html`<li>${who}<div class="grow"><span class="name">${title}</span><span class="meta">${meta}</span></div>${dept ?? ""}<a class="btn" href="${href}">${button}</a></li>`;
   const slugOf = (name: string) => me.departments.find((d) => d.name === name)?.slug;
@@ -165,14 +165,14 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
   const ambrose = me.isAdmin && me.departments.some((d) => d.slug === "reports") ? html`<section class="ambrose">${face("ambrose", true)}<div class="say"><form method="post" action="/ask">${csrfField(me.csrf)}
       <label for="ask-ambrose">${ASK.title}</label><textarea id="ask-ambrose" name="question" rows="2" required maxlength="2000" placeholder="${ASK.examples[0]}"></textarea>
       <div class="row"><button class="go">${ASK.button}</button><span class="quiet-line">${ASK.what}</span></div></form>${report}</div></section>` : "";
-  const goals = me.isAdmin && me.departments.length ? html`<section class="panel goalbox">${goalForm(me)}<p><a href="/goals">All goals</a></p></section>` : "";
+  const goals = me.isAdmin && me.departments.length ? html`<details class="more goalbox"><summary>Give out work to several departments</summary>${goalForm(me)}<p><a href="/goals">All goals</a></p></details>` : "";
   const hello = html`<p class="quiet-line">Hello ${me.name}. You are signed in at ${me.companyName}.</p>`;
   const waitingRows = rows.length ? html`<ul class="list rows">${rows}</ul>` : "";
   if (first) return html`<div class="desk">${first.card}
     ${rows.length ? html`<section><h2>Waiting for you</h2>${waitingRows}</section>` : ""}
-    <details class="more"><summary>Everything else on your desk</summary>${first.tour}${ambrose}${goals}${report}${news}${drop ? uploadForm(me, "/drop") : ""}${start}</details>
+    <details class="more"><summary>Everything else on your desk</summary>${first.tour}${ambrose}${find}${goals}${report}${news}${drop ? uploadForm(me, "/drop") : ""}${start}</details>
     <form class="inline" method="post" action="/checklist/hide">${csrfField(me.csrf)}<button class="quiet">Skip this and show me everything</button></form>${hello}</div>`;
-  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
+  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${find}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>${switchedOffWords(me) ?? "You are not in a department yet. Ask a company admin to add you."}</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
       : html`<h2 class="only-phone">Your departments</h2>
@@ -241,6 +241,7 @@ const what = (): Record<string, string> => ({
   tool_changes_allowed: "Allowed changes in a tool", tool_changes_forbidden: "Set a tool back to only reading", tool_change_approved: "Said yes to a change in a tool", tool_change_declined: "Said no to a change in a tool", tool_change_undone: "Asked to undo a change in a tool",
   worth_shared: "Changed what is shared about the worth",
   business_kind: "Chose the kind of business",
+  find_money_made: "Opened every list to work out Find my money",
   goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
   goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
   howto_used: "Approved a department's way of working", howto_stopped: "Stopped using a department's way of working", howto_back: "Went back on a department's way of working",

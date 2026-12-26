@@ -122,7 +122,7 @@ export const WORDS = {
   back: "What comes back, and where",
   never: "What it will never do",
   practiceHead: "Practise first",
-  practiceWhat: "A small made-up file, run by the stand-in. It costs nothing, needs no AI key, is marked Practice and can be removed with one press.",
+  practiceWhat: "A small made-up file, to see how it goes. It costs nothing, needs no AI key, is marked Practice and can be removed with one press.",
   practiceFile: "See the made-up file",
   practiceGo: "Do the practice task",
   practiceOpen: "The practice task is in progress or done.",

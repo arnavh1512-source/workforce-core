@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkFile, type Checked, type FileCheck } from "../../src/workspace/file-check.ts";
 import { migrateDown, migrateUp } from "../../src/db/migrate.ts";
@@ -114,7 +115,8 @@ describe("rollback of 0075", () => {
   it("takes the checks away with data in place, keeps the files, and applies again", async () => {
     const count = async () => (await db.pool.query(`SELECT count(*)::int AS n FROM wf.ws_files`)).rows[0].n;
     const before = await count();
-    await migrateDown(db.pool, MIGRATIONS, 2);
+    // Every later one first: the file check is the 75th.
+    await migrateDown(db.pool, MIGRATIONS, readdirSync(MIGRATIONS).filter((f) => f.endsWith(".up.sql")).length - 74);
     expect((await db.pool.query(`SELECT to_regclass('wf.ws_file_checks') AS t, (SELECT count(*)::int FROM pg_proc WHERE proname ~ '^(_fc_|ws_file_check|ws_file_questions)') AS n`)).rows[0]).toEqual({ t: null, n: 0 });
     expect(await count()).toBe(before);
     await migrateUp(db.pool, MIGRATIONS);

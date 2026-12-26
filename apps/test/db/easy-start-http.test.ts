@@ -162,6 +162,31 @@ describe("a company's first day", () => {
   });
 });
 
+describe("nobody has to know anything about AI", () => {
+  // Only AI key and AI money, which one admin opens now and then, may name the maker and its models.
+  const JARGON = /\b(?:LLMs?|prompts?|tokens?|models?|APIs?|stand-in|runner|adapter|inference|agentic|JSON|webhook|Anthropic|Claude)\b/i;
+  it("the pages of every day use plain words", async () => {
+    const boss = await company("plain");
+    const sam = await staff(boss, "plain", "sam", ["sales"]);
+    await boss.upload("/d/sales/files", "o.csv", ORDERS);
+    await boss.act("/meet/sales/practice");
+    await work();
+    const result = /\/outcome\/results\/[0-9a-f-]{36}/.exec((await boss.get("/outcome")).text)![0];
+    const words = (html: string) => html.slice(html.indexOf("<main"), html.indexOf("</main>")).replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ");
+    for (const [who, b, paths] of [["admin", boss, ["/", "/find-money", "/goals", "/people", "/reports", "/business"]], ["staff", sam, ["/"]]] as const) {
+      for (const path of [...paths, "/d/sales", "/d/sales/ask", "/meet/sales", "/outcome", "/news", "/guide", result]) {
+        const page = await b.get(path);
+        expect(page.status, `${who} ${path}`).toBe(200);
+        expect(JARGON.exec(words(page.text))?.[0] ?? null, `${who} ${path}`).toBeNull();
+      }
+    }
+  });
+  it("the page for the AI key says what it is, how to get one and whom to ask", async () => {
+    const page = (await (await company("keyhelp")).get("/ai-key")).text;
+    for (const part of ["as a machine needs power", "How to get a key, once", "Create key", "Never send the key itself"]) expect(page, part).toContain(part);
+  });
+});
+
 describe("nobody has to know what to ask", () => {
   it("Ask for work always has examples, and questions the department's own files can answer", async () => {
     const boss = await company("know");

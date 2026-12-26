@@ -40,8 +40,13 @@ const lanes: Array<Promise<unknown>> = [Promise.resolve(), Promise.resolve()];
 let next = 0;
 /** Whether a file can be trusted (ADR-0093). Never throws: a file that cannot be checked is said to be so. */
 export function checkInThread(kind: Kind, data: Buffer, key: Buffer, limits = CHECK_LIMITS): Promise<FileCheck> {
-  const lane = next++ % lanes.length;
-  const run = lanes[lane]!.then(() => inThread<FileCheck>("./check-worker.ts", { kind, data: new Uint8Array(data), key: new Uint8Array(key) }, limits, () => UNCHECKED));
+  return inLane(() => inThread<FileCheck>("./check-worker.ts", { kind, data: new Uint8Array(data), key: new Uint8Array(key) }, limits, () => UNCHECKED));
+}
+function inLane<T>(job: () => Promise<T>): Promise<T> {
+  const lane = next++ % lanes.length, run = lanes[lane]!.then(job);
   lanes[lane] = run.catch(() => undefined);
   return run;
 }
+/** The figures of "Find my money" (ADR-0095), in the same two lanes. Null: too much, or it broke. */
+export const findInThread = <T>(workerData: Record<string, unknown>, limits = { timeoutMs: 40_000, memoryMb: 1024 }): Promise<T | null> =>
+  inLane(() => inThread<T | null>("./find-worker.ts", workerData, limits, () => null));

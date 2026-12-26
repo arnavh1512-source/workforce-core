@@ -41,6 +41,8 @@ import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
 import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, type Cookies } from "./look-routes.ts";
 import { BUSINESS_KINDS } from "./business-kinds.ts";
 import { pick } from "./file-questions.ts";
+import { findBox } from "./find-pages.ts";
+import { findRoutes, findStore } from "./find-routes.ts";
 import { firstAnswer, firstDay, startCard } from "./start-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
@@ -296,6 +298,12 @@ export class WorkspaceServer {
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
     });
+    findRoutes({
+      files,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
     goalRoutes({
       store: this.store,
       realAi: o.realAi === true,
@@ -856,7 +864,7 @@ export class WorkspaceServer {
       const answer = day ? "" : firstAnswer(c.me, tour, await this.store.outcome(c.session));
       if (day || answer) c.ownTour = true;
       const first = answer ? { card: answer, tour: tourCard(c.me, tour, "/") } : day ? { card: startCard(c.me, day, beforeLine({ jobs: 0, averageMicro: null }, this.o.realAi === true)), tour: tourCard(c.me, tour, "/") } : null;
-      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, desk, start, news, report, first)}`);
+      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, desk, start, news, report, first, this.files ? findBox(c.me, await findStore(this.o.pool).home(c.session)) : "")}`);
     });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);

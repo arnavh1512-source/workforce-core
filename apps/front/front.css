@@ -56,6 +56,19 @@ main:focus { outline: none; }
 .head .button { min-height: 44px; padding: 0 18px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 1.6em 0 0; }
 
+/* ---- the first screen: what the agents make better, in one look ---- */
+.glance { background: var(--card); color: #161a2b; border-radius: 18px; padding: clamp(16px, 1.8vw, 26px) clamp(18px, 2.2vw, 32px); box-shadow: 0 18px 50px rgb(22 26 43 / 0.13); font-size: 0.95rem; line-height: 1.4; }
+.glance ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px clamp(20px, 2.6vw, 40px); margin: 0; padding: 0; }
+.glance li { min-width: 0; }
+.glance h2 { font: 600 1.02rem/1.3 "WF Text", system-ui, sans-serif; letter-spacing: -0.01em; margin: 0 0 2px; }
+.glance h2 a { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+.glance h2 a:hover { text-decoration: underline; }
+.glance h2 a::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--hue, #2f49a8); }
+.glance p { margin: 0; color: #474d63; }
+.glance .source { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(22 26 43 / 0.12); font-size: 0.88rem; }
+.glance .source a { white-space: nowrap; margin-left: 10px; }
+@media (max-width: 760px) { .glance ul { grid-template-columns: 1fr; gap: 10px; } .glance .source a { display: block; margin: 0; padding: 8px 0 0; } }
+
 /* ---- the home page: words first ---- */
 .home .ch { position: relative; scroll-margin-top: 0; }
 .asks { font: 500 1.3rem/1.3 "WF Display", "WF Text", sans-serif; letter-spacing: -0.015em; }
@@ -121,7 +134,9 @@ html:not(.film) .ch-ambrose, html:not(.film) .ch-night { --ink: #f4f1ea; --soft:
 html:not(.film) .ch-night { background: #121a33; --sky: #121a33; }
 html:not(.film) .ch-ambrose { --sky: #2b3961; }
 html:not(.film) .ch .answer { color: #161a2b; }
-html:not(.film) .ch-dawn .words { max-width: 900px; }
+html:not(.film) .ch-dawn .words { max-width: 1080px; }
+html:not(.film) .ch-dawn h1 { max-width: 9.8em; }
+html:not(.film) .ch-dawn .glance { margin-top: 24px; box-shadow: none; }
 html:not(.film) .ch-dawn .pin { padding-top: 20px; }
 @media (min-width: 900px) {
   html:not(.film) .ch .pin { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
@@ -169,8 +184,9 @@ html.stills .depts li:not(.on) .what { display: none; }
 .film .ch-night { height: 100vh; min-height: 640px; }
 .film .ch-dawn .pin { align-items: flex-start; padding-top: clamp(84px, 13vh, 150px); }
 .film .ch-dawn .words { width: 100%; display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 4fr); gap: 0 3vw; align-items: end; }
-.film .ch-dawn h1 { margin: 0; max-width: 14em; font-size: clamp(2.6rem, 5.6vw, 5.6rem); }
+.film .ch-dawn h1 { margin: 0; max-width: 9.8em; font-size: clamp(2.5rem, min(5vw, 9vh), 5.2rem); }
 .film .ch-dawn .after p:last-child { margin-bottom: 0; }
+.film .ch-dawn .glance { grid-column: 1 / -1; margin-top: clamp(14px, 2.6vh, 28px); }
 .film .ch-dawn .lead { font-size: clamp(1.05rem, 1.35vw, 1.3rem); }
 .film .ch-dawn .actions { margin-top: 1em; }
 .film .depts { grid-template-columns: 1fr 1fr; margin-top: 0.6em; }
@@ -409,3 +425,7 @@ html.scenes .scene-answer.accepted .l-colour { opacity: 1; transition: opacity 0
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 @media print { .stage, .reel { display: none !important; } }
+.result .told th:nth-child(n + 3), .result .told td:nth-child(n + 3) { text-align: left; }
+.result .told td:nth-child(2) { white-space: nowrap; }
+.sheet > h3:not(:first-of-type) { margin-top: 1.4em; }
+.result + p { margin-top: 1.6em; }

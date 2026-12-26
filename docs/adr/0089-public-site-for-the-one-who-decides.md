@@ -12,6 +12,9 @@ The owner: "when a company goes through my site they should know everything what
 4. **What was not tried is said where somebody decides** (Starting, Questions). Single sign-on, an outside security test and certificates are said to be missing.
 5. **The pages at the door** (sign-in, a private link, asking for access) wear the same look; their forms, words and policy are unchanged.
 
+6. **One look** (2026-12-27, product plan 70). The first screen carries a card with six departments and what each agent helps with (`GLANCE`), each leading to its page. A test holds it to departments that exist.
+7. **One example from start to end:** `/find-my-money` ([ADR-0095](0095-find-my-money.md)). Its figures are worked out by the product's own code from made-up lists, not typed. It holds a test a visitor can do without us, and for whom it does not fit.
+
 ## Not claimed, on purpose
 Urgent matters shown on every answer (not proven on the site with real AI), where the site is hosted, payment by autopay, other languages, Slack, competitors' adverts.
 

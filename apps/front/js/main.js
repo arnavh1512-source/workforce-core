@@ -45,7 +45,7 @@ for (const row of rows) {
 }
 
 // ---- headlines rise line by line, once ----
-const headlines = calm ? [] : $$('.ch h1, .ch h2');
+const headlines = calm ? [] : $$('.ch h1, .ch h2').filter((h) => !h.closest('.glance'));
 function split(h) {
   const text = h.dataset.text ??= h.textContent.trim();
   h.textContent = '';

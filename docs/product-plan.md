@@ -168,6 +168,12 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 68. **An easy start** (2026-12-27). The owner: "i feel they will lack the knowledge of how to use this software at its best level thats what i fear the most". The software makes the first move: one step at a time, and questions from the company's own files.
 
+69. **"Find my money" is built** (2026-12-27, the owner: "lets go then"): decision 60 step 2 and decision 66 (a), (b), (c) and the files' part of (e), as [ADR-0095](adr/0095-find-my-money.md). Without GSTR-2B. Still to do: Ambrose's Monday word from these figures (d), and a real company's lists.
+
+70. **The public site shows the product, not one problem** (2026-12-27, the owner: "a company should be able to get what my software is just with one look", "i want to show my product not one issue in the company"). The first screen says what goes in and what comes out, and names six departments with what each agent helps with. "Find my money" is one worked example, linked from there and from the foot of the page, not in the menu. What is sold first (60, 61) is a question of its own and is unchanged.
+
+71. **Simple for somebody who knows nothing about AI** (2026-12-27, the owner: "i want things simple for the companies so anyone can use this even though they dont know anything about ai"). The pages of every day use no technical word; a test holds them to it. The AI key page says what a key is, how to get one in four steps, and offers to do it together. A department's page leads with two buttons, the rest under More.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

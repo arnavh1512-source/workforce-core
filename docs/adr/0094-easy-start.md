@@ -15,6 +15,8 @@ The owner's fear: companies will not know how to use this at its best. Going thr
 7. **Fewer departments in the list.** For an admin: those of the kind of business, and those with files, work, people or tools. The others are one press away. Nothing is switched off, and what a person may open does not change.
 8. **What is kept:** the check of a file (ADR-0093) also keeps its column names, masked, and their types. `wf.ws_file_questions` gives them for the departments a person may open, without a file's name or id, so an admin who looks at Home has opened nothing.
 
+9. **No AI word on the pages of every day** (2026-12-27, product plan 71). A test reads them as an admin and as staff and fails on words such as model, token, prompt or API. Only AI key and AI money may name the maker and its models. On a department's page and on the desk what is used less is folded away.
+
 ## Limits
 - The questions are fixed sentences. A table with columns the code does not know gets none, and the general examples are shown.
 - Column names are understood in English and a few words such as "party" and "udhaar". Hindi and Gujarati headings are not.

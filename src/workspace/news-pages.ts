@@ -33,6 +33,7 @@ const PLACES: ReadonlyArray<readonly [kind: RegExp, place: Place]> = [
   [/^worth_ask$/, fixed("/worth", "Tell us")],
   [/^help_news$/, fixed("/help", "Open Get help")],
   [/^feedback_question$/, fixed("/feedback", "Open Give feedback")],
+  [/^find_money_case$/, fixed("/find-money", "Open your cases")],
   [/^repeat_/, fixed("/repeats", "Open Repeated work")],
   [/^agent_filed$/, fixed("/", "Open your desk")],
   [/^files_handed$/, fixed("/drop", "Your waiting files")],

@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { frontFiles } from "../../apps/front-files.ts";
 import { TOOLS } from "../../src/connectors/index.ts";
 import { loadScene } from "../../src/console/scene.ts";
-import { EXAMPLE, EXAMPLE_TOTAL, FRONT, frontDocument, frontSettings, hopDocument, HOUSES, MOVED } from "../../src/workspace/front-pages.ts";
+import { EXAMPLE, EXAMPLE_TOTAL, FRONT, frontDocument, GLANCE, frontSettings, hopDocument, HOUSES, MOVED } from "../../src/workspace/front-pages.ts";
 import { signInDoorway } from "../../src/workspace/access-pages.ts";
 import { frontStyle } from "../../src/workspace/front-routes.ts";
 import { doorDocument } from "../../src/workspace/door-page.ts";
 import { html } from "../../src/console/html.ts";
+import { example } from "../../src/workspace/front-money.ts";
 import { DEPARTMENTS } from "../../src/workspace/guide-words.ts";
 import { PUBLIC_DEPARTMENTS, rupees, worked } from "../../src/workspace/front-departments.ts";
 
@@ -22,7 +23,7 @@ const served = (path: string) => scene.reply(path, {});
 
 describe("the public pages", () => {
   it("are the film's six, and behind it what the product does, each department and how to start", () => {
-    expect(FRONT.map((p) => p.path)).toEqual(["/", "/what-it-does", "/departments", ...PUBLIC_DEPARTMENTS.map((d) => d.path), "/starting", "/safety", "/questions-and-answers", "/contact", "/privacy", "/terms"]);
+    expect(FRONT.map((p) => p.path)).toEqual(["/", "/find-my-money", "/what-it-does", "/departments", ...PUBLIC_DEPARTMENTS.map((d) => d.path), "/starting", "/safety", "/questions-and-answers", "/contact", "/privacy", "/terms"]);
     expect(PUBLIC_DEPARTMENTS.map((d) => d.path)).toContain("/departments/customer-support");
   });
 
@@ -41,6 +42,27 @@ describe("the public pages", () => {
     for (const [, to, id] of body.matchAll(/href="(\/[^"#?]*)?#([^"]+)"/g)) expect(to ? page(to) : body, `${path} links #${id}`).toContain(`id="${id}"`);
     expect((body.match(/<h1[ >]/g) ?? []).length).toBe(1);
     expect([...body.matchAll(/<h([1-6])/g)].map((m) => Number(m[1])).every((level, i, all) => i === 0 || level <= all[i - 1]! + 1), "headings in order").toBe(true);
+  });
+
+  it("Find my money shows what the product's own code finds in its made-up lists, and says what it cannot do", () => {
+    const r = example(), body = page("/find-my-money");
+    expect(r.cases.map((c) => c.kind)).toEqual(["overdue", "overdue", "idle", "twice"]);
+    expect(r.figures).toEqual({ owed: 297_500_000, overdue: 256_500_000, idle: 78_300_000, paidMore: 14_400_000 });
+    for (const c of r.cases) expect(body).toContain(rupees(c.amount / 100));
+    for (const part of ["40 pieces came damaged", "not added together", "made-up lists only", "It sends nothing", "does not check your GST"]) expect(text(body), part).toContain(part);
+    expect(text(body)).not.toMatch(/guarantee|save you|recover/i);
+    expect(page("/")).toContain('href="/find-my-money"');
+  });
+
+  it("the first screen says in one look what the agents help with, for departments there are, and leads to each", () => {
+    const home = page("/"), first = home.slice(home.indexOf('class="glance"'), home.indexOf('id="ask"'));
+    expect(GLANCE).toHaveLength(6);
+    for (const [slug, helps] of GLANCE) {
+      expect(text(first)).toContain(DEPARTMENTS[slug]!.name);
+      expect(first).toContain(escaped(helps));
+      expect(first).toContain(`href="${PUBLIC_DEPARTMENTS.find((d) => d.slug === slug)!.path}"`);
+    }
+    expect(text(first)).toContain("It never sends or pays.");
   });
 
   it("is its words alone when the site was given no public files", () => {
@@ -119,7 +141,9 @@ describe("the public pages", () => {
     for (const word of ["no sign-in with your Google or Microsoft accounts", "no outside company has tested the product", "no ISO 27001 or SOC 2 certificate"]) expect(page("/questions-and-answers").toLowerCase()).toContain(word.toLowerCase());
     for (const [path, body] of pages) {
       expect(text(body), path).not.toMatch(/\$\d|per month|free trial|award|testimonial|trusted by|world.class|revolution|seamless|supercharge/i);
-      if (path !== "/" && path !== "/what-it-does" && !path.startsWith("/departments/")) expect(body, path).not.toContain("₹");
+      // An amount stands only in an example, and an example says it is made up.
+      if (path === "/find-my-money") expect(body.slice(0, body.indexOf("₹")), path).toContain("Made-up example");
+      else if (path !== "/" && path !== "/what-it-does" && !path.startsWith("/departments/")) expect(body, path).not.toContain("₹");
     }
   });
 
