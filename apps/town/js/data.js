@@ -42,6 +42,8 @@ const A = (id, name, home, title, does, def, taste, look, good = '') =>
 
 // Planned people.
 const P = (id, name, home, title, does, taste, look, good) => ({ ...A(id, name, home, title, does, null, taste, look, good), planned: true });
+// A neighbour: no work is theirs, now or later.
+const L = (...about) => ({ ...P(...about), local: true });
 // Those that work on the company site.
 const W = (id, name, home, title, does, taste, look, good) => A(id, name, home, title, does, null, taste, look, good);
 
@@ -120,8 +122,8 @@ export const AGENTS = [
     { skin: skins[4], hair: 'ponytail', hairColor: '#140d0a', shirt: '#ff1a8c', tie: '#ffffff', pants: '#7a0b45', extra: null, gear: ['guideflag', 'badge'], scale: 1.62 }, 'where how guide help show'),
   W('pip', 'Pip', 'frontdesk', 'Courier', 'Carries parcels of work between the Courier posts, with a record of each.', 'run',
     { skin: skins[0], hair: 'short', hairColor: '#5a321c', shirt: '#ffb400', tie: '#8a4b00', extra: ['cap', 'freckles'], accent: '#e8333a', pants: '#2f4a7a' }, 'courier parcel deliver send between'),
-  P('mira', 'Mira', 'townhall', 'Agent Maker', 'Will make a new agent for a company, after the quote is paid. Her workshop is at the front of town.', 'run',
-    { skin: skins[2], hair: 'bun', hairColor: '#4a2b63', shirt: '#22b8c9', tie: '#0d5f6b', pants: '#123f55', extra: 'glasses', accent: '#ffd23f', gear: ['apron'] }, 'new agent make build workshop quote'),
+  L('mira', 'Mira', 'townhall', 'Neighbour', 'Lives in the town and looks after the flowers at the front.', 'run',
+    { skin: skins[2], hair: 'bun', hairColor: '#4a2b63', shirt: '#22b8c9', tie: '#0d5f6b', pants: '#123f55', extra: 'glasses', accent: '#ffd23f', gear: ['apron'] }, 'garden flowers neighbour hello'),
   P('bea', 'Bea', 'frontdesk', 'Feedback Collector', 'Will collect what you think of the town. Feedback is shared with AK, who runs this app.', 'run',
     { skin: skins[3], hair: 'curly', hairColor: '#2a1710', shirt: '#b98cff', tie: '#4f3a8a', extra: 'bow', accent: '#ffd23f', gear: ['sugbox'] }, 'feedback opinion complain idea'),
   A('suki', 'Suki', 'support', 'Support agent', 'Says what customers complain about, and drafts the reply.', 'company-advisor', 'car',

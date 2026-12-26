@@ -7,7 +7,7 @@ export const NAV: readonly NavItem[] = [
   ["/", "Home"], ["/runs", "Runs"], ["/verifier", "Checks"], ["/costs", "Costs"], ["/alerts", "Alerts"], ["/test-runs", "Practice runs"], ["/import", "Import"], ["/clients", "Company settings"], ["/improvements", "Rule changes"],
 ];
 /** The menu shows these, in this order; every other page is under "More". */
-const MAIN = ["/", "/companies", "/help", "/maker", "/owner", "/costs", "/stop"];
+const MAIN = ["/", "/companies", "/help", "/owner", "/costs", "/stop"];
 
 /** The BI console's layout: its own pages and any pages other domains registered (ADR-0033). */
 export function layout(title: string, body: Safe, opts: Omit<LayoutOptions, "nav" | "more"> & { extraNav?: readonly NavItem[] } = {}): string {

@@ -155,7 +155,7 @@ describe("the console's stylesheet", () => {
     }
     // The white drawing on each coloured mark in the menu (a graphic: 3:1).
     const marks = [...CONSOLE_CSS.matchAll(/\.m-[a-z]+ \{ background: (#[0-9a-f]{6})/g)].map((m) => m[1]!);
-    expect(marks).toHaveLength(8);
+    expect(marks).toHaveLength(7);
     for (const m of marks) expect(ratio("#ffffff", m), m).toBeGreaterThanOrEqual(3);
   });
 

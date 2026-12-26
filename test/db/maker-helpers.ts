@@ -22,6 +22,17 @@ export const definition = (o: Record<string, unknown> = {}) => ({
   limits: { maxTurns: 4, maxToolCalls: 6, maxInputTokens: 50_000, maxOutputTokens: 8000, maxOutputTokensPerCall: 2000, maxCostUsd: 0.2 }, ...o,
 });
 
+/**
+ * The Agent Maker was withdrawn (0071): no role can call its functions. The tests of the rules that still
+ * guard what is stored give the calls back, in their own database only.
+ */
+export async function bringBackMaker(pool: pg.Pool): Promise<void> {
+  await pool.query(`DO $$ DECLARE f record; BEGIN
+    FOR f IN SELECT p.oid::regprocedure AS sig, p.proname FROM pg_proc p WHERE p.pronamespace = 'wf'::regnamespace AND p.proname ~ '^ws_(owner_)?maker_' LOOP
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %s', f.sig, CASE WHEN f.proname ~ '^ws_owner_' THEN 'wf_human' ELSE 'wf_member' END);
+    END LOOP; END $$`);
+}
+
 type Who = { token: string; company: string };
 export function maker(pool: pg.Pool, api: ReturnType<typeof calls>) {
   const owner = (fn: string, ...args: unknown[]) => api.owner(fn, "owner", ...args);

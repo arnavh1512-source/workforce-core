@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createPerson } from './people.js';
 import { AGENTS, DOMAINS, TEMPLATES, CLIENTS, YES, PHONE_CHATS, CHATS, LINKS, STARS, fill, CONNECTED } from './data.js';
-import { HOMES, WORKSHOP } from './layout.js';
+import { HOMES, FRONT } from './layout.js';
 import { createNav } from './nav.js';
 import { createTraffic } from './traffic.js';
 import { createPlay } from './play.js';
@@ -151,7 +151,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random, com
   function* social(a, b) {
     const c = yield* phoneOut(a, b, pick(PHONE_CHATS), { kind: 'social' }); if (c && !c.failed) { if (rnd() < 0.5) b.prefer = a.recent[a.recent.length - 1]; pose(a, 'cheer'); yield* wait(0.5); }
   }
-  const idle = (a) => a.kind === 'play' && !a.away && !a.rest && !a.locked && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
+  const idle = (a) => a.kind === 'play' && !a.away && !a.rest && !a.plan && !a.locked && !a.job && !a.call && !a.ringing && !a.reserved && !a.hard && !a.inbox.length;
   const day = { job: 0.5, chat: 3, target: 10, retarget: 0 };
   function direct(dt) {
     day.job -= dt; day.chat -= dt; day.retarget -= dt; if (day.retarget < 0) { day.retarget = 25 + rnd() * 20; day.target = 10 + Math.floor(rnd() * 3); }
@@ -213,7 +213,38 @@ export function createSim(world, { onEvent = () => {}, random = Math.random, com
     while (a.rest) { a.t = 0; z -= DT; if (z < 0) { z = 5 + rnd() * 6; say(a, 'Zzz', 2.2, 'soft'); } yield; }
   }
 
+  // ---- repeated work (ADR-0087): a department's agent walks to the front with a rolled plan and waits there ----
+  const roll = new THREE.Group();
+  for (const [r, long, colour, x] of [[0.18, 1.3, '#fff4df', 0], [0.195, 0.22, '#e8333a', 0], [0.1, 1.36, '#c9a86a', 0]]) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, long, 16), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.8 }));
+    m.rotation.z = Math.PI / 2; m.position.x = x; roll.add(m);
+  }
+  roll.position.set(0, 1.2, 0.78); roll.rotation.z = 0.3;
+  let bringing = null;
+  const stopNow = (a) => { if (a.hard) { a.wantStop = true; return; } if (a.gen) { const g = a.gen; a.gen = null; g.return(); } cleanup(a); a.mode = 'ground'; a.pos.y = 0; };
+  /** `p` is `{ agent, line }`, or null. One at a time; the town says only what the site gave. */
+  function setPlan(p) {
+    const next = p ? byId[p.agent] || null : null;
+    if (bringing && bringing !== next) { bringing.plan = null; bringing.say = null; bringing.wantStop = true; bringing.person.root.remove(roll); if (bringing.label === PLAN_LABEL) stopNow(bringing); }
+    const fresh = next && bringing !== next; bringing = next;
+    if (!next) return;
+    next.plan = String(p.line).slice(0, 120);
+    if (fresh) { next.person.root.add(roll); if (next.kind === 'play') stopNow(next); }
+  }
+  const PLAN_LABEL = 'waiting with a plan';
+  function* presenting(a) {
+    yield* goTo(a, FRONT.x, FRONT.z, { run: true, near: 0.9 });
+    let next = 0;
+    while (a.plan) {
+      a.t = 0; face(a, world.camera.position.x, world.camera.position.z); a.look = { pos: world.camera.position };
+      if (T > next) { next = T + 3; say(a, a.plan, 4, 'you-reply'); pose(a, a.stand === 'wave' ? 'idle' : 'wave'); }
+      yield;
+    }
+    a.look = null;
+  }
+
   function nextThing(a) {
+    if (a.plan && !a.ringing) return run(a, presenting(a), { kind: 'play', label: PLAN_LABEL, max: 90 });
     if (a.rest && !a.ringing) return run(a, resting(a), { kind: 'play', label: 'resting until there is an AI key', max: 90 });
     if (a.ringing) { const c = a.ringing; return run(a, answer(a, c), { kind: 'answer', label: 'answering the phone', max: 90 }); }
     if (a.party) { const p = a.party; a.party = null; return run(a, p(a), { kind: 'play', label: 'at the party', max: 70 }); }
@@ -259,7 +290,6 @@ export function createSim(world, { onEvent = () => {}, random = Math.random, com
     question: { check: (e) => e.id && e.title && Array.isArray(e.choices) && e.choices.length >= 2 && !liveJob(e.id), run: (e) => { const by = findAgent(e.agent) || 'fern'; roles.ask(makeJob({ id: 'question', domain: byId[by].def.home, title: txt(e.title, 120), why: 'It came from your workforce.', result: '', steps: [] }, { liveId: String(e.id), demo: false, duty: true, heldBy: by, question: { text: txt(e.summary, 300), choices: e.choices.slice(0, 4).map((c) => ({ id: txt(c?.id ?? c, 40), name: txt(c?.name ?? c, 40) })) } })); } },
     answered: { check: (e) => !live || !!liveJob(e.id), run: (e) => { const j = liveJob(e.id); if (j.status === 'waiting' || j.status === 'held') { j.answer = txt(e.choice, 40); j.status = 'done'; j.finished = T; promote(); } } },
     filed: { check: (e) => e.name && house(e.building), run: (e) => { roles.addFile(e.building, e.name); const a = byId[findAgent(e.agent) || 'fern']; log(a, `Filed “${txt(e.name, 60)}” in ${world.buildings[e.building].name}.`); const p = world.buildings[e.building]; burst(p.x, p.h + 2, p.z, 'sparkle'); } },
-    agent_ready: { check: (e) => e.name && (e.building === undefined || house(e.building)), run: (e) => { const where = e.building ? ` to ${world.buildings[e.building].name}` : ''; log(byId.mira, `“${txt(e.name, 60)}” is ready and goes${where} from the workshop.`); burst(WORKSHOP.x, 4, WORKSHOP.z, 'sparkle'); } },
     // Outcome (ADR-0055). `id` is the result's id on the company site.
     resultReady: { check: (e) => e.id && house(e.from) && !world.outcome.find(e.id), run: (e) => { world.outcome.add({ id: String(e.id), from: e.from, title: txt(e.title, 60) || 'Finished work', state: 'ready', live: true }); } },
     resultDelivered: { check: (e) => e.id && (!!world.outcome.find(e.id) ? world.outcome.find(e.id).state === 'ready' : !!house(e.from)), run: (e) => { const it = world.outcome.find(e.id); if (it) world.outcome.set(it, 'delivered'); else { world.outcome.add({ id: String(e.id), from: e.from, title: txt(e.title, 60) || 'Finished work', state: 'delivered', live: true, fetched: true, picked: true, carried: true }); world.outcome.ring(); } } },
@@ -301,6 +331,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random, com
       if (a.mode === 'ground') moveGround(a, DT); else { a.showPose = a.stand; a.person.speed = 0; if (a.mode === 'held' && !a.follow && a.faceTo !== null) a.ry += wrapA(a.faceTo - a.ry) * Math.min(1, DT * 8); }
       if (a.say && T > a.say.until) a.say = null;
       const r = a.person.root; r.rotation.set(a.flip, a.ry, a.bank); if (a.flip) { const h = 1.35; a.lift = h; r.position.y += h * (1 - Math.cos(a.flip)); r.position.x -= Math.sin(a.flip) * h * Math.sin(a.ry); r.position.z -= Math.sin(a.flip) * h * Math.cos(a.ry); }
+      a.person.root.userData.busy = !!(a.job || a.call || a.ringing); // nothing for a party is put in busy hands
       a.person.pose = a.showPose || 'idle'; if (a.look) { if (a.look.person) a.look.person.headWorld(a.lookV); else a.lookV.copy(a.look.pos); a.person.look = a.lookV; } else a.person.look = null;
       if (!warming) a.person.update(DT, time ?? T);
     }
@@ -335,7 +366,7 @@ export function createSim(world, { onEvent = () => {}, random = Math.random, com
     const show = j || bookedIn(a) || jobs.find((x) => x.status === 'waiting' && x.steps.some((s) => s.agent === id)) || null;
     if (show) { const k = show.steps.findIndex((s) => s.agent === id); if (byId[show.from]) link(byId[show.from], 'asked for this'); show.steps.forEach((s, i) => { if (s.agent) link(byId[s.agent], i < k ? 'works before' : 'works after'); }); }
     if (rel.length < 2) { const l = TEMPLATES.find((t) => t.steps.some((s) => s.agent === id)); if (l) { const k = l.steps.findIndex((s) => s.agent === id); if (l.steps[k - 1]) link(byId[l.steps[k - 1].agent], 'usually hands work over'); if (l.steps[k + 1]) link(byId[l.steps[k + 1].agent], 'usually works next'); } if (a.def.role === 'worker') link(byId.maya, 'manager'); }
-    return { id, name, title: a.def.title, does: a.def.does, home: a.def.home, planned: !!(a.def.planned || DOMAINS[a.def.home].planned), written: a.def.real, onSite: CONNECTED.has(a.def.real), status: st, now, why, next, progress: a.step && a.desk ? a.step.progress : null, connected: rel.slice(0, 6), inbox: a.inbox.map((q) => q.job.title), log: a.log.slice(-6).reverse(),
+    return { id, name, title: a.def.title, does: a.def.does, home: a.def.home, planned: !a.def.local && !!(a.def.planned || DOMAINS[a.def.home].planned), written: a.def.real, onSite: CONNECTED.has(a.def.real), status: st, now, why, next, progress: a.step && a.desk ? a.step.progress : null, connected: rel.slice(0, 6), inbox: a.inbox.map((q) => q.job.title), log: a.log.slice(-6).reverse(),
       job: show && { id: show.id, title: show.title, status: show.status, demo: show.demo, steps: show.steps.map((s) => ({ label: s.label, state: s.state, agent: s.agent, name: s.agent ? byId[s.agent].def.name : 'You' })) } };
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -355,5 +386,5 @@ export function createSim(world, { onEvent = () => {}, random = Math.random, com
   // Everyone starts somewhere in the park.
   for (const a of agents) { if (a.def.star) { a.pos.set(HOMES[a.id].x, 0, HOMES[a.id].z); a.ry = 0; nextThing(a); continue; } let p = play.randomPark(); for (let k = 0; k < 30 && agents.some((b) => b !== a && hypot(b.pos.x - p.x, b.pos.z - p.z) < 1.6); k++) p = play.freeNear(p.x, p.z, 8); a.pos.set(p.x, 0, p.z); nextThing(a); }
 
-  return { starNow: roles.starNow, guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, setAway, setResting, waiting: waitingJobs, findAgent, get time() { return T; }, get live() { return live; } };
+  return { starNow: roles.starNow, guide: roles.guide, answerQuestion: roles.answerQuestion, dayBrief: roles.dayBrief, machineStages: roles.machineStages, roles, agents, jobs, calls, people, slots, health, nav, traffic, play, byId, update, warm, stageOpening, stats, status, brief, assign, approve, decline, gather, applyEvent, setAway, setResting, waiting: waitingJobs, findAgent, setPlan, get time() { return T; }, get live() { return live; } };
 }

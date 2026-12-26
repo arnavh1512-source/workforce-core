@@ -140,6 +140,13 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 59. **What bigger companies ask for** (2026-12-25, the owner: "1-4, and for security keep using my GitHub repos"). (1) Sign-in with the company's own Google or Microsoft accounts. (2) Security rounds go on with the checklists and tools of the owner's starred repositories; an outside company is not hired now, and we never say that one has tested us. (3) A draft agreement on data for a lawyer: [legal/data-agreement-draft.md](legal/data-agreement-draft.md). (4) A company can take its data with it and have everything erased.
 
+60. **Fewer features, one thing nobody forgets** (2026-12-26, from [market.md](market.md); the owner: "so irresistible that people can't think of a replacement", "go deep"). Order from now on:
+    1. **Real AI before more features.** Thirty real runs on believable files, read one by one, faults fixed, run again. It needs the owner's yes and a top-up.
+    2. **"Find my money": the first ten minutes.** A company drops its outstanding list (as Tally gives it) and gets: what is stuck, with whom, since when, whom to call today and what to say, what looks wrong. Sums by code, words by the agent. It works before anything else is set up and is what we show first.
+    3. **The value page:** money found, money that came in after it, hours given back, each confirmed by a person of the company, beside the fee. Never guessed.
+    4. **"Take this over":** besides noticing repeated work, a person can simply say it: "do this every Monday". No flow to draw, no freelancer.
+    5. Then the first real company, one or two departments, four weeks.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

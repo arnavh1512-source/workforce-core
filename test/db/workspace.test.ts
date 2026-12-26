@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMigrations, migrateDown, migrateUp } from "../../src/db/migrate.ts";
 import { asRole, baseConfig, freshDb, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { agents, calls, fakePassword, files, newHash } from "./workspace-helpers.ts";
-import { maker, rights, SPEC } from "./maker-helpers.ts";
 
 let db: TestDb;
 let api: ReturnType<typeof calls>;
@@ -132,17 +131,19 @@ const SIGNED: Record<string, Signed> = {
   ws_feedback_company: { args: () => [], adminOnly: true },
   ws_feedback_withdraw: { args: () => [bFeedback], cross: () => [bFeedback] },
   ws_feedback_answer: { args: () => [bFeedback, "answer"], cross: () => [bFeedback, "answer"] },
-  // 0043: the Agent Maker; its own rules are in workspace-maker.test.ts.
-  ws_maker_propose: { args: () => makerArgs("sales"), cross: () => makerArgs("secret_lab") },
-  ws_maker_save: { args: () => [null, ...makerArgs("sales")], adminOnly: true, cross: () => [bMade.request, ...makerArgs("sales")] },
-  ws_maker_confirm: { args: () => [bMade.request, 1], adminOnly: true, cross: () => [bMade.request, 1] },
-  ws_maker_cancel: { args: () => [bMade.request], cross: () => [bMade.request] },
-  ws_maker_requests: { args: () => [] },
-  ws_maker_request: { args: () => [bMade.request], cross: () => [bMade.request] },
-  ws_maker_agents: { args: () => [] },
-  ws_maker_quote_decide: { args: () => [bMade.quote, true], adminOnly: true, cross: () => [bMade.quote, true] },
-  ws_maker_switch_on: { args: () => [bMade.agent, "sales"], adminOnly: true, cross: () => [bMade.agent, "sales"] },
-  ws_maker_act: { args: () => [bMade.agent, "pause"], adminOnly: true, cross: () => [bMade.agent, "remove"] },
+  // 0071: repeated work; its own rules are in repeats.test.ts.
+  ws_repeat_look: { args: () => [] },
+  ws_repeat_note: { args: () => ["[]"] },
+  ws_repeat_plan: { args: () => [] },
+  ws_repeat_card: { args: () => [bRepeat.id], cross: () => [bRepeat.id] },
+  ws_repeats: { args: () => [] },
+  ws_repeat_answer: { args: () => [bRepeat.id, "yes", null, null], cross: () => [bRepeat.id, "yes", null, null] },
+  ws_repeat_dismiss: { args: () => [bRepeat.id, "never"], cross: () => [bRepeat.id, "never"] },
+  ws_repeat_take: { args: () => [bRepeat.id, "week", 1], cross: () => [bRepeat.id, "week", 1] },
+  ws_repeat_stop: { args: () => [bRepeat.id], cross: () => [bRepeat.id] },
+  ws_repeat_now: { args: () => [bRepeat.id], cross: () => [bRepeat.id] },
+  ws_repeat_switch: { args: () => [false] },
+  ws_repeat_company: { args: () => [false], adminOnly: true },
   // 0044: stop everything. They name no company or department: the session says whose.
   ws_stop_status: { args: () => [] },
   // 0047: whether a File Sorter checked in; names no company: the session says whose.
@@ -282,13 +283,12 @@ const SIGNED: Record<string, Signed> = {
 /** A lead id that is not the asker's: "not found", like one that is not there. */
 const noLead = "00000000-0000-4000-8000-000000000000";
 const bResult = { id: "", change: 0, ask: "", schedule: "" };
+const bRepeat = { id: "" };
 const bTool = { id: "", change: "" };
 const bGoal = { id: "", part: "" };
 let bWorth = "";
 let bWanted = "";
 let bHelp = "";
-const makerArgs = (dept: string) => [JSON.stringify(SPEC), JSON.stringify(rights({ readFiles: [dept] })), [dept], []];
-const bMade = { request: "", quote: "", agent: "" };
 const inboxArgs = (dept: string) => [dept, "a.txt", "txt", bFile.id, 1, Buffer.alloc(12), Buffer.alloc(20), "a.txt", "x", null];
 const bAgent = { item: "", suggestion: "", question: "" };
 const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws_invite_peek", "ws_invite_accept",
@@ -296,15 +296,16 @@ const UNSIGNED = ["ws_login_lookup", "ws_login_failed", "ws_session_create", "ws
 const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_cancel_invite", "ws_owner_disable_company", "ws_owner_enable_company", "ws_owner_companies", "ws_owner_list_admins", "ws_owner_reset_link", "ws_owner_file_totals", "ws_owner_ai_keys", "ws_owner_ai_money",
   "ws_owner_feedback_items", "ws_owner_feedback_check", "ws_owner_review_make", "ws_owner_proposal_set", "ws_owner_decide", "ws_owner_decision_undo",
   "ws_owner_plan_set", "ws_owner_plan_undo", "ws_owner_payment_record", "ws_owner_dashboard",
-  "ws_owner_maker_price_set", "ws_owner_maker_price_undo", "ws_owner_maker_quote_draft", "ws_owner_maker_quote_edit", "ws_owner_maker_quote_send",
-  "ws_owner_maker_waive", "ws_owner_maker_unwaive", "ws_owner_maker_build", "ws_owner_maker_check", "ws_owner_maker_approve", "ws_owner_maker_overview",
   "ws_owner_help_box", "ws_owner_help_thread", "ws_owner_help_reply", "ws_owner_help_take_back", "ws_owner_help_state", "ws_owner_help_known", "ws_owner_help_unknown",
   "ws_owner_help_outage", "ws_owner_help_alert_state", "ws_owner_help_event", "ws_owner_help_file", "ws_owner_help_sweep", "ws_owner_help_pages",
   "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
   "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
   "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth",
   "ws_owner_create_company_with", "ws_owner_department_set", "ws_owner_overview", "ws_owner_company_work",
-  "ws_owner_access_list", "ws_owner_access_answer", "ws_owner_access_delete", "ws_owner_access_sweep"];
+  "ws_owner_access_list", "ws_owner_access_answer", "ws_owner_access_delete", "ws_owner_access_sweep", "ws_owner_repeats"];
+/** The Agent Maker, withdrawn (0071): the functions stay and no role may call them. */
+const WITHDRAWN = [...["propose", "save", "confirm", "cancel", "requests", "request", "agents", "quote_decide", "switch_on", "act"].map((f) => `ws_maker_${f}`),
+  ...["price_set", "price_undo", "quote_draft", "quote_edit", "quote_send", "waive", "unwaive", "build", "check", "approve", "overview"].map((f) => `ws_owner_maker_${f}`)];
 let bFeedback: number;
 let bAnswer: string;
 let bKey: string;
@@ -326,12 +327,6 @@ beforeAll(async () => {
   bAgent.question = await x.ask((await x.claim())!, ["sales", "hr"]);
   bFeedback = Number(await api.member("ws_feedback_send", b.token, 2, "files", "made-up complaint"));
   bHelp = ((await api.member("ws_help_send", bSales.token, "annoying", "made-up trouble", "other", "other", null, [], "{}")) as { thread: string }).thread;
-  const made = maker(db.pool, api);
-  await made.prices();
-  const paid = await made.paid(b);
-  bMade.request = paid.id;
-  bMade.quote = paid.quote.id;
-  bMade.agent = (await made.build(paid.id)).agent;
   const out = makers(db.pool);
   await out.draft("beta");
   await out.dash.run();
@@ -355,6 +350,7 @@ beforeAll(async () => {
   const keptToken = await api.signIn("beta", bSales.email);
   await api.member("ws_session_keep", keptToken, "Sid phone");
   bKept = (await api.member("ws_kept_list", keptToken)).devices[0].id;
+  bRepeat.id = (await rows(`INSERT INTO wf.ws_repeats (company, department, person, ask_ids, state) VALUES ('beta', 'sales', $1, ARRAY[$2::uuid], 'shown') RETURNING id`, [bSales.id, bResult.ask]))[0].id;
   bKey = (await rows(`INSERT INTO wf.ws_passkeys (user_id, company, credential_id, public_key, counter, name) VALUES ($1, 'beta', $2, $3, 0, 'Sid phone') RETURNING id`, [bSales.id, newHash(), Buffer.alloc(40)]))[0].id;
 });
 
@@ -367,7 +363,7 @@ describe("which role can call what", () => {
          FROM pg_proc p WHERE p.pronamespace = 'wf'::regnamespace`);
     const ws = all.filter((r) => /^_?ws_/.test(r.proname) && r.proname !== "ws_changes_append_only");
     const callable = ws.filter((r) => !r.proname.startsWith("_"));
-    expect(callable.map((r) => r.proname).sort()).toEqual([...Object.keys(SIGNED), ...UNSIGNED, ...OWNER].sort());
+    expect(callable.map((r) => r.proname).sort()).toEqual([...Object.keys(SIGNED), ...UNSIGNED, ...OWNER, ...WITHDRAWN].sort());
     for (const r of all) {
       const member = Object.keys(SIGNED).includes(r.proname) || UNSIGNED.includes(r.proname);
       expect({ fn: r.proname, who: "wf_member", can: r.wf_member }).toEqual({ fn: r.proname, who: "wf_member", can: member });

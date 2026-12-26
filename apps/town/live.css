@@ -33,6 +33,8 @@ a.btn:not(.go) { color: var(--ink); }
 .need { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 18px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 14px; line-height: 1.3; transition: transform .15s; }
 .need:hover { transform: translateX(3px); text-decoration: underline; }
 .need .mark, .rows .mark { width: 30px; height: 30px; border-radius: 10px; flex: none; display: grid; place-items: center; color: #fff; }
+.need.plan { box-shadow: 0 0 0 3px var(--blue), var(--shadow); }
+.need.plan small { display: block; color: var(--blue); text-decoration: underline; }
 .need.warning { background: var(--coral-soft); box-shadow: 0 0 0 2px var(--coral), var(--shadow); }
 .need.more { font-weight: 700; color: var(--blue); justify-content: center; }
 .chip.busy .mark { box-shadow: 0 0 0 3px #ffd23f; }

@@ -95,13 +95,14 @@ async function boot() {
     if (e.type !== 'pointerup' || pts.size || moved > (touched(e) ? 9 : 5) || performance.now() - downAt > 600 || p.turn) return;
     const now = performance.now(), [x, y] = ndc(e); const twice = now - lastTap < 320 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 24; lastTap = now; tapX = e.clientX; tapY = e.clientY;
     const i = world.pick(x, y, people, touched(e)); if (i >= 0) return ui.open('agent', sim.agents[i].id);
+    if (world.onToday(x, y)) return world.today().tap(); // the day's thing in the park (season.js)
     if (twice) { const g = world.ground ? world.ground(x, y) : null; if (g) { ui.close(); cam.flyTo(g.x, g.z, Math.min(cam.goal.d, Math.max(22, cam.goal.d * 0.55))); } return; }
     if (world.pickOutcome(x, y)) return ui.hall(); const b = world.pickBuilding(x, y); if (b) return ui.open('building', b); ui.close();
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); const k = e.deltaMode === 1 ? 16 : 1; if (e.ctrlKey || !e.shiftKey) cam.atHome = false, cam.goal.d *= Math.exp(clamp(e.deltaY * k, -240, 240) * (e.ctrlKey ? 0.009 : 0.0013)); cam.idle = 0; }, { passive: false });
   canvas.addEventListener('pointerleave', () => { hoverAt = null; app.hover = null; });
-  const keys = new Set(); canvas.addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (/^(arrow(up|down|left|right)|\+|=|-|q|e)$/.test(k)) { keys.add(k); e.preventDefault(); } else if (k === ' ') { app.setPaused(!app.paused); e.preventDefault(); } else if (k === 'home') { cam.follow = null; cam.home(); } });
+  const keys = new Set(); canvas.addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (/^(arrow(up|down|left|right)|\+|=|-|q|e)$/.test(k)) { keys.add(k); e.preventDefault(); } else if (k === ' ') { app.setPaused(!app.paused); e.preventDefault(); } else if (k === 'home') { cam.follow = null; cam.home(); } else if (k === 'enter') world.today()?.tap(); });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => { keys.clear(); pts.clear(); });
   let hoverAt = null, hoverT = 0;
   function handleKeys(dt) { if (!keys.size) return; const v = 520 * dt, g = cam.goal; if (keys.has('arrowleft')) pan(v, 0); if (keys.has('arrowright')) pan(-v, 0); if (keys.has('arrowup')) pan(0, v); if (keys.has('arrowdown')) pan(0, -v); cam.atHome = false; if (keys.has('+') || keys.has('=')) g.d *= 1 - dt * 1.3; if (keys.has('-')) g.d *= 1 + dt * 1.3; if (keys.has('q') || keys.has('e')) cam.byHand = true; if (keys.has('q')) g.yaw += dt * 1.4; if (keys.has('e')) g.yaw -= dt * 1.4; cam.idle = 0; }
@@ -114,7 +115,7 @@ async function boot() {
     const raw = Math.max(0, (nowMs - last) / 1000), real = Math.min(0.1, raw); last = nowMs; const dt = app.paused ? 0 : real; time += dt;
     if (dt && !company) { app.hour = (app.hour + dt * 24 / 300) % 24; world.setHour(app.hour); ui.setHour(app.hour); }
     handleKeys(real); cam.update(real); world.update(dt, time); if (dt) sim.update(dt, time);
-    hoverT -= real; if (hoverAt && hoverT <= 0 && !pts.size) { hoverT = 0.08; const i = world.pick(...ndc(hoverAt), people, false); app.hover = i >= 0 ? sim.agents[i] : null; canvas.classList.toggle('point', i >= 0); }
+    hoverT -= real; if (hoverAt && hoverT <= 0 && !pts.size) { hoverT = 0.08; const i = world.pick(...ndc(hoverAt), people, false); app.hover = i >= 0 ? sim.agents[i] : null; canvas.classList.toggle('point', i >= 0 || world.onToday(...ndc(hoverAt))); }
     renderer.render(world.scene, world.camera); ui.update(real);
     // On a slow machine draw fewer pixels rather than fewer frames.
     seen++; if (seen > 90 && raw < 0.5) { slow += (raw - slow) * 0.03; if (slow > 0.027 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.82); renderer.setPixelRatio(ratio); slow = 0; seen = 0; } }

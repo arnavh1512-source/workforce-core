@@ -83,9 +83,9 @@ export const MACHINE = { x: -16.5, z: -16.8 };
 /* The four stars stand on the open lawn at the very front, where nothing can come between them and you. */
 export const SORTING = { x: -36, z: 58 };   // the File Sorter's table (she stands in front of it)
 export const ENTRANCE = { x: -5.5, z: 59 }; // where the Guide waits
+export const FRONT = { x: -8.6, z: 51.6 }; // where an agent stands with a plan (ADR-0087)
 export const STALL = { x: 5.5, z: 55.6 };   // the Advisor's stall
 export const LESSON = { x: 36, z: 57.4 };   // the Trainer's open-air classroom
-export const WORKSHOP = { x: -46.5, z: 59 }; // the Agent Maker's small workshop
 /** The Outcome hall (ADR-0055), on the lawn at the front, and where Dash waits beside it. */
 export const OUTCOME = { x: 0, z: 67 };
 export const HOMES = { gigi: ENTRANCE, fern: { x: SORTING.x, z: SORTING.z + 2.9 }, ambrose: { x: STALL.x, z: STALL.z + 3 }, tam: { x: LESSON.x, z: LESSON.z + 2.4 }, dash: { x: OUTCOME.x + 9.9, z: OUTCOME.z + 4.5 } };

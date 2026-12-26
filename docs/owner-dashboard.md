@@ -32,9 +32,7 @@ The owner's 3D town (`/town`, [ADR-0084](adr/0084-owner-town-is-the-owners-dashb
      "totals": { "receivedPaise", "refundedPaise", "netPaise" } },   // matched payments only
   "training": { "queued", "cancelled",
      "lessons": [{ "decision", "improvement", "agent", "teach", "measure", "at", "status": "queued"|"cancelled" }] },
-  "agentRequests": [{ "id", "company", "name", "stage", "date" }],   // confirmed requests to the Agent Maker
-  "agentFees": [{ "company", "agents", "monthlyPaise" }],            // agents switched on and not removed
-  "events": [{ "id", "type": "agentRequested"|"quoteSent"|"quotePaid"|"agentReady"|"paymentTakenBack", "company", "request", "at" }],   // newest 200
+  "agentRequests": [], "agentFees": [], "events": [],   // custom agents were withdrawn (ADR-0088); always empty
   "worth": {                           // what companies say it was worth; only those that share now
      "totals": { "companies", "notShared", "answers", "said", "hours", "savedPaise", "earnedPaise" },
      "companies": [{ "company": "id", "named": false, "monthsOfUse", "answers", "said", "hours", "savedPaise", "earnedPaise" }] }
@@ -61,7 +59,6 @@ The console's page **Proof** (`/owner/worth`) shows the same with months, a sent
 
 The Help Agent's actions are under `/help` (ADR-0053). In the console's town the help desk shows how many conversations wait, urgent first.
 
-The Agent Maker's actions are under `/maker` ([agent-maker.md](agent-maker.md)). A payment carrying a quote's reference is not listed as unmatched. The console's town has no Agent Maker.
 
 ## Connecting Razorpay later
 Nothing is connected and no adapter is built. When you decide to:

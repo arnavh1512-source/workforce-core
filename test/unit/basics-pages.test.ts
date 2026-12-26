@@ -5,11 +5,9 @@ import { CONSOLE_CSS } from "../../src/console/look/assets.ts";
 import { sendPage } from "../../src/workspace/courier-pages.ts";
 import { feedbackPage } from "../../src/workspace/feedback-pages.ts";
 import { filePage } from "../../src/workspace/file-pages.ts";
-import { requestPage } from "../../src/workspace/maker-pages.ts";
 import { changesPage, loginPage, peoplePage, signedIn } from "../../src/workspace/pages.ts";
-import { departmentName } from "../../src/maker/console.ts";
 import { topicsFor } from "../../src/workspace/guide-topics.ts";
-import type { AgentRequest, Change, Me } from "../../src/workspace/store.ts";
+import type { Change, Me } from "../../src/workspace/store.ts";
 
 /** Small faults found by using the two sites (basics check, 2026-12-23). */
 const me: Me = { userId: "u", company: "made-co", companyName: "Made Co", email: "a@made.example", name: "Asha", isAdmin: false, csrf: "t", departments: [{ slug: "sales", name: "Sales" }, { slug: "hr", name: "HR" }] };
@@ -66,29 +64,6 @@ describe("feedback topics", () => {
     const page = String(feedbackPage(me, [], null));
     expect(page).toContain("File Sorter (agent)");
     expect(page).not.toMatch(/Competitor Analyst|Marketing/);
-  });
-});
-
-const request = (more: object): AgentRequest => ({ id: "r", name: "Helper", stage: "live", state: "confirmed", spec: {}, rights: { readFiles: [], readList: false, writeDrafts: false, courierSend: false, suggestFiling: false, askQuestions: false }, departments: ["sales"], outside: [], quote: null, agent: null, ...more }) as unknown as AgentRequest;
-
-describe("a made agent", () => {
-  it("shown as live also says it cannot do real work yet", () => {
-    const access = { permissions: ["drafts:write"], tools: [], proposes: ["draft"] };
-    const agent = { id: "a", state: "live", version: 1, department: "sales", switchedOn: "2026-01-01", previous: null, suggestUntil: null, live: access, latest: { version: 1, access } };
-    expect(String(requestPage(me, me.departments, request({ agent })))).toContain("A made agent cannot do real work yet");
-  });
-});
-
-describe("a waived fee", () => {
-  const quote = { id: "q", version: 1, state: "accepted", size: "simple", setupPaise: 100000, monthlyPaise: 100000, extras: [], duePaise: 100000, paid: true, waived: true, aiUsdMonth: 0, delivery: "two weeks", included: "a", notIncluded: "b", validUntil: null, reference: "AQ" };
-  it("shows nothing to pay", () => {
-    expect(String(requestPage(me, me.departments, request({ quote })))).toContain("\u20b90.00 (the setup fee was waived)");
-  });
-});
-
-describe("the owner's words for a request", () => {
-  it("names departments", () => {
-    expect(["hr", "it", "legal", "front_desk", "sales"].map(departmentName)).toEqual(["HR", "IT", "Legal/Compliance", "Front desk", "Sales"]);
   });
 });
 

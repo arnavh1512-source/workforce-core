@@ -6,6 +6,8 @@ import { loadScene, SCENE_CSP, type SceneFolder } from "../console/scene.ts";
 import { lookStore } from "./look-routes.ts";
 import { momentAt } from "./look/seasons.ts";
 import { newsStore } from "./news-routes.ts";
+import { repeatStore } from "./repeat-store.ts";
+import { planOf } from "./repeat-words.ts";
 import { securityNotices } from "./news-pages.ts";
 import { stopBanner } from "./pages.ts";
 import type { Me, WorkspaceStore } from "./store.ts";
@@ -54,7 +56,11 @@ export function townRoutes(site: TownSite, files: TownFiles): void {
     const session = site.cookies(req).get("wfw_session") ?? "";
     if (!session) return json(401, { signedOut: true });
     try {
-      json(200, await townFeed(site.pool, session));
+      // The one card an agent brings to this person (ADR-0087): its one line, never the words of the requests.
+      const repeats = repeatStore(site.pool);
+      await repeats.notice(session);
+      const card = await repeats.plan(session);
+      json(200, { ...(await townFeed(site.pool, session)), plan: card ? { id: card.id, department: card.department, line: planOf(card).speech } : null });
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code === "WF150" || code === "WF243") return json(401, { signedOut: true });

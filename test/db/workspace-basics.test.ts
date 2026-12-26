@@ -5,7 +5,7 @@ import { migrateUp } from "../../src/db/migrate.ts";
 import { signedIn } from "../../src/workspace/pages.ts";
 import { asRoleCommit, freshDb, migrateDownThrough, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
 import { agents, calls, files } from "./workspace-helpers.ts";
-import { rights, SPEC } from "./maker-helpers.ts";
+import { bringBackMaker, rights, SPEC } from "./maker-helpers.ts";
 
 /** The clean-up after the basics check (0050_basics, ADR-0056). */
 let db: TestDb;
@@ -17,6 +17,7 @@ let boss: Who, sam: Who, fay: Who;
 
 beforeAll(async () => {
   db = await freshDb();
+  await bringBackMaker(db.pool);
   api = calls(db.pool);
   x = agents(db.pool, api);
   boss = await api.company("acme");

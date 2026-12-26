@@ -216,10 +216,8 @@ describe("the owner's big actions", () => {
       expect((await c.confirmed("/stop/start", d, { project: "", level: "owner", note: "", confirm: "START" })).status).toBe(303);
       expect((await rows(`SELECT count(*)::int AS n FROM wf.stops WHERE ended_at IS NULL`))[0].n).toBe(0);
 
-      for (const [path, action] of [["/maker/prices", "price_list"], ["/maker/prices/1/undo", "price_list"], [`/maker/quotes/00000000-0000-0000-0000-000000000000/waive`, "waive"], [`/maker/agents/00000000-0000-0000-0000-000000000000/approve`, "agent_approve"]]) {
-        const res = await c.ask(path!, {});
-        expect({ path, status: res.status, action: hidden(res.text, "fresh_action") }).toEqual({ path, status: 403, action });
-      }
+      // The Agent Maker's addresses are gone (ADR-0088): nothing asks to confirm them.
+      for (const path of ["/maker/prices", "/maker/quotes/00000000-0000-0000-0000-000000000000/waive"]) expect([path, (await c.ask(path, {})).status]).toEqual([path, 404]);
     } finally {
       await gate("observe");
     }

@@ -1,6 +1,6 @@
 // The company site's feed (ADR-0083) says how things stand. This turns two readings of it into the town's own
 // events (README, "Connect real activity"). Pure: no page, no network, nothing made up.
-import { DOMAINS } from './data.js';
+import { DOMAINS, AGENTS } from './data.js';
 
 /** The site's departments and the buildings they are. */
 export const BUILDING = { hr: 'hr', finance: 'finance', sales: 'sales', customer_support: 'support', legal: 'legal', it: 'it', procurement: 'procurement', marketing: 'marketing', invoices: 'invoice', reports: 'reports', front_desk: 'frontdesk', inventory: 'inventory', operations: 'operations' };
@@ -57,6 +57,9 @@ export function waitingCards(feed) {
   const cards = [], add = (href, text, slug) => cards.push({ href, text, ...(slug ? { slug } : {}) });
   const mine = feed.departments.filter((d) => BUILDING[d.slug]);
   if (feed.warnings) add('/', `${some(feed.warnings, 'warning')} about your account. Read this first.`);
+  // An agent's plan for something this person keeps asking for (ADR-0087).
+  const plan = feed.plan && mine.find((d) => d.slug === feed.plan.department);
+  if (plan) { add(`/repeats/${feed.plan.id}`, `${AGENTS.find((a) => a.id === DOMAINS[BUILDING[plan.slug]].lead).name}: ${feed.plan.line}`, plan.slug); cards.at(-1).plan = true; }
   const results = mine.reduce((n, d) => n + d.newResults, 0);
   if (results) add('/outcome', `${some(results, 'new result')} to read in Outcome`);
   for (const d of mine) if (d.newParcels) add(`/d/${d.slug}/courier`, `${some(d.newParcels, 'new parcel')} for ${d.name}`, d.slug);

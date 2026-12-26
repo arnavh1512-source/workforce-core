@@ -45,7 +45,7 @@ export const PLACE_KINDS = Object.keys(MAKE);
 /** The finished place of one kind, as one mesh. */
 export function townPlace(kind) { const k = new Kit(), rnd = rng(11 + PLACE_KINDS.indexOf(kind) * 7), h = helpers(k, rnd, []); k.minShadow = 0.4; MAKE[kind](k, h, rnd); return k.mesh(); }
 
-/** The Help Agent's small desk with a red phone, and the Agent Maker's workshop. Both are planned, not built. */
+/** The Help Agent's small desk with a red phone. It is planned, not built. */
 export function plannedPlace(k, kind) {
   const rnd = rng(5), h = helpers(k, rnd, []);
   k.add(rbox(8, 0.14, 8, 0.05), STONE, { p: [0, 0.02, 0.6], cast: false });
@@ -53,9 +53,5 @@ export function plannedPlace(k, kind) {
     k.add(rbox(3.6, 0.22, 1.5, 0.06), WOOD, { p: [0, 1.25, 0] }); k.add(rbox(3.3, 1.1, 1.2, 0.08), '#2f9e78', { p: [0, 0.58, 0] });
     k.add(rbox(0.9, 0.26, 0.55, 0.1), '#e3282f', { p: [0.6, 1.5, 0.1] }); k.add(torus(0.34, 0.13, 6, 12, PI), '#e3282f', { p: [0.6, 1.72, 0.1] }); k.add(puck(0.2, 0.08, 0.02, 12), WHITE, { p: [0.6, 1.62, 0.34] });
     parasol(k, -1.2, -0.6, '#e3282f'); k.add(puck(0.4, 0.6, 0.06, 10), DARK, { p: [0.6, 0, -1.4] }); flowers(k, -3, 3, 1.6, 1, rnd); flowers(k, 3, 3, 1.6, 1, rnd); bench(k, 2.6, -1.6, -0.4);
-  } else {
-    k.add(rbox(5.4, 3.2, 3.6, 0.15), '#d8eef0', { p: [0, 1.7, -1.2] }); h.gable(5.8, 4.2, 3.3, 1.6, '#22b8c9'); h.door(-1, 0.62, 1.4, 2.2, DARK, { double: false }); h.win(0, 1.3, 1.9, 0.62, 1.6, 1.4);
-    k.add(torus(0.55, 0.16, 6, 16), '#ffd23f', { p: [0, 5.4, 0.9], gloss: 0.6 }); for (let i = 0; i < 8; i++) k.add(rbox(0.2, 0.3, 0.2, 0.04), '#ffd23f', { p: [Math.cos(i * PI / 4) * 0.74, 5.4 + Math.sin(i * PI / 4) * 0.74, 0.9], r: [0, 0, i * PI / 4 + PI / 2] });
-    k.add(rbox(2.4, 0.18, 1, 0.05), WOOD, { p: [1.6, 1, 2] }); for (const s of [-1, 1]) k.add(box(0.12, 1, 0.8), DARK, { p: [1.6 + s, 0.5, 2] }); for (let i = 0; i < 3; i++) k.add(rbox(0.4, 0.4, 0.4, 0.08), BRIGHT[i + 1], { p: [0.9 + i * 0.65, 1.3, 2] }); crate(k, -2.8, 2.2, '#8b93ad', rnd); crate(k, -2.4, 3.3, '#ffd23f', rnd);
   }
 }

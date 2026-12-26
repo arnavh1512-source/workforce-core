@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -18,9 +17,8 @@ import { tokenHash } from "../../../src/workspace/store.ts";
 import { adminConfig, freshDb, tcpTarget, type TestDb } from "../../../test/db/helpers.ts";
 import { calls } from "../../../test/db/workspace-helpers.ts";
 import { domainPages } from "../../pages.ts";
-import { FakePaymentReader, syncPayments } from "../../../src/feedback/payments.ts";
 
-/** The Agent Maker over real HTTP: the company site on a wf_member login, the owner's pages in the real console (ADR-0052). */
+/** No custom agents any more (decision 56, ADR-0088): over real HTTP, on both sites, the Agent Maker is nowhere. */
 const PW = "a long test password";
 const suffix = randomBytes(3).toString("hex");
 const logins = { member: `wsmk_m_${suffix}`, console: `wsmk_c_${suffix}` };
@@ -109,160 +107,56 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const count = async (sql: string) => Number((await db.pool.query(`SELECT count(*) AS n FROM ${sql}`)).rows[0].n);
-const owner = async () => {
-  const c = new ConsoleClient(consoleBase);
-  expect(await c.login("owner", PW)).toBe(303);
-  await c.get("/maker");
-  return c;
-};
-const feed = async (c: ConsoleClient) => JSON.parse((await c.get("/owner/dashboard.json")).text);
-const HOSTILE = `<script>alert(1)</script>`;
-const form = (csrf: string, o: Record<string, string> = {}) => new URLSearchParams([
-  ["_csrf", csrf], ["name", "Lead <i>tidier</i>"], ["purpose", `Keep leads in order ${HOSTILE}. Ring 98765 43210 or ravi@example.com`], ["type", "check"], ["trigger", "A new list"], ["steps", "Read it, then email the list"],
-  ["never", "Contact anyone"], ["judged", "Fewer gaps"], ["howOften", "few_a_day"], ["department", "sales"], ["read", "sales"], ["may", "writeDrafts"],
-  ["input1", "lead one"], ["wanted1", "a note"], ["input2", "lead two"], ["wanted2", "a note"], ["input3", "lead three"], ["wanted3", "a note"], ...Object.entries(o),
-]);
-const PRICE = { setup_simple: "5000", setup_connected: "9000", setup_complex: "20000", monthly_simple: "1000", monthly_connected: "2000", monthly_complex: "5000",
-  delivery_simple: "a week", delivery_connected: "two weeks", delivery_complex: "we will agree", included: "One agent", notIncluded: "Outside work", extras: "Email link = 1500.50", validDays: "14" };
-let id = "";
-
-describe("from the request to a working agent, over HTTP", () => {
-  it("every page needs a session, the form token and the same origin", async () => {
-    for (const path of ["/", "/account"]) expect((await sam.send(path)).text).toContain(`<a href="/maker">Our agents</a>`);
-    expect((await new Browser().send("/maker")).location).toBe("/login");
-    for (const path of ["/maker/create", "/maker/propose", "/maker/r/00000000-0000-0000-0000-000000000000/confirm", "/maker/a/00000000-0000-0000-0000-000000000000/switch"]) {
-      expect((await new Browser().send(path, { name: "x" })).status, path).toBe(401);
-      expect((await boss.send(path, { name: "x" })).status, path).toBe(403);
-      expect((await boss.send(path, { _csrf: await boss.csrf(), name: "x" }, { origin: "http://evil.example" })).status, path).toBe(403);
+const NONE = "00000000-0000-0000-0000-000000000000";
+/** Words only the withdrawn feature used. */
+const GONE = /agent maker|>our agents<|ask for a new agent|propose an agent|agent requests?\b|made for your company|\/maker\b/i;
+/** Every page of this site that a page links to, from the desk on. */
+async function everyPage(get: (path: string) => Promise<{ status: number; text: string }>, start: string[]): Promise<Map<string, string>> {
+  const seen = new Map<string, string>(), queue = [...start];
+  while (queue.length && seen.size < 250) {
+    const path = queue.shift()!;
+    if (seen.has(path)) continue;
+    const r = await get(path);
+    seen.set(path, r.text);
+    for (const m of r.text.matchAll(/href="(\/[^"#]*)/g)) {
+      const next = m[1]!.replaceAll("&amp;", "&").split("?")[0]!;
+      if (!seen.has(next) && !/\.(css|js|svg|woff2|csv|json)$|^\/(static|town)\//.test(next)) queue.push(next);
     }
+  }
+  return seen;
+}
+
+describe("the Agent Maker is nowhere", () => {
+  it("is in no page, menu or guide of a company, for an admin or for staff", async () => {
+    for (const who of [boss, sam]) {
+      const pages = await everyPage((p) => who.send(p), ["/", "/account", "/guide", "/news", "/help", "/changes", "/people", "/repeats"]);
+      expect(pages.size).toBeGreaterThan(20);
+      for (const [path, text] of pages) expect([path, GONE.exec(text)?.[0]]).toEqual([path, undefined]);
+      for (const q of ["new agent", "make me an agent", "custom agent"]) expect((await who.send(`/guide?q=${encodeURIComponent(q)}`)).text).not.toMatch(GONE);
+    }
+  });
+
+  it("answers 404 at every address it had, on the company site", async () => {
+    const csrf = await boss.csrf();
+    for (const path of ["/maker", "/maker/new", `/maker/r/${NONE}`]) expect([path, (await boss.send(path)).status]).toEqual([path, 404]);
+    for (const path of ["/maker/create", "/maker/propose", `/maker/r/${NONE}/save`, `/maker/r/${NONE}/confirm`, `/maker/r/${NONE}/cancel`, `/maker/quote/${NONE}/accept`, `/maker/a/${NONE}/switch`, `/maker/a/${NONE}/pause`]) {
+      expect([path, (await boss.send(path, { _csrf: csrf })).status]).toEqual([path, 404]);
+    }
+  });
+
+  it("is in no page of the owner's console, and its addresses answer 404 there", async () => {
     const c = new ConsoleClient(consoleBase);
-    expect((await c.get("/maker")).status).toBe(303);
-    expect((await c.post("/maker/prices", PRICE, { csrf: null })).status).toBe(401);
-    const signed = await owner();
-    expect((await signed.post("/maker/prices", PRICE, { csrf: null })).status).toBe(403);
-    expect((await signed.post("/maker/prices", PRICE, { origin: "http://evil.example" })).status).toBe(403);
-    expect(await count("wf.ws_price_lists")).toBe(0);
+    expect(await c.login("owner", PW)).toBe(303);
+    const pages = await everyPage((p) => c.get(p), ["/", "/simple", "/companies", "/companies/acme", "/owner", "/owner/payments", "/help", "/stop", "/costs"]);
+    for (const [path, text] of pages) expect([path, GONE.exec(text)?.[0]]).toEqual([path, undefined]);
+    for (const path of ["/maker", `/maker/r/${NONE}`]) expect([path, (await c.get(path)).status]).toEqual([path, 404]);
+    for (const path of ["/maker/prices", `/maker/r/${NONE}/build`, `/maker/quotes/${NONE}/send`, `/maker/agents/${NONE}/approve`]) expect([path, (await c.post(path, {})).status]).toEqual([path, 404]);
+    const feed = JSON.parse((await c.get("/owner/dashboard.json")).text);
+    expect([feed.agentRequests, feed.agentFees, feed.events]).toEqual([[], [], []]);
   });
 
-  it("the form is masked and escaped; questions and what was understood are shown; a member can only propose", async () => {
-    expect((await sam.send("/maker/create", form(await sam.csrf()))).status).toBe(403);
-    const thin = await sam.send("/maker/propose", new URLSearchParams({ _csrf: await sam.csrf(), name: "Idea" }));
-    expect(thin.status).toBe(303);
-    const asked = (await sam.send(thin.location!)).text;
-    // The person who proposed cannot answer, so is not asked.
-    expect(asked).toContain("Your admin will answer the questions");
-    expect(asked).not.toContain("The Agent Maker asks");
-    expect(asked).not.toContain("ask for a quote");
-    const admins = (await boss.send(thin.location!)).text;
-    expect(/The Agent Maker asks:<\/strong><\/p><ol>(.*?)<\/ol>/s.exec(admins)![1]!.match(/<li>/g)).toHaveLength(5);
-
-    const made = await boss.send("/maker/create", form(await boss.csrf()));
-    expect(made.status).toBe(303);
-    id = made.location!.split("/").at(-1)!;
-    const page = (await boss.send(made.location!)).text;
-    expect(page).toContain("This is what I understood");
-    expect(page).toContain("You mention email");
-    expect(page).toContain("Yes, that is right");
-    expect(page).not.toContain(HOSTILE);
-    expect(page).not.toContain("ravi@example.com");
-    expect(page).not.toContain("98765 43210");
-    const stored = JSON.stringify((await db.pool.query(`SELECT spec FROM wf.ws_agent_requests WHERE id = $1`, [id])).rows[0].spec);
-    expect(stored).not.toMatch(/ravi@|98765 43210/);
-    for (const who of [sam, betaBoss]) expect((await who.send(made.location!)).status).toBe(404);
-    expect((await betaBoss.act(`/maker/r/${id}/confirm`)).status).toBe(404);
-  });
-
-  it("is quoted by rules, shown only when the owner sends it, and accepted", async () => {
-    const c = await owner();
-    expect((await c.post("/maker/prices", PRICE)).status).toBe(303);
-    expect((await boss.act(`/maker/r/${id}/confirm`)).status).toBe(303);
-    expect((await boss.send(`/maker/r/${id}`)).text).not.toContain("Quote (version");
-    let page = (await c.get(`/maker/r/${id}`)).text;
-    expect(page).not.toContain(HOSTILE);
-    expect(page).toContain("Nothing is made until it is paid");
-    expect((await c.get("/maker")).text).toContain("waiting for a quote");
-    const q = /\/maker\/quotes\/([0-9a-f-]{36})\/send/.exec(page)![1]!;
-    expect((await c.post(`/maker/quotes/${q}/edit`, { request: id, setup: "6000", monthly: "1200", extras: "Email link = 1500.50", included: "One agent", notIncluded: "Outside work", delivery: "a week", validDays: "14" })).status).toBe(303);
-    expect((await c.get("/")).text).toContain('<a href="/maker">Agent requests to quote, build or approve: 1</a>');
-    expect((await c.post(`/maker/quotes/${q}/send`, { request: id })).status).toBe(303);
-    page = (await boss.send(`/maker/r/${id}`)).text;
-    expect(page).toContain("Quote (version 1)");
-    expect(page).toContain("₹7500.50");
-    expect(page).toContain("ESTIMATE");
-    expect((await boss.act(`/maker/quote/${q}/accept`, { request: id })).status).toBe(303);
-    expect((await boss.send(`/maker/r/${id}`)).text).toMatch(/reference: <code>AQ-[0-9A-F]{32}<\/code>/);
-  });
-
-  it("is not made until a synced payment arrives; no button marks it paid", async () => {
-    const c = await owner();
-    const page = (await c.get(`/maker/r/${id}`)).text;
-    expect(page).not.toContain("Make the agent");
-    expect(page).not.toMatch(/mark[^<]{0,20}paid/i);
-    const refused = await c.post(`/maker/r/${id}/build`, {});
-    expect(refused.status).toBe(409);
-    expect(refused.text).toContain("Not paid");
-    expect(await count("wf.ws_agent_versions")).toBe(0);
-    const reference = (await db.pool.query(`SELECT reference FROM wf.ws_quotes WHERE request_id = $1`, [id])).rows[0].reference;
-    const paid = { id: "pay_maker_1", amount: 750_050, currency: "INR", status: "captured", amount_refunded: 0, created_at: 1_700_000_000, notes: { reference } };
-    // Through the console's own login it is recorded, and opens nothing.
-    await syncPayments(pools[0]!, new FakePaymentReader([{ ...paid, id: "pay_console" }]), "owner");
-    expect((await c.post(`/maker/r/${id}/build`, {})).status).toBe(409);
-    // The sync (here: the database owner's connection, which holds wf_paysync).
-    await syncPayments(db.pool, new FakePaymentReader([paid]), "sync");
-    const data = await feed(c);
-    expect(data.payments.unmatched).toEqual([]);
-    expect((await c.post(`/maker/r/${id}/build`, {})).status).toBe(303);
-  });
-
-  it("is checked, reviewed, approved, switched on, and walks into the dashboard's events", async () => {
-    const c = await owner();
-    let page = (await c.get(`/maker/r/${id}`)).text;
-    expect(page).toContain("Version 1: checks passed");
-    expect(page).toContain("Practice stand-in");
-    expect(page).toContain("Quality was not measured");
-    expect((await boss.send(`/maker/r/${id}`)).text).not.toContain("Switch it on");
-    const agent = /\/maker\/agents\/([0-9a-f-]{36})\/approve/.exec(page)![1]!;
-    expect((await c.post(`/maker/agents/${agent}/approve`, { request: id, version: "1" })).status).toBe(303);
-    page = (await boss.send(`/maker/r/${id}`)).text;
-    expect(page).toContain("It may see");
-    expect(page).toContain("The files of Sales");
-    expect(page).toContain("cannot send, pay, delete or change anything");
-    expect((await sam.act(`/maker/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(403);
-    expect((await betaBoss.act(`/maker/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(404);
-    expect((await boss.act(`/maker/a/${agent}/switch`, { request: id, department: "hr" })).status).toBe(409);
-    expect((await boss.act(`/maker/a/${agent}/switch`, { request: id, department: "sales" })).status).toBe(303);
-    expect((await sam.send("/maker")).text).toContain("Suggestions only");
-    expect((await betaBoss.send("/maker")).text).not.toContain("tidier");
-    expect((await boss.send("/changes")).text).toContain("Switched an agent on");
-    expect((await boss.send("/")).text).toContain("is switched on");
-    for (const act of ["pause", "resume", "remove"]) expect((await boss.act(`/maker/a/${agent}/${act}`, { request: id })).status, act).toBe(303);
-    const data = await feed(await owner());
-    expect(data.events.map((e: { type: string }) => e.type).reverse()).toEqual(["agentRequested", "quoteSent", "quotePaid", "agentReady"]);
-    expect(data.agentRequests).toEqual([expect.objectContaining({ company: "acme", stage: "removed" })]);
-    expect(JSON.stringify(data.events)).not.toContain("tidier");
-  });
-});
-
-describe("small faults found by use", () => {
-  it("a proposal needs a name and may only name your own departments", async () => {
-    const proposals = async () => count("wf.ws_agent_requests");
-    const before = await proposals();
-    expect((await sam.act("/maker/propose", { name: "x", department: "hr" })).status).toBe(403);
-    expect((await sam.act("/maker/propose", { name: "x", department: "sales", read: "hr" })).status).toBe(403);
-    expect((await sam.act("/maker/propose", { department: "sales" })).status).toBe(400);
-    expect(await proposals()).toBe(before);
-  });
-  it("a refused page offers a way back, and an address that cannot be read is a bad request", async () => {
-    expect((await sam.send("/people")).text).toContain(`<a href="/">Back to the start</a>`);
-    const { port } = new URL(base);
-    const status = await new Promise<string>((done, failed) => {
-      const socket = connect(Number(port), "127.0.0.1", () => socket.write(`GET //[ HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`));
-      let got = "";
-      socket.on("data", (d) => (got += d));
-      socket.on("end", () => done(got.split("\r\n")[0]!));
-      socket.on("error", failed);
-    });
-    expect(status).toContain(" 400 ");
+  it("does not bring back a stored notice that led there", async () => {
+    await db.pool.query(`INSERT INTO wf.ws_notices (company, user_id, kind, body) SELECT company, id, 'agent_news', 'Ask for a new agent: a quote waits.' FROM wf.ws_users WHERE email = 'boss@acme.test'`);
+    for (const path of ["/", "/news"]) expect((await boss.send(path)).text).not.toMatch(GONE);
   });
 });

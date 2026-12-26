@@ -302,6 +302,27 @@ export function createPlay(ctx) {
   add('glide', 'gliding over the town', { max: 60, night: 0.7, weight: (a) => (count('air') >= 3 ? 0 : a.def.taste === 'glider' ? 2.4 : 0.7), *run(a) { const k = [0, 1, 2].find((i) => take(a, 'air', i)); if (k !== undefined) yield* ctx.flyLaps(a, 'glider', k); } });
   add('jet', 'zooming about with a jetpack', { max: 60, night: 0.7, weight: (a) => (count('air') >= 3 ? 0 : a.def.taste === 'jetpack' ? 2.4 : 0.7), *run(a) { const k = [0, 1, 2].find((i) => take(a, 'air', i)); if (k !== undefined) yield* ctx.flyLaps(a, 'jetpack', k); } });
 
+  // A season's or a festival's own gathering (season.js). Only whoever has nothing to do is ever here.
+  add('party', 'joining in', { max: 60, weight: () => { const p = world.party; return p && count('party') < p.spots.length ? 24 : 0; }, *run(a) {
+    const p = world.party, i = p.spots.findIndex((_, k) => take(a, 'party', k)); if (i < 0) return; const s = p.spots[i], here = () => world.party === p && !a.wantStop, end = () => T(16, 26);
+    a.label = p.label;
+    if (s.y) { // up on a roof
+      prop(a, { jetpack: true }); setHard(a, true); yield* hop(a, s.x, s.y, s.z, { ry: s.ry, dur: 2, h: 5 }); prop(a, { jetpack: false }); pose(a, s.pose);
+      for (const until = end(); ctx.time() < until && here();) { if (rnd() < 0.003) say(a, pick(p.say), 1.6); yield; }
+      yield* land(a); setHard(a, false); return;
+    }
+    if (!(yield* goTo(a, s.x, s.z, { near: 0.5 }))) return; if (!here()) return;
+    const body = a.person.root.userData; body.holds = p.holds;
+    try {
+      const o = p.orbit; let turn = Math.atan2(s.z - (o?.z || 0), s.x - (o?.x || 0));
+      pose(a, s.pose); if (!o) a.faceTo = s.ry;
+      for (const until = end(); ctx.time() < until && here();) {
+        if (o) { turn += dt() * o.speed; const x = o.x + Math.cos(turn) * o.r, z = o.z + Math.sin(turn) * o.r * 0.85; ctx.steer(a, x, z, 2.4, true); face(a, o.x, o.z); }
+        if (rnd() < 0.0025) say(a, pick(p.say), 1.6); yield;
+      }
+    } finally { body.holds = null; if (p.orbit) ctx.steer(a, null); }
+  } });
+
   function choose(a) {
     const n = world.night || 0; let sum = 0; const list = [];
     for (const k in acts) {

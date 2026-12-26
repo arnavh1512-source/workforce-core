@@ -97,24 +97,34 @@ The street is the light version of the town: what people see on phones, slow com
 | `night` | true from 19:00 to 6:00 India time |
 
 ### In the town
-Ideas only; nothing in `apps/town` is changed yet. The town should ask `momentAt` and draw by these ids.
+Drawn, in both towns (`apps/town/js/season.js`, ADR-0083), by the ids of `momentAt`. The weather and plants are the season's; a festival stands on top, with something round the park that shows from far away. The activity is its own, not the flat pages' `activities.ts`.
 
-| Theme | In the town | Files it would touch |
+| Theme | In the town | To do (a few clicks) |
 |---|---|---|
-| winter | snow lying on roofs and paths, small slow snowfall, a snowman in the park | `build.js` (white caps), `effects.js` (flakes), `park.js` |
-| spring | blossom on the trees, petals on the wind | `park.js`, `effects.js` |
-| summer | a warmer sun, a mango stall by the square | `sky.js`, `park.js` |
-| monsoon | grey sky, rain, puddles with rings, people under umbrellas | `sky.js`, `effects.js`, `people.js` |
-| autumn | orange trees, falling leaves, small heaps | `park.js`, `effects.js` |
-| night | lamps in every window | `build.js`, `sky.js` (`uNight`) |
-| diwali, gurunanak | rows of diyas at the doors, strings on the roofs, rangoli in the square, a few fireworks | `build.js`, `effects.js` |
-| uttarayan, republic, independence | kites over the roofs with strings down to people | `effects.js`, `sky.js`, `people.js` |
-| holi | soft puffs of colour, coloured patches on the paving | `effects.js`, `park.js` |
-| navratri | a garba circle with dandiya in the square, at night | `people.js`, `park.js`, `move.js` |
-| christmas, newyear | a tree with lights; fireworks and bunting | `park.js`, `effects.js`, `build.js` |
-| onam, ugadi, rakhi | a flower carpet in the square; mango-leaf torans over doors | `park.js`, `build.js` |
-| ganesh, dussehra, janmashtami | marigold garlands on doors; sweets and a hanging pot (no figures) | `build.js`, `park.js` |
-| eidfitr, eidadha | lanterns between buildings and a long table of sweets | `build.js`, `park.js` |
+| winter | snow falling and lying, snowball game | carrot on the snowman |
+| spring | blossom, petals, butterflies, fresh flowers | water the beds |
+| summer | strong light, mango stall, paper fans, cold drinks | fill the glasses |
+| monsoon | rain, puddles with rings, wet streets, umbrellas | umbrella over a duckling |
+| autumn | turning and falling leaves, leaf heap | rake the heap |
+| newyear | pennants, night fireworks | party popper |
+| uttarayan | many kites, strings held on roofs | let a kite rise |
+| republic | calm flower beds, kites | plant saplings |
+| independence | calm flower beds, more kites | let a kite rise |
+| holi | colour on paths and clothes, puffs | throw colour |
+| ugadi | mango leaf and flower garlands | hang the arch |
+| eidfitr, eidadha | lanterns, shared table | light lanterns; share sweets |
+| rakhi | thread stall | tie threads |
+| onam | flower carpet | add rings |
+| janmashtami | hanging pots | garland the pot |
+| ganesh | modaks and flowers only | place modaks |
+| navratri | garba ring with sticks | light the ring |
+| dussehra | marigold garlands | string the arch |
+| diwali | lamps, rangoli, far fireworks | light a lamp, the street follows |
+| gurunanak | lamps, shared meal | serve |
+| christmas | tree, lights on houses | star on the tree |
+| night | the town's own lit windows and lamps; decorations glow | |
+
+No god or holy figure, no symbol of a faith, no flag as decoration.
 
 ## Public site
 The pages before the sign-in (decisions 50, 52 and 54; [ADR-0086](../../docs/adr/0086-public-site.md)). Code: `src/workspace/front-pages.ts`, `front-routes.ts`, `apps/front/`. Words for people: "public site" is the front, "dashboard" is what is behind the sign-in.

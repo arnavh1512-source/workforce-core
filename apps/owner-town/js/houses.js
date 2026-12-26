@@ -59,7 +59,9 @@ export function companyHouse(n, color, simple = false) {
   }
   const signY = shape % 2 === 1 ? 3.95 : 3.35, sz = front + (shape === 2 ? 1.15 : 0);
   signBoard(k, color, shape === 2 ? 3.05 : signY, sz);
-  return { mesh: k.mesh(), sign: new THREE.Vector3(0, signY, front + 0.5), top, front };
+  // the door, and the line under which a season hangs its lamps (season.js)
+  const eave = { x: 0, y: [6, 8, 7.4, 6, 4.2, 5.8, 5.2, 4.6][shape], z: front, w: shape === 5 ? 8 : 8.4 };
+  return { mesh: k.mesh(), sign: new THREE.Vector3(0, signY, front + 0.5), top, front, door: h.at, eave };
 }
 
 // ---- the owner's four houses ---------------------------------------------------------------------------------------

@@ -2,8 +2,6 @@ import type { ResultData } from "./export/document.ts";
 import type { Findable } from "./messenger.ts";
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool } from "pg";
-import type { Quote } from "../maker/owner.ts";
-import type { Request } from "../maker/spec.ts";
 import { callFn } from "../console/db.ts";
 import type { ChangeReason, ToolReason } from "../connectors/types.ts";
 
@@ -303,16 +301,6 @@ export class WorkspaceStore {
   withdrawFeedback = (session: string, id: number) => this.call<void>("ws_feedback_withdraw", tokenHash(session), id);
   answerFeedback = (session: string, id: number, text: string) => this.call<void>("ws_feedback_answer", tokenHash(session), id, text);
 
-  // ---- the Agent Maker (ADR-0052). The text is masked before it gets here. ----
-  proposeAgent = (session: string, r: Request) => this.call<string>("ws_maker_propose", tokenHash(session), JSON.stringify(r.spec), JSON.stringify(r.rights), r.departments, r.outside);
-  saveAgentRequest = (session: string, id: string | null, r: Request) => this.call<string>("ws_maker_save", tokenHash(session), id, JSON.stringify(r.spec), JSON.stringify(r.rights), r.departments, r.outside);
-  confirmAgentRequest = (session: string, id: string, aiUsd: number) => this.call<void>("ws_maker_confirm", tokenHash(session), id, aiUsd);
-  cancelAgentRequest = (session: string, id: string) => this.call<void>("ws_maker_cancel", tokenHash(session), id);
-  agentRequests = (session: string) => this.call<AgentRequestRow[]>("ws_maker_requests", tokenHash(session));
-  agentRequest = (session: string, id: string) => this.call<AgentRequest>("ws_maker_request", tokenHash(session), id);
-  madeAgents = (session: string) => this.call<MadeAgent[]>("ws_maker_agents", tokenHash(session));
-  decideQuote = (session: string, quote: string, accept: boolean) => this.call<void>("ws_maker_quote_decide", tokenHash(session), quote, accept);
-  switchOnAgent = (session: string, agent: string, department: string) => this.call<void>("ws_maker_switch_on", tokenHash(session), agent, department);
   // ---- Outcome: finished work, asked work and regular work (ADR-0055) ----
   outcome = (session: string, f: OutcomeFilter = {}) => this.call<OutcomePage>("ws_outcome", tokenHash(session), f.department ?? null, f.kind ?? null, f.q ?? null, f.from ?? null, f.to ?? null, f.before ?? null);
   result = (session: string, id: string) => this.call<Result>("ws_result", tokenHash(session), id);
@@ -343,7 +331,6 @@ export class WorkspaceStore {
   helpThread = (session: string, thread: string) => this.call<HelpThreadView>("ws_help_thread", tokenHash(session), thread);
   helpStatus = (session: string) => this.call<HelpStatus>("ws_help_status", tokenHash(session));
   helpSiteError = (session: string, ref: string) => this.call<void>("ws_help_site_error", tokenHash(session), ref);
-  agentAct = (session: string, agent: string, act: "pause" | "resume" | "undo" | "remove") => this.call<void>("ws_maker_act", tokenHash(session), agent, act);
   // ---- goals (ADR-0073) ----
   goals = (session: string) => this.call<GoalRow[]>("ws_goal_list", tokenHash(session));
   goal = (session: string, id: string) => this.call<Goal>("ws_goal", tokenHash(session), id);
@@ -385,10 +372,6 @@ export type Result = ResultRow & ResultData & { history: ResultChange[]; receipt
 export type Evidence = { title: string; label: string; detail?: string; figures?: Array<{ label: string; value: unknown; unit: string | null; tool: string | null; calc: unknown; records: Array<{ file: string; row: number; data: unknown }> }> };
 export type Schedule = { id: string; department: string; departmentName: string; question: string; every: "day" | "week" | "month"; day: number };
 
-export type AgentRequestRow = { id: string; name: string; stage: string; date: string };
-type Access = { permissions: string[]; proposes: string[] };
-export type MadeAgent = { id: string; name: string; state: "being_made" | "live" | "paused" | "removed"; department: string | null; version: number | null; previous: number | null; switchedOn: string | null; suggestUntil: string | null; suggestOnly: boolean; latest: { version: number; access: Access } | null; live: Access | null };
-export type AgentRequest = Request & { id: string; state: "proposed" | "draft" | "confirmed" | "cancelled"; stage: string; name: string; quote: Quote | null; agent: MadeAgent | null };
 
 export type InboxItem = { id: string; department: string; departmentName: string; chosen: boolean; name: string; kind: string; size: number; addedAt: string; state: "waiting" | "placed" | "removed"; file: string | null; job: string | null; unreadable: string | null; suggestion: string | null; question: string | null };
 export type Inbox = { department: Department | null; items: InboxItem[] };

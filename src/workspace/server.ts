@@ -12,10 +12,10 @@ import { helpRoutes } from "./help-routes.ts";
 import { safePage } from "../help/agent.ts";
 import { fileRoutes } from "./file-routes.ts";
 import { goalRoutes } from "./goal-routes.ts";
-import { makerRoutes } from "./maker-routes.ts";
 import { keptNote } from "./memory-pages.ts";
 import { memoryRoutes, memoryStore } from "./memory-routes.ts";
 import { outcomeRoutes } from "./outcome-routes.ts";
+import { repeatRoutes, repeatTop } from "./repeat-routes.ts";
 import { runnerRoutes } from "./runner-routes.ts";
 import { toolRoutes } from "./tool-routes.ts";
 import type { Tool } from "../connectors/types.ts";
@@ -320,12 +320,11 @@ export class WorkspaceServer {
         now: () => o.now?.() ?? new Date(),
       }, o.town);
     }
-    makerRoutes({
-      store: this.store,
+    repeatRoutes({
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
-    });
+    }, o.pool);
   }
 
   /** Loopback unless told otherwise, as the operator console does. */
@@ -395,6 +394,8 @@ export class WorkspaceServer {
     });
     const from = c.url.pathname.startsWith("/help") ? undefined : (safePage(c.url.pathname) ?? undefined);
     const help = await this.store.helpStatus(c.session);
+    // A repeated job the person's agent brings (ADR-0087), on the desk, What's new and a department's page.
+    if (status < 400) body = html`${await repeatTop(this.o.pool, c.me, c.session, c.url.pathname)}${body}`;
     const rail = {
       path: c.url.pathname,
       waiting: await this.store.parcelCounts(c.session),

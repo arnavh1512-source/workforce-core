@@ -119,14 +119,17 @@ export function createUI({ sim, world, root, over, app, mobile, first }) {
   /** A character: the department or page they stand for. Everyone else simply lives here. */
   function person(id) {
     const def = sim.byId[id].def, here = open(), lead = Object.values(BUILDING).find((b) => DOMAINS[b].lead === id);
-    if (lead && here.has(lead)) return { ...building(lead), title: def.name, sub: `The ${dept(lead).name} agent. ${building(lead).sub}` };
+    if (lead && here.has(lead)) {
+      const v = building(lead), plan = feed.plan && BUILDING[feed.plan.department] === lead ? feed.plan : null;
+      return { ...v, title: def.name, sub: `The ${dept(lead).name} agent. ${v.sub}`, body: plan ? [$('p', {}, plan.line), $('p', { class: 'links' }, link(`/repeats/${plan.id}`, 'See the plan', 'btn go')), ...v.body] : v.body };
+    }
     if (id === 'dash') return { ...hall(), title: 'Dash', sub: 'Carries finished work to Outcome.' };
     if (id === 'ambrose' && feed.admin) return { ...townhall(), title: 'Ambrose', sub: townhall().sub };
     if (id === 'pip') return { title: def.name, sub: 'Carries parcels between your departments.', body: [list('New parcels', feed.departments.filter((d) => d.newParcels).map((d) => row($('a', { href: `/d/${d.slug}/courier` }, `${some(d.newParcels, 'parcel')} for ${d.name}`))), 'No new parcels.')] };
     if (id === 'fern') return { title: def.name, sub: 'Suggests where a new file belongs.', body: [$('p', { class: 'links' }, link('/suggestions', some(feed.waiting.suggestions, 'suggestion'), 'btn go'), link('/questions', some(feed.waiting.questions, 'question')), link('/drop', 'Drop files'))] };
     if (id === 'gigi') return { title: def.name, sub: 'Shows where things are.', body: [$('p', { class: 'links' }, link('/guide', 'Open the Guide', 'btn go'))] };
     const home = DOMAINS[def.home];
-    return { title: def.name, sub: `${def.title}, ${home.name}.`, body: [$('p', { class: 'soft' }, def.planned || home.planned ? 'Planned: not built yet. Nothing of your company is given to them.' : 'Nothing to show for them here. The town\'s life goes on between pieces of work.')] };
+    return { title: def.name, sub: `${def.title}, ${home.name}.`, body: [$('p', { class: 'soft' }, def.local ? 'They simply live here. Nothing of your company is given to them.' : def.planned || home.planned ? 'Planned: not built yet. Nothing of your company is given to them.' : 'Nothing to show for them here. The town\'s life goes on between pieces of work.')] };
   }
   function renderPanel() {
     if (!state.kind || !feed) return;
@@ -162,6 +165,8 @@ export function createUI({ sim, world, root, over, app, mobile, first }) {
     // front, the Courier and the Town Hall belong to the whole company.
     sim.setAway(new Set(AGENTS.filter((a) => a.home !== 'townhall' && a.id !== 'pip' && !STARS.some((s) => s.id === a.id) && !here.has(a.home)).map((a) => a.id)));
     sim.setResting(new Set(next.aiKey === 'missing' || next.aiKey === 'not_working' ? [...here].map((b) => DOMAINS[b].lead) : []));
+    const plan = next.plan && here.has(BUILDING[next.plan.department]) ? { agent: DOMAINS[BUILDING[next.plan.department]].lead, line: next.plan.line } : null;
+    sim.setPlan(plan);
     for (const e of diffEvents(prev, next)) {
       if (e.type === 'waiting') sim.applyEvent({ type: 'done', agent: e.agent, job: e.job });
       else if (e.type === 'filed' && !prev) continue; // already there: not news
@@ -184,7 +189,7 @@ export function createUI({ sim, world, root, over, app, mobile, first }) {
     const sig = JSON.stringify(cards);
     if (needs.dataset.sig !== sig) {
       needs.dataset.sig = sig;
-      const card = (c) => { const b = c.slug ? BUILDING[c.slug] : c.href === '/outcome' ? 'hall' : 'townhall'; return $('a', { class: 'need card' + (c.href === '/' ? ' warning' : ''), href: c.href }, mark(b), $('span', {}, c.text)); };
+      const card = (c) => { const b = c.slug ? BUILDING[c.slug] : c.href === '/outcome' ? 'hall' : 'townhall'; return $('a', { class: 'need card' + (c.href === '/' ? ' warning' : '') + (c.plan ? ' plan' : ''), href: c.href }, mark(b), $('span', {}, c.text, c.plan && $('small', {}, 'See the plan'))); };
       const room = phone() ? 2 : 4; // the town stays in sight
       needs.replaceChildren(...(cards.length ? [$('h2', {}, 'Waiting for you'), ...cards.slice(0, room).map(card), cards.length > room && $('a', { class: 'need more card', href: '/' }, `and ${cards.length - room} more on the simple page`)].filter(Boolean) : []));
     }

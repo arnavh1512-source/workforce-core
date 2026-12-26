@@ -59,7 +59,7 @@ nav ul { list-style: none; margin: 0; padding: 0; }
 .label { flex: 1; min-width: 0; }
 .mark { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; flex: none; border-radius: 10px; color: #fff; }
 .mark .i { width: 1.0625rem; height: 1.0625rem; }
-.m-home { background: #d6456f; } .m-companies { background: #2464b4; } .m-help { background: #1f7a55; } .m-maker { background: #7a4fbf; }
+.m-home { background: #d6456f; } .m-companies { background: #2464b4; } .m-help { background: #1f7a55; }
 .m-feedback { background: #5b3fb0; } .m-costs { background: #9a6500; } .m-stop { background: #b3261e; } .m-more { background: #4d5b6e; }
 nav b, .dock b { font: 700 .75rem/1.5 var(--body); background: var(--wait-soft); color: var(--wait); border-radius: 999px; padding: 0 .4375rem; text-decoration: none; }
 nav details { margin-top: .75rem; }

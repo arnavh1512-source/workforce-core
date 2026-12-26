@@ -15,7 +15,7 @@ import { SCENE_CSP } from "../../../src/console/scene.ts";
 import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../../../src/db/logins.ts";
 import { tokenHash } from "../../../src/workspace/store.ts";
 import { adminConfig, freshDb, tcpTarget, type TestDb } from "../../../test/db/helpers.ts";
-import { maker } from "../../../test/db/maker-helpers.ts";
+import { bringBackMaker, maker } from "../../../test/db/maker-helpers.ts";
 import { calls, files } from "../../../test/db/workspace-helpers.ts";
 import { domainPages } from "../../pages.ts";
 
@@ -32,6 +32,7 @@ let boss: string;
 
 beforeAll(async () => {
   db = await freshDb();
+  await bringBackMaker(db.pool);
   api = calls(db.pool);
   const password = randomBytes(24).toString("base64url");
   await provisionLogin(db.pool, { name: login, memberOf: CONSOLE_ROLES, password });
@@ -152,7 +153,7 @@ describe("the policy", () => {
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(page.text).not.toMatch(/<script(?![^>]*\bsrc=)|\son[a-z]+="|style="|https?:\/\//i);
     expect(page.text).toMatch(/data-town="owner" data-season="(winter|spring|summer|monsoon|autumn)"/);
-    for (const path of ["/simple", "/companies", "/companies/acme", "/owner", "/owner/payments", "/help", "/maker", "/stop", "/devices"]) {
+    for (const path of ["/simple", "/companies", "/companies/acme", "/owner", "/owner/payments", "/help", "/stop", "/devices"]) {
       const r = await c.get(path);
       expect([path, r.status, r.headers.get("content-security-policy")!.replace("; script-src 'self'; connect-src 'self'", "")]).toEqual([path, 200, CONSOLE_CSP]);
       expect([path, r.headers.get("content-security-policy") === CONSOLE_CSP || r.text.includes("passkey")]).toEqual([path, true]);
@@ -216,9 +217,9 @@ describe("the feed", () => {
     const home = (await c.get("/simple")).text;
     const listed = [...home.matchAll(/<a href="(\/[a-z]+)">([^<:]+): (\d+)<\/a><\/li>/g)].map((m) => [m[1], m[2], Number(m[3])]);
     expect(listed.length).toBeGreaterThan(1);
-    expect(f.waiting.filter((w: any) => w.count > 0 && listed.some((l) => l[1] === w.label)).map((w: any) => [w.href, w.label, w.count]).sort()).toEqual(listed.filter((l) => l[0] !== "/maker").sort());
-    // The maker's pages are still in the console; the town says nothing of them.
-    expect(listed.map((l) => l[0])).toContain("/maker");
+    expect(f.waiting.filter((w: any) => w.count > 0 && listed.some((l) => l[1] === w.label)).map((w: any) => [w.href, w.label, w.count]).sort()).toEqual([...listed].sort());
+    // The maker's pages are gone from the console too, though a request is still stored.
+    expect(listed.map((l) => l[0])).not.toContain("/maker");
     expect(f.waiting.map((w: any) => w.href)).not.toContain("/maker");
   });
 

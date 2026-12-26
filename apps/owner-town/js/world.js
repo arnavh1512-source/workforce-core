@@ -2,12 +2,12 @@
 // cel look, the river, the shrine hills, lanterns, the tram, fireworks and the houses are added here.
 import * as THREE from 'three';
 import { Kit, U, toy, box, rbox, ball, cyl, cone, torus, puck, dome, lathe, flat, rng } from '../../town/js/build.js';
-import { RING, LOOP, loop, curbOf, nearestS } from '../../town/js/layout.js';
+import { RING, PATHS, LOOP, loop, curbOf, nearestS, ringPoints } from '../../town/js/layout.js';
 import { createPark } from '../../town/js/park.js';
 import { createCars } from '../../town/js/cars.js';
 import { createEffects } from '../../town/js/effects.js';
 import { createSky } from '../../town/js/sky.js';
-import { createSeason } from '../../town/js/season.js';
+import { createSeason, pathPoints, PARK_SPOT } from '../../town/js/season.js';
 import { companyHouse, payHouse, feedHouse, dojoHouse, towerHouse, petals } from './houses.js';
 import { createLand } from './land.js';
 import { townPlace, PLACE_KINDS, plannedPlace } from './places.js';
@@ -89,8 +89,8 @@ export function createWorld(renderer, { mobile = false, calm = false, site = fal
   for (const [a, b] of [[-28, -12], [12, 28]]) lanternRow(k, a, 57.4, b, 57.4, 6);
   lanternRow(k, -8, 42.5, -5, 42.5, 2); lanternRow(k, 5, 42.5, 8, 42.5, 2);
   for (const [kind, [x, z]] of Object.entries(PLANS)) {
-    // in the console's town there is no Agent Maker: its plot is a small garden
-    if (site && kind === 'maker') { const m = townPlace('garden'); m.position.set(x, 0, z); m.scale.setScalar(0.8); m.castShadow = false; scene.add(m); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); continue; }
+    // the second plot is a small garden
+    if (kind === 'garden') { const m = townPlace('garden'); m.position.set(x, 0, z); m.scale.setScalar(0.8); m.castShadow = false; scene.add(m); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); continue; }
     k.at(x, 0, z, 0, (q) => plannedPlace(q, kind)); obstacles.push({ x, z, r: 4 }); map.shade(x, z, 4, 3, 0, 0.3); map.light(x, z + 4, 7);
   }
   const add = (kit, o) => { const m = kit.mesh({ ...o }); scene.add(m); return m; };
@@ -139,8 +139,11 @@ export function createWorld(renderer, { mobile = false, calm = false, site = fal
     const [dx, dz] = OWN.trainer; for (let i = 0; i < 3; i++) bars.setMatrixAt(i, M.compose(V.set(dx - 7.4 + i * 0.9, 1.55, dz + 9.2), Q.identity(), S.set(1, 0.25 + (i + 1) * 0.3 + fill * (0.75 - i * 0.16), 1))); bars.instanceMatrix.needsUpdate = true;
   }
 
-  const season = createSeason(scene, ctx);
-  const houses = new Map(), size = new THREE.Vector2(); let designs = 0, distant = false, casters = null;
+  // what a season or a festival is handed: the park and the streets as they are, and whichever houses stand now
+  const own4 = [['pay', 1.85, 2, 2.9], ['feedback', 2.42, 2.2, 2.9], ['trainer', 2.12, 2.4, 3], ['owner', 2.12, 2.2, 2.9]].map(([key, z, w, h]) => ({ x: OWN[key][0], z: OWN[key][1], ry: 0, k: OWN_SCALE, door: { x: 0, z, w, h } }));
+  const season = createSeason(scene, { mobile, obstacles, trees: park.trees, park: PARK_SPOT, paths: pathPoints(PATHS), edge: ringPoints(-5.4, 1.1), street: [...ringPoints(4.3, 2.2), ...ringPoints(-4.3, 2.2)], burst: (at, kind) => fx.burst(at, kind), ownFireworks: true,
+    houses: () => [...own4, ...[...houses.values()].map((h) => ({ x: h.p.x, z: h.p.z, ry: h.p.ry, k: h.k, door: h.door, eave: h.eave }))] });
+  const todayRay = new THREE.Raycaster(), todayNdc = new THREE.Vector2(), houses = new Map(), size = new THREE.Vector2(); let designs = 0, distant = false, casters = null;
   /** How one house is drawn from here: from far off the plain version of it, and no shadow. */
   /** A closed company's house is drawn without its colours, greyed and darker. */
   const dimmed = (g) => { const out = g.clone(), c = out.getAttribute('color'); for (let i = 0; i < c.count; i++) { const v = (c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1) * 0.5 + 0.1; c.setXYZ(i, v * 0.96, v * 0.96, v); } const fx = out.getAttribute('fx'); if (fx) for (let i = 0; i < fx.count; i++) if (fx.getX(i) > 0) fx.setX(i, 0); return out; };
@@ -153,9 +156,14 @@ export function createWorld(renderer, { mobile = false, calm = false, site = fal
     cars: cars.cars, freeCar: cars.freeCar, hour: 10, night: 0, // for walking round and flying over: the body of each house, a little forward because the houses are large
     buildings: Object.fromEntries(PLOTS.filter((p) => p.tier === 1).map((p, i) => ['plot' + i, { x: p.x + Math.sin(p.ry) * 0.8, z: p.z + Math.cos(p.ry) * 0.8, ry: p.ry, roof: { y: 15 } }])),
     takeCar(color) { return cars.takeCar(color); },
-    setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(season.night ? 22 : world.hour); },
+    setHour(h) { world.hour = ((h % 24) + 24) % 24; world.night = sky.setHour(season.night ? 22 : world.hour); season.grade(sky); },
     /** The one way in for seasons and festivals, as in the company town: `{ season, festival, night }`. */
-    setSeason(ids) { season.set(ids); if (ids?.season !== undefined) falling.visible = !calm && ids.season !== 'winter'; world.setHour(world.hour); },
+    setSeason(ids) { season.set(ids); if (ids?.season !== undefined) falling.visible = !calm && (ids.season === null || ids.season === 'spring'); world.setHour(world.hour); }, // the blossom is for spring
+    /** What idle characters may join in today (play.js). */
+    get party() { return season.party(); },
+    /** The day's one small thing in the park: whether a screen point is on it, and doing one step of it. */
+    today: () => season.activity(),
+    onToday(x, y) { todayNdc.set(x, y); todayRay.setFromCamera(todayNdc, camera); return season.hit(todayRay.ray); },
     /** A closed company: dimmed, not removed. */
     dim(id, on) { const h = houses.get(id); if (h && !!h.dim !== on) { h.dim = on; dress(h); } },
     /** A company's house on its plot. Returns how it is drawn. */

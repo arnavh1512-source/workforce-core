@@ -15,6 +15,7 @@ import { checkFeedback } from "../../../src/feedback/owner.ts";
 import { adminConfig, freshDb, tcpTarget, type TestDb } from "../../../test/db/helpers.ts";
 import { calls } from "../../../test/db/workspace-helpers.ts";
 import { domainPages } from "../../pages.ts";
+import { cycle, DAYS } from "./town-season-cycle.ts";
 
 /**
  * The owner's town in a real browser (ADR-0084), with the real console. Made-up companies only. Playwright is taken
@@ -172,6 +173,19 @@ describe.skipIf(!playwright)("the owner's town in a real browser", () => {
     expect(await c.page.getAttribute(".banner a", "href")).toBe("/login");
     expect([await c.page.$$(".chip"), await c.page.$$(".need"), await c.page.$$(".head"), await c.page.$$("#over .name")]).toEqual([[], [], [], []]);
     expect(await c.page.evaluate(() => (window as any).town.sim.companies.length)).toBe(0);
+    await c.context.close();
+  }, 300_000);
+
+  it("wears every season and festival on the town's own houses, and takes each down again", async () => {
+    const c = await computer();
+    await c.signIn();
+    await ready(c.page);
+    await still(c.page);
+    await live(c.page, 3);
+    await c.page.evaluate(() => (window as any).town.world.setSeason({ season: null, festival: null }));
+    const days = await c.page.evaluate(cycle, DAYS);
+    expect(days).toEqual(DAYS.map((d) => ({ name: d.name, done: true, left: [0, 0, 0, 0] })));
+    expect(c.problems).toEqual([]);
     await c.context.close();
   }, 300_000);
 

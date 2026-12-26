@@ -18,8 +18,8 @@ const I = {
 };
 const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
 const STATUS = { arrived: 'Just arrived', carried: 'On its way', queued: 'Waiting to be checked', checked: 'Checked, in the folder', trained: 'Studied', delivered: 'In your final review' };
-/** The key characters' buttons, then two places that are not built yet. */
-const PLANNED = [{ id: 'help', title: 'Help Agent', color: '#8b86a8', does: 'Companies will message you through it when something goes wrong.' }, { id: 'maker', title: 'Agent Maker', color: '#8b86a8', does: 'It will quote new agents to companies, and build only after payment arrives.' }];
+/** The key characters' buttons, then the place that is not built yet. */
+const PLANNED = [{ id: 'help', title: 'Help Agent', color: '#8b86a8', does: 'Companies will message you through it when something goes wrong.' }];
 const ORDER = ['owner', 'trainer', 'feedback', 'companion', 'pay'];
 const PLACES = { feedback: ['Feedback', 'office'], trainer: ['Trainer', 'hall'], pay: ['Payments', 'pay'], owner: ['You', 'tower'] };
 
@@ -46,7 +46,7 @@ export function createUI({ sim, world, root, over, app }) {
   const face = (k, cls = 'face s') => $('span', { class: cls }, $('img', { src: app.portrait(k), alt: '' }));
   const starBtns = $('nav', { class: 'stars card', 'aria-label': 'Your characters' },
     ORDER.map((k) => { const b = $('button', { class: 'star', type: 'button', 'data-star': k, onclick: () => app.show('agent', k) }, face(k), $('span', {}, N(k))); b.style.setProperty('--c', H[k].color); return b; }),
-    PLANNED.map((p) => { const b = $('button', { class: 'star planned', type: 'button', 'aria-label': `${p.title}, planned`, onclick: () => show('planned', p.id) }, $('span', { class: 'face s' }, '?'), $('span', {}, p.id === 'help' ? 'Help' : 'Maker')); b.style.setProperty('--c', p.color); return b; }));
+    PLANNED.map((p) => { const b = $('button', { class: 'star planned', type: 'button', 'aria-label': `${p.title}, planned`, onclick: () => show('planned', p.id) }, $('span', { class: 'face s' }, '?'), $('span', {}, 'Help')); b.style.setProperty('--c', p.color); return b; }));
 
   // ---- cards that need you -----------------------------------------------------------------------------------------------------
   const oks = $('section', { class: 'oks', 'aria-label': 'Waiting for your OK', hidden: true }); let okSig = null, okOpen = null;
@@ -174,7 +174,7 @@ export function createUI({ sim, world, root, over, app }) {
   boards = createBoards({
     sim, world, over, app, $, phone, chosen: () => (state.kind === 'agent' ? app.actor(state.id) : null),
     signs: () => [
-      ...[['help', 'Help Agent, planned'], ['maker', 'Agent Maker, planned']].map(([kind, name]) => ({ key: '@' + kind, name, pos: [PLANS[kind][0], 7.5, PLANS[kind][1]], rank: 0.5, show: () => show('planned', kind) })),
+      ...[['help', 'Help Agent, planned']].map(([kind, name]) => ({ key: '@' + kind, name, pos: [PLANS[kind][0], 7.5, PLANS[kind][1]], rank: 0.5, show: () => show('planned', kind) })),
       ...Object.entries(PLACES).map(([k, [name]]) => ({ key: '@' + k, name: k === 'owner' ? 'You' : name, pos: [app.own[k][0], 6.3, app.own[k][1] + 8.6], rank: 0, n: k === 'owner' ? sim.waiting().length : 0, show: () => show('place', k) })),
     ],
     company: (c) => ({ key: c.name + (c.paid ? '' : '*'), label: c.name + (c.paid ? '' : ', payment waiting'), parts: [!c.paid && $('span', { class: 'due' }), c.name], show: () => show('company', c.id) }),

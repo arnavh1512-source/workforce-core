@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateUp } from "../../src/db/migrate.ts";
 import { makeAgent } from "../../src/maker/owner.ts";
-import { definition, maker, PRICES, rights, SPEC } from "./maker-helpers.ts";
+import { bringBackMaker, definition, maker, PRICES, rights, SPEC } from "./maker-helpers.ts";
 import { asRole, freshDb, migrateDownThrough, MIGRATIONS, pgCode, sleep, type TestDb } from "./helpers.ts";
 import { calls } from "./workspace-helpers.ts";
 
@@ -14,6 +14,7 @@ let a: Who, sam: Who, b: Who;
 
 beforeAll(async () => {
   db = await freshDb();
+  await bringBackMaker(db.pool);
   api = calls(db.pool);
   m = maker(db.pool, api);
   a = await api.company("acme");
@@ -572,6 +573,7 @@ describe("rollback", () => {
     expect((await m.rows(`SELECT 1 FROM pg_proc WHERE proname ~ '(_wm_|maker)' AND pronamespace = 'wf'::regnamespace`))).toEqual([]);
     expect((await m.rows(`SELECT 1 FROM information_schema.columns WHERE table_name = 'ws_payments' AND column_name = 'from_sync'`))).toEqual([]);
     await migrateUp(db.pool, MIGRATIONS);
+    await bringBackMaker(db.pool);
     await m.prices();
   });
 });

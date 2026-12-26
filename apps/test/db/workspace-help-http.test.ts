@@ -251,7 +251,7 @@ describe("what a company calls the owner", () => {
 });
 
 describe("the owner's \"Needs me\" page", () => {
-  it("lists urgent help, agent requests and new feedback with counts and links, and the menu is short", async () => {
+  it("lists urgent help and new feedback with counts and links, and the menu is short", async () => {
     const o = await operator();
     await db.pool.query(`UPDATE wf.ws_help_threads SET state = 'closed', closed_at = clock_timestamp(), closed_by = 'person' WHERE state = 'open'`);
     await db.pool.query(`UPDATE wf.ws_help_alerts SET closed_at = clock_timestamp(), closed_by = 'owner' WHERE closed_at IS NULL`);
@@ -263,7 +263,7 @@ describe("the owner's \"Needs me\" page", () => {
     expect(page).toMatch(/<a href="\/owner">New feedback: 1<\/a>/);
     const menu = /<nav>(.*?)<details><summary>More<\/summary>(.*?)<\/details>/s.exec(page)!;
     const top = [...menu[1]!.matchAll(/<a [^>]*>[\s\S]*?<span class="label">([^<]*)<\/span>/g)].map((m) => m[1]);
-    expect(top).toEqual(["Home", "Companies", "Help messages", "Agent requests", "Feedback", "Costs", "Stop agents"]);
+    expect(top).toEqual(["Home", "Companies", "Help messages", "Feedback", "Costs", "Stop agents"]);
     expect(menu[2]).toContain('<a href="/runs">Runs</a>');
   });
 });

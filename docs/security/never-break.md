@@ -180,6 +180,8 @@ The engines are gone; the tables stay in the database with their rules.
 | Nothing can charge, refund or send money; amounts are never guessed and never counted twice | one-method `PaymentReader`; `parsePayment`; `wf.ws_owner_payment_record` | `test/unit/feedback.test.ts`; `test/db/workspace-feedback.test.ts`: "payments" |
 
 ## Workspace: the Agent Maker (ADR-0052)
+Withdrawn (ADR-0088): no role can call its functions (`test/db/repeats.test.ts`: "no custom agents any more"). The rules below still hold for what is stored; their tests give the calls back in their own database.
+
 | Rule | Enforced by | Test |
 |---|---|---|
 | Nothing is built, checked, approved or switched on unless the accepted quote is fully paid or waived | `wf._wm_gate` in triggers on made agents and their versions | `test/db/workspace-maker.test.ts`: "the payment gate" |
@@ -345,3 +347,9 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | Real AI only with the owner's switch, and never without the spending file | `apps/bench/run.ts` | same file: "real AI only with the owner's switch" |
 | The run reader needs the owner signed in and a token to label, and reads bench files only | `apps/bench/pages.ts` | `apps/test/db/bench-console.test.ts`; `test/unit/bench-pages.test.ts` |
 
+## Workspace: repeated work (ADR-0087)
+| Rule | Enforced by | Test |
+|---|---|---|
+| A person sees and acts on their own repeats only; no request of anyone else can be named | `wf.ws_repeat_note`, `wf._rp_mine` | `test/db/repeats.test.ts`: "noticing" |
+| A job is taken over only when every box of the five steps holds at the press | `wf._rp_ready` | same: "taking it over" |
+| A taken-over job runs with the rights of who pressed, checked at every run, and stops when they are gone | `wf._rp_run` | same: "the standing job" |

@@ -29,6 +29,7 @@ export function helpers(k, rnd, lights) { // also used by the owner's town
       const n = Math.round(w / 0.36); for (let i = 0; i < n; i++) { const a = x - w / 2 + (i + 0.5) * w / n; k.add(ball(5, 3), LEAF, { p: [a, y + 0.2, z], s: 0.2, top: LEAF2 }); k.add(ball(4, 3), FLOWERS[(i + (rnd() * 5 | 0)) % 5], { p: [a + 0.05, y + 0.36, z + 0.08], s: 0.1 }); }
     },
     door(x, z, w = 1.9, ht = 2.9, c = '#b5563f', { arch = false, double = true } = {}) {
+      const at = new THREE.Vector3(x, 0, z).applyMatrix4(k.stack[k.stack.length - 1]); h.at = { x: at.x, z: at.z, w, h: ht }; // for season.js
       k.add(rbox(w + 0.5, ht + 0.3, 0.3, 0.1), WHITE, { p: [x, ht / 2 + 0.1, z] });
       if (arch) k.add(puck(w / 2 + 0.25, 0.28, 0.08, 22), WHITE, { p: [x, ht, z - 0.14], r: [PI / 2, 0, 0] });
       if (arch) k.add(cyl(w / 2, w / 2, 0.06, 22), GLASS, { p: [x, ht, z + 0.16], r: [PI / 2, 0, 0], glow: -1, gloss: 0.8 });
@@ -422,9 +423,10 @@ function busyTexture() {
 export function createBuildings(scene, ctx) {
   const moving = [], pos = [], uv = [], idx = [], nor = [], v = new THREE.Vector3(), busy = {}; let clock = null; const smokes = [];
   const posts = {}, postKit = new Kit(); postKit.minShadow = 0.4;
+  const doors = {}, fronts = {}; // where the doors and the name boards are, for season.js
   const panes = [], paneAt = {}, signAt = {}, bodies = {}, boards = {}, closed = new Set();
   PLACES.forEach((p, pi) => {
-    const k = new Kit(); k.minShadow = 0.9; const lights = [], rnd = rng(pi * 31 + 5), h = helpers(k, rnd, lights), piece = HOUSE[p.id](k, h, p);
+    const k = new Kit(); k.minShadow = 0.9; const lights = [], rnd = rng(pi * 31 + 5), h = helpers(k, rnd, lights), piece = HOUSE[p.id](k, h, p); doors[p.id] = h.at; { const [x, , , w] = SIGNS[p.id][0]; fronts[p.id] = [x, w]; }
     // name boards
     const firstBoard = pos.length;
     for (const [x, y, z, w, f] of SIGNS[p.id]) {
@@ -478,7 +480,7 @@ export function createBuildings(scene, ctx) {
       const [from, to] = boards[id]; for (let i = from; i < to; i++) allPos.array[i] = on ? asBuilt[from + (i - from) % 3] : asBuilt[i]; allPos.needsUpdate = true;
       if (on) showBusy(id, false);
     },
-    smokes, posts, setBusy(id, n) { if (closed.has(id)) n = 0; busy[id] = n; showBusy(id, n > 0); },
+    doors, fronts, smokes, posts, setBusy(id, n) { if (closed.has(id)) n = 0; busy[id] = n; showBusy(id, n > 0); },
     /** what lies on a shelf: a list of 'new' | 'accepted' | 'returned' */
     setParcels(id, states) {
       const post_ = posts[id], at = PLACES.findIndex((p) => p.id === id); if (!post_) return; post_.states = states.slice(0, PARCELS);

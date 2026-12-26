@@ -79,6 +79,8 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
   // The limit, how much of it is used, and nothing else: never a job or an amount spent (ADR-0059).
   const money = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_ai_money() AS v`)).rows[0].v as Record<string, { capMicro: number; percent: number }>);
   const limit = money[id] ? `, monthly limit $${(money[id].capMicro / 1_000_000).toFixed(2)}, ${money[id].percent}% used this month` : "";
+  // Repeated work (ADR-0087): how many, never who or what.
+  const repeats = await humanRead(pool, async (db) => (await db.query(`SELECT wf.ws_owner_repeats($1) AS v`, [id])).rows[0].v as { found: number; taken: number; stopped: number });
   const admins = x.invitedAdmins.map((a) => [a.name, a.email, a.status, a.status === "invited"
     ? html`<form class="inline" method="post" action="/companies/${x.id}/cancel-invite">${csrfField(c.csrf)}<input type="hidden" name="email" value="${a.email}"><button>Cancel invite</button></form>`
     : "-"]);
@@ -88,6 +90,7 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
       <p>Company id <code>${x.id}</code> · ${x.disabled ? "DISABLED: nobody can sign in" : "open"} · ${x.departments} departments · ${x.active} ${x.active === 1 ? "person" : "people"} active, ${x.admins} of them ${x.admins === 1 ? "an admin" : "admins"}${x.invited ? `, ${x.invited} invited` : ""}${x.switchedOff ? `, ${x.switchedOff} disabled` : ""}.</p>
       <p>Their AI key: ${aiKey}${limit}.</p>
       <p>${feedbackLine(one.feedback)}</p>
+      <p>Repeated work: ${repeats.found} found, ${repeats.taken} taken over by an agent, ${repeats.stopped} stopped.</p>
       ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p class="muted">You see numbers about its work, never what is in it.</p>`}</div></div>
     ${departmentSwitches(c.csrf, x.id, counts)}
     ${workTables(counts)}

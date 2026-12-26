@@ -26,6 +26,6 @@ export function onPlot(p, x, z) { const c = Math.cos(p.ry), s = Math.sin(p.ry), 
 export const OWN = { pay: [-31.5, 63.5], feedback: [-10.5, 63.5], trainer: [10.5, 63.5], owner: [31.5, 63.5] };
 export const OWN_SCALE = 1.6;
 /** Places kept for what is planned and not built yet. */
-export const PLANS = { help: [-49, 67], maker: [49, 67] };
+export const PLANS = { help: [-49, 67], garden: [49, 67] };
 /** The river runs between the ring road and the owner's houses, crossed by bridges. */
 export const RIVER = { z: 54.6, w: 3.6, bridges: [-36, -21, 0, 21, 36] };

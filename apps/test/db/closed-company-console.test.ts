@@ -110,14 +110,14 @@ afterAll(async () => {
 
 // The owner's town (ADR-0084): its page, its feed and every file, each held to the same as any page.
 const TOWN = ["/town", "/town/feed", ...loadScene("/town", ownerTownFiles()).paths];
-const lists = [...TOWN, "/access", "/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/maker", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
+const lists = [...TOWN, "/access", "/", "/simple", "/runs", "/verifier", "/costs", "/alerts", "/improvements", "/test-runs", "/import", "/clients", "/stop", "/companies", "/diagnosis", "/sales", "/help", "/owner", "/owner/payments", "/owner/dashboard.json", "/owner/worth.csv", "/bench"];
 
 // Sign-in and its files hold nothing of a company; a request and a help message are written to the owner;
 // no practice run can exist for a closed company (starting one is refused); an AI trial run is read from the
 // bench's own files, made-up companies only, and no company's work is ever written there (ADR-0062).
 const UUID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
 const NOT_VISITED = [
-  `^\\/help\\/t\\/${UUID}$`, "^\\/login$", "^\\/login\\/code$", `^\\/maker\\/r\\/${UUID}$`,
+  `^\\/help\\/t\\/${UUID}$`, "^\\/login$", "^\\/login\\/code$",
   "^\\/bench\\/run\\/([a-z0-9-]{1,80})$",
   "^\\/static\\/console\\.css$", ...CONSOLE_FONTS.map((f) => `^\\/static\\/fonts\\/${f.replaceAll(".", "\\.")}$`), "^\\/static\\/passkey\\.js$", "^\\/test-runs\\/([0-9a-f-]{36})$",
 ];

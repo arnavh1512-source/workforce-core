@@ -5,7 +5,7 @@ import { migrateUp } from "../../src/db/migrate.ts";
 import { FakePager } from "../../src/help/pager.ts";
 import { helpBox, helpFeed, summaryOf, sweepHelp, tried } from "../../src/help/owner.ts";
 import { asRole, asRoleCommit, freshDb, migrateDownThrough, MIGRATIONS, pgCode, type TestDb } from "./helpers.ts";
-import { maker } from "./maker-helpers.ts";
+import { bringBackMaker, maker } from "./maker-helpers.ts";
 import { agents, calls, files } from "./workspace-helpers.ts";
 
 /** The Help Agent in the database (0045, ADR-0053). Made-up data only. */
@@ -16,6 +16,7 @@ let a: Who, b: Who, c: Who, sam: Who, sue: Who, bob: Who;
 
 beforeAll(async () => {
   db = await freshDb();
+  await bringBackMaker(db.pool);
   api = calls(db.pool);
   a = await api.company("acme");
   b = await api.company("beta");
@@ -387,6 +388,7 @@ describe("rollback of 0045", () => {
     const d = await freshDb({ fromTemplate: false });
     try {
       await migrateUp(d.pool, MIGRATIONS);
+      await bringBackMaker(d.pool);
       const x = calls(d.pool);
       const boss = await x.company("roll");
       await x.member("ws_help_send", boss.token, "blocked", "made up", "other", "other", null, [], "{}");

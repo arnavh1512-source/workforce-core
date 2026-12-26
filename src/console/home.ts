@@ -14,7 +14,7 @@ export function greeting(name: string, now = new Date()): string {
 }
 
 const SHOWN = 6;
-const ORDER = ["/help", "/owner", "/maker", "/backups"];
+const ORDER = ["/help", "/owner", "/backups"];
 const line = (n: Need) => html`<li>${icon("warn")}<a href="${n.href}">${n.text}</a></li>`;
 
 /** What waits, each in one sentence with one link. A long list folds after the first few. */
@@ -26,11 +26,11 @@ export function needsYou(needs: readonly Need[]): Safe {
 }
 
 /**
- * `waiting`: the lines every set of pages says for itself (help, feedback, agent requests, backups).
+ * `waiting`: the lines every set of pages says for itself (help, feedback, backups).
  * `parts`: what the pages bring to the home. `notes` and `own`: what the console says about its own work.
  */
 export function homeBody(o: { waiting: readonly Waiting[]; parts: readonly HomePart[]; notes: Safe; own: Safe }): Safe {
-  // Companies with a problem first, then help, feedback, agent requests and backups.
+  // Companies with a problem first, then help, feedback and backups.
   const place = (href: string) => { const i = ORDER.indexOf(href); return i < 0 ? ORDER.length : i; };
   const waiting = [...o.waiting].sort((a, b) => place(a.href) - place(b.href));
   const needs = [...o.parts.flatMap((p) => p.needs), ...waiting.map((w) => ({ href: w.href, text: `${w.label}: ${w.count}` }))];

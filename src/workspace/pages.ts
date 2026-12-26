@@ -42,7 +42,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
     html`<li${cls ? html` class="${cls}"` : ""}><a href="${href}"${current(rail.path, href)}>${inner}${extra}</a></li>`;
   const item = (href: string, ico: Safe, label: string, extra: Safe | "" = "") => link(href, html`${ico}<span class="label">${label}</span>`, extra);
   const mine = inTownOrder(me.departments);
-  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/maker", "Our agents"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ...(me.isAdmin ? ([["/business", "Our kind of business"]] as Array<[string, string]>) : []), ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
+  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/repeats", "Repeated work"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ...(me.isAdmin ? ([["/business", "Our kind of business"]] as Array<[string, string]>) : []), ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
   const open = account.some(([href]) => here(rail.path, href));
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${me.town ? item("/town", TOWN, "The town") : ""}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map((d) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`))}</ul>
@@ -237,6 +237,8 @@ const what = (): Record<string, string> => ({
   wanted_open: "Let other departments have a file without asking", wanted_closed: "Stopped a file going without asking",
   lead_do_not_contact: "Put a Sales lead on the do-not-contact list", lead_removed: "Removed a Sales lead",
   agent_switched_on: "Switched an agent on", agent_paused: "Paused an agent", agent_resumed: "Let an agent carry on", agent_version_undone: "Went back to an agent's earlier version", agent_removed: "Removed an agent",
+  repeat_taken: "Let an agent take a regular job over", repeat_stopped: "Stopped a job an agent had taken over",
+  repeats_off: "Switched suggestions about repeated work off", repeats_on: "Switched suggestions about repeated work on",
   agents_stopped: "Stopped the agents", agents_started: "Started the agents again",
   left_shown: "Opened the list of files waiting in an Inbox", left_handover: "Handed over waiting files", left_handover_undone: "Took back handed-over files",
   help_file_sent: `Sent a file with a help message to ${ownerName()}`, help_file_opened: `${ownerName()} opened a file sent with a help message`, help_file_deleted: "A file sent with a help message was deleted",

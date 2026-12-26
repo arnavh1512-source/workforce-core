@@ -2,7 +2,6 @@ import type { Pool } from "pg";
 import { csrfField, html, untrusted, type Safe, when } from "../console/html.ts";
 import { table } from "../workspace/ui.ts";
 import type { DomainPages, DomainRoute, PageContext } from "../console/pages.ts";
-import { overview } from "../maker/owner.ts";
 import { helpBox, sweepHelp } from "../help/owner.ts";
 import { feed } from "./feed.ts";
 import { checkFeedback, dashboard, decide, makeReview, ownerWorth, setPlan, undoDecision, undoPlan, type Dashboard, type Improvement, type SharingCompany } from "./owner.ts";
@@ -76,7 +75,7 @@ async function reviewPage(pool: Pool, c: PageContext, notice?: Safe, status = 20
 
 async function paymentsPage(pool: Pool, c: PageContext, notice?: Safe, status = 200): Promise<void> {
   const d = await dashboard(pool);
-  const all = feed(d, c.csrf, await overview(pool)).payments;
+  const all = feed(d, c.csrf).payments;
   c.page("Plans and payments", html`${notice ?? ""}<p><a href="/owner">Back to the review</a></p>
     <p>No payment provider is connected: nothing here can charge, refund or send money.</p>
     ${table(["Company", "Monthly", "Received", "Refunded", "Net", "Failed", "Last paid"],
@@ -153,7 +152,7 @@ export function ownerPages(pool: Pool): DomainPages {
     routes: [
       { method: "GET", path: /^\/owner$/, handler: (c) => reviewPage(pool, c) },
       { method: "GET", path: /^\/owner\/payments$/, handler: (c) => paymentsPage(pool, c) },
-      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => { await sweepHelp(pool, c.operator); c.json(feed(await dashboard(pool), c.csrf, await overview(pool), await helpBox(pool), worthFeed(await ownerWorth(pool), today()))); } },
+      { method: "GET", path: /^\/owner\/dashboard\.json$/, handler: async (c) => { await sweepHelp(pool, c.operator); c.json(feed(await dashboard(pool), c.csrf, await helpBox(pool), worthFeed(await ownerWorth(pool), today()))); } },
       { method: "GET", path: /^\/owner\/worth$/, handler: (c) => proofPage(pool, c) },
       { method: "GET", path: /^\/owner\/worth\.csv$/, handler: async (c) => c.download!(`what-it-was-worth-${today()}.csv`, worthCsv(await ownerWorth(pool), today())) },
       post("check", reviewPage, "/owner", "feedback_check", (c) => checkFeedback(pool, c.operator)),

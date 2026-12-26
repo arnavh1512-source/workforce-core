@@ -57,6 +57,6 @@ the server, and act there.
 
 - At most 16 carriers are outside at once (10 on a phone). There are plots for 61 companies.
 - On the opening view only the companies on the ring are sure to have a name board; "Whole town" shows them all.
-- On the standalone page the Help Agent and Agent Maker are only buttons marked planned. In the console's town the Help
-  desk is a place like the others, and there is no Agent Maker: its plot is a small garden.
+- On the standalone page the Help Agent is only a button marked planned. In the console's town the Help
+  desk is a place like the others. The plot beside the houses is a small garden.
 - A removed company's open letters are set aside with it (undo brings them back).

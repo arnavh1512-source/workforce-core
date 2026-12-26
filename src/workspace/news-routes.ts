@@ -18,7 +18,12 @@ export type NewsSite = {
 export const newsStore = (pool: Pool) => {
   const call = <T>(fn: string, session: string, ...args: unknown[]) => callFn<T>(pool, fn, [tokenHash(session), ...args]);
   return {
-    list: (session: string) => call<NewsList>("ws_news", session),
+    // What led to the Agent Maker's pages, which are gone (ADR-0088), is not listed.
+    list: async (session: string): Promise<NewsList> => {
+      const all = await call<NewsList>("ws_news", session);
+      const still = (n: NewsList["new"][number]) => n.kind !== "agent_news";
+      return { new: all.new.filter(still), read: all.read.filter(still) };
+    },
     read: (session: string, id: number) => call<void>("ws_news_read", session, id),
     readAll: (session: string) => call<number>("ws_news_read_all", session),
     prefs: (session: string) => call<NewsPrefs>("ws_news_prefs", session),

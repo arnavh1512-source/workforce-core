@@ -12,6 +12,7 @@ import { hashPassword, verifyPassword } from "../../../domains/shopify-bi/src/co
 import { adminConfig, freshDb, type TestDb } from "../../../test/db/helpers.ts";
 import { calls, files } from "../../../test/db/workspace-helpers.ts";
 import { townFiles } from "../../town-files.ts";
+import { cycle, DAYS } from "./town-season-cycle.ts";
 
 /**
  * The town on the company site in a real browser (ADR-0083), with the real server. Made-up data only.
@@ -182,6 +183,59 @@ describe.skipIf(!playwright)("the town in a real browser", () => {
     await read(c.page);
     expect(await c.page.textContent(".banner")).toContain("Sign in again");
     expect([await c.page.$$(".chip"), await c.page.$$(".need"), await c.page.$$(".head")]).toEqual([[], [], []]);
+    await c.context.close();
+  }, 300_000);
+
+  it("wears every season and festival and takes it down again, with real work going on as before", async () => {
+    const c = await computer();
+    await c.signIn("acme");
+    await ready(c.page);
+    const ask = await api.member("ws_ask_role", boss, "sales", "which buyers?");
+    await db.pool.query(`UPDATE wf.ws_asks SET state = 'working', lease_until = now() + interval '1 hour' WHERE id = $1`, [ask]);
+    await read(c.page);
+    await live(c.page, 45);
+    const working = async () => [(await state(c.page)).remy, (await state(c.page)).sales > 0];
+    expect(await working()).toEqual(["sales", true]);
+
+    const days = await c.page.evaluate(cycle, DAYS);
+    expect(days).toEqual(DAYS.map((d) => ({ name: d.name, done: true, left: [0, 0, 0, 0] })));
+    expect(await working()).toEqual(["sales", true]);
+
+    // Whoever has nothing to do joins in; whoever has work goes on working.
+    await c.page.evaluate(() => (window as any).town.world.setSeason({ season: "autumn", festival: "navratri" }));
+    await live(c.page, 40);
+    const at = await c.page.evaluate(() => {
+      const t = (window as any).town;
+      return { dancing: t.sim.agents.filter((a: any) => a.label === "dancing garba").length, busy: t.sim.agents.filter((a: any) => a.label === "dancing garba" && (a.job || a.call)).length };
+    });
+    expect([at.dancing > 0, at.busy]).toEqual([true, 0]);
+    expect(await working()).toEqual(["sales", true]);
+
+    // By clicking alone: the lamp is lit with one click on it, and the finished moment comes.
+    const point = await c.page.evaluate(() => {
+      const t = (window as any).town;
+      t.world.setSeason({ season: "autumn", festival: "diwali" });
+      const thing = t.world.today();
+      t.cam.flyTo(thing.pos.x, thing.pos.z, 40);
+      for (let i = 0; i < 40; i++) t.cam.update(0.25);
+      const v = thing.pos.clone().setY(thing.cue + 0.7).project(t.world.camera);
+      return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, done: thing.done };
+    });
+    expect(point.done).toBe(false);
+    // A click on a person counts as one, so whoever stands around the lamp steps aside; on a slow machine a press
+    // can last too long to be a click, so it is pressed again.
+    for (let n = 0; n < 6 && !(await c.page.evaluate(() => (window as any).town.world.today().done)); n++) {
+      await c.page.evaluate(() => { const t = (window as any).town, at = t.world.today().pos; for (const a of t.sim.agents) if (Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < 12) a.pos.x += 24; });
+      await c.page.waitForTimeout(300);
+      await c.page.mouse.click(point.x, point.y);
+      await c.page.evaluate(() => { const t = (window as any).town; for (let i = 0; i < 30; i++) t.world.update(0.1, 10_000 + i / 10); });
+    }
+    expect(await c.page.evaluate(() => { const t = (window as any).town; for (let i = 0; i < 30; i++) t.world.update(0.1, 20_000 + i / 10); return t.world.today().done; })).toBe(true);
+    await c.page.evaluate(() => (window as any).town.world.setSeason({ season: null, festival: null }));
+
+    expect(await everSaid(c.page)).not.toMatch(MADE_UP);
+    expect(c.problems).toEqual([]);
+    await db.pool.query(`UPDATE wf.ws_asks SET state = 'done', lease_until = NULL WHERE id = $1`, [ask]);
     await c.context.close();
   }, 300_000);
 

@@ -139,7 +139,7 @@ describe("the dashboard data", () => {
   const empty: Dashboard = { companies: [], feedback: [], review: null, reviewDue: false, decisions: [], lessons: [], plans: [], planChanges: [], received: [], unmatched: [] };
   it("adds worth to version 1 with sums and flags, and no name or quote", () => {
     const w = world([company({ mayName: false, quote: "Secret words", months: [month({ minutes: 719 })] })]);
-    const d = feed(empty, "c", null, null, worthFeed(w, TODAY));
+    const d = feed(empty, "c", null, worthFeed(w, TODAY));
     expect(d.version).toBe(1);
     expect(d.worth).toEqual({
       totals: { companies: 1, notShared: 2, answers: 40, said: 12, hours: 11, savedPaise: 210_000_00, earnedPaise: 50_000_00 },

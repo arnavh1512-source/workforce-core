@@ -1,3 +1,5 @@
+> **Withdrawn on 2026-12-25.** There are no custom agents any more: the agents every company has do the work, and take repeated work over ([ADR-0087](adr/0087-agents-take-over-repeated-work.md), [ADR-0088](adr/0088-no-custom-agents.md)). What follows is kept as a record.
+
 # The Agent Maker
 
 A company asks for an agent. You quote it. It pays. Only then is the agent made.

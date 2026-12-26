@@ -3,7 +3,6 @@ import type { DomainPages } from "../src/console/pages.ts";
 import { backupPages } from "../src/backup/console.ts";
 import { ownerPages } from "../src/feedback/console.ts";
 import { helpPages } from "../src/help/console.ts";
-import { makerPages } from "../src/maker/console.ts";
 import { accessPages } from "../src/workspace/access-console.ts";
 import { companyPages } from "../src/workspace/operator.ts";
 import { platform } from "node:os";
@@ -21,10 +20,9 @@ export const DEFAULT_WORKSPACE_URL = `http://${platform() === "linux" ? "127.78.
  * workspaceUrl: where the company site is, for the invite links on the Companies pages (ADR-0042).
  */
 export function domainPages(pool: Pool, opts: { workspaceUrl?: string; helpKeyFile?: string; backupDir?: string } = {}): DomainPages[] {
-  const pages = [companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), accessPages(pool), ownerPages(pool), makerPages(pool), helpPages(pool, opts.helpKeyFile ? { keyFile: opts.helpKeyFile } : {}), backupPages(opts.backupDir ? { dir: opts.backupDir } : {}), benchPages()];
+  const pages = [companyPages(pool, { workspaceUrl: opts.workspaceUrl ?? DEFAULT_WORKSPACE_URL }), accessPages(pool), ownerPages(pool), helpPages(pool, opts.helpKeyFile ? { keyFile: opts.helpKeyFile } : {}), backupPages(opts.backupDir ? { dir: opts.backupDir } : {}), benchPages()];
   // ADR-0084: the owner's town reads what these pages say waits, and what the simple page lists itself.
-  // custom agents have left the product: nothing of the Agent Maker is in the town
-  const needsMe = pages.flatMap((p) => (p.needsMe && p.domain !== "maker" ? [p.needsMe] : []));
+  const needsMe = pages.flatMap((p) => (p.needsMe ? [p.needsMe] : []));
   return [...pages, townPages(pool, { files: ownerTownFiles(), needsMe, own: () => ownWaiting(pool) })];
 }
 

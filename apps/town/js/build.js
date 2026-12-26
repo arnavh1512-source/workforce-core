@@ -235,6 +235,7 @@ export const U = {
   uSunV: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSkyC: { value: new THREE.Color(0.5, 0.7, 1) },
   uWarm: { value: new THREE.Color('#ffc163') },
   uSnow: { value: 0 }, // winter: snow lies on what faces up (season.js)
+  uWet: { value: 0 }, uAutumn: { value: 0 }, // wet streets in the monsoon; warmer leaves in autumn (season.js)
 };
 export function toyMaterial(params = {}, fill = 0, lit = null) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
@@ -258,16 +259,26 @@ export function toyMaterial(params = {}, fill = 0, lit = null) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vFx; varying vec3 vWP; uniform float uNight; uniform sampler2D uLamp; uniform vec4 uMap;
-        uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uWarm; uniform float uSnow;${lit ? ' uniform float uLit;' : ''}`)
+        uniform vec3 uSunV; uniform vec3 uSunC; uniform vec3 uSkyC; uniform vec3 uWarm; uniform float uSnow; uniform float uWet; uniform float uAutumn;${lit ? ' uniform float uLit;' : ''}`)
       .replace('#include <emissivemap_fragment>', `
         vec3 tV = normalize(vViewPosition);
         vec3 tW = inverseTransformDirection(normal, viewMatrix);
         vec4 lm = texture2D(uLamp, (vWP.xz - uMap.xy) / uMap.zw + 0.5);
         float hy = max(vWP.y, 0.0);
-        if (uSnow > 0.0 && vFx.x >= 0.0) { // on roofs and tree tops, and thinly on the grass; above head height so nobody walks about white
+        #ifndef USE_SKINNING
+        if (uSnow > 0.0 && vFx.x >= 0.0 && (vFx.y > -0.1 || vFx.y < -0.5)) { // on roofs and tree tops, and thinly on the grass; never on the characters
+        #else
+        if (false) {
+        #endif
           float lies = smoothstep(0.3, 0.7, tW.y) * smoothstep(3.1, 3.5, vWP.y);
           if (vFx.y < -0.5) lies = 0.6 + 0.2 * sin(vWP.x * 0.33) * sin(vWP.z * 0.29);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.98), uSnow * lies); }
+        if (uAutumn > 0.0 && vFx.x >= 0.0 && vFx.y > 0.001 && vWP.y > 0.9 && diffuseColor.g > diffuseColor.r * 1.25 && diffuseColor.g > diffuseColor.b * 1.6) {
+          float n = sin(vWP.x * 0.29 + sin(vWP.z * 0.23) * 2.0) + sin(vWP.z * 0.31); // leaves on trees and bushes turn
+          vec3 turned = n > 0.5 ? vec3(0.95, 0.56, 0.05) : n > -0.6 ? vec3(0.87, 0.23, 0.015) : vec3(0.6, 0.09, 0.02);
+          diffuseColor.rgb = mix(diffuseColor.rgb, turned * (0.45 + diffuseColor.g), uAutumn * 0.92); }
+        float wet = uWet * smoothstep(0.7, 0.95, tW.y) * (1.0 - smoothstep(0.25, 0.6, vWP.y)); // the ground is dark and shines
+        if (wet > 0.0) diffuseColor.rgb *= 1.0 - (vFx.y < -0.5 ? 0.14 : 0.3) * wet;
         diffuseColor.rgb *= 1.0 - lm.a * exp(-hy * 1.5) * (1.0 - 0.6 * uNight);
         totalEmissiveRadiance += diffuseColor.rgb * lm.rgb * uNight * exp(-hy * 0.2) * (0.72 + 0.28 * tW.y) * 1.8;
         // at night, ground between the lamps turns a soft blue-violet instead of muddy grey-brown
@@ -276,6 +287,7 @@ export function toyMaterial(params = {}, fill = 0, lit = null) {
         diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.33)) * vec3(0.86, 0.82, 1.22), dusk * sandy * 0.75);
         totalEmissiveRadiance += vec3(0.006, 0.004, 0.026) * dusk * (0.4 + 0.6 * sandy);
         float fr = 1.0 - saturate(dot(normal, tV));
+        if (wet > 0.0) totalEmissiveRadiance += uSkyC * wet * (vFx.y < -0.5 ? 0.02 : 0.09 + 0.05 * sin(vWP.x * 0.9 + sin(vWP.z * 0.7) * 2.0));
         totalEmissiveRadiance += (diffuseColor.rgb * 0.8 + 0.1) * uSkyC * fr * fr * fr * 0.42 * (0.55 + 0.45 * tW.y);
         if (vFx.y < -0.5) { vec2 g2 = vWP.xz; // grass: soft patches
           float n = sin(g2.x * 0.21 + sin(g2.y * 0.17) * 2.0) * sin(g2.y * 0.24 + sin(g2.x * 0.13) * 2.2) + 0.5 * sin(g2.x * 0.7 + g2.y * 0.4) * sin(g2.y * 0.83 - g2.x * 0.3);

@@ -172,6 +172,15 @@ A request shows where it is: waiting (with the reason, for example "Your admin m
 5. **Test the key**. Reload after a few seconds: "Working".
 6. Ask a quick question first, for example "How many orders did we have in May?". Then a normal one (about $0.25), and read **AI money** after each. The first request also goes through all files once, which costs about as much again. A hard question uses Opus, which needs 30-day data retention on the account that pays; without it Sonnet answers.
 
+## Repeated work
+When a person asks a department for the same work again and again (three different days within thirty, or month after month), its agent says so: in the town it walks to the front with a rolled plan, and the same card stands on the desk, What's new and the department's page. At most one new card a week, and only for the person who repeats.
+
+The card says what repeats, how often, and the verdict of the five steps: stop it, by hand first, keep it by hand, three questions first, or "the agent can take this over". **See the whole plan** shows when it starts, what it takes in, its steps, what it gives back, who says yes, how it is checked, what happens when it is wrong, when it stops, and what is missing.
+
+**Let the agent take it over** makes it regular work of the department, with the rights of whoever pressed. It uses the company's AI key. It waits for a newer file and asks for it, says first what changed, has **Do it now** and **Stop**, and gives the job back after two "not right" in a row or three answers in a row that nobody opened.
+
+**Not now** puts it away for thirty days, **Never for this** for good. **Repeated work** (under your name) lists it all and has your own switch; an admin has one for the company, and sees numbers for each department, never who repeats what. There are no custom agents ([ADR-0087](adr/0087-agents-take-over-repeated-work.md), [ADR-0088](adr/0088-no-custom-agents.md)).
+
 ## Stop agents
 If something looks wrong, stop first and look after. Agents then take no new work, call no AI, run no tool and send nothing. People can still sign in and work by hand. What was under way waits where it is.
 

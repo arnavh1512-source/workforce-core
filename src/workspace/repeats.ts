@@ -76,7 +76,7 @@ export type Facts = {
 export type Box = "needed" | "quickCheck" | "cheapMistake";
 export type Decision = { verdict: "drop" | "tell_us" | "by_hand_first" | "keep_by_hand" | "take_over"; why: string; questions: Array<{ box: Box; ask: string }> };
 
-const QUESTIONS: ReadonlyArray<{ box: Box; ask: string }> = [
+export const QUESTIONS: ReadonlyArray<{ box: Box; ask: string }> = [
   { box: "needed", ask: "Does somebody use the result, or would nobody miss it?" },
   { box: "quickCheck", ask: "Can you see within a minute whether the result is right?" },
   { box: "cheapMistake", ask: "If a result is wrong, is it easy to notice and put right?" },
@@ -114,7 +114,7 @@ export function blueprint(o: { question: string; department: string; agent: stri
       "Our software does the sums again, and a second agent reads the answer.",
       "It says what changed since last time, first.",
     ],
-    givesBack: `The same kind of answer as the ${f.accepted} you accepted, in Outcome under ${o.department}.`,
+    givesBack: f.accepted ? `The same kind of answer as the ${f.accepted} you accepted, in Outcome under ${o.department}.` : `An answer in Outcome under ${o.department}. You have not accepted one yet.`,
     saysYes: "You. Nothing is sent, paid or changed anywhere.",
     checked: f.quickCheck ? "You can see within a minute whether it is right." : "Not agreed yet.",
     ifWrong: "Press Not right. After two in a row the agent stops and gives the job back to you.",
