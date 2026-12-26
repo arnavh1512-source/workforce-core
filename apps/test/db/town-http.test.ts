@@ -113,8 +113,18 @@ async function served(): Promise<Map<string, string>> {
 }
 
 describe("landing after sign-in", () => {
-  it("is the town, and the desk where the site was started without one", async () => {
-    expect((await new Browser().signIn()).location).toBe("/town?start");
+  it("is the simple desk for everybody who has not chosen the town, with the town one press away", async () => {
+    for (const who of ["sam", "boss"]) {
+      const b = await signedIn(who);
+      expect((await b.get("/town?start")).location, who).toBe("/");
+      const desk = await b.get("/", { "sec-fetch-site": "none" });
+      expect([desk.status, desk.location], who).toEqual([200, null]);
+      expect(desk.text, who).toContain('href="/town"');
+      expect((await b.get("/town")).status, who).toBe(200);
+    }
+  });
+
+  it("is the desk where the site was started without a town", async () => {
     expect((await new Browser(plainBase).signIn()).location).toBe("/");
     const p = await signedIn("boss", plainBase);
     expect((await p.get("/town")).status).toBe(404);
@@ -123,8 +133,9 @@ describe("landing after sign-in", () => {
     expect((await p.get("/account")).text).not.toContain("/town/start");
   });
 
-  it("is the town for whoever is signed in and opens the site, and the simple page when asked for inside it", async () => {
+  it("is the town for whoever chose it and opens the site, and the simple page when asked for inside it", async () => {
     const b = await signedIn("sam");
+    await b.act("/town/start", [["start", "town"]]);
     const open = async (path: string, from: string) => {
       const res = await b.get(path, { "sec-fetch-site": from });
       return [res.status, res.location];
@@ -149,22 +160,23 @@ describe("landing after sign-in", () => {
   it("keeps each person's choice of where to start, in a cookie of this browser", async () => {
     const b = await signedIn("sam");
     expect((await b.get("/")).text).toContain('href="/town"');
-    expect((await b.get("/account")).text).toContain('value="town" checked');
-    expect((await b.get("/town?start")).status).toBe(200);
-    const saved = await b.act("/town/start", [["start", "desk"]]);
-    expect([saved.location, saved.headers.get("set-cookie")]).toEqual(["/account?saved=1", expect.stringMatching(/^wfw_start=[0-9a-f-]{36}\.desk; HttpOnly; SameSite=Strict; Path=\/; Max-Age=\d+/)]);
     expect((await b.get("/account")).text).toContain('value="desk" checked');
     expect((await b.get("/town?start")).location).toBe("/");
+    const saved = await b.act("/town/start", [["start", "town"]]);
+    expect([saved.location, saved.headers.get("set-cookie")]).toEqual(["/account?saved=1", expect.stringMatching(/^wfw_start=[0-9a-f-]{36}\.town; HttpOnly; SameSite=Strict; Path=\/; Max-Age=\d+/)]);
+    expect((await b.get("/account")).text).toContain('value="town" checked');
+    expect((await b.get("/town?start")).status).toBe(200);
     // Asked for by name, the town is still shown.
     expect((await b.get("/town")).status).toBe(200);
     // Somebody else on the same computer is not held to it.
     await b.signIn("boss");
-    expect((await b.get("/town?start")).status).toBe(200);
+    expect((await b.get("/town?start")).location).toBe("/");
     expect((await b.act("/town/start", [["start", "elsewhere"]])).status).toBe(400);
   });
 
   it("sends a person with a warning about their account to read it first, and shows it over the town", async () => {
     const b = await signedIn("sam");
+    await b.act("/town/start", [["start", "town"]]);
     const id = (await db.pool.query(`SELECT u.id FROM wf.ws_users u WHERE u.email = 'sam@acme.test'`)).rows[0].id;
     await db.pool.query(`SELECT wf._ws_notify($1, 'password_reset', 'made-up <b>warning</b>', true)`, [id]);
     expect((await b.get("/town?start")).location).toBe("/?why=notice");
@@ -202,12 +214,12 @@ describe("the routes", () => {
 
   it("need this session's own form token and the same origin for the one action", async () => {
     const b = await signedIn("sam"), other = await signedIn("boss");
-    expect((await new Browser().send("POST", "/town/start", "start=desk")).status).toBe(401);
+    expect((await new Browser().send("POST", "/town/start", "start=town")).status).toBe(401);
     const csrf = async (who: Browser) => /name="_csrf" value="([^"]+)"/.exec((await who.get("/account")).text)![1]!;
-    for (const [fields, headers] of [["start=desk", {}], [`start=desk&_csrf=${await csrf(other)}`, {}], [`start=desk&_csrf=${await csrf(b)}`, { origin: "http://evil.example" }]] as const) {
+    for (const [fields, headers] of [["start=town", {}], [`start=town&_csrf=${await csrf(other)}`, {}], [`start=town&_csrf=${await csrf(b)}`, { origin: "http://evil.example" }]] as const) {
       expect((await b.send("POST", "/town/start", fields, headers)).status).toBe(403);
     }
-    expect((await b.get("/account")).text).toContain('value="town" checked');
+    expect((await b.get("/account")).text).toContain('value="desk" checked');
   });
 });
 

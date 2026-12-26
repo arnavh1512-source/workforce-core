@@ -80,6 +80,8 @@ describe.skipIf(!playwright)("repeated work in a real browser", () => {
     await page.fill('input[name="email"]', "meera@acme.test");
     await page.fill('input[name="password"]', PW);
     await page.click("button.go");
+    await page.waitForURL(`${base}/`);
+    await page.click('a[href="/town"]'); // from the desk (ADR-0098)
     await page.waitForURL(`${base}/town`);
     const ready = async () => {
       await page.waitForSelector("#hello.gone", { state: "attached", timeout: 90_000 });

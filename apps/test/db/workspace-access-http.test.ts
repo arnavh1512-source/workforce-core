@@ -351,7 +351,8 @@ describe.skipIf(!playwright)("in a real browser", () => {
       const next = await context.newPage(); // the next visit
       await next.goto(`${base}/`);
       if (keep) {
-        await next.waitForURL(/\/(town|\?why=)/);
+        expect(next.url()).toBe(`${base}/`); // the desk (ADR-0098)
+        expect(await next.textContent("h1")).toBe("Your desk");
         expect(await next.content()).toContain("Company acme");
       } else {
         expect(next.url()).toBe(`${base}/login`);

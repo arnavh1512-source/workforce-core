@@ -67,8 +67,8 @@ export const whatItDoes = (_s: unknown, files: boolean): Safe => html`${opening(
   ${block("tools", "Tools you can connect.", html`<p>Optional: without them the agents work from the files you add. An admin connects a tool with the company's own key. What is read becomes files of that department. Where a change is possible, it happens only after an admin says yes to that change, and it can be undone.</p>
     <dl class="tools">${TOOLS.map((t) => html`<div><dt>${t.name}</dt><dd>${t.gives} <span>${t.homes === "any" ? "Any department with files" : t.homes.map(names).join(", ")}. ${t.actions?.length ? "Reads, and can change some things after an admin's yes." : "Only reads."}</span></dd></div>`)}</dl>`)}
   ${block("town", "A town, or a simple page.", html`${files ? html`<img class="picture" src="/front/img/departments.webp" width="1200" height="900" loading="lazy" decoding="async" alt="The town, each department's house in its own colour.">` : ""}
-    <p>After signing in you arrive in your company's town: a house for each department, showing only real activity. It only reads; every action is an ordinary page.</p>
-    <p>The simple page does everything the town shows. It opens by itself on phones, and anyone can choose it. It is a website: there is nothing to install.</p>`)}
+    <p>After signing in you arrive at your desk, a simple page: one box to ask in, and what waits for you. One press away is your company's town: a house for each department, showing only real activity. It only reads; every action is an ordinary page.</p>
+    <p>The simple page does everything the town shows. Whoever likes the town better can start there. It is a website: there is nothing to install.</p>`)}
   ${block("instead", "Against what you do today.", html`<div class="compare">${COMPARE.map(([today, then, here]) => html`<div><h3>${today}</h3><p>${then}</p><p class="here"><strong>With Workforce.</strong> ${here}</p></div>`)}</div>`)}
   ${block("fit", "For whom it fits, and for whom not.", html`<div class="two"><div><h3>It fits</h3>${list([
       "An established company whose answers sit in exports and documents.",

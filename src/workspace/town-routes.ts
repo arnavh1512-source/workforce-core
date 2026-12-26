@@ -36,8 +36,11 @@ export type TownSite = {
   now(): Date;
 };
 
-/** Where this person chose to start, in this browser. Another person's choice on a shared computer is not theirs. */
-export const startOf = (cookies: Map<string, string>, userId: string): StartAt => (cookies.get("wfw_start") === `${userId}.desk` ? "desk" : "town");
+/**
+ * Where this person starts, in this browser: at the simple desk, unless they chose the town (ADR-0098). Another
+ * person's choice on a shared computer is not theirs.
+ */
+export const startOf = (cookies: Map<string, string>, userId: string): StartAt => (cookies.get("wfw_start") === `${userId}.town` ? "town" : "desk");
 
 export function townRoutes(site: TownSite, files: TownFiles): void {
   const scene = loadScene("/town", files);

@@ -93,7 +93,7 @@ export type WorkspaceOptions = {
   helpKeyFile?: string;
   /** The public site's files, named by the app (ADR-0086). Without them the public pages are their words alone. */
   frontFiles?: TownFiles;
-  /** The town's files, named by the app (ADR-0083). With them a person lands in the town after sign-in. */
+  /** The town's files, named by the app (ADR-0083). With them there is a town, one press from the desk (ADR-0098). */
   town?: TownFiles;
   /** The public front (decision 52): the product's name, where to write, and the owner's own door. */
   productName?: string;
@@ -787,7 +787,7 @@ export class WorkspaceServer {
     this.redirect(c.res, offer ? "/devices?offer=1" : this.landing(), { "Set-Cookie": [this.cookie("wfw_session", session, shared ? null : kept ? KEPT_SECONDS : 8 * 3600), this.cookie("wfw_form", "", 0)] });
   }
 
-  /** Where a person arrives after signing in; /town itself sends on whoever chose the simple page. */
+  /** Where a person arrives after signing in; /town itself sends on whoever did not choose to start there. */
   private landing(): string {
     return this.o.town ? "/town?start" : "/";
   }
@@ -843,7 +843,7 @@ export class WorkspaceServer {
     const gone = () => this.cookie("wfw_session", "", 0);
 
     on("GET", /^\/$/, async (c) => {
-      // Who is signed in and opens the site (typed, saved, or by a link from elsewhere) goes straight to the town;
+      // Who chose the town, is signed in and opens the site (typed, saved, or by a link from elsewhere) goes straight there;
       // "Simple page" inside the site, and the town sending somebody here with a reason, stay here.
       const opened = c.req.headers["sec-fetch-site"] === "none" || c.url.searchParams.has("hop");
       if (this.o.town && opened && !c.url.searchParams.has("why") && startOf(this.cookies(c.req), c.me.userId) !== "desk") return this.redirect(c.res, "/town?start");

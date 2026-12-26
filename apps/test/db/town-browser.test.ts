@@ -87,6 +87,12 @@ describe.skipIf(!playwright)("the town in a real browser", () => {
       await page.fill('input[name="email"]', `boss@${company}.test`);
       await page.fill('input[name="password"]', PW);
       await page.click("button.go");
+      await page.waitForURL(`${base}/`); // the desk, for everybody (ADR-0098); these tests are of somebody who chose the town
+      await page.goto(`${base}/account`);
+      await page.check('#start-choice input[value="town"]');
+      await page.click("#start-choice button");
+      await page.waitForURL(`${base}/account?saved=1`);
+      await page.goto(`${base}/town?start`).catch((e: Error) => { if (!/interrupted|ERR_ABORTED/.test(e.message)) throw e; }); // it may send one on at once
     };
     return { context, page, problems, signIn };
   }

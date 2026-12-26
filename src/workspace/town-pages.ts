@@ -50,6 +50,6 @@ export function townNote(reason: string | null): Safe | "" {
 
 export function startChoice(me: Me, current: StartAt): Safe {
   const choice = (value: StartAt, label: string) => html`<label><input type="radio" name="start" value="${value}" ${current === value ? html`checked` : ""}> ${label}</label>`;
-  return html`<section id="start-choice"><h2>Where I start</h2><form method="post" action="/town/start">${csrfField(me.csrf)}${choice("town", "The town")}${choice("desk", "The simple page")}
+  return html`<section id="start-choice"><h2>Where I start</h2><form method="post" action="/town/start">${csrfField(me.csrf)}${choice("desk", "My desk, the simple page")}${choice("town", "The town, in 3D")}
     <p class="quiet-line">Kept in this browser. Phones, and devices that ask for less movement, start on the simple page.</p><button>Save</button></form></section>`;
 }
