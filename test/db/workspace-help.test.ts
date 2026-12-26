@@ -61,7 +61,7 @@ describe("who sees a conversation", () => {
   });
 
   it("the owner gets what was sent and nothing about who", async () => {
-    const { thread } = await send(sam, "made-up trouble", { severity: "blocked", context: { page: "/d/sales", at: "2026-12-23 10:00 UTC", version: "0.0.0", ref: "0a1b2c3d" } });
+    const { thread } = await send(sam, "made-up trouble", { severity: "blocked", context: { page: "/d/sales", at: "2026-12-23 10:00 IST", version: "0.0.0", ref: "0a1b2c3d" } });
     const everything = JSON.stringify([await box(), await owner("ws_owner_help_thread", thread), helpFeed(await box())]);
     expect(everything).toContain("made-up trouble");
     expect(everything).not.toMatch(/samsecretname/i);

@@ -12,6 +12,7 @@ import { childEnv, pgProgram, targetFromEnv, type Target } from "./pg.ts";
 import { secondPlace, sha256File, type Env, type Label, type SecondPlace } from "./places.ts";
 import { readRemovals } from "./removals.ts";
 import { readFile } from "node:fs/promises";
+import { indiaTime } from "../core/india.ts";
 
 /**
  * Putting a backup into an empty database (ADR-0058). Never over a database
@@ -183,7 +184,7 @@ async function load(program: string, target: Target, o: RestoreOptions, env: Env
 }
 
 export const restoreReport = (r: Restored): string => [
-  `Restored the backup made ${r.inside.made}.`,
+  `Restored the backup made ${indiaTime(r.inside.made)} (India time).`,
   r.migrated.length ? `Then brought up to date: migrations ${r.migrated.join(", ")}.` : "No migration was needed.",
   `Ended: ${Object.entries(r.ended).map(([k, v]) => `${v} ${k}`).join(", ")}.`,
   `Deleted again: ${r.applied.leads} leads, ${r.applied.diagnosisClients} diagnosis clients; do-not-contact entries put back: ${r.applied.doNotContact}.`,

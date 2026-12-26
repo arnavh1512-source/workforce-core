@@ -1,4 +1,5 @@
 import { loadProjects, stale } from "../agents/projects.ts";
+import { indiaDay } from "../core/india.ts";
 
 /**
  * pnpm projects:check: which free tools are due to be looked at again (ADR-0072).
@@ -6,7 +7,7 @@ import { loadProjects, stale } from "../agents/projects.ts";
  */
 try {
   const all = loadProjects(process.argv[2]);
-  const due = stale(all, new Date().toISOString().slice(0, 10));
+  const due = stale(all, indiaDay());
   if (due.length) {
     console.log(`Look at these again:\n${due.map((name) => `- ${name} (last looked at on ${all.find((p) => `${p.department}/${p.id}` === name)!.checked})`).join("\n")}`);
     process.exitCode = 1;

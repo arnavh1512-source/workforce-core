@@ -207,7 +207,7 @@ describe("switches and review dates", () => {
     const d = await load(one(), {}, { now: new Date("2027-06-02T00:00:00Z"), warn });
     expect(d.playbookVersions).toHaveLength(1);
     expect(warn).toEqual([expect.stringContaining("past its review date")]);
-    expect(isPastReview({ review_by: "2027-06-01" }, new Date("2027-06-01T23:00:00Z"))).toBe(false);
+    expect(isPastReview({ review_by: "2027-06-01" }, new Date("2027-06-01T23:00:00+05:30"))).toBe(false);
   });
 
   it("leaves a law or tax playbook past its date out, and says so in the prompt", async () => {

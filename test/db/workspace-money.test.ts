@@ -165,7 +165,7 @@ describe("every dollar belongs to a job", () => {
   it("months are counted apart, and since the key was set keeps all", async () => {
     const boss = await company("months");
     await job(boss, 0.1);
-    await w.rows(`UPDATE wf.ws_ai_spend SET at = '2026-10-31 23:59:00+00' WHERE company = 'months'`);
+    await w.rows(`UPDATE wf.ws_ai_spend SET at = '2026-10-31 23:59:00+05:30' WHERE company = 'months'`);
     await job(boss, 0.2);
     const now = await money(boss);
     expect(now.total).toMatchObject({ monthMicro: 200_000, allMicro: 300_000 });

@@ -3,6 +3,7 @@
  * Every name and figure is made up. The files are built from the day the demo starts, and
  * the prepared answers are worked out from those same files by code: no model, no key.
  */
+import { indiaDay } from "../core/india.ts";
 export type DemoFile = { department: string; name: string; text: string };
 export type DemoAnswer = { department: string | null; question: string; work: Record<string, unknown> };
 
@@ -35,7 +36,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 const pick = <T>(list: readonly T[], i: number): T => list[i % list.length]!;
 
 export function demoFiles(today: Date = new Date()): DemoFile[] {
-  const day = (ago: number) => new Date(today.getTime() - ago * DAY).toISOString().slice(0, 10);
+  const day = (ago: number) => indiaDay(today.getTime() - ago * DAY);
   const salesman = (dealer: number) => pick(SALESMEN, dealer);
   const sales = Array.from({ length: 180 }, (_, i) => {
     const [item, line, price, cost] = pick(ITEMS, i * 5 + (i % 7));
@@ -120,7 +121,7 @@ export const GOAL_TASKS: ReadonlyArray<{ department: string; task: string; like:
 export function demoAnswers(today: Date = new Date()): DemoAnswer[] {
   const files = demoFiles(today);
   const rows = (name: string) => demoRows(files.find((f) => f.name === name)!.text);
-  const now = today.toISOString().slice(0, 10);
+  const now = indiaDay(today);
   const table = (columns: string[], list: string[][]) => ({ columns, rows: list });
   const answer = (department: string | null, question: string, names: string[], title: string, line: string, next: string,
     sections: Array<{ heading: string; text: string }>, t: { columns: string[]; rows: string[][] }): DemoAnswer => ({

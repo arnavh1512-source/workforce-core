@@ -133,7 +133,7 @@ describe("reserve, settle, expire", () => {
   });
 
   it("counts this calendar month only, and rows without a client name through their objective", async () => {
-    await db.pool.query(`INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cost_usd, created_at) VALUES ('month', 'a', 'm', 0, 0, 40, date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 second')`);
+    await db.pool.query(`INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cost_usd, created_at) VALUES ('month', 'a', 'm', 0, 0, 40, date_trunc('month', clock_timestamp() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' - interval '1 second')`);
     await db.pool.query(`INSERT INTO wf.usage_records (project_id, agent, model, input_tokens, output_tokens, cost_usd) VALUES ('month', 'a', 'm', 0, 0, 3)`);
     expect((await reserve("month", 0)).usedUsd).toBe(3);
   });

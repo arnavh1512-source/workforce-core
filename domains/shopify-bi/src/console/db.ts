@@ -176,7 +176,7 @@ export async function improvements(pool: Pool, closed: ReadonlySet<string> = new
     // Weekly trends over report drafts (test runs excluded): first-pass and rejection rates, escalations, operator edits, cost per report.
     const trends = (await c.query(
       `WITH d AS (
-         SELECT t.id, date_trunc('week', o.created_at) AS wk,
+         SELECT t.id, date_trunc('week', o.created_at, 'Asia/Kolkata') AS wk,
                 (SELECT v.decision FROM wf.verdicts v WHERE v.task_id = t.id AND v.enforced ORDER BY v.id LIMIT 1) AS first,
                 EXISTS (SELECT 1 FROM wf.verdicts v WHERE v.task_id = t.id AND v.enforced AND v.decision = 'fail') AS rejected,
                 EXISTS (SELECT 1 FROM wf.messages m WHERE m.task_id = t.id AND m.type = 'escalation') AS escalated,
@@ -186,7 +186,7 @@ export async function improvements(pool: Pool, closed: ReadonlySet<string> = new
             AND NOT EXISTS (SELECT 1 FROM unnest($1::text[]) x WHERE x = o.project_id))
        SELECT wk, count(*)::int AS runs, count(*) FILTER (WHERE first = 'pass')::int AS first_pass, count(*) FILTER (WHERE rejected)::int AS rejected,
               count(*) FILTER (WHERE escalated)::int AS escalated, avg(cost)::float8 AS cost,
-              (SELECT count(*)::int FROM wf.improvement_failures f WHERE f.source = 'operator_edit' AND date_trunc('week', f.recorded_at) = d.wk) AS edits
+              (SELECT count(*)::int FROM wf.improvement_failures f WHERE f.source = 'operator_edit' AND date_trunc('week', f.recorded_at, 'Asia/Kolkata') = d.wk) AS edits
          FROM d WHERE first IS NOT NULL GROUP BY wk ORDER BY wk DESC LIMIT 12`, [[...closed]],
     )).rows;
     return { changes, failures, heldout, cases, trends, notices };
@@ -426,11 +426,11 @@ export async function alertRows(pool: Pool) {
     // Batch 4: cache hit rate per agent, today against the 7 days before.
     cache: (await c.query(
       `SELECT agent,
-              sum(cache_read_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp()))::float8 AS read_today,
-              sum(input_tokens + cache_read_tokens + cache_write_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp()))::float8 AS total_today,
-              sum(cache_read_tokens) FILTER (WHERE created_at < date_trunc('day', clock_timestamp()))::float8 AS read_before,
-              sum(input_tokens + cache_read_tokens + cache_write_tokens) FILTER (WHERE created_at < date_trunc('day', clock_timestamp()))::float8 AS total_before
-         FROM wf.usage_records WHERE created_at >= date_trunc('day', clock_timestamp()) - interval '7 days' GROUP BY agent ORDER BY agent`,
+              sum(cache_read_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'Asia/Kolkata'))::float8 AS read_today,
+              sum(input_tokens + cache_read_tokens + cache_write_tokens) FILTER (WHERE created_at >= date_trunc('day', clock_timestamp(), 'Asia/Kolkata'))::float8 AS total_today,
+              sum(cache_read_tokens) FILTER (WHERE created_at < date_trunc('day', clock_timestamp(), 'Asia/Kolkata'))::float8 AS read_before,
+              sum(input_tokens + cache_read_tokens + cache_write_tokens) FILTER (WHERE created_at < date_trunc('day', clock_timestamp(), 'Asia/Kolkata'))::float8 AS total_before
+         FROM wf.usage_records WHERE created_at >= date_trunc('day', clock_timestamp(), 'Asia/Kolkata') - interval '7 days' GROUP BY agent ORDER BY agent`,
     )).rows,
   }));
 }

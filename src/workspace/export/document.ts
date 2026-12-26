@@ -1,4 +1,5 @@
 import { maskAll } from "../extract.ts";
+import { indiaDay } from "../../core/india.ts";
 
 /**
  * A result as it leaves the site (ADR-0055): the person's version where they
@@ -38,11 +39,10 @@ export type Document = {
 /** A number that is not allowed to leave in full is never shown: if masking will not settle, the text is withheld. */
 export const masked = (v: unknown): string => maskAll(typeof v === "string" ? v : v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)) ?? "[withheld: a number could not be masked]";
 
-const day = (at: string) => new Date(at).toISOString().slice(0, 10);
 export function adviceLine(r: ResultData): string {
-  const checked = r.status === "accepted" && r.decidedBy && r.decidedAt ? `checked by ${r.decidedBy} on ${day(r.decidedAt)}`
+  const checked = r.status === "accepted" && r.decidedBy && r.decidedAt ? `checked by ${r.decidedBy} on ${indiaDay(r.decidedAt)}`
     : r.status === "not_right" ? `marked NOT RIGHT by ${r.decidedBy ?? "a person"}` : "not yet checked by a person";
-  return masked(`Advice, ${checked}. Made by ${r.agent} (${r.level}-level job) on ${day(r.madeAt)}, ${r.departmentName}.`);
+  return masked(`Advice, ${checked}. Made by ${r.agent} (${r.level}-level job) on ${indiaDay(r.madeAt)}, ${r.departmentName}.`);
 }
 
 export function toDocument(r: ResultData): Document {

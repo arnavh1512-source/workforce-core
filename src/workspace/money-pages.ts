@@ -40,7 +40,7 @@ function limit(me: Me, m: Money): Safe {
     ${meter(l.usedMicro, l.capMicro, `${percent}% used`)}
     <p>${percent}% used (${usd(l.usedMicro)}).${l.waiting ? html` <strong class="warn">AI jobs wait</strong> until the limit is raised or a new month starts.` : ""}</p>
     ${l.enforced ? "" : html`<p class="warn">The limit only warns on this installation. It stops nothing yet, and real AI cannot be switched on until it does.</p>`}
-    <p class="quiet-line">Months run from the 1st, UTC (05:30 in India). This limit is kept by this app, not by Anthropic.</p>
+    <p class="quiet-line">Months run from the 1st, India time. This limit is kept by this app, not by Anthropic.</p>
     <details><summary>Change the limit</summary>${post(me, "/ai-money/set", html`<input type="hidden" name="what" value="limit">${amountField("Limit in dollars a month")}
       <p class="quiet-line">At most ${usd(l.ceilingMicro)}. To go higher, ask ${ownerName()}.</p><button>Save the limit</button>`)}
       ${l.ownMicro !== null ? undo(me, "limit", "Undo my last change of the limit") : ""}</details></section>`;

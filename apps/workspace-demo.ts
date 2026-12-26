@@ -28,6 +28,7 @@ import { buildHost } from "../domains/shopify-bi/src/console/host-builder.ts";
 import { ConsoleServer } from "../domains/shopify-bi/src/console/server.ts";
 import { TestRunner } from "../domains/shopify-bi/src/console/test-runs.ts";
 import { domainPages } from "./pages.ts";
+import { indiaDay } from "../src/core/india.ts";
 
 /**
  * A throwaway demo of the workspace (ADR-0042), for the owner to try.
@@ -182,7 +183,7 @@ async function demo(name: string): Promise<void> {
     const worker = await consolePool.connect();
     try {
       await worker.query("SET ROLE wf_worker");
-      const week = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+      const week = indiaDay(Date.now() - 7 * 86_400_000);
       // Only the reasons that happened are listed.
       const summary = { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: a dealer says a valve arrived damaged" }], feedback: ["1 complaint went to a person."] };
       await worker.query(`SELECT wf.frontdesk_hand($1, $2, $3)`, [company, week, JSON.stringify(summary)]);

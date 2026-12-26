@@ -1,13 +1,14 @@
 import { demoFiles } from "./demo-books.ts";
 import type { WorkspaceFiles } from "./files.ts";
 import type { WorkspaceStore } from "./store.ts";
+import { indiaDay } from "../core/india.ts";
 
 /** The made-up files of the demo company, a manufacturer and distributor. Every name and figure is invented. */
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaPj/HwAEhAKAR2nRlQAAAABJRU5ErkJggg==", "base64");
 
 /** The books (demo-books.ts) and a few papers around them, as they would lie in each department. */
 function samples(): Array<[department: string, name: string, content: string | Buffer]> {
-  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => indiaDay(Date.now() - n * 86_400_000);
   const bank = ["Date,Narration,Withdrawal,Deposit,Balance", ...Array.from({ length: 90 }, (_, i) => {
     const out = i % 30 === 5 ? "2650000.00" : i % 7 === 2 ? "410000.00" : "";
     return `${day(90 - i)},${i % 30 === 5 ? "Salaries and wages" : out ? "Supplier NEFT" : "NEFT from dealers"},${out},${out ? "" : "185000.00"},`;

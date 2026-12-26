@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { BadRequest, first, UUID_PATTERN } from "../console/body.ts";
 import { html, type Safe } from "../console/html.ts";
-import { when } from "./ui.ts";
+import { indiaClock, indiaDay } from "../core/india.ts";
 import { decide, helpText, isSeverity, MAX_HELP, safePage } from "../help/agent.ts";
 import { MAX_ATTACHMENT, sealAttachment } from "../help/attachment.ts";
 import { fileKind, KindRefused } from "./file-kind.ts";
@@ -59,7 +59,7 @@ export function helpRoutes(site: HelpSite): void {
     const out: Record<string, string> = {};
     const page = values("page"), at = values("at"), version = values("version"), ref = values("ref");
     if (page && safePage(page) === page) out.page = page;
-    if (at && /^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(at)) out.at = at;
+    if (at && /^\d{4}-\d\d-\d\d \d\d:\d\d IST$/.test(at)) out.at = at;
     if (version === APP_VERSION) out.version = version;
     if (ref && /^[0-9a-f]{8}$/.test(ref)) out.ref = ref;
     return out;
@@ -69,7 +69,7 @@ export function helpRoutes(site: HelpSite): void {
     const from = c.url.searchParams.get("from");
     const known = facts((k) => ({
       page: from ? (safePage(from) ?? undefined) : undefined,
-      at: when(new Date()),
+      at: `${indiaDay()} ${indiaClock()} IST`,
       version: APP_VERSION,
       ref: c.url.searchParams.get("ref") ?? undefined,
     })[k as "page"]);

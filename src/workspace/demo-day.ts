@@ -5,6 +5,7 @@ import { repeatStore } from "./repeat-store.ts";
 import { reportStore } from "./report-routes.ts";
 import type { Adapter } from "./runner.ts";
 import type { WorkspaceStore } from "./store.ts";
+import { indiaDay } from "../core/india.ts";
 
 /**
  * A working day in the demo company (ADR-0090): requests with prepared answers, a goal given to
@@ -34,7 +35,7 @@ export async function askDemoDay(store: WorkspaceStore, pool: Pool, session: str
     if (a.department === null) await store.askAdvisor(session, a.question);
     else await store.askRole(session, a.department, a.question);
   }
-  const due = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const due = indiaDay(Date.now() + 30 * 86_400_000);
   const goal = await store.goalCreate(session, "Bring old receivables down and clear late orders (made up)", due, false);
   await store.goalGive(session, goal, GOAL_TASKS.map(({ department, task }) => ({ department, task })));
   const done = (await store.goalTasks(session, "finance"))[0]!.id;

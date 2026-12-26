@@ -1,4 +1,5 @@
 import { isoWeek } from "../scheduler.ts";
+import { indiaDay } from "../../../../src/core/india.ts";
 
 /**
  * Review C13: test runs are not reports. They are left out of the verifier's
@@ -15,7 +16,7 @@ export function verifierCounts(rows: VerdictRow[]): { reports: Array<[string, Co
   const tests = new Map<string, Counts>();
   for (const r of rows.filter((x) => x.enforced)) {
     const m = isTestRun(r.statement) ? tests : reports;
-    const w = `${r.project_id} ${isoWeek(new Date(r.created_at).toISOString().slice(0, 10)).key}`;
+    const w = `${r.project_id} ${isoWeek(indiaDay(r.created_at)).key}`;
     const e = m.get(w) ?? { pass: 0, reject: 0 };
     if (r.decision === "pass") e.pass++;
     else e.reject++;
@@ -48,12 +49,12 @@ export function costSummary(rows: CostRow[], feeUsd: (client: string) => number 
   const testRuns = lines.filter((l) => l.test);
   const weekMap = new Map<string, bigint>();
   for (const l of reports) {
-    const k = `${l.project_id}|${isoWeek(new Date(l.created_at).toISOString().slice(0, 10)).key}`;
+    const k = `${l.project_id}|${isoWeek(indiaDay(l.created_at)).key}`;
     weekMap.set(k, (weekMap.get(k) ?? 0n) + l.total);
   }
   const monthMap = new Map<string, { reports: bigint; testRuns: bigint }>();
   for (const l of lines) {
-    const k = `${l.project_id}|${new Date(l.created_at).toISOString().slice(0, 7)}`;
+    const k = `${l.project_id}|${indiaDay(l.created_at).slice(0, 7)}`;
     const e = monthMap.get(k) ?? { reports: 0n, testRuns: 0n };
     if (l.test) e.testRuns += l.total;
     else e.reports += l.total;

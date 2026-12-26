@@ -5,6 +5,8 @@
  * text) is rendered with `untrusted()`: escaped and visibly labelled.
  * Pages carry no JavaScript at all (CSP script-src 'none').
  */
+import { indiaTime } from "../core/india.ts";
+
 export class Safe {
   readonly value: string;
   constructor(value: string) {
@@ -58,8 +60,8 @@ export function table(headers: string[], rows: unknown[][]): Safe {
 
 export type NavItem = readonly [href: string, label: string];
 
-/** The one way a time is shown: to the minute, in UTC. */
-export const when = (at: string | Date) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+/** The one way a time is shown: to the minute, in India time. */
+export const when = (at: string | Date): string => indiaTime(at);
 
 /** The one form that changes state: always POST, always with the CSRF token. */
 export function postForm(csrf: string, action: string, inner: Safe, cls = ""): Safe {

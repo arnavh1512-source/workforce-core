@@ -156,6 +156,7 @@ Also decided and still to be built: made agents doing real work (19), late payme
     - **Rules for step 3 of Jarvis (remembering):** each note has a source, a person and a date, a size limit and an end; only a person's words or a checked answer become a note.
     - **Later:** cheaper overnight runs, copying a company's settings, counting how often each check fires.
     - **No:** agents that act without a yes after a good record (decision: a person decides); chat channels; the guide's tips for clinics and small shops (not our buyers any more).
+65. **Indian time everywhere** (2026-12-26, the owner's wish): built, 0073, ADR-0091.
 
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.

@@ -3,6 +3,7 @@ import type { AgentDefinition } from "../agents/loader.ts";
 import type { Deliverable } from "../queue/queue.ts";
 import type { AcceptanceDecision } from "../verification/acceptance.ts";
 import type { Criterion } from "../verification/checks.ts";
+import { indiaTime } from "../core/india.ts";
 
 /**
  * Verification that can be trusted (improvement pass, batch 2; ADR-0026).
@@ -123,5 +124,5 @@ export function stampFor(v: { output_version: number; gate: string; method: stri
 
 export function stampText(s: VerificationStamp): string {
   const arts = Object.entries(s.artifactVersions).map(([id, ver]) => `${id.slice(0, 8)} v${ver}`).join(", ");
-  return `Verified by ${s.gate} (${s.method}${s.enforced ? "" : ", observe only"}) on output v${s.outputVersion}: ${s.decision}. Checks: ${s.checks.map((c) => `${c.id} ${c.check}${c.artifact ? ` on ${c.artifact}` : ""}`).join("; ") || "none"}${arts ? `. Artifact versions: ${arts}` : ""}. At ${s.at}.`;
+  return `Verified by ${s.gate} (${s.method}${s.enforced ? "" : ", observe only"}) on output v${s.outputVersion}: ${s.decision}. Checks: ${s.checks.map((c) => `${c.id} ${c.check}${c.artifact ? ` on ${c.artifact}` : ""}`).join("; ") || "none"}${arts ? `. Artifact versions: ${arts}` : ""}. At ${indiaTime(s.at)}.`;
 }

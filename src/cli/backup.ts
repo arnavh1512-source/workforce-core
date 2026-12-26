@@ -16,6 +16,7 @@ import { syncRemovals } from "../backup/removals.ts";
 import { ask, askHidden } from "../backup/prompt.ts";
 import { restoreBackup, restoreReport } from "../backup/restore.ts";
 import { timerRound } from "../backup/timer.ts";
+import { indiaTime } from "../core/india.ts";
 
 /**
  * Backups (ADR-0058, docs/when-it-breaks.md). WF_BACKUP_DIR says where;
@@ -103,7 +104,7 @@ ${r.newBackupKey ? "  This envelope has a NEW backup key. Older backups need the
     if (!file) {
       const all = await listBackups(backupDir());
       if (!all.length) usage(`there is no backup in ${backupDir()}`);
-      console.log(all.slice(0, 10).map((l) => `  ${l.made}  ${l.file}  (${l.bytes} bytes)`).join("\n"));
+      console.log(all.slice(0, 10).map((l) => `  ${indiaTime(l.made)}  ${l.file}  (${l.bytes} bytes)`).join("\n"));
       file = join(backupDir(), all[0]!.file);
     }
     const keys = openEnvelope(await askHidden("Passphrase of the keys envelope: "), await readFile(envelope!, "utf8"));
@@ -113,9 +114,9 @@ ${r.newBackupKey ? "  This envelope has a NEW backup key. Older backups need the
       file: resolve(file!), privateKey: keys.backupKeys.privateKey, into: into!, by: process.env.USER ?? "owner",
       confirm: async (p) => {
         console.log(`
-This will put the backup made ${p.made} into the ${p.exists ? "empty" : "new"} database ${p.into} (${p.rows} rows).
+This will put the backup made ${indiaTime(p.made)} (India time) into the ${p.exists ? "empty" : "new"} database ${p.into} (${p.rows} rows).
 Then: everyone is signed out, all agents stay stopped, waiting work is listed and not run,
-and ${p.removals} recorded deletions are applied again. Everything done after ${p.made} is lost.
+and ${p.removals} recorded deletions are applied again. Everything done after then is lost.
 No existing database is changed.`);
         return (await ask('Type "yes" to go on: ')) === "yes";
       },

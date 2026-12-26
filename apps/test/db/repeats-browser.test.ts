@@ -95,6 +95,8 @@ describe.skipIf(!playwright)("repeated work in a real browser", () => {
     });
     await ready();
     await live(60);
+    // She starts anywhere in the town and finishes what she is doing first: up to three minutes, but arrive she must.
+    for (let i = 0; i < 6 && (await ana()).far >= 2; i++) await live(20);
     const there = await ana();
     expect(there.plan).toBe("You asked for this 4 times. Shall I take it over?");
     expect(there.says).toBe(there.plan);

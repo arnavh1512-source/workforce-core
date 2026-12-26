@@ -23,7 +23,9 @@ async function boot() {
   sim.warm(45); if (!company) sim.stageOpening();
   const first = await reading; // read before the first frame, so that no other company's picture is ever shown
 
-  const now = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
+  // The hour in India (ADR-0091), whatever zone the viewer's computer is set to.
+  const INDIA = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const now = () => { const [h, m] = INDIA.format(new Date()).split(':').map(Number); return h + m / 60; };
   const app = {
     sim, world, sound, paused: false, hour: company ? now() : 9.2, sample: null, hover: null,
     setPaused(p) { app.paused = p; ui.setPaused(p); },
@@ -33,7 +35,7 @@ async function boot() {
   };
   const ui = createUI({ sim, world, root: document.getElementById('ui'), over: document.getElementById('over'), app, mobile, first });
   window.town = { sim, world, app, ui, cam, renderer }; app.setHour(app.hour);
-  // A company's town keeps the time of the person's own clock, unless they move the slider.
+  // A company's town keeps India's time, unless they move the slider.
   if (company) setInterval(() => { if (!app.ownHour) app.setHour(now()); }, 60_000);
   const opening = () => { cam.home(); Object.assign(cam.now, cam.goal, { d: cam.goal.d * 1.18, pitch: cam.goal.pitch + 0.1 }); };
   opening(); document.fonts?.ready.then(() => { if (cam.atHome) cam.home(); });

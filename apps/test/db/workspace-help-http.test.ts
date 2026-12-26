@@ -145,6 +145,7 @@ describe("the company's side", () => {
     const page = await sam.send("/help?from=%2Ffiles%2F0b9c1d2e-1111-2222-3333-444455556666%3Fq%3Dsalary");
     expect(page.text).toContain("This goes to AK, who runs this app.");
     expect(hidden(page.text).page).toBe("/files/:id");
+    expect(hidden(page.text).at).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d IST$/);
     const preview = await sam.act("/help/preview", { text: "upload fails for ravi@example.com on 9876543210, password: Hunter2!", severity: "blocked", page: "/d/sales" });
     expect(preview.text).toContain("This goes to AK.");
     expect(preview.text).not.toMatch(/ravi@|9876543210|Hunter2/);

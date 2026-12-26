@@ -67,7 +67,7 @@ describe("a task is not done without a real check", () => {
 describe("how it was verified is stamped", () => {
   it("names the gate, method, output version, each check and the artifact versions", () => {
     const s = stampFor({ output_version: 2, gate: "acceptance_checks", method: "acceptance_checks", decision: "pass", enforced: true, artifact_versions: { "0123456789abcdef": 3 }, created_at: "2026-12-18T10:00:00Z" }, [...C, { id: "c3", text: "z", check: { type: "registered", name: "bi.numbers_match" }, artifact: "report" }]);
-    expect(stampText(s)).toBe("Verified by acceptance_checks (acceptance_checks) on output v2: pass. Checks: c1 contains; c2 not_contains; c3 registered:bi.numbers_match on report. Artifact versions: 01234567 v3. At 2026-12-18T10:00:00.000Z.");
+    expect(stampText(s)).toBe("Verified by acceptance_checks (acceptance_checks) on output v2: pass. Checks: c1 contains; c2 not_contains; c3 registered:bi.numbers_match on report. Artifact versions: 01234567 v3. At 18 Dec 2026, 15:30.");
   });
 });
 

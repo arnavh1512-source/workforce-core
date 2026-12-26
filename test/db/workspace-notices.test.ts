@@ -48,11 +48,11 @@ describe("the notice after a password reset", () => {
     const [n, ...rest] = await notices(sam.token);
     expect(rest).toEqual([]);
     expect(n!.kind).toBe("password_reset");
-    expect(n!.text).toMatch(/^A company admin \(boss@seen\.test, Boss\) made a password reset link for your account on \d{4}-\d\d-\d\d \d\d:\d\d UTC\. The link has not been used\. It works until \d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/);
+    expect(n!.text).toMatch(/^A company admin \(boss@seen\.test, Boss\) made a password reset link for your account on \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d \(India time\)\. The link has not been used\. It works until \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d \(India time\)\.$/);
     expect(await notices(boss.token)).toEqual([]);
 
     const again = await use(h, sam);
-    expect((await notices(again.token))[0]!.text).toMatch(/ The link was used on \d{4}-\d\d-\d\d \d\d:\d\d UTC to set a new password\.$/);
+    expect((await notices(again.token))[0]!.text).toMatch(/ The link was used on \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d \(India time\) to set a new password\.$/);
     expect(await code(api.member("ws_my_notices", sam.token))).toBe("WF150"); // the old session is gone
     await api.member("ws_session_end", again.token);
     expect(await notices(await api.signIn("seen", sam.email))).toHaveLength(1); // survives sign-out
@@ -249,7 +249,7 @@ describe("the operator's reset link for a locked-out admin", () => {
     await reset("tell", second.id);
     for (const who of [boss, second]) {
       const n = (await notices(who.token)).find((x) => x.kind === "owner_reset")!;
-      expect(n.text).toMatch(new RegExp(`^The app's owner made a password reset link for the admin second@tell\\.test, second on \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC\\. Reason given: "${reason}"\\. The link has not been used\\.`));
+      expect(n.text).toMatch(new RegExp(`^The app's owner made a password reset link for the admin second@tell\\.test, second on \\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d\\d:\\d\\d \\(India time\\)\\. Reason given: "${reason}"\\. The link has not been used\\.`));
     }
     expect((await notices(second.token)).map((x) => x.kind).sort()).toEqual(["owner_reset", "password_reset"]);
     expect((await notices(second.token)).find((x) => x.kind === "password_reset")!.text).toMatch(/^The app's owner made a password reset link for your account on /);

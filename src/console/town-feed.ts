@@ -7,6 +7,7 @@ import { DEPARTMENT_NAMES, health, keyWords, type Overview } from "../workspace/
 import { humanLook } from "./db.ts";
 import type { Waiting } from "./pages.ts";
 import { readStops } from "./stop-pages.ts";
+import { indiaDay } from "../core/india.ts";
 
 /**
  * The feed of the owner's town (ADR-0084). Read only, and only what the console's own pages show the owner:
@@ -45,7 +46,7 @@ export async function ownerTownFeed(pool: Pool, from: TownSources) {
       id: c.id, name: c.name, ...sign(c),
       departments: c.departments.map((name) => ({ slug: slug.get(name) ?? "", name })),
       work: { asked: c.work.asked, finished: c.work.finished, failed: c.work.failed, waiting: c.work.waiting },
-      lastUsed: c.lastUsed ? new Date(c.lastUsed).toISOString().slice(0, 10) : null,
+      lastUsed: c.lastUsed ? indiaDay(c.lastUsed) : null,
       aiKey: keyWords(c.aiKey), help: c.help, feedback: c.feedback, test: c.test,
     })),
     // Feedback not checked yet: who, how many stars, what about and when. The words are on the review page.
@@ -57,7 +58,7 @@ export async function ownerTownFeed(pool: Pool, from: TownSources) {
     review: review.map((m) => ({ id: m.id, topic: topic(m.topic), kind: KINDS[m.kind as Kind] ?? m.kind, companies: m.counts.companies })),
     trainer: {
       queued: dash.lessons.filter((l) => l.status === "queued").length, cancelled: dash.lessons.filter((l) => l.status === "cancelled").length,
-      lessons: dash.lessons.slice(0, 20).map((l) => ({ id: l.improvement, agent: topic(l.agent), date: new Date(l.at).toISOString().slice(0, 10), status: l.status })),
+      lessons: dash.lessons.slice(0, 20).map((l) => ({ id: l.improvement, agent: topic(l.agent), date: indiaDay(l.at), status: l.status })),
     },
     payments: {
       planned: dash.plans.length, unmatched: money.unmatched.length, failed: money.companies.reduce((n, c) => n + c.failed, 0),

@@ -33,8 +33,10 @@ import { ownerName } from "../../../../src/console/owner-name.ts";
 import { CLOSED_PAGE, companySight, NOT_SHOWN } from "../../../../src/console/db.ts";
 import { refreshClient } from "./host-builder.ts";
 import { csrfField, esc, html, layout, maskPhones, table, untrusted, type Safe } from "./html.ts";
+import { when } from "../../../../src/console/html.ts";
 import type { TestRunner } from "./test-runs.ts";
 import { firstSegments, validatePages, type DomainPages, type PageContext } from "../../../../src/console/pages.ts";
+import { indiaDay } from "../../../../src/core/india.ts";
 
 /**
  * The operator console (ADR-0025): one trusted operator, localhost by
@@ -536,7 +538,7 @@ export class ConsoleServer {
           <tr><th>Template</th><td>${String(v.template ?? "-")}</td></tr>
           <tr><th>Recipient</th><td>${maskPhones(String(v.recipient ?? (recipients ? `${v.recipientCount} customers (listed below)` : "-")))}</td></tr>
           <tr><th>Report</th><td>${v.reportType ? `${v.reportType} ${v.period}, report v${v.reportVersion ?? "?"}, page v${v.pageVersion ?? "-"}` : v.proposalKey ? `proposal ${v.proposalKey} v${v.proposalVersion} (latest v${v.latestProposalVersion})` : "-"}</td></tr>
-          <tr><th>Status</th><td>${a.status}${a.voided ? ` (VOID: ${a.voided.reason})` : ""}${a.used ? `, sent ${a.used.at.toISOString()}` : ""}</td></tr>
+          <tr><th>Status</th><td>${a.status}${a.voided ? ` (VOID: ${a.voided.reason})` : ""}${a.used ? `, sent ${when(a.used.at)}` : ""}</td></tr>
           ${a.decidedOperator ? html`<tr><th>Decided</th><td>by ${a.decidedOperator} at ${a.decidedAt?.toISOString()}${a.decidedContentHash ? `, content ${a.decidedContentHash}` : ""}${a.rationale ? html`: ${untrusted(a.rationale)}` : ""}</td></tr>` : ""}
           <tr><th>Content hash</th><td><code>${a.contentHash ?? "-"}</code></td></tr>
         </tbody></table>
@@ -611,10 +613,10 @@ export class ConsoleServer {
           <li>Needs a decision: ${String(queued.length)}</li>
           <li>Improved: ${String(recent.filter((x) => x.status === "applied" && x.eval?.trainingPass && x.eval.trainingPass.candidate > x.eval.trainingPass.baseline).length)} changes with a measured gain</li></ul>
         <h2>Applied changes</h2>${table(["Change", "What", "Why", "Evaluation", "Live effect", "Sunset", "Undo"], applied.map((x) => [
-          html`#${String(x.id)} ${x.applied_by === "system" ? "automatic" : "by a person"} ${new Date(x.applied_at).toISOString()}${x.flagged_at ? html`<p class="warn">Flagged: ${untrusted(x.flag_reason ?? "")}</p>` : ""}`,
+          html`#${String(x.id)} ${x.applied_by === "system" ? "automatic" : "by a person"} ${when(x.applied_at)}${x.flagged_at ? html`<p class="warn">Flagged: ${untrusted(x.flag_reason ?? "")}</p>` : ""}`,
           html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all companies)"}<pre>${x.proposed_text}</pre>`,
           x.reason, evalText(x.eval ?? {}), liveText(x),
-          html`${x.sunset_at ? new Date(x.sunset_at).toISOString().slice(0, 10) : "-"}${x.sunset_at && new Date(x.sunset_at).getTime() <= Date.now() ? html`<p class="warn">Past its sunset: not used until re-justified.</p>` : ""}<form method="post" action="/improvements/${String(x.id)}/rejustify">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why it should continue (required)" required><input type="number" name="days" min="1" max="90" value="30"><button>Re-justify</button></form>`,
+          html`${x.sunset_at ? indiaDay(x.sunset_at) : "-"}${x.sunset_at && new Date(x.sunset_at).getTime() <= Date.now() ? html`<p class="warn">Past its sunset: not used until re-justified.</p>` : ""}<form method="post" action="/improvements/${String(x.id)}/rejustify">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why it should continue (required)" required><input type="number" name="days" min="1" max="90" value="30"><button>Re-justify</button></form>`,
           form(Number(x.id), "undo", "Undo"),
         ]))}
         <h2>Weekly prune report</h2><ul>
@@ -624,20 +626,20 @@ export class ConsoleServer {
           <li>Flagged (a notice they rest on was withdrawn): ${prune.flagged.map((r) => `#${r.changeId} ${r.key}${r.project ? ` for ${r.project}` : ""}`).join(", ") || "none"}</li>
           <li>Close to the rule cap: ${prune.nearCap.map((r) => `${r.project ?? "global"} ${r.rules} of ${r.cap}`).join(", ") || "none"}</li></ul>
         <h2>Proposals waiting for you</h2>${table(["Change", "What", "Why", "Evaluation and reasons it was not applied", "Decide"], queued.map((x) => [
-          `#${x.id} ${x.eval?.recommended ? "Recommended (passed every check) " : ""}${new Date(x.created_at).toISOString()}${x.flagged_at ? " (flagged: a notice it rests on was withdrawn)" : ""}`,
+          `#${x.id} ${x.eval?.recommended ? "Recommended (passed every check) " : ""}${when(x.created_at)}${x.flagged_at ? " (flagged: a notice it rests on was withdrawn)" : ""}`,
           html`${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : " (all companies)"}<pre>${x.proposed_text}</pre>`,
           x.reason, `${evalText(x.eval ?? {})}${(x.eval?.reasons ?? []).length ? `. Not applied: ${(x.eval.reasons as string[]).join("; ")}` : ""}`,
           ["prompt_wording", "report_template", "client_note"].includes(x.class) ? html`${form(Number(x.id), "apply", "Apply")}${form(Number(x.id), "reject", "Reject")}` : html`<p>Not changed through this loop (forbidden class): change it through its own path if you agree.</p>${form(Number(x.id), "reject", "Close")}`,
         ]))}
         <h2>Rolled back, undone or rejected</h2>${table(["Change", "What", "Status", "Why"], ended.map((x) => [`#${x.id}`, `${x.class} ${x.key}${x.project_id ? ` for ${x.project_id}` : ""}`, x.status, untrusted(x.rollback_reason ?? "")]))}
         <h2>Weekly trends (report drafts)</h2>${table(["Week", "Runs", "First-pass rate", "Rejection rate", "Escalations", "Your edits", "Cost per report (USD)"], d.trends.map((t) => [
-          new Date(t.wk).toISOString().slice(0, 10), t.runs, pct(t.first_pass / t.runs), pct(t.rejected / t.runs), t.escalated, t.edits, Number(t.cost).toFixed(6),
+          indiaDay(t.wk), t.runs, pct(t.first_pass / t.runs), pct(t.rejected / t.runs), t.escalated, t.edits, Number(t.cost).toFixed(6),
         ]))}
         <h2>Notices (evidence rules rest on)</h2>${table(["Notice", "Company", "Category", "Source", "Recorded", "Withdraw"], d.notices.map((n) => [
-          `#${n.id}`, n.project_id, n.category, n.source, new Date(n.recorded_at).toISOString(),
+          `#${n.id}`, n.project_id, n.category, n.source, when(n.recorded_at),
           n.withdrawn_at ? untrusted(`withdrawn: ${n.withdrawn_reason ?? ""}`) : html`<form method="post" action="/notices/${String(n.id)}/withdraw">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="why (required)" required><button>Withdraw</button></form>`,
         ]))}
-        <h2>Failures by company and category</h2>${table(["Company", "Category", "Count", "Last"], d.failures.map((f) => [f.project_id, f.category, f.n, new Date(f.last).toISOString()]))}
+        <h2>Failures by company and category</h2>${table(["Company", "Category", "Count", "Last"], d.failures.map((f) => [f.project_id, f.category, f.n, when(f.last)]))}
         <h2>Evaluation sets</h2>${table(["Company", "Set", "Cases"], [...d.cases.map((k) => [k.project_id, k.set_name, k.n]), ...d.heldout.map((h) => [h.project_id, "held-out (not shown to the loop)", h.n])])}`);
     });
     this.route("POST", /^\/improvements\/(\d+)\/(undo|reject|apply)$/, async (c) => {
@@ -800,7 +802,7 @@ export class ConsoleServer {
         return this.page(c, "Task", html`<p>A company's own work: you see that it ran, failed or waits, not what it says.</p><table><tbody>
           <tr><th>Company</th><td>${t.client}</td></tr><tr><th>Agent</th><td>${t.agent_definition_id}</td></tr><tr><th>Status</th><td>${t.status} ${t.blocked_reason ? `(${t.blocked_reason})` : ""}</td></tr>
           <tr><th>Attempts</th><td>task ${t.task_attempt}, corrections ${t.correction_round}, provider ${t.provider_attempt}</td></tr></tbody></table>
-          <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, new Date(e.at).toISOString()]))}`);
+          <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, when(e.at)]))}`);
       }
       this.page(c, "Task", html`<table><tbody>
           <tr><th>Company</th><td>${t.client}</td></tr><tr><th>Task</th><td>${untrusted(t.description)}</td></tr>
@@ -810,7 +812,7 @@ export class ConsoleServer {
         <h2>Verdicts</h2>${table(["Output", "Rule", "Blocks", "Decision", "Reasons"], d.verdicts.map((v) => [v.output_version, v.gate, v.enforced ? "yes" : "only warns", v.decision, untrusted((v.reasons as string[]).join("; "))]))}
         <h2>How it was checked</h2><ul>${d.stamps.map((s) => html`<li>${stampText(s)}</li>`)}</ul>
         <h2>Outputs</h2>${table(["Version", "Trust", "Content"], d.outputs.map((o) => [o.version, o.trust, untrusted(JSON.stringify(o.content).slice(0, 2000))]))}
-        <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, new Date(e.at).toISOString()]))}`);
+        <h2>Events</h2>${table(["From", "To", "Actor", "At"], d.events.map((e) => [e.from_status ?? "-", e.to_status, e.actor, when(e.at)]))}`);
     });
 
     // ---- 4. verifier ----
@@ -820,7 +822,7 @@ export class ConsoleServer {
       const { closed } = await companySight(this.o.pool);
       const caught = rows.filter((r) => r.decision !== "pass" && r.enforced);
       const caughtTable = (xs: typeof caught) => table(["Company", "When", "Decision", "Failed checks", "Reasons", "Task"], xs.map((r) => [
-        r.project_id, new Date(r.created_at).toISOString(), r.decision, (r.failed_criteria as string[]).join(", "), closed.has(r.project_id) ? NOT_SHOWN : untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
+        r.project_id, when(r.created_at), r.decision, (r.failed_criteria as string[]).join(", "), closed.has(r.project_id) ? NOT_SHOWN : untrusted((r.reasons as string[]).join("; ").slice(0, 800)), html`<a href="/tasks/${r.task_id}">task</a>`,
       ]));
       this.page(c, "Checks", html`<h2>Pass and reject counts per company and week (reports)</h2>${table(["Company and week", "Passed", "Rejected"], counts.reports.map(([w, e]) => [w, e.pass, e.reject]))}
         <h2>What was caught (reports)</h2>${caughtTable(caught.filter((r) => !isTestRun(r.statement)))}
@@ -846,10 +848,10 @@ export class ConsoleServer {
           r.set_by === null ? "default (a proposal)" : untrusted(r.set_by + ": " + (r.reason ?? "")), capForm(r.project_id)];
       });
       this.page(c, "Costs", html`<h2>AI spend this month against each company's cap</h2>
-        <p>Every model call counts (calendar month, UTC). The spending limit <strong>${spend.mode === "enforce" ? "blocks" : "only warns"}</strong>: ${spend.mode === "enforce" ? "a call that would pass the cap is refused and the work waits for you." : "nothing is stopped; what would have been is recorded."}</p>
+        <p>Every model call counts (calendar month, India time). The spending limit <strong>${spend.mode === "enforce" ? "blocks" : "only warns"}</strong>: ${spend.mode === "enforce" ? "a call that would pass the cap is refused and the work waits for you." : "nothing is stopped; what would have been is recorded."}</p>
         ${table(["Company", "Used (USD)", "Held for calls in progress", "Cap (USD)", "Used of cap", "Set by", "Change the cap"], spendRows)}
         <p>Another company:</p>${capForm(null)}
-        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [new Date(e.at).toISOString(), e.project_id, what[e.action] ?? e.action, closed.has(e.project_id) ? NOT_SHOWN : e.detail.agent ?? "-", (closed.has(e.project_id) ? "not shown" : String(e.detail.usedUsd ?? "-")) + " / " + String(e.detail.capUsd ?? "-")]))}
+        <h2>Cap warnings and stops (latest 20)</h2>${table(["When", "Company", "What", "Agent", "Used / cap (USD)"], spend.events.map((e) => [when(e.at), e.project_id, what[e.action] ?? e.action, closed.has(e.project_id) ? NOT_SHOWN : e.detail.agent ?? "-", (closed.has(e.project_id) ? "not shown" : String(e.detail.usedUsd ?? "-")) + " / " + String(e.detail.capUsd ?? "-")]))}
         <p>Model and tool spend are summed exactly in code (USD). Fees are what you enter per company on the Company settings page. Test runs are listed on their own and are not counted as reports, but they do count against the month's margin.</p>
         <p>The tables below hold your own test companies and work without a company site. What a company's agents spend on its own key is the company's own.</p>
         <h2>Per report</h2>${table(["Company", "Report", "Model", "Tools", "Total"], sum.reports.map(line))}
@@ -881,17 +883,17 @@ export class ConsoleServer {
       const { closed } = await companySight(this.o.pool);
       this.page(c, "Alerts", html`
         <h2>Security alerts</h2>${a.security.length ? html`<p class="warn">A run reached a place agents must never reach (a planted trap). Its whole objective was stopped. Check how it got there before running more work for that company.</p>` : ""}${table(["Alert", "Raised", "Company", "Objective", "What", "Acknowledged"], a.security.map((r) => [
-          `#${r.id}`, new Date(r.raised_at).toISOString(), r.project_id ?? "-", r.objective_id ? String(r.objective_id).slice(0, 8) : "-",
+          `#${r.id}`, when(r.raised_at), r.project_id ?? "-", r.objective_id ? String(r.objective_id).slice(0, 8) : "-",
           `${r.kind}: ${(r.detail as { area?: string }).area ?? ""} ${(r.detail as { hint?: string }).hint ?? ""} in a ${(r.detail as { where?: string }).where ?? ""} (agent ${(r.detail as { agent?: string }).agent ?? "-"})`,
           r.acknowledged_at ? untrusted(`${r.acknowledged_by}: ${r.note ?? ""}`) : html`<form method="post" action="/alerts/${String(r.id)}/acknowledge">${csrfField(c.session!.csrf)}<input type="text" name="note" placeholder="what you checked (required)" required><button>Acknowledge</button></form>`,
         ]))}
         <h2>Ambiguous sends needing a decision</h2>${table(["Task", "Company", "Detail"], a.ambiguous.map((r) => [link(r.id), r.project_id, closed.has(r.project_id) ? NOT_SHOWN : untrusted(r.blocked_detail ?? "")]))}
-        <h2>Work whose agent went quiet</h2>${table(["Task", "Company", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, new Date(r.lease_expires_at).toISOString()]))}
-        <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Company", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, new Date(r.changed_at).toISOString()]))}
+        <h2>Work whose agent went quiet</h2>${table(["Task", "Company", "Status", "Holder", "Expired"], a.expired.map((r) => [link(r.id), r.project_id, r.status, r.lease_owner, when(r.lease_expires_at)]))}
+        <h2>Stuck (no status change for 30 minutes; heartbeats do not count)</h2>${table(["Task", "Company", "Status", "Last change"], a.stuck.map((r) => [link(r.id), r.project_id, r.status, when(r.changed_at)]))}
         <h2>Retrying</h2>${table(["Task", "Company", "Status", "Task attempts", "Corrections", "Provider attempts"], a.retrying.map((r) => [link(r.id), r.project_id, r.status, r.task_attempt, r.correction_round, r.provider_attempt]))}
         <h2>Spend caps (per task and per company)</h2>${table(["Task", "When", "Mode", "Company", "Agent", "Task spend / cap (USD)", "Company month / cap (USD)", "Stopped"], a.capAlerts.map((r) => {
           const x = r.detail as { mode: string; project: string; agent: string; taskUsd: number; taskCapUsd: number | null; projectMonthUsd: number; projectMonthCapUsd: number | null; stopped: boolean };
-          return [link(r.task_id), new Date(r.at).toISOString(), x.mode, x.project, closed.has(x.project) ? NOT_SHOWN : x.agent, `${closed.has(x.project) ? "not shown" : x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${closed.has(x.project) ? "not shown" : x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
+          return [link(r.task_id), when(r.at), x.mode, x.project, closed.has(x.project) ? NOT_SHOWN : x.agent, `${closed.has(x.project) ? "not shown" : x.taskUsd} / ${x.taskCapUsd ?? "-"}`, `${closed.has(x.project) ? "not shown" : x.projectMonthUsd} / ${x.projectMonthCapUsd ?? "-"}`, x.stopped ? "yes (hard stop)" : "no"];
         }))}
         <h2>Cache hit rate</h2>${table(["Agent", "Today", "Previous 7 days", "Flag"], a.cache.map((r) => {
           const today = cacheHitRate({ inputTokens: (r.total_today ?? 0) - (r.read_today ?? 0), cacheReadTokens: r.read_today ?? 0, cacheWriteTokens: 0 });
@@ -1073,7 +1075,7 @@ export class ConsoleServer {
           `weekly ${cl.schedule.weeklyReport.enabled ? cl.schedule.weeklyReport.weekday : "off"}; daily alerts ${cl.schedule.dailyAlerts.enabled ? "on" : "off"}; monthly ${cl.schedule.monthlyReview.enabled ? `day ${cl.schedule.monthlyReview.dayOfMonth}` : "off"}`,
           `sales drop ${cl.alerts.salesDropPct}%, RTO +${cl.alerts.rtoSpikePoints} pts, refunds +${cl.alerts.refundSpikePct}%`,
           cl.dataSource.kind === "export" ? html`export (uploaded, not live)${this.o.host.ids().includes(cl.id) && this.o.host.forIdentity({ projectId: cl.id }).dataLabel?.problem ? html`<br><span class="warn">${untrusted(this.o.host.forIdentity({ projectId: cl.id }).dataLabel!.problem!)}</span>` : ""}` : cl.dataSource.kind === "live" ? "live (not built: data unavailable)" : cl.dataSource.kind,
-          lr ? `${lr.key} v${lr.version} (${lr.createdAt.toISOString().slice(0, 10)})` : "none",
+          lr ? `${lr.key} v${lr.version} (${indiaDay(lr.createdAt)})` : "none",
           next,
           cl.billing ? `$${cl.billing.monthlyFeeUsd}/month` : "not entered",
           html`<a href="/clients/${cl.id}/edit">edit</a>`,

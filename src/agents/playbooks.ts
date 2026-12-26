@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { ConfigError } from "../core/errors.ts";
+import { indiaDay } from "../core/india.ts";
 
 /**
  * Playbooks (ADR-0046, docs/playbooks.md): short, checked know-how for one job,
@@ -135,7 +136,7 @@ export function loadSwitches(dir: string = PLAYBOOKS_DIR): Switches {
   }
 }
 
-export const isPastReview = (p: Pick<Playbook, "review_by">, now: Date) => now.toISOString().slice(0, 10) > p.review_by;
+export const isPastReview = (p: Pick<Playbook, "review_by">, now: Date) => indiaDay(now) > p.review_by;
 
 const HEAD = [
   "## Know-how (playbooks)",

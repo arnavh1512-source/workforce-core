@@ -92,5 +92,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0088](0088-no-custom-agents.md) | No custom agents: the Agent Maker is gone from every page and no role can call it; what is stored is kept | Done |
 | [0089](0089-public-site-for-the-one-who-decides.md) | Behind the film: what it does, each department, how a company starts, and the door in the same look | Built, tested with made-up data |
 | [0090](0090-established-companies.md) | Made for established companies: ten kinds of business, practice files and a demo of a manufacturer, and Outcome, worth and the owner's pages made quick with much stored work | Built, tried with made-up data only |
+| [0091](0091-indian-time.md) | India's time everywhere: times people read, and the day and month the software counts | Built, tried with made-up data only |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.
