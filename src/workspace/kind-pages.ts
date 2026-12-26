@@ -16,6 +16,8 @@ export const businessStore = (pool: Pool) => {
   return {
     get: (session: string) => call<Business>("ws_business", session),
     set: (session: string, kind: string) => call<number>("ws_business_set", session, kind),
+    /** Departments with files, work, people or tools; for an admin only. */
+    used: (session: string) => call<string[]>("ws_departments_used", session),
     hide: (session: string) => call<void>("ws_business_hide", session),
   };
 };
@@ -66,7 +68,7 @@ export function kindRoutes(site: KindSite, pool: Pool): void {
     const kind = first(c.form, "kind") ?? "";
     if (!Object.hasOwn(BUSINESS_KINDS, kind)) throw new BadRequest("choose a kind");
     if ((await store.get(c.session)).kind !== kind) await store.set(c.session, kind);
-    site.redirect(c.res, "/business?saved=1");
+    site.redirect(c.res, first(c.form, "then") === "start" ? "/" : "/business?saved=1");
   });
   on("POST", "/business/hide", async (c) => {
     await store.hide(c.session);

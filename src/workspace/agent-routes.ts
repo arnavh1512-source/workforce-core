@@ -5,6 +5,7 @@ import * as view from "./agent-pages.ts";
 import { KindRefused } from "./file-kind.ts";
 import * as fileView from "./file-pages.ts";
 import { attachment, SLUG, uploadedName, UUID, type FileCtx, type FileSite } from "./file-routes.ts";
+import { checkSection, isDoubtful, today } from "./file-check-pages.ts";
 import { FileTooLarge } from "./files.ts";
 import { MAX_BATCH_FILES } from "./limits.ts";
 
@@ -65,7 +66,7 @@ export function agentRoutes(site: FileSite): void {
    * a department's page, so the files go into that department, not to an Inbox.
    */
   const upload = async (c: FileCtx, department: string | null, straight = false) => {
-    const to = straight ? `/d/${department}` : department ? `/d/${department}/inbox` : "/drop";
+    const to = c.url.searchParams.get("start") === "1" ? "/" : straight ? `/d/${department}` : department ? `/d/${department}/inbox` : "/drop";
     if (department) await store.inbox(c.session, department); // not my department: not found, before anything
     const results: view.Added[] = [];
     let unlisted = 0;
@@ -75,15 +76,16 @@ export function agentRoutes(site: FileSite): void {
       if (results.length >= 2 * MAX_BATCH_FILES) return void unlisted++;
       const name = uploadedName(file.fileName);
       try {
-        if (results.length >= MAX_BATCH_FILES) return void results.push({ name, refused: `Only ${MAX_BATCH_FILES} files can be added at once. Choose it again.` });
+        if (results.length >= MAX_BATCH_FILES) return void results.push({ name, refused: `Only ${MAX_BATCH_FILES} files can be added at once. Choose it again.`, look: null });
         if (!file.data) throw new FileTooLarge("a file is 20 MB at most");
-        if (straight) await files.add(c.session, department!, name, file.data);
-        else await files.addToInbox(c.session, department, name, file.data);
-        results.push({ name, refused: null });
+        const id = straight ? await files.add(c.session, department!, name, file.data) : await files.addToInbox(c.session, department, name, file.data);
+        // The file is in: nothing about its check may say otherwise.
+        const checked = await files.checked(c.session, id, !straight).catch(() => null);
+        results.push({ name, refused: null, look: checked && isDoubtful(checked.check, checked.alike) ? `/${straight ? "files" : "inbox"}/${id}` : null });
       } catch (err) {
         if ((err as { code?: string }).code === "WF150") throw err; // signed out meanwhile
         failure = err;
-        results.push({ name, refused: why(err) });
+        results.push({ name, refused: why(err), look: null });
       }
     });
     if (!results.length) throw new BadRequest("choose a file");
@@ -91,9 +93,10 @@ export function agentRoutes(site: FileSite): void {
       // WF153 means something more exact for a file than for a form.
       if ((failure as { code?: string })?.code === "WF153") return site.show(c, "Not done", html`<p class="warn">${why(failure)}</p><p><a href="${to}">Back</a></p>`, 400);
       if (failure) throw failure;
-      return site.redirect(c.res, to);
+      // A file with a problem opens at what was found; any other goes back to the list.
+      return site.redirect(c.res, results[0]!.look ? `${results[0]!.look}#check` : to);
     }
-    await site.show(c, "Files added", view.addedPage(results, unlisted, to, straight ? "Back to the department" : undefined));
+    await site.show(c, "Files added", view.addedPage(results, unlisted, to, to === "/" ? "Go on" : straight ? "Back to the department" : undefined));
   };
   /** Back to the page the button was on; only our own, never an address from outside. */
   const back = (c: FileCtx) => site.redirect(c.res, new RegExp(`^(/suggestions|/d/${SLUG})$`).test(field(c, "from")) ? field(c, "from") : "/suggestions");
@@ -110,7 +113,8 @@ export function agentRoutes(site: FileSite): void {
   on("GET", `/inbox/(${UUID})`, async (c) => {
     const item = await store.inboxItem(c.session, c.params[0]!);
     const preview = item.state === "waiting" && fileView.TEXT_KINDS.has(item.kind) ? fileView.textPreview((await files.openItem(c.session, item.id)).data) : null;
-    await site.show(c, "Inbox file", view.itemPage(c.me, item, preview, await sorterNow(store, c.session)));
+    const checked = item.state === "waiting" ? await files.checked(c.session, item.id, true) : null;
+    await site.show(c, "Inbox file", view.itemPage(c.me, item, preview, await sorterNow(store, c.session), checked ? checkSection(checked.check, checked.alike, today()) : undefined));
   });
   on("GET", `/inbox/(${UUID})/download`, async (c) => {
     const f = await files.openItem(c.session, c.params[0]!);

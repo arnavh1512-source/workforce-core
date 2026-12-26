@@ -109,7 +109,8 @@ The engines are gone; the tables stay in the database with their rules.
 | What an admin asks is read by admins only, like its answer | `ws_asks.admins_only`, `wf.ws_outcome`, `wf._am_job` (0055) | `test/db/workspace-roles.test.ts` |
 | A person's request reads only the files that person may see | `wf._wr_scope`, `wf.wr_files` | `test/db/workspace-roles.test.ts` |
 | An amount in an answer comes from a stored result; one that does not recompute, or is typed, is refused by code | `domains/diagnosis/src/advisor/answer.ts` | `test/unit/advisor.test.ts` |
-| Account, card, ID and phone numbers in the written forms ADR-0036 lists are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `domains/diagnosis/src/ingest/common.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `masking.test.ts` |
+| A total in a file is never added to the rows it totals, and a doubt about a file is said under every answer that uses it | `src/ingest/any-table.ts`, `domains/diagnosis/src/advisor/trust.ts` | `test/unit/file-check.test.ts` |
+| Account, card, ID and phone numbers in the written forms ADR-0036 lists are masked before anything is stored, shown or sent to a model | `src/ingest/sensitive.ts`, `src/ingest/clean.ts` | `test/unit/ingest-files.test.ts`; `ingest.test.ts`; `masking.test.ts` |
 | A hostile file cannot freeze the process: xlsx, PDF and CSV are read in linear time, with caps on cells, text and columns | `src/ingest/xlsx.ts`, `pdf.ts`, `csv.ts`, `values.ts`; `ingest/table.ts`, `pdf-invoice.ts` | `test/unit/ingest-hostile.test.ts`; `domains/diagnosis/test/unit/ingest-hostile.test.ts` |
 
 ## Workspace: company staff (ADR-0042)
@@ -335,6 +336,7 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | Removing practice never touches real work, and only who started it or an admin may | `wf.ws_practice_remove`, `wf._tr_remove` | same file |
 | A practice result is not saved, sent or asked about | trigger `workspace_practice_kept` | same file |
 | "Try this" asks for nothing, and only our own examples can be put in the box | `src/workspace/outcome-routes.ts` | `apps/test/db/workspace-tour-http.test.ts` |
+| A question we offer holds only our own words, never a file's or a column's name, and nothing is asked until a person presses it (ADR-0094) | `src/workspace/file-questions.ts`, `start-pages.ts` | `test/unit/easy-start.test.ts`, `apps/test/db/easy-start-http.test.ts` |
 
 ## The bench for trial runs (ADR-0062)
 

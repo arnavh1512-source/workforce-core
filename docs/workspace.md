@@ -51,6 +51,8 @@ Open a department from the home page to see its files.
 5. Moving needs two departments: sign in as the Finance user (Finance and Invoices) and move a file between them.
 6. As admin, open a file in any department, then look at **Changes**: it is recorded.
 
+**Can we trust this file?** Each file is checked when it is added ([ADR-0093](adr/0093-file-check.md)). To try it, add a CSV with the same bill twice and a "Total" row at the end: the file opens with what was found. An answer that uses the file says it again under **About the files**.
+
 **The key file.** Stored files are encrypted. The key is one file on your machine, `~/.workforce/workspace-master.key`.
 - Make it once with `pnpm workspace:key create` (with the same database settings as `pnpm migrate`).
 - **Back it up, somewhere separate from the database backup. Without it no stored file can ever be opened.**
@@ -95,6 +97,9 @@ It reads PDF, Word, Excel (first sheet), CSV and text. Scanned pages and picture
 
 ## Guide
 Type "where is ..." or "how do I ..." in the box at the top of any page. It answers from written topics and finds names of things you may see. It never shows another department's things.
+
+## The first day
+A new company's admin sees one step at a time on Home: the kind of business, one file, one question ([ADR-0094](adr/0094-easy-start.md)). To try it, sign in to the demo as the admin, choose **Online shop** and press **Ask this** beside a question. **Skip this and show me everything** ends it.
 
 ## The tour, "Meet your departments" and practice
 A new person sees **Gigi's card** at the top of the page: two sentences, **Next** and **Skip**. An admin has seven stops; others see only what they can open. **Meet your departments** says for each department what its agent looks after, with three things to ask.

@@ -28,6 +28,9 @@ import { newsRoutes, newsStore } from "./news-routes.ts";
 import { newForYou, newsChoices } from "./news-pages.ts";
 import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
 import { checklist, tourCard } from "./tour-pages.ts";
+import { BUSINESS_KINDS } from "./business-kinds.ts";
+import { pick } from "./file-questions.ts";
+import { firstAnswer, firstDay, startCard } from "./start-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
@@ -146,7 +149,7 @@ const same = (a: string | undefined, b: string | undefined) => {
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
-type SignedCtx = Ctx & { me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
+type SignedCtx = Ctx & { /** the page shows the tour in its own place */ ownTour?: boolean; me: Me; session: string; form: Map<string, string[]>; file?: Upload["file"]; receive?: Receive };
 /** Reads the request's files one at a time, after checking the form token. */
 export type Receive = (onFile: (file: UploadedFile) => Promise<void>) => Promise<void>;
 /** `upload`: the form is multipart; a number: one file, and at most this many bytes; "many": up to 50 files. */
@@ -343,12 +346,16 @@ export class WorkspaceServer {
     });
     const from = c.url.pathname.startsWith("/help") ? undefined : (safePage(c.url.pathname) ?? undefined);
     const help = await this.store.helpStatus(c.session);
+    // An admin has every department: those of their kind of business and those in use are listed, the others stand one press away.
+    const b = c.me.isAdmin ? await businessStore(this.o.pool).get(c.session) : null;
+    const kind = b?.kind && Object.hasOwn(BUSINESS_KINDS, b.kind) ? BUSINESS_KINDS[b.kind]! : null;
     const rail = {
+      ...(b ? { used: [...(await businessStore(this.o.pool).used(c.session)), ...(kind ? [...Object.keys(kind.departments), ...kind.files.map((f) => f.department)] : [])] } : {}),
       path: c.url.pathname,
       waiting: await this.store.parcelCounts(c.session),
       results: (await this.store.outcome(c.session)).departments.reduce((n, d) => n + d.new, 0),
     };
-    this.send(c.res, status, view.signedIn(c.me, title, body, (await newsStore(this.o.pool).list(c.session)).new, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh));
+    this.send(c.res, status, view.signedIn(c.me, title, body, (await newsStore(this.o.pool).list(c.session)).new, await this.store.agentCounts(c.session), view.stopBanner(c.me, stop), { ...help, ...(from ? { from } : {}) }, rail, c.ownTour ? "" : tourCard(c.me, await this.store.tour(c.session), c.url.pathname), refresh));
   }
   /** maxAge null: gone when the browser closes (a shared computer). */
   private cookie(name: string, value: string, maxAge: number | null): string {
@@ -714,7 +721,13 @@ export class WorkspaceServer {
       // One thing stands beside the desk by itself; with more they share one column.
       const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
       const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);
-      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, await this.desk(c), start, news));
+      const tour = await this.store.tour(c.session), desk = await this.desk(c);
+      const day = this.files ? firstDay(c.me, tour, business, this.o.realAi === true, []) : null;
+      if (day?.step === "ask") day.questions = pick(await this.files!.tables(c.session), 3);
+      const answer = day ? "" : firstAnswer(c.me, tour, await this.store.outcome(c.session));
+      if (day || answer) c.ownTour = true;
+      const first = answer ? { card: answer, tour: tourCard(c.me, tour, "/") } : day ? { card: startCard(c.me, day, beforeLine({ jobs: 0, averageMicro: null }, this.o.realAi === true)), tour: tourCard(c.me, tour, "/") } : null;
+      await this.show(c, "Your desk", view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, desk, start, news, first));
     });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);

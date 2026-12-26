@@ -2,6 +2,7 @@ import { csrfField, html, type Safe } from "../console/html.ts";
 import { table } from "./ui.ts";
 import { IN_THE_ANSWER, draftText, masked, toDocument, toText } from "./export/document.ts";
 import { pdfCan } from "./export/pdf.ts";
+import { nextQuestions } from "./file-questions.ts";
 import type { AskLine, Evidence, Me, OutcomeFilter, OutcomePage, Result, ResultRow, Schedule } from "./store.ts";
 import { ownerName } from "../console/owner-name.ts";
 import { avatar, building, face, fileIcon, icon, key, tag, when } from "./ui.ts";
@@ -101,7 +102,7 @@ export function prose(text: string, sites: ReadonlySet<string> = NO_SITES): Safe
     : lines.map((l) => html`<p>${say(l)}</p>`))}`;
 }
 
-export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe, worth?: Safe | "", sites: ReadonlySet<string> = NO_SITES): Safe {
+export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, money?: Safe, changes?: Safe, worth?: Safe | "", sites: ReadonlySet<string> = NO_SITES, /** a regular report, once this one was good (ADR-0094) */ weekly: Safe | "" = ""): Safe {
   const answer = r.edited?.answer ?? r.answer;
   const next = r.edited?.nextStep ?? r.nextStep;
   const text = r.kind === "text" ? (r.edited?.text ?? r.sections.at(-1)?.text ?? "") : null;
@@ -128,11 +129,11 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
       ${text !== null ? html`<label>Text <textarea name="text" rows="10" maxlength="50000">${masked(text)}</textarea></label>` : ""}<button>Save my version</button></form></details>
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
     </div>
-    ${worth ?? ""}
+    ${weekly}${worth ?? ""}
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
     ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections.filter((s) => s.text !== r.answer)).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text, sites) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
-    ${r.practice ? "" : html`<section class="further"><h2>Ask further</h2><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Your question <textarea name="question" rows="2" required maxlength="2000" placeholder="Why? Show me the list. Write that message for me."></textarea></label><button>Ask further</button></form></section>`}
+    ${r.practice ? "" : html`<section class="further"><h2>Ask further</h2><ul class="list rows asks">${nextQuestions(r).map((q) => html`<li><span class="grow">${q}</span>${post(me, `${at}/ask`, html`<input type="hidden" name="question" value="${q}"><button>Ask this<span class="sr">: ${q}</span></button>`)}</li>`)}</ul><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Or in your own words <textarea name="question" rows="2" required maxlength="2000" placeholder="Why? Show me the list. Write that message for me."></textarea></label><button>Ask further</button></form></section>`}
     </article><aside>
     <h2>Take it with you</h2><p class="links">${formats.map(([ext, label]) => html`<a class="btn" href="${at}/${ext}">${label}</a>`)}<a class="btn" href="${at}/copy">Copy the text</a>${formats[0]![0] === "pdf" ? "" : " (no PDF: it holds letters the PDF font cannot write)"}</p>
     ${canKeep && !r.adminsOnly && !r.practice ? post(me, `${at}/keep`, html`<label>As <select name="format">${formats.map(([ext, label]) => html`<option value="${ext}">${label}</option>`)}</select></label><button name="then" value="save">Save to ${r.departmentName} files</button><button name="then" value="send">Send with the Courier</button>`) : ""}
@@ -158,13 +159,13 @@ export function evidencePage(id: string, e: Evidence): Safe {
     <p><a href="/outcome/results/${id}">Back to the result</a></p>`;
 }
 
-export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe, filled = "", examples: readonly string[] = []): Safe {
+export function askPage(me: Me, department: { slug: string; name: string }, asks: AskLine[], regular: Schedule[], notice?: Safe, money?: Safe, filled = "", examples: readonly string[] = [], /** what its files can answer (ADR-0094) */ own: Safe | "" = ""): Safe {
   return html`${notice ?? ""}<p>Ask your ${department.name} agent anything, in your own words: a report, a reason, a plan, a message, or what to do next. It goes through ${me.isAdmin ? "all of the company's files" : `${department.name}'s files`} and the answer arrives in Outcome.</p>
-    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button>Ask for work</button></form>${examples.length
+    <form method="post" action="/d/${department.slug}/ask">${csrfField(me.csrf)}<label>What do you want <textarea name="question" rows="3" required maxlength="2000">${filled}</textarea></label><button class="go">Ask for work</button></form>${money ?? ""}${own}${examples.length
       ? html`<p class="quiet-line">${WORDS.examples}:</p><ul class="list rows">${examples.map((e, i) => html`<li><span class="grow">${e}</span><a class="btn" href="/d/${department.slug}/ask?try=${i + 1}">${WORDS.tryThis}</a></li>`)}</ul>`
-      : ""}${money ?? ""}
+      : ""}
     <h2>Asked for</h2>${askLines(me, asks)}
-    <h2>Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
+    <h2 id="regular">Regular work</h2>${table(["What", "When", ""], regular.map((s) => [t(s.question), scheduleWhen(s), me.isAdmin ? post(me, `/outcome/regular/${s.id}/end`, html`<input type="hidden" name="department" value="${department.slug}"><button>Stop repeating</button>`) : ""]))}
     ${me.isAdmin ? html`<form method="post" action="/d/${department.slug}/regular">${csrfField(me.csrf)}
       <label>What, every time <input type="text" name="question" required maxlength="2000"></label>
       <label>Day <select name="when"><option value="day:1">Every day, in the morning</option>${WEEKDAYS.map((w, i) => html`<option value="week:${i + 1}">Every ${w}</option>`)}${Array.from({ length: 28 }, (_, i) => html`<option value="month:${i + 1}">Day ${i + 1} of every month</option>`)}</select></label><button>Set regular work</button></form>` : html`<p>A company admin sets regular work.</p>`}
