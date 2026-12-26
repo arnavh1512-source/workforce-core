@@ -151,5 +151,5 @@ export const starting = (_s: unknown, files: boolean): Safe => html`${opening("S
   <section class="part" id="it"><h2>What your IT will ask</h2><dl class="answers">${IT.map(([q, a]) => html`<div><dt>${q}</dt><dd>${a}</dd></div>`)}</dl></section>
   <section class="part"><h2>Stopping, and your data</h2><div>
     <p>An admin's stop button halts every agent at once. Results can be taken out as Word, PDF or Excel, and files can be downloaded one by one.</p>
-    <p>There is no button yet that exports everything or erases everything. How your data is returned and deleted is agreed in writing before real files are added.</p></div></section>
+    <p>If you stop, your admin downloads everything in one file: your files as you added them, the answers as Word files, and lists that Excel opens. Then you ask for it to be erased. Fourteen days later a person erases it and sends you a written confirmation. Backups made before keep it, locked, for up to a year.</p></div></section>
   <p class="actions">${askButton}<a class="button" href="/questions-and-answers">Common questions</a></p>`;

@@ -6,11 +6,14 @@ import { writeAtomic, type SecondPlace } from "./places.ts";
 /**
  * What was deleted for good (ADR-0058, table wf.removals), kept in a file
  * outside the backups. It only grows: whatever is in the database, in the
- * folder or in the second place is kept. A restore applies it.
+ * folder or in the second place is kept. A restore applies it. One exception:
+ * once a company is erased, its earlier lines go, because they can hold a
+ * phone number or an address, and the company's own line does all they did.
  */
 export const REMOVALS = "removals.jsonl";
-export type Removal = { at: string; kind: "lead" | "dnc" | "diag_client" | "diag_retention"; project: string; ref: string };
-const id = (r: Removal) => (r.kind === "diag_client" || r.kind === "diag_retention" ? `${r.kind} ${r.project} ${r.at}` : `${r.kind} ${r.project} ${r.ref}`);
+export type Removal = { at: string; kind: "lead" | "dnc" | "diag_client" | "diag_retention" | "company"; project: string; ref: string };
+/** An id is erased once and never given out again (ADR-0099), so one line for a company is enough. */
+const id = (r: Removal) => (r.kind === "company" ? `company ${r.project}` : r.kind === "diag_client" || r.kind === "diag_retention" ? `${r.kind} ${r.project} ${r.at}` : `${r.kind} ${r.project} ${r.ref}`);
 
 export function parseRemovals(text: string): Removal[] {
   return text.split("\n").flatMap((line) => {
@@ -25,7 +28,8 @@ export function parseRemovals(text: string): Removal[] {
 export function merge(...lists: Removal[][]): Removal[] {
   const all = new Map<string, Removal>();
   for (const r of lists.flat()) if (!all.has(id(r))) all.set(id(r), r);
-  return [...all.values()].sort((a, b) => a.at.localeCompare(b.at) || id(a).localeCompare(id(b)));
+  const gone = new Set([...all.values()].filter((r) => r.kind === "company").map((r) => r.project));
+  return [...all.values()].filter((r) => r.kind === "company" || !gone.has(r.project)).sort((a, b) => a.at.localeCompare(b.at) || id(a).localeCompare(id(b)));
 }
 
 export async function readRemovals(dir: string, copy: SecondPlace | null): Promise<Removal[]> {

@@ -178,6 +178,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 73. **The public site is in colour and moves** (2026-12-27, the owner: "make it awwwards or dribble level of site with colours", "with cool motion designs too"). The town in its own colours on a quiet ground, a soft light behind it for each part ("we are using too many solid colours"), each department's own house on its page, a town that is drawn on, lives and answers ([ADR-0097](adr/0097-colour-on-the-public-site.md)). It replaces the white model of 54.
 
+74. **A company takes its data with it, and is erased** (2026-12-27, the owner: "Build export and delete"). An admin downloads everything in one file, any time. To leave, an admin asks; fourteen days pass in which any admin can take it back; then the owner erases by hand and sends the written confirmation ([ADR-0099](adr/0099-taking-the-data-and-leaving.md), [when a company leaves](when-a-company-leaves.md)). By the five steps: the law and buyers ask for it, the copy uses what the site has, and the erasing is kept by hand on purpose.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

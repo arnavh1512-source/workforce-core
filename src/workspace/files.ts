@@ -145,10 +145,13 @@ export class WorkspaceFiles {
   /** A list for the figures of "Find my money" (ADR-0095): for an admin, and written in Changes once when they are made. */
   openForFigures = (session: string, file: string) => this.opened("ws_find_content", session, file);
 
+  /** One stored thing for the company's own copy (ADR-0099): an admin, within two hours of confirming it is them. By its contents' id. */
+  openForCopy = async (session: string, blob: string): Promise<Buffer> => (await this.opened("ws_leave_file", session, blob)).data;
+
   /** A parcel's snapshot in the clear, for the receiving department only (ADR-0047). */
   openParcel = (session: string, parcel: string) => this.opened("ws_parcel_content", session, parcel);
 
-  private async opened(fn: "ws_file_content" | "ws_find_content" | "ws_parcel_content" | "ws_inbox_content" | "ws_left_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
+  private async opened(fn: "ws_file_content" | "ws_find_content" | "ws_leave_file" | "ws_parcel_content" | "ws_inbox_content" | "ws_left_content", session: string, id: string): Promise<{ name: string; kind: Kind; data: Buffer }> {
     const r = (
       await this.pool.query<{ company: string; blob_id: string; key_version: number; wrapped: Buffer; master_version: number; nonce: Buffer; content: Buffer; name: string; kind: Kind }>(
         `SELECT * FROM wf.${fn}($1, $2)`, [tokenHash(session), id])

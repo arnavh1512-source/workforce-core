@@ -14,7 +14,8 @@ The files hold personal data of customers and staff, and confidential business d
 
 ## Deleting
 - **Code:** files go to a bin and can be put back. The older Sales and Finance records can be deleted for good, by a person only, after seeing what goes (ADR-0040, ADR-0041).
-- **To check:** a company cannot yet have everything deleted or take it all with it. Backups keep deleted data for up to a year ([when-it-breaks](when-it-breaks.md)). Requests to see, correct or erase personal data need a process; there is none yet.
+- **Code (2026-12-27):** a company takes a copy of everything, and has everything erased after fourteen days, by hand, with a written confirmation (ADR-0099).
+- **To check:** which log lines the law orders kept and for how long: lines with ids only stay for ever today. Backups keep deleted data for up to a year ([when-it-breaks](when-it-breaks.md)). Requests to see, correct or erase personal data need a process; there is none yet.
 
 ## What the advice is
 An answer is analysis of the company's own files. It is not accounting, audit, tax, legal or medical advice, and it judges no person. The agents are told to say when a professional is needed.

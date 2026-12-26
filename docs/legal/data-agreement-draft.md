@@ -47,7 +47,7 @@ Data going to the AI provider may leave India [lawyer: transfer rules].
 2. At the end, or when the Company asks: a copy of its files and answers in usual formats, then everything of the Company is erased within [30] days, with a written confirmation. Copies in backups go when those backups expire, at the latest after [one year], and are not used for anything until then.
 3. Kept longer only what the law orders, such as invoices, and a record without content that the erasing took place.
 
-*State of the software on 2026-12-25: the copy and the erasing are being built. Until they are proven, do not promise them.*
+*State of the software on 2026-12-27: the copy and the erasing are built and tested with made-up data ([ADR-0099](../adr/0099-taking-the-data-and-leaving.md)). The software waits fourteen days between the request and the erasing, so [30] days above can be kept. Practise it once with your test company before promising it. [Lawyer: log lines that hold ids only are kept without an end; is that right?]*
 
 ## 7. Being available, and faults
 [Hours of help, time to an answer, planned pauses, target of availability. Nothing is promised in the software today.] Backups are made daily and restoring is practised [monthly].

@@ -299,6 +299,10 @@ On 2026-12-23 each rule below was switched off once and `test/unit/playbooks.tes
 | A restore never writes into a database that holds anything | `src/backup/restore.ts` | `test/db/backup.test.ts`: "goes only into an empty database" |
 | After a restore no earlier sign-in works, agents are stopped, and nothing waiting runs again | `src/backup/hold.ts` | same file: "signs everyone out, stops the agents" |
 | What was erased stays erased after a restore | `wf.removals`, `src/backup/removals.ts`, `hold.ts` | same file: "does not bring back what was deleted" |
+| No login of the site, the console or the agents can erase a company; only a person at a keyboard, with the login that owns the database (ADR-0099) | no grant; `src/cli/company-erase.ts` | `test/db/leaving.test.ts` "no login of the site"; `apps/test/db/leaving-http.test.ts` |
+| A company is erased only after somebody of it asked, fourteen days passed and nothing is at work, and wholly or not at all | `src/leaving/erase.ts` | `leaving.test.ts` |
+| Every table is named as erased or kept, and erasing one company leaves every other as it was, row for row | `src/leaving/tables.ts` | `leaving.test.ts` "every table" |
+| A copy of all data is given only to an admin who has just confirmed it is them; the other admins are told | `wf.ws_leave_take`, `wf._lv_taking` | both |
 | The backup login changes nothing and is never made from a stronger login | `src/backup/login.ts` | same file: "read everything and change nothing", "more rights" |
 
 ## The clean-up after the basics check (0050_basics, ADR-0056)

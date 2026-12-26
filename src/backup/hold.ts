@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { eraseAgain } from "../leaving/erase.ts";
 import type { Removal } from "./removals.ts";
 
 /**
@@ -80,12 +81,14 @@ export async function holdAfterRestore(c: pg.ClientBase, backupMade: string, by:
   return { ended, held };
 }
 
-export type Applied = { leads: number; doNotContact: number; diagnosisClients: number; runRetentionAgain: string[] };
+export type Applied = { companies: number; leads: number; doNotContact: number; diagnosisClients: number; runRetentionAgain: string[] };
 
 /** Deletes again what was deleted after the backup was made, and remembers again who said no. */
 export async function applyRemovals(c: pg.ClientBase, removals: Removal[], backupMade: string): Promise<Applied> {
-  const out: Applied = { leads: 0, doNotContact: 0, diagnosisClients: 0, runRetentionAgain: [] };
+  const out: Applied = { companies: 0, leads: 0, doNotContact: 0, diagnosisClients: 0, runRetentionAgain: [] };
   const since = new Date(Date.parse(backupMade) - 5 * 60_000).toISOString();
+  // Whole companies first: nothing else of them is then left to do.
+  for (const r of removals.filter((x) => x.kind === "company")) if (await eraseAgain(c, r.project, r.at)) out.companies++;
   // Who said no first: the deletions below then keep them on the list.
   for (const r of removals.filter((x) => x.kind === "dnc")) {
     const at = r.ref.indexOf(":");

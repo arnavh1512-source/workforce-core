@@ -21,6 +21,8 @@ export type Overview = {
   id: string; name: string; createdAt: string; disabled: boolean; test: boolean; active: number; admins: number; departments: string[];
   work: { asked: number; finished: number; failed: number; waiting: number };
   lastUsed: string | null; aiKey: "untested" | "working" | "not_working" | null; percent: number; help: number; feedback: number;
+  /** It asked to be erased (ADR-0099). `due`: the waiting time is over. */
+  leaving?: { from: string; due: boolean } | null;
 };
 export type DepartmentWork = {
   slug: string; name: string; on: boolean; asked: number; finished: number; failed: number; waiting: number; reasons: Record<string, number>;
@@ -38,6 +40,7 @@ export function health(c: Overview, now = Date.now()): Health {
   const why: Array<[number, string]> = [];
   if (c.admins === 0) why.push([1, "no admin yet"]);
   if (c.help > 0) why.push([2, `${c.help} help message${c.help === 1 ? "" : "s"} waiting`]);
+  if (c.leaving?.due) why.push([2, "asked to be erased, and may be now"]);
   if (c.percent >= 100) why.push([3, "AI limit reached"]);
   if (c.admins > 0 && !c.aiKey) why.push([4, "no AI key"]);
   if (c.aiKey === "not_working") why.push([4, "AI key not working"]);

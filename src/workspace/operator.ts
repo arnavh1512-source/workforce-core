@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { companySight, humanRead, humanCall } from "../console/db.ts";
 import { csrfField, html, type Safe } from "../console/html.ts";
-import { table } from "./ui.ts";
+import { table, when } from "./ui.ts";
 import { homePart } from "./owner-home.ts";
 import type { DomainPages, PageContext } from "../console/pages.ts";
 import { newToken, tokenHash } from "./store.ts";
@@ -35,7 +35,11 @@ type Company = {
 };
 
 const companies = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.ws_owner_companies() AS v`)).rows[0].v as Company[]);
-const overview = (pool: Pool) => humanRead(pool, async (c) => (await c.query(`SELECT wf.ws_owner_overview() AS v`)).rows[0].v as Overview[]);
+const overview = (pool: Pool) => humanRead(pool, async (c) => {
+  const all = (await c.query(`SELECT wf.ws_owner_overview() AS v`)).rows[0].v as Overview[];
+  const { leaving } = (await c.query(`SELECT wf.ws_owner_leaving() AS v`)).rows[0].v as { leaving: Array<{ company: string; from: string; due: boolean }> };
+  return all.map((x) => ({ ...x, leaving: leaving.find((l) => l.company === x.id) ?? null }));
+});
 const act = (pool: Pool, fn: string, args: unknown[]) => humanCall<unknown>(pool, fn, args);
 const field = (f: Map<string, string[]>, k: string) => f.get(k)?.[0] ?? "";
 
@@ -92,6 +96,8 @@ async function companyPage(pool: Pool, c: PageContext, id: string, notice?: Safe
       <p>${feedbackLine(one.feedback)}</p>
       <p>Repeated work: ${repeats.found} found, ${repeats.taken} taken over by an agent, ${repeats.stopped} stopped.</p>
       ${own ? html`<p><strong>Your own test company.</strong> Its contents are shown to you on the other pages.</p>` : html`<p class="muted">You see numbers about its work, never what is in it.</p>`}</div></div>
+    ${one.leaving ? html`<section><h2>Asked to be erased</h2><p class="${one.leaving.due ? "warn" : "note"}">${one.leaving.due ? "The waiting time is over." : html`Its admins can take it back. It may be erased from ${when(one.leaving.from, false)}.`} You erase it by hand, on the server:</p>
+      <p><code>pnpm company:erase ${x.id}</code></p></section>` : ""}
     ${departmentSwitches(c.csrf, x.id, counts)}
     ${workTables(counts)}
     <section><h2>Work carried to Outcome</h2>${table(["Made by", "Waiting", "Arrived", "Sent back as incomplete"], work.map((w) => [MAKERS[w.maker] ?? w.maker, w.waiting, w.arrived, w.sentBack]))}</section>

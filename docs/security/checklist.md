@@ -104,8 +104,8 @@ The questions were prompted by the threat areas in Cloudflare's security-audit s
 | # | Must be true | Enforced by | Proved by | Status |
 |---|---|---|---|---|
 | D1 | Only a person deletes, after a preview, one company at a time | migrations 0033, 0034 | `consent-deletion.test.ts`; `retention.test.ts` | met for the older Sales and Finance records |
-| D2 | A company that leaves can have everything removed (jobs, documents, outputs, messages, logs, shop imports, inbound chats, client file) | Diagnosis erase only | `consent-deletion.test.ts` "erasing a client" | gap |
-| D3 | A company can take its data with it (export) | none | none | not built |
+| D2 | A company that leaves can have everything removed (jobs, documents, outputs, messages, logs, shop imports, inbound chats, client file) | `src/leaving/`, migration 0078, a person at the command line (ADR-0099) | `leaving.test.ts` (every table filled, one company erased, the whole database searched) | built (2026-12-27); log lines with ids only stay |
+| D3 | A company can take its data with it (export) | `ws_leave_take`, `leave-copy.ts`: an admin who confirms it is them | `leaving-http.test.ts` | built (2026-12-27) |
 | D4 | A "do not contact" survives deletion | 0034 | `retention.test.ts` | met |
 | D5 | Deleted data also leaves backups within a stated time, and a restore does not bring it back | backups expire within a year; a restore deletes again (ADR-0058) | `backup.test.ts` | built (2026-12-24) |
 

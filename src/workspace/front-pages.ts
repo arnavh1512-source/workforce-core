@@ -180,7 +180,7 @@ const safety = (_s: FrontSettings, files: boolean): Safe => html`${opening("Your
   ${part("What is not covered", [
     "What a job reads is sent to the AI provider, under your company's own account.",
     "We cannot stop a company's own admin from misusing what the company lets them do.",
-    "There is no button yet that erases all of a company's files. Removing a file puts it in the bin.",
+    "Removing a file puts it in the bin. Everything of a company is erased when its admin asks for it: after fourteen days, by a person, with a written confirmation. Backups made before keep it, locked, for up to a year.",
     "An AI can be wrong. Read an answer before you act on it.",
   ])}<p class="actions"><a class="button" href="/privacy">Privacy (draft)</a><a class="button" href="/contact">Ask us something</a></p>`;
 

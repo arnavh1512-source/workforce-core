@@ -18,6 +18,8 @@ export const COMPANY_FRESH: Readonly<Record<string, string>> = {
   ai_key: "add, replace or remove your company's AI key",
   tool_key: "connect a tool, or allow changes in it",
   reset_link: "make a new sign-in link for this person",
+  take_data: "download a copy of all your company's data",
+  erase_company: "ask for everything of your company to be erased",
 };
 
 export type OwnerFresh = { action: string; path: RegExp; /** only when this is true of the form */ when?: (form: Map<string, string[]>) => boolean };

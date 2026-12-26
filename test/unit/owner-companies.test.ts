@@ -18,6 +18,9 @@ describe("one plain word for a company", () => {
     expect(word({ work: { asked: 9, finished: 6, failed: 3, waiting: 0 } })).toContain("many failures");
     expect(word({ work: { asked: 20, finished: 18, failed: 2, waiting: 0 } })).toBe("Fine");
     expect(word({ disabled: true, admins: 0 })).toBe("Closed");
+    // Asked to be erased (ADR-0099): only once the waiting time is over is it the owner's turn.
+    expect(word({ leaving: { from: "2027-01-05T00:00:00Z", due: false } })).toBe("Fine");
+    expect(word({ leaving: { from: "2026-12-20T00:00:00Z", due: true } })).toBe("Needs you: asked to be erased, and may be now");
   });
   it("puts those that need the owner first", () => {
     const rank = (o: Partial<Overview>) => health({ ...base, ...o }, NOW).rank;

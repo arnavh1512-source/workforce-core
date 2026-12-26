@@ -47,7 +47,7 @@ function directory(me: Me, rail: Rail, help: HelpStatus): Safe {
   const mine = all.length - front.length > 2 ? front : all;
   const others = all.filter((d) => !mine.includes(d));
   const place = (d: Department) => link(`/d/${d.slug}`, html`${key(d.slug)}<span class="label">${d.name}</span>`, count(rail.waiting[d.slug] ?? 0, "parcels waiting"), `d-${d.slug}`);
-  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/repeats", "Repeated work"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ...(me.isAdmin ? ([["/business", "Our kind of business"]] as Array<[string, string]>) : []), ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"]] as Array<[string, string]>) : [])];
+  const account: Array<[string, string]> = [["/account", "My account"], ...(me.passkeys ? ([["/devices", "My devices"]] as Array<[string, string]>) : []), ["/repeats", "Repeated work"], ["/ai-money", "AI money"], ["/worth", "What it was worth"], ...(me.isAdmin ? ([["/business", "Our kind of business"]] as Array<[string, string]>) : []), ["/feedback", "Give feedback"], ...(me.isAdmin ? ([["/ai-key", "AI key"], ["/your-data", "Your company's data"]] as Array<[string, string]>) : [])];
   const open = account.some(([href]) => here(rail.path, href));
   return html`<ul class="directory">${item("/", icon("home"), "Desk")}${me.town ? item("/town", TOWN, "The town") : ""}${item("/outcome", sign("outcome"), "Outcome", count(rail.results, "new results"))}
     ${mine.map(place)}${others.length ? html`<li><details class="places"><summary>${icon("plus")}<span class="label">${mine.length ? `${others.length} more departments` : "All departments"}</span>${icon("chev", "i chev")}</summary><ul class="directory in">${others.map(place)}</ul></details></li>` : ""}</ul>
@@ -244,6 +244,7 @@ const what = (): Record<string, string> => ({
   worth_shared: "Changed what is shared about the worth",
   business_kind: "Chose the kind of business",
   find_money_made: "Opened every list to work out Find my money",
+  data_taken: "Downloaded a copy of all the company's data", erase_asked: "Asked for everything of the company to be erased", erase_taken_back: "Took back the request to erase everything",
   goal_made: "Wrote a goal", goal_given: "Gave out a task of a goal", goal_part_added: "Added a task to a goal", goal_taken_back: "Took a task back", goal_sent_again: "Sent a task again",
   goal_closed: "Closed a goal", goal_reopened: "Reopened a goal", goal_done: "Marked a task done", goal_stuck: "Said a task is stuck", goal_undone: "Undid done or stuck on a task",
   howto_used: "Approved a department's way of working", howto_stopped: "Stopped using a department's way of working", howto_back: "Went back on a department's way of working",
@@ -261,6 +262,9 @@ const what = (): Record<string, string> => ({
   department_off: "Switched a department off", department_on: "Switched a department on", departments_chosen: "Chose the departments",
   company_disabled: "Disabled the company", company_enabled: "Enabled the company", first_admin_invited: "Invited the first admin", invite_cancelled: "Cancelled an invite",
 });
+
+/** An action of any history in words, for lists that leave the site. */
+export const inWords = (action: string): string => what()[action] ?? `${action[0]?.toUpperCase() ?? ""}${action.slice(1).replaceAll("_", " ")}`;
 
 export const RULES: Record<string, string> = { either: "Passkey or password", admin_passkey: "Passkey only for admins", passkey_only: "Passkey only for everyone" };
 

@@ -44,6 +44,8 @@ export const TOPICS: Topic[] = [
   { id: "tour", title: "What can the departments do?", words: ["tour", "meet", "departments do", "helpers", "getting started", "practice", "new here"],
     answer: "Meet your departments says what each one you may open can do now, what it needs, and what is only planned. You can practise there on a made-up file.",
     links: [["/meet", "Meet your departments"]] },
+  { id: "data", title: "Can we take all our data, or have it erased?", words: ["export", "download everything", "all our data", "copy of our data", "erase", "delete everything", "leave", "stop using"], admin: true,
+    answer: "Open Your company's data, under your name. There you download everything in one file. To leave, ask there for everything to be erased. The page says how it goes, and any admin can take it back.", links: [["/your-data", "Your company's data"]] },
   { id: "key", title: "Where do I add the AI key?", words: ["ai key", "api key", "anthropic"], admin: true,
     answer: "Open AI key. The key is stored encrypted and is never shown again.", links: [["/ai-key", "AI key"]] },
   { id: "password", title: "How do I change or reset my password?", words: ["password", "sign", "login", "log in", "forgot"],

@@ -41,6 +41,7 @@ import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
 import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, type Cookies } from "./look-routes.ts";
 import { BUSINESS_KINDS } from "./business-kinds.ts";
 import { examplesFor, pick } from "./file-questions.ts";
+import { leaveRoutes } from "./leave-routes.ts";
 import { findBox } from "./find-pages.ts";
 import { findRoutes, findStore } from "./find-routes.ts";
 import { askHome, firstAnswer, firstDay, startCard } from "./start-pages.ts";
@@ -303,6 +304,14 @@ export class WorkspaceServer {
       on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
       show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
       redirect: (res, to) => this.redirect(res, to),
+    }, o.pool);
+    leaveRoutes({
+      files,
+      on: (method, path, handler) => this.signed.push({ method, path, handler: handler as SignedRoute["handler"] }),
+      show: (c, title, body, status) => this.show(c as SignedCtx, title, body, status),
+      redirect: (res, to) => this.redirect(res, to),
+      begin: (res, headers) => void res.writeHead(200, { ...SECURITY_HEADERS, ...headers }),
+      says: view.inWords,
     }, o.pool);
     goalRoutes({
       store: this.store,

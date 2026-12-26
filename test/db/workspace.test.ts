@@ -126,6 +126,13 @@ const SIGNED: Record<string, Signed> = {
   ws_find_say: { args: () => [X().uid, "paid", null, ""], cross: () => [X().uid, "paid", null, ""] },
   ws_find_undo: { args: () => [1], cross: () => [1] },
   ws_find_home: { args: () => [] },
+  // 0078: taking the data and being erased; their own rules are in leaving.test.ts.
+  ws_leave_state: { args: () => [], adminOnly: true },
+  ws_leave_take: { args: () => [], adminOnly: true },
+  ws_leave_file: { args: () => [bFile.id], adminOnly: true, cross: () => [bFile.id] },
+  ws_leave_result: { args: () => [bResult.id], adminOnly: true, cross: () => [bResult.id] },
+  ws_leave_ask: { args: () => ["acme"], adminOnly: true },
+  ws_leave_cancel: { args: () => [], adminOnly: true },
   // 0061: goals; their own rules are in goals.test.ts.
   ws_goal_create: { args: () => ["a made-up goal", null, false], adminOnly: true },
   ws_goal_split: { args: () => [bGoal.id], adminOnly: true, cross: () => [bGoal.id] },
@@ -317,7 +324,7 @@ const OWNER = ["ws_owner_create_company", "ws_owner_invite_admin", "ws_owner_can
   "ws_owner_passkey_state", "ws_owner_passkey_handle", "ws_owner_challenge", "ws_owner_passkey_key", "ws_owner_passkey_used", "ws_owner_passkey_add", "ws_owner_passkey_remove",
   "ws_owner_codes_make", "ws_owner_code_use", "ws_owner_password_confirmed", "ws_owner_fresh_has", "ws_owner_fresh_take",
   "ws_owner_create_test_company", "ws_owner_work", "ws_owner_test_companies", "ws_owner_worth",
-  "ws_owner_create_company_with", "ws_owner_department_set", "ws_owner_overview", "ws_owner_company_work",
+  "ws_owner_create_company_with", "ws_owner_department_set", "ws_owner_overview", "ws_owner_company_work", "ws_owner_leave_ask", "ws_owner_leaving",
   "ws_owner_access_list", "ws_owner_access_answer", "ws_owner_access_delete", "ws_owner_access_sweep", "ws_owner_repeats"];
 /** The Agent Maker, withdrawn (0071): the functions stay and no role may call them. */
 const WITHDRAWN = [...["propose", "save", "confirm", "cancel", "requests", "request", "agents", "quote_decide", "switch_on", "act"].map((f) => `ws_maker_${f}`),

@@ -21,7 +21,7 @@ There were no backups (worst cases 1 and 2). One person runs this.
 ## Limits
 - A backup is encrypted to a public key, not signed. Whoever can write to the folder could put a false one there, and a restore loads it as administrator. Restore only from a place you trust.
 - One backup a day: up to a day of work is lost. No point-in-time recovery.
-- Deletions made after the last sync of the list are lost with the computer. A company cannot yet be deleted for good; whoever builds that must add it to `wf.removals`.
+- Deletions made after the last sync of the list are lost with the computer. An erased company is in the list too, and a restore erases it again ([ADR-0099](0099-taking-the-data-and-leaving.md)).
 - Restore brings back disabled users, revoked passkeys, used backup codes, removed AI keys and deleted files as they were. Diagnosis retention must be run again (the report says so).
 - The console's recorded engine schedules (`BiScheduler`) have no program that runs them; if one is built, it must not re-create periods that ran before a restore.
 - A dump's size and time grow with files kept in the database. Measured: 100 made-up companies, 274 MB: backup 22 s (220 MB), drill 10 s, restore 10 s on 4 cores.

@@ -70,8 +70,9 @@ Answer as it is today.
 | Can our people sign in with our Google or Microsoft accounts? | Not yet. A password, and passkeys for whoever wants them. |
 | Has an outside firm tested your security? | Not yet. |
 | Will you sign a contract for handling our data? | Not yet written. |
-| Can you erase all our data if we leave? | Not yet as one step. |
-| Can we export the log of changes? | Not yet. It is on screen, under **Changes**. |
+| Can you erase all our data if we leave? | Yes. Your admin asks under **Your company's data**; fourteen days later we erase it by hand and confirm it in writing. Backups made before keep it, locked, for up to a year. |
+| Can we take our data with us? | Yes, all of it in one file, any time. |
+| Can we export the log of changes? | Yes, it is one of the lists in that file. |
 | What availability do you promise? | None yet. |
 | Do you hold ISO 27001 or SOC 2? | No. |
 

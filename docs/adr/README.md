@@ -99,5 +99,6 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0095](0095-find-my-money.md) | Find my money: four lists in, one page each week. Late money, stock that lies still, bills twice and dearer prices, with what may be the reason, a person and an outcome for each case, beside the first week. By code alone | Built. Not tried on a real company's lists |
 | [0097](0097-colour-on-the-public-site.md) | Colour and movement on the public site: the town in its own colours on a quiet ground, light instead of paint, drawn on by a wave, alive | Built. Not seen on a real graphics card or phone |
 | [0098](0098-desk-first.md) | After signing in, the simple desk; the town is one press away, and whoever likes can start there | Built |
+| [0099](0099-taking-the-data-and-leaving.md) | A company takes a copy of everything, and is erased: asked by an admin, fourteen days, by hand, with a confirmation. Every table is named; none can be forgotten | Built. Not done with a real company |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

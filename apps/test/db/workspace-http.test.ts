@@ -289,6 +289,11 @@ describe("every signed-in page and action, against other companies and other peo
     find_give: { path: `/find-money/${NONE}/give`, adminOnly: true },
     find_say: { path: `/find-money/${NONE}/say`, fields: [["outcome", "paid"]] },
     find_undo: { path: "/find-money/said/1/undo" },
+    // The company's own copy and leaving (ADR-0099); its own rules are in leaving-http.test.ts.
+    "GET ^/your-data$": { path: "/your-data", adminOnly: true },
+    leave_copy: { path: "/your-data/copy", adminOnly: true },
+    leave_erase: { path: "/your-data/erase", fields: [["company", "acme"]], adminOnly: true },
+    leave_keep: { path: "/your-data/keep", adminOnly: true },
     // Goals (ADR-0073); their own rules are in goals-http.test.ts.
     "GET ^/goals$": { path: "/goals", adminOnly: true },
     goal_create: { path: "/goals", fields: [["words", "g"], ["how", "hand"]], adminOnly: true },

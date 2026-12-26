@@ -30,6 +30,7 @@
     "backup:drill": "node --experimental-strip-types --no-warnings src/cli/backup.ts drill",
     "backup:restore": "node --experimental-strip-types --no-warnings src/cli/backup.ts restore",
     "backup:timer": "node --experimental-strip-types --no-warnings src/cli/backup.ts timer",
+    "company:erase": "node --experimental-strip-types --no-warnings src/cli/company-erase.ts",
     "backup:login": "node --experimental-strip-types --no-warnings src/cli/backup.ts login",
     "feedback:weekly": "node --experimental-strip-types --no-warnings src/cli/feedback-weekly.ts",
     "workspace:demo": "node --experimental-strip-types --no-warnings apps/workspace-demo.ts",
