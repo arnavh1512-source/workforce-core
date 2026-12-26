@@ -6,7 +6,10 @@ import { loadScene } from "../../src/console/scene.ts";
 import { EXAMPLE, EXAMPLE_TOTAL, FRONT, frontDocument, frontSettings, hopDocument, HOUSES, MOVED } from "../../src/workspace/front-pages.ts";
 import { signInDoorway } from "../../src/workspace/access-pages.ts";
 import { frontStyle } from "../../src/workspace/front-routes.ts";
+import { doorDocument } from "../../src/workspace/door-page.ts";
+import { html } from "../../src/console/html.ts";
 import { DEPARTMENTS } from "../../src/workspace/guide-words.ts";
+import { PUBLIC_DEPARTMENTS, rupees, worked } from "../../src/workspace/front-departments.ts";
 
 /** The public site (decisions 52 and 54, ADR-0086): says only what is true, asks nothing from outside, and reads without its film. */
 const settings = frontSettings({});
@@ -18,8 +21,9 @@ const scene = loadScene("/front", frontFiles());
 const served = (path: string) => scene.reply(path, {});
 
 describe("the public pages", () => {
-  it("are the six, and no more", () => {
-    expect(FRONT.map((p) => p.path)).toEqual(["/", "/safety", "/questions-and-answers", "/contact", "/privacy", "/terms"]);
+  it("are the film's six, and behind it what the product does, each department and how to start", () => {
+    expect(FRONT.map((p) => p.path)).toEqual(["/", "/what-it-does", "/departments", ...PUBLIC_DEPARTMENTS.map((d) => d.path), "/starting", "/safety", "/questions-and-answers", "/contact", "/privacy", "/terms"]);
+    expect(PUBLIC_DEPARTMENTS.map((d) => d.path)).toContain("/departments/customer-support");
   });
 
   it.each(pages)("%s has nothing inline, nothing from outside, no emoji, and may be indexed", (path, body) => {
@@ -33,6 +37,8 @@ describe("the public pages", () => {
       if (address!.startsWith("/front/")) expect(served(address!), address).not.toBeNull();
       else expect(known, `${path} links ${address}`).toContain(address);
     }
+    // and every part of a page that is linked to is there
+    for (const [, to, id] of body.matchAll(/href="(\/[^"#?]*)?#([^"]+)"/g)) expect(to ? page(to) : body, `${path} links #${id}`).toContain(`id="${id}"`);
     expect((body.match(/<h1[ >]/g) ?? []).length).toBe(1);
     expect([...body.matchAll(/<h([1-6])/g)].map((m) => Number(m[1])).every((level, i, all) => i === 0 || level <= all[i - 1]! + 1), "headings in order").toBe(true);
   });
@@ -41,39 +47,79 @@ describe("the public pages", () => {
     for (const p of FRONT) expect(frontDocument(p, settings, false), p.path).not.toMatch(/<script|<img|<canvas|stylesheet|\/front\//);
   });
 
-  it("names exactly the departments and tools that exist, in the app's own words", () => {
+  it("names exactly the departments and tools that exist", () => {
     const home = page("/");
-    expect(HOUSES.map(([d]) => d).sort()).toEqual(Object.keys(DEPARTMENTS).sort());
-    for (const [slug, house] of HOUSES) {
-      const d = DEPARTMENTS[slug]!;
-      expect(home).toContain(`data-house="${house}"`);
-      expect(home).toContain(escaped(d.examples[0]));
-      expect(readFileSync(new URL("../../apps/town/js/layout.js", import.meta.url), "utf8")).toContain(`id: '${house}'`);
+    expect(PUBLIC_DEPARTMENTS.map((d) => d.slug).sort()).toEqual(Object.keys(DEPARTMENTS).sort());
+    const town = readFileSync(new URL("../../apps/town/js/layout.js", import.meta.url), "utf8");
+    for (const d of PUBLIC_DEPARTMENTS) {
+      expect(home).toContain(`data-house="${d.house}"`);
+      expect(home).toContain(escaped(d.asks[0]!));
+      expect(town).toContain(`id: '${d.house}'`);
+      expect(page(d.path)).toContain(`<h1>${escaped(DEPARTMENTS[d.slug]!.name)}</h1>`);
+      expect(page("/departments")).toContain(escaped(DEPARTMENTS[d.slug]!.does));
     }
-    const questions = page("/questions-and-answers");
-    expect([...questions.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual(TOOLS.map((t) => t.name));
-    for (const t of TOOLS) expect(questions).toContain(escaped(t.gives));
+    const product = page("/what-it-does");
+    expect([...product.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual(TOOLS.map((t) => t.name));
+    for (const t of TOOLS) expect(product).toContain(escaped(t.gives));
+  });
+
+  it("gives each department a page worth reading alone: its own words, and no sentence used on two", () => {
+    const seen = new Map<string, string>();
+    for (const d of PUBLIC_DEPARTMENTS) {
+      expect(d.asks.length, d.slug).toBeGreaterThanOrEqual(8);
+      expect(d.asks.length, d.slug).toBeLessThanOrEqual(10);
+      expect((d.problem.match(/[.?!](\s|$)/g) ?? []).length, d.slug).toBe(2);
+      // the words of the page itself: not the headings, and not the list of the other departments
+      const own = /<div class="department[^"]*">([\s\S]*?)<nav class="others"/.exec(page(d.path))![1]!;
+      for (const [, tag, words] of own.replace(/<h[123][\s\S]*?<\/h[123]>/g, "").matchAll(/<(p|li|td|th)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+        for (const sentence of words!.replace(/<[^>]+>/g, " ").split(/(?<=[.?!])\s+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 5)) {
+          void tag;
+          expect(seen.get(sentence) ?? d.slug, sentence).toBe(d.slug);
+          seen.set(sentence, d.slug);
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(150);
+  });
+
+  it("works every department's example out truly, each one different, and marks it made up", () => {
+    const answers = new Set<string>();
+    for (const d of PUBLIC_DEPARTMENTS) {
+      const e = worked(d.example), body = page(d.path);
+      expect(body).toContain("Made-up example.");
+      expect(body).toContain(escaped(e.answer));
+      for (const file of d.example.files) expect(file, d.slug).toMatch(/^sample-/);
+      answers.add(e.answer);
+      for (const column of e.total) {
+        const sum = d.example.rows.reduce((n, [, ...r]) => n + (column < r.length ? r[column]! : d.example.worked!.of(r)), 0);
+        expect(e.sum(column), `${d.slug} column ${column}`).toBe(sum);
+        expect(body, d.slug).toContain(`>${e.money.includes(column) ? rupees(sum) : sum.toLocaleString("en-IN")}</td>`);
+      }
+    }
+    expect(answers.size).toBe(13);
   });
 
   it("adds its example up truly and says that it is made up", () => {
     expect(EXAMPLE_TOTAL).toBe(EXAMPLE.reduce((n, [, amount]) => n + amount, 0));
     const home = page("/");
-    expect(home.split("₹37,750").length - 1).toBe(4); // two ledgers, the card, the sheet on the small screen
+    expect(home.split("₹38,25,000").length - 1).toBe(4); // two ledgers, the card, the sheet on the small screen
     for (const [customer, amount] of EXAMPLE) expect(home).toContain(`<th scope="row">${customer}</th>`), expect(home).toContain(`data-amount="${amount}"`);
     expect(home).toContain("Made-up example");
     const film = readFileSync(new URL("../../apps/front/js/film.js", import.meta.url), "utf8");
     for (const [customer, amount] of EXAMPLE) expect(film).toContain(`['${customer}', '${amount.toLocaleString("en-IN")}'`);
+    expect(page("/what-it-does")).toContain("₹38,25,000");
   });
 
   it("says once, plainly, what is not yet tried, and invents no price, customer or award", () => {
     for (const path of ["/privacy", "/terms"]) expect(page(path)).toContain("Draft, to be read by a lawyer.");
-    expect(page("/")).toContain("Workforce is new. We begin with a few companies, on low-risk work.");
+    expect(page("/")).toContain("Workforce is new. We begin with a few companies, one or two departments at a time.");
     expect(page("/questions-and-answers")).toContain("No company uses it yet");
     expect(page("/safety")).toContain("No outside company has tested the product yet.");
-    expect(page("/questions-and-answers")).toContain("not yet with a real account");
+    for (const path of ["/starting", "/questions-and-answers"]) expect(page(path)).toContain("the connected tools have never been tried with a real account");
+    for (const word of ["no sign-in with your Google or Microsoft accounts", "no outside company has tested the product", "no ISO 27001 or SOC 2 certificate"]) expect(page("/questions-and-answers").toLowerCase()).toContain(word.toLowerCase());
     for (const [path, body] of pages) {
       expect(text(body), path).not.toMatch(/\$\d|per month|free trial|award|testimonial|trusted by|world.class|revolution|seamless|supercharge/i);
-      if (path !== "/") expect(body, path).not.toContain("₹");
+      if (path !== "/" && path !== "/what-it-does" && !path.startsWith("/departments/")) expect(body, path).not.toContain("₹");
     }
   });
 
@@ -82,6 +128,10 @@ describe("the public pages", () => {
       expect(text(body), path).not.toMatch(/custom (ai )?agent|your own agent|(build|buy|order|make|create) (an?|your) (own )?agent|agent maker/i);
       expect(text(body), path).not.toMatch(/(notic|spot|learn)\w* (the )?repeat|offers? to take (it|them|that) over/i);
     }
+  });
+
+  it("speaks to an established company, not a cafe, a clinic or a small shop", () => {
+    for (const [path, body] of pages) expect(text(body), path).not.toMatch(/\bcaf[eé]\b|\bclinic|small (and growing )?(shop|business|compan)|corner shop|enterprise-grade|world-class|guarantee/i);
   });
 
   it("has nothing playful left", () => {
@@ -97,9 +147,7 @@ describe("the public pages", () => {
   });
 
   it("sends the moved addresses on, and Ask for access to its form", () => {
-    expect(MOVED.map(([from, to, status]) => `${status} ${from} ${to}`)).toEqual([
-      "301 /how-it-works /#ask", "301 /departments /#departments", "301 /try /#ask", "301 /tools /questions-and-answers#tools",
-    ]);
+    expect(MOVED.map(([from, to, status]) => `${status} ${from} ${to}`)).toEqual(["301 /how-it-works /what-it-does", "301 /try /#ask", "301 /tools /what-it-does#tools"]);
     expect(page("/")).toContain('href="/ask-for-access"');
     expect(MOVED.map(([from]) => from)).not.toContain("/ask-for-access");
     // Where we are weak belongs in docs/SECURITY.md, not on the page.
@@ -113,6 +161,17 @@ describe("the public pages", () => {
 
   it("keeps the hop to one step", () => {
     expect(hopDocument(settings)).toContain('<meta http-equiv="refresh" content="0; url=/?hop=1">');
+  });
+});
+
+describe("the pages at the door", () => {
+  it.each(["Sign in", "Set your password", "Ask for access", "Request received"])("%s wears the public site's look, with no season and nothing inline", (title) => {
+    const page = doorDocument(title, html`<form method="post" action="/x"></form>`, settings, true);
+    expect(page).toContain('<meta name="robots" content="noindex">');
+    expect(page).toContain('<header class="head">');
+    expect(page).not.toMatch(/season|town\.svg|<script|<style|\sstyle=|\son[a-z]+=|https?:\/\/(?!www\.w3)/);
+    for (const [, address] of page.matchAll(/(?:src|href)="(\/front\/[^"#?]*)/g)) expect(served(address!), address).not.toBeNull();
+    expect(doorDocument(title, html``, settings, false)).not.toMatch(/\/front\//);
   });
 });
 

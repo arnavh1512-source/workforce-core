@@ -8,7 +8,8 @@ import { CONSOLE_ROLES, dropLogin, provisionLogin } from "../src/db/logins.ts";
 import { migrateUp } from "../src/db/migrate.ts";
 import { RESILIENT_POOL } from "../src/db/pool.ts";
 import { humanAct } from "../src/console/db.ts";
-import { seedDemoAgents, seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
+import { askDemoDay, decideDemoDay, preparedRole } from "../src/workspace/demo-day.ts";
+import { seedDemoFiles, seedDemoInbox, seedDemoParcels } from "../src/workspace/demo-files.ts";
 import { seedDemoFeedback } from "../src/feedback/demo.ts";
 import { createKeyFile } from "../src/workspace/file-crypto.ts";
 import { WorkspaceFiles } from "../src/workspace/files.ts";
@@ -156,10 +157,10 @@ async function demo(name: string): Promise<void> {
     // One company, set up exactly as it is done by hand: the operator invites the admin, the admin invites people.
     const store = new WorkspaceStore(memberPool);
     const company = "demo-co";
-    const admin_ = { email: "admin@demo.example", name: "Asha Admin" };
+    const admin_ = { email: "admin@demo.example", name: "Asha Mehta" };
     const invite = newToken();
     await humanAct(consolePool, async (q) => {
-      await q.query(`SELECT wf.ws_owner_create_company($1, $2, $3)`, ["demo", company, "Demo Company"]);
+      await q.query(`SELECT wf.ws_owner_create_company($1, $2, $3)`, ["demo", company, "Aravali Flow Controls (made up)"]);
       await q.query(`SELECT wf.ws_owner_invite_admin($1, $2, $3, $4, $5)`, ["demo", company, admin_.email, admin_.name, tokenHash(invite)]);
     });
     await store.inviteAccept(invite, await hashPassword(newToken()));
@@ -167,7 +168,7 @@ async function demo(name: string): Promise<void> {
     const session = newToken();
     await store.sessionCreate(found.userId!, found.passwordHash!, session, newToken());
     const people: Array<{ email: string; name: string; departments: string[]; link: string }> = [];
-    for (const [email, person, departments] of [["sara@demo.example", "Sara Sales", ["sales"]], ["farid@demo.example", "Farid Finance", ["finance", "invoices"]], ["hema@demo.example", "Hema HR", ["hr"]]] as const) {
+    for (const [email, person, departments] of [["sara@demo.example", "Sara Thomas", ["sales"]], ["farid@demo.example", "Farid Khan", ["finance", "invoices"]], ["hema@demo.example", "Hema Iyer", ["hr"]]] as const) {
       const token = newToken();
       await store.inviteUser(session, email, person, [...departments], false, token);
       people.push({ email, name: person, departments: [...departments], link: `${workspaceUrl}/invite/${token}` });
@@ -183,7 +184,7 @@ async function demo(name: string): Promise<void> {
       await worker.query("SET ROLE wf_worker");
       const week = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
       // Only the reasons that happened are listed.
-      const summary = { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: slow service" }], feedback: ["1 complaint went to a person."] };
+      const summary = { clientId: company, weekStart: week, total: 3, byReason: { complaint: 1, booking_change: 2 }, examples: [{ reason: "complaint", note: "made-up: a dealer says a valve arrived damaged" }], feedback: ["1 complaint went to a person."] };
       await worker.query(`SELECT wf.frontdesk_hand($1, $2, $3)`, [company, week, JSON.stringify(summary)]);
     } finally {
       await worker.query("RESET ROLE").catch(() => {});
@@ -195,8 +196,15 @@ async function demo(name: string): Promise<void> {
     await store.passwordConfirmed(session, await store.myPasswordHash(session), "ai_key", "", true);
     const sealed = await demoFiles.sealAiKey(session, demoKey);
     await store.aiKeySet(session, sealed.version, sealed.nonce, sealed.content, demoKey.slice(-4));
-    await seedDemoAgents(demoFiles, session);
-    const runner = new Runner({ pool: runnerPool, masterKeyFile, adapters: departmentAdapters(), log: (line) => console.error(line) });
+    const usual = departmentAdapters();
+    let quiet = true;
+    const runner = new Runner({ pool: runnerPool, masterKeyFile, adapters: { ...usual, role: preparedRole(usual.role!) }, log: (line) => void (quiet || console.error(line)) });
+    // A working day, finished before anybody signs in.
+    const { weekly } = await askDemoDay(store, memberPool, session);
+    while (await runner.runOnce());
+    await carryOnce(carrierPool);
+    await decideDemoDay(store, memberPool, session, weekly, (ask, days) => withAdmin(name, async (c) => void (await c.query(`UPDATE wf.ws_asks SET created_at = created_at - make_interval(days => $2) WHERE id = $1`, [ask, days]))));
+    quiet = false;
     const made = await seedDemoFeedback(store, session, consolePool, company);
     await store.helpSend(session, "blocked", "Made-up: the upload of my sheet fails every time.", { area: "files", symptom: "upload", topic: null, asks: ["what_doing"] }, {});
     const reset = newToken();
@@ -207,7 +215,9 @@ async function demo(name: string): Promise<void> {
     console.log(`
 Workspace (company users):  ${workspaceUrl}
 Company id:                 ${company}
-Sample files:               ${seeded} made-up files, spread over the departments
+Sample files:               ${seeded} made-up files of a pump and valve maker, spread over the departments
+The working day:            answers in Outcome, a goal, a weekly report and a job asked week after week:
+                            prepared from the made-up files, no AI. Ambrose's "three biggest problems" is one.
 Courier:                    ${parcels} made-up parcels: waiting, accepted, returned and withdrawn
 File Sorter:                ${inbox} made-up files in the admin's Sales Inbox, already sorted once:
                             suggestions and questions wait for the admin. It runs every 3 seconds.

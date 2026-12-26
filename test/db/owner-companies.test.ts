@@ -201,7 +201,8 @@ describe("a department that is off", () => {
     expect(await pgCode(w.store.askAdvisor(a.boss.token, "x"))).toBe("WF151");
     expect(await pgCode(w.api.member("ws_schedule_set_advisor", h(a.boss), "x", "day", 1))).toBe("WF151");
     expect((await w.api.member("ws_advisor_schedules", h(a.boss))).schedules).toEqual([]);
-    const later = new Date(Date.now() + 36 * 3600_000).toISOString();
+    // 10 in the morning in India, two days on: a daily report never comes before 6, so "now + 36 hours" failed on afternoons.
+    const later = new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 + 2 * 86_400_000 + 4.5 * 3600_000).toISOString();
     const asked = () => n(`SELECT count(*) AS n FROM wf.ws_asks WHERE company = 'off-regular'`);
     await w.rows(`SELECT wf.wc_schedules($1::timestamptz)`, [later]);
     expect(await asked()).toBe(0);

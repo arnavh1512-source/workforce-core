@@ -145,13 +145,13 @@ describe("the kind of business", () => {
   it("is an admin's choice that changes the questions, and can be changed back", async () => {
     const w = await world("shopkind");
     expect((await w.sam.get("/business")).status).toBe(403);
-    expect((await w.sam.act("/business", [["kind", "clinic"]])).status).toBe(403);
+    expect((await w.sam.act("/business", [["kind", "manufacturing"]])).status).toBe(403);
     expect((await w.boss.get("/")).text).toContain("What kind of business are you?");
-    expect((await w.boss.act("/business", [["kind", "nope"]])).status).toBe(400);
-    expect((await w.boss.act("/business", [["kind", "restaurant"]])).location).toBe("/business?saved=1");
-    expect((await w.boss.get("/business")).text).toContain('value="restaurant" required checked');
+    for (const kind of ["nope", "clinic", "restaurant"]) expect((await w.boss.act("/business", [["kind", kind]])).status, kind).toBe(400);
+    expect((await w.boss.act("/business", [["kind", "distribution"]])).location).toBe("/business?saved=1");
+    expect((await w.boss.get("/business")).text).toContain('value="distribution" required checked');
 
-    const own = BUSINESS_KINDS.restaurant!.departments.sales!;
+    const own = BUSINESS_KINDS.distribution!.departments.sales!;
     const meet = (await w.sam.get("/meet/sales")).text;
     for (const question of own) expect(meet).toContain(q(question));
     expect(meet).not.toContain(q(DEPARTMENTS.sales!.examples[0]));
@@ -162,24 +162,37 @@ describe("the kind of business", () => {
 
     const changes = (await w.boss.get("/changes")).text;
     expect(changes).toContain("Chose the kind of business");
-    expect(changes).toContain("Restaurant");
+    expect(changes).toContain("Distribution and wholesale");
     await w.boss.act(`/changes/${/action="\/changes\/(\d+)\/undo"/.exec(changes)![1]}/undo`);
     expect(box((await w.sam.get("/d/sales/ask?try=1")).text)).toBe(q(DEPARTMENTS.sales!.examples[0]));
   });
 
   it("shows Home the files to add first, ticked as departments get files, until put away", async () => {
     const w = await world("firstfiles");
-    await w.boss.act("/business", [["kind", "clinic"]]);
+    await w.boss.act("/business", [["kind", "manufacturing"]]);
     const start = async () => /<section class="start panel" aria-labelledby="first-files">.*?<\/section>/s.exec((await w.boss.get("/")).text)?.[0] ?? "";
     expect((await start()).match(/class="is-done"/g)).toBeNull();
-    await files(api).add(w.token, "finance", "bank.txt");
-    expect((await start()).match(/class="is-done"/g)).toHaveLength(2); // the clinic's two files of Finance
+    await files(api).add(w.token, "invoices", "receivables.txt");
+    expect((await start()).match(/class="is-done"/g)).toHaveLength(1);
     expect((await w.sam.get("/")).text).not.toContain("Add these files first");
-    for (const d of ["operations", "front_desk", "procurement"]) await files(api).add(w.token, d, "x.txt");
+    for (const d of ["sales", "operations", "inventory", "procurement"]) await files(api).add(w.token, d, "x.txt");
     expect(await start()).toBe("");
-    await w.boss.act("/business", [["kind", "real_estate"]]);
+    await w.boss.act("/business", [["kind", "construction"]]);
     expect(await start()).toContain("Add these files first");
     await w.boss.act("/business/hide");
     expect(await start()).toBe("");
+  });
+
+  it("opens without an error for a company with an older kind, and asks it to choose again", async () => {
+    const w = await world("oldkind");
+    await db.pool.query(`INSERT INTO wf.ws_business_kinds (company, kind, set_by) SELECT company, 'clinic', id FROM wf.ws_users WHERE company = 'oldkind' AND is_admin`);
+    const home = (await w.boss.get("/")).text;
+    expect(home).toContain("What kind of business are you?");
+    expect(home).not.toContain("Add these files first");
+    const page = await w.boss.get("/business");
+    expect([page.status, page.text.includes("Clinic"), page.text.includes(" checked")]).toEqual([200, true, false]);
+    const meet = await w.sam.get("/meet/sales");
+    expect([meet.status, meet.text.includes(q(DEPARTMENTS.sales!.examples[0]))]).toEqual([200, true]);
+    expect((await w.sam.get("/d/sales/ask?try=1")).status).toBe(200);
   });
 });

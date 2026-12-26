@@ -23,12 +23,12 @@ const PRODUCT = "Workforce";
 /** What a page's frame shows: what waits where, and which entry is the one being read. */
 export type Rail = { path: string; waiting: Record<string, number>; results: number };
 
-const document = (title: string, body: Safe, refresh?: string, theme?: string, frontStyle = false): string =>
-  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${refresh ? html`<meta http-equiv="refresh" content="60; url=${refresh}">` : ""}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css">${theme ? html`<link rel="stylesheet" href="/static/season-${theme}.css">` : ""}${frontStyle ? html`<link rel="stylesheet" href="/static/front.css">` : ""}</head>${body}</html>`.value;
+const document = (title: string, body: Safe, refresh?: string, theme?: string): string =>
+  html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${refresh ? html`<meta http-equiv="refresh" content="60; url=${refresh}">` : ""}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${title} · ${PRODUCT}</title><link rel="stylesheet" href="/static/console.css">${theme ? html`<link rel="stylesheet" href="/static/season-${theme}.css">` : ""}</head>${body}</html>`.value;
 
-/** Before signing in, and for a page that stands alone: the town beside it. `season` only on the sign-in page. */
-export const signedOut = (title: string, body: Safe, season?: { theme: string; over: Safe }, frontStyle = false) =>
-  document(title, html`<body class="welcome${season ? " fun" : ""}"><div class="view"><img src="/static/town.svg" alt="Agent Town: the department buildings, with the Guide, the File Sorter and Dash the carrier">${season?.over ?? ""}</div><main id="main"><h1>${title}</h1>${body}</main></body>`, undefined, season?.theme, frontStyle);
+/** A page that stands alone, outside the app's frame: the town beside it. The pages at the door are door-page.ts. */
+export const signedOut = (title: string, body: Safe) =>
+  document(title, html`<body class="welcome"><div class="view"><img src="/static/town.svg" alt="Agent Town: the department buildings, with the Guide, the File Sorter and Dash the carrier"></div><main id="main"><h1>${title}</h1>${body}</main></body>`);
 
 const MARK = new Safe('<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#454259"/><path d="M7 19l11-10 11 10z" fill="#ff7f6b"/><path d="M10 19h16v10H10z" fill="#fff6e6"/><path d="M15 29v-6h6v6z" fill="#2f9e78"/></svg>');
 const TOWN = new Safe('<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20v-8l5-4 5 4v8M15 20v-6h4v6M9 20v-4h2v4"/></svg>');

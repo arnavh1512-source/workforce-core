@@ -53,8 +53,32 @@ describe("the one table of what the departments can do", () => {
       expect(made.answer.startsWith("Made-up data.")).toBe(true);
       expect(made.sources[0]!.detail).toBe(p.file.text);
     }
-    expect(JSON.stringify(PRACTICE.finance.work())).toContain("M-104 of Made-up Paper Co, ₹4,200, looks paid 2 times");
-    expect(JSON.stringify(PRACTICE.reports.work())).toContain("₹4,000 in all; the best day was Saturday");
+  });
+  it("answers each practice task with what its file says", () => {
+    const lines = (slug: keyof typeof PRACTICE) => PRACTICE[slug].file.text.trim().split("\n").slice(1).map((l) => l.split(","));
+    const answer = (slug: keyof typeof PRACTICE) => (PRACTICE[slug].work() as { answer: string }).answer;
+    const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+    const add = (l: string[][], at: number) => l.reduce((a, r) => a + Number(r[at]), 0);
+    // Finance: forty invoices. More than 60 days late on 31 March is due before 30 January.
+    const debtors = lines("finance");
+    const old = debtors.filter((r) => r[3]! < "2026-01-30");
+    expect([debtors.length, new Set(debtors.map((r) => r[2])).size]).toEqual([40, 40]);
+    expect([add(debtors, 4), add(old, 4)]).toEqual([11_630_000, 3_397_800]);
+    expect(answer("finance")).toBe(`Made-up data. 40 open invoices, ${rupees(11_630_000)} in all; ${rupees(3_397_800)} is more than 60 days late. Follow up Made-up Sunrise Traders first.`);
+    for (const name of new Set(old.map((r) => r[0]))) expect(add(old.filter((r) => r[0] === name), 4), name).toBeLessThanOrEqual(584_000);
+    expect(add(old.filter((r) => r[0] === "Made-up Sunrise Traders"), 4)).toBe(584_000);
+    // Sales: the open quotations, and those with no contact since before 17 March.
+    const open = lines("sales").filter((r) => r[5] === "open");
+    const quiet = open.filter((r) => r[4]! < "2026-03-17");
+    expect([open.length, add(open, 3), quiet.length, add(quiet, 3)]).toEqual([7, 7_405_000, 4, 3_425_000]);
+    expect(answer("sales")).toContain(`7 quotations are open, worth ${rupees(7_405_000)}. 4 of them, worth ${rupees(3_425_000)}, have had no contact`);
+    // Reports: the dispatch log.
+    const log = lines("reports");
+    const sent = log.filter((r) => r[3]);
+    expect([log.length, sent.filter((r) => r[3]! <= r[2]!).length, sent.filter((r) => r[3]! > r[2]!).length]).toEqual([12, 6, 3]);
+    const unsent = log.filter((r) => !r[3] && r[2]! < "2026-03-31");
+    expect([unsent.length, add(unsent, 4)]).toEqual([2, 1_510_000]);
+    expect(answer("reports")).toContain(`6 left on time, 3 left late, and 2 are past their date and not sent, worth ${rupees(1_510_000)}.`);
   });
 });
 

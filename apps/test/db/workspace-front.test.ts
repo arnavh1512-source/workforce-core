@@ -234,7 +234,7 @@ describe.skipIf(!playwright)("in a real browser", () => {
     await page.keyboard.press("Tab");
     expect(await page.evaluate(() => (globalThis as any).document.activeElement.textContent)).toBe("Skip to the page");
     const reached = new Set<string>();
-    for (let i = 0; i < 40 && reached.size < 13; i++) {
+    for (let i = 0; i < 80 && reached.size < 13; i++) {
       await page.keyboard.press("Tab");
       const house = await page.evaluate(() => (globalThis as any).document.activeElement.closest(".depts li")?.dataset.house ?? null);
       if (!house) continue;
@@ -267,6 +267,16 @@ describe.skipIf(!playwright)("in a real browser", () => {
         return Math.max(...seen);
       });
       expect(worst).toBe(1);
+      // every chapter's words, at rest, stand between the header and the progress line
+      for (const id of CHAPTER_IDS.slice(1)) {
+        await page.evaluate((id: string) => { const g = globalThis as any, s = g.document.getElementById(id); g.scrollTo(0, s.offsetTop + Math.max(0, s.offsetHeight - g.innerHeight) * 0.9); }, id);
+        await page.waitForTimeout(200);
+        const spare = await page.evaluate((id: string) => {
+          const doc = (globalThis as any).document, words = doc.querySelector(`#${id} .words`).getBoundingClientRect();
+          return Math.min(words.top - doc.querySelector(".head").getBoundingClientRect().bottom, doc.querySelector(".reel").getBoundingClientRect().top - words.bottom);
+        }, id);
+        expect(spare, `${id} at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(0);
+      }
       await page.click('.reel a[href="#night"]');
       await page.waitForFunction(() => (globalThis as any).document.documentElement.dataset.ch === "7", null, { timeout: 60_000 });
       await page.waitForTimeout(1200);
@@ -303,11 +313,25 @@ describe.skipIf(!playwright)("in a real browser", () => {
         await expect.poll(() => picture.evaluate((i: any) => i.complete && i.naturalWidth), { message: id }).toBe(pictures === ".still" ? 1200 : 720);
       }
     }
-    expect(await page.textContent(".question")).toBe("Which customers have not paid?");
-    expect(await page.textContent('[data-ledger="work"] [data-total]')).toBe("₹37,750");
+    expect(await page.textContent(".question")).toBe("Which receivables are overdue, and from whom?");
+    expect(await page.textContent('[data-ledger="work"] [data-total]')).toBe("₹38,25,000");
     expect(await page.locator(".depts li").count()).toBe(13);
     expect(asked.filter((u) => /three|gsap|film\.js|model/.test(u)), "no film is fetched").toEqual([]);
     expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  it("on a phone the header is one line and its menu opens without scripts, on the site and at the door", async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
+    const page = await context.newPage();
+    for (const path of ["/", "/safety", "/login", "/ask-for-access"]) {
+      await page.goto(base + path);
+      const rows = await page.locator(".head .brand, .head .menu summary, .head .button").evaluateAll((list: any[]) => list.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+      expect(Math.max(...rows) - Math.min(...rows), path).toBeLessThan(6);
+      expect(await page.locator('.head .menu a[href="/safety"]').isVisible(), path).toBe(false);
+      await page.click(".head .menu summary");
+      expect(await page.locator('.head .menu a[href="/safety"]').isVisible(), path).toBe(true);
+    }
     await context.close();
   });
 

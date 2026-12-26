@@ -35,7 +35,7 @@ export const DEPARTMENTS: Readonly<Record<string, DepartmentTruth>> = {
   front_desk: {
     name: "Front desk",
     does: "Customers' questions, replies and bookings, for you to send.",
-    examples: ["Write a reply to this customer's message.", "What do customers ask us most?", "Draft a notice that we are closed on Friday."],
+    examples: ["Write a reply to this customer's message.", "What do customers ask us most?", "Draft a notice that our office is closed on Friday."],
     never: ["Send anything to a customer.", "Take a booking or a payment."],
   },
   invoices: {
@@ -53,7 +53,7 @@ export const DEPARTMENTS: Readonly<Record<string, DepartmentTruth>> = {
   hr: {
     name: "HR",
     does: "Hiring, fair screening, first weeks, leave and people's problems.",
-    examples: ["Write a job post for a shop assistant.", "Compare these candidates with our criteria.", "Two heads of department do not get along. What should I do?"],
+    examples: ["Write a job post for a sales engineer.", "Compare these candidates with our criteria.", "Two heads of department do not get along. What should I do?"],
     never: ["Decide who is hired or let go."],
   },
   marketing: {
@@ -89,7 +89,7 @@ export const DEPARTMENTS: Readonly<Record<string, DepartmentTruth>> = {
   operations: {
     name: "Operations",
     does: "How the work flows, where it gets stuck, and the steps and checklists for it.",
-    examples: ["Where do our orders get stuck?", "Write the steps for closing the shop.", "Make a daily opening checklist."],
+    examples: ["Where do our orders get stuck?", "Write the steps for checking a consignment before dispatch.", "Make a daily opening checklist."],
     never: ["Mark a check as done that no one did."],
   },
 };

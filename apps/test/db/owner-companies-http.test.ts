@@ -89,7 +89,7 @@ function browser() {
   return { get: (path: string) => send("GET", path), signIn };
 }
 
-const NEW = { name: "Acme Traders Pvt. Ltd.", id: "", kind: "clinic", admin_name: "Asha <b>Rao</b>", admin_email: "asha@acme.test" };
+const NEW = { name: "Acme Traders Pvt. Ltd.", id: "", kind: "pharma_supply", admin_name: "Asha <b>Rao</b>", admin_email: "asha@acme.test" };
 
 describe("add a company in one short form", () => {
   it("shows the form with every department ticked, and no search box for few companies", async () => {

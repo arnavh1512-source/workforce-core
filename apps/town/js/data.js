@@ -165,7 +165,7 @@ export const AGENTS = [
 ];
 
 // Invented businesses. None of these exist in the real system.
-export const CLIENTS = ['Blue Fern Cafe', 'Oak & Thread', 'Sunny Side Dental', 'Pebble Toys', 'Harbour Bikes', 'Little Loaf Bakery', 'Mango Lane', 'North Star Gym', 'Willow Salon', 'Copper Kettle'];
+export const CLIENTS = ['Blue Fern Pumps', 'Oak & Thread Mills', 'Sunny Side Pharma Supply', 'Pebble Tiles', 'Harbour Valves', 'Little Leaf Packaging', 'Mango Lane Foods', 'North Star Cables', 'Willow Fabrics', 'Copper Kettle Metals'];
 
 export const YES = ['On it!', 'On my way!', 'Leave it with me!', 'Got it, going now!', 'Sure thing, off I go!', 'Consider it done!', 'Right away!'];
 
@@ -240,12 +240,12 @@ export const TEMPLATES = [
     report: [['Follow-up dates are set.', 'Not too pushy?', 'Once each, a week apart.', 'Perfect.']],
   },
   {
-    id: 'weekly', domain: 'reports', title: 'Weekly report for {client}', why: 'It is report day for this shop.',
+    id: 'weekly', domain: 'reports', title: 'Weekly report for {client}', why: 'It is report day for this company.',
     result: 'A checked weekly report as a page and a PDF.', needsOk: 'Send the weekly report to {client}', okBy: 'paige',
     preview: 'Orders went up a little, returns went down. Two products may run out this week. Full page and PDF attached.',
     steps: [
       S('reggie', 'Draft the report', 'writing the week up from the numbers', 22, [
-        ['{you}, it is report day.', 'Which shop first?', '{client}. Every number needs a source.'],
+        ['{you}, it is report day.', 'Which company first?', '{client}. Every number needs a source.'],
         ['Weekly for {client}, please.', 'Same layout as last week?', 'Yes, with stock at the top.'],
       ], ['Orders up {n}%', 'Returns are down', 'Stock looks thin']),
       S('quinn', 'Log the quality', 'writing down what was sent back and why', 12, [
@@ -446,10 +446,10 @@ export const TEMPLATES = [
     report: [['The quotes are side by side.', 'Did we order?', 'No. Nothing without your OK.', 'Perfect.']],
   },
   {
-    id: 'rivals', domain: 'marketing', title: 'What others offer near {client}', why: 'A new shop opened down the road.',
+    id: 'rivals', domain: 'marketing', title: 'What others offer near {client}', why: 'A new rival opened nearby.',
     result: 'What competitors show in public, with where it was seen.',
     steps: [S('nell', 'Look around', 'reading what competitors show in public', 18, [
-      ['{you}, a new shop opened.', 'Near {client}?', 'Yes. Public things only, please.'],
+      ['{you}, a new rival opened.', 'Near {client}?', 'Yes. Public things only, please.'],
     ], ['Their sign says {n}pm', 'Source noted'])],
     report: [['I had a good look round.', 'Anything sneaky?', 'No. Only what they show everyone.', 'Good.']],
   },
@@ -548,7 +548,7 @@ export const FILES = {
   legal: ['Lease agreement.pdf', 'Supplier contract.docx', 'Privacy checklist.pdf'],
   it: ['Laptop list.xlsx', 'Backup report.txt', 'Access checklist.docx'],
   procurement: ['Quote for boxes.pdf', 'Order 0142.pdf', 'Delivery note.pdf'],
-  reports: ['Weekly shop report.pdf', 'Monthly pack.pdf', 'Alert log.csv'],
+  reports: ['Weekly company report.pdf', 'Monthly pack.pdf', 'Alert log.csv'],
   frontdesk: ['Opening hours.docx', 'Booking sheet.xlsx', 'Welcome note.txt'],
   hr: ['Job applications.pdf', 'First week plan.docx', 'Holiday calendar.xlsx'],
   marketing: ['Spring ideas.docx', 'Post calendar.xlsx', 'Photo list.csv'],

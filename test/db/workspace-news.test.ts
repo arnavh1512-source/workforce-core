@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrateUp } from "../../src/db/migrate.ts";
+import { BUSINESS_KINDS } from "../../src/workspace/business-kinds.ts";
 import { asRole, freshDb, MIGRATIONS, migrateDownThrough, pgCode, type TestDb } from "./helpers.ts";
 import { makers, WORK } from "./outcome-helpers.ts";
 import { calls, files } from "./workspace-helpers.ts";
@@ -172,26 +173,42 @@ describe("the kind of business", () => {
     const y = await setup("kind-other");
     const business = (w: Who) => api.member("ws_business", w.token);
     expect(await business(x.boss)).toEqual({ kind: null, hidden: false, filled: [] });
-    expect(await code(api.member("ws_business_set", x.sam.token, "clinic"))).toBe("WF152");
+    expect(await code(api.member("ws_business_set", x.sam.token, "pharma_supply"))).toBe("WF152");
     expect(await code(api.member("ws_business_set", x.boss.token, "casino"))).toBe("WF153");
     expect(await code(api.member("ws_business_set", x.boss.token, null))).toBe("WF153");
-    const first = Number(await api.member("ws_business_set", x.boss.token, "clinic"));
-    expect(await code(api.member("ws_business_set", x.boss.token, "clinic"))).toBe("WF158");
+    const first = Number(await api.member("ws_business_set", x.boss.token, "pharma_supply"));
+    expect(await code(api.member("ws_business_set", x.boss.token, "pharma_supply"))).toBe("WF158");
     await files(api).add(x.boss.token, "finance", "bank.txt");
-    expect(await business(x.boss)).toEqual({ kind: "clinic", hidden: false, filled: ["finance"] });
+    expect(await business(x.boss)).toEqual({ kind: "pharma_supply", hidden: false, filled: ["finance"] });
     // Staff learn which questions to show, and nothing about files.
-    expect(await business(x.sam)).toEqual({ kind: "clinic", hidden: false, filled: [] });
+    expect(await business(x.sam)).toEqual({ kind: "pharma_supply", hidden: false, filled: [] });
     expect(await business(y.boss)).toMatchObject({ kind: null });
     await api.member("ws_business_hide", x.boss.token);
-    const second = Number(await api.member("ws_business_set", x.boss.token, "restaurant"));
-    expect(await business(x.boss)).toMatchObject({ kind: "restaurant", hidden: false });
+    const second = Number(await api.member("ws_business_set", x.boss.token, "distribution"));
+    expect(await business(x.boss)).toMatchObject({ kind: "distribution", hidden: false });
     expect(await code(api.member("ws_undo", x.boss.token, first))).toBe("WF157"); // changed since
     expect(await code(api.member("ws_undo", y.boss.token, second))).not.toBe("no-error");
     await api.member("ws_undo", x.boss.token, second);
-    expect(await business(x.boss)).toMatchObject({ kind: "clinic" });
+    expect(await business(x.boss)).toMatchObject({ kind: "pharma_supply" });
     const log = (await api.member("ws_list_changes", x.boss.token, null)) as Array<Record<string, any>>;
-    expect(log[0]).toMatchObject({ action: "business_kind", undoes: second, before: { kind: "restaurant" }, after: { kind: "clinic" } });
+    expect(log[0]).toMatchObject({ action: "business_kind", undoes: second, before: { kind: "distribution" }, after: { kind: "pharma_supply" } });
     expect(await code(api.member("ws_undo", x.boss.token, second))).toBe("WF157");
+  });
+
+  it("keeps an older kind a company chose, which can be put back by Undo and chosen no longer", async () => {
+    const x = await setup("oldkind");
+    for (const old of ["online_shop", "counter_shop", "clinic", "restaurant", "workshop", "wholesaler", "services", "coaching", "real_estate"]) {
+      expect(await code(api.member("ws_business_set", x.boss.token, old))).toBe("WF153");
+    }
+    // Stored before the kinds changed.
+    await sql(`INSERT INTO wf.ws_business_kinds (company, kind, set_by) VALUES ('oldkind', 'clinic', $1)`, [x.boss.id]);
+    expect(await api.member("ws_business", x.sam.token)).toMatchObject({ kind: "clinic" });
+    const change = Number(await api.member("ws_business_set", x.boss.token, "manufacturing"));
+    await api.member("ws_undo", x.boss.token, change);
+    expect(await api.member("ws_business", x.boss.token)).toMatchObject({ kind: "clinic" });
+    for (const kind of Object.keys(BUSINESS_KINDS)) {
+      await api.member("ws_business_set", x.boss.token, kind);
+    }
   });
 });
 
@@ -208,7 +225,7 @@ describe("rights and rolling back", () => {
   it("rolls back with notices of finished work in place, and applies again", async () => {
     const x = await setup("roll");
     await asked(x.sam, "hr", "ready");
-    await api.member("ws_business_set", x.boss.token, "clinic");
+    await api.member("ws_business_set", x.boss.token, "manufacturing");
     await migrateDownThrough(db.pool, "whats_new");
     expect((await sql(`SELECT count(*)::int AS n FROM wf.ws_notices WHERE kind = 'work_ready'`))[0].n).toBe(0);
     await migrateUp(db.pool, MIGRATIONS);

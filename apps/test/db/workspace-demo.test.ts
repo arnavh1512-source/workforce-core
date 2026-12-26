@@ -86,14 +86,14 @@ describe("the workspace demo", () => {
 
     // The made-up files are there, open and download, and only in one's own department.
     const sales = (await sara("/d/sales")).text;
-    const id = /href="\/files\/([0-9a-f-]{36})"><bdi>Price list\.csv/.exec(sales)![1]!;
-    expect((await sara(`/files/${id}/download`)).text).toContain("Starter pack,999");
-    expect((await sara(`/files/${id}`)).text).toContain("Starter pack");
+    const id = /href="\/files\/([0-9a-f-]{36})"><bdi>Price list \(made up\)\.csv/.exec(sales)![1]!;
+    expect((await sara(`/files/${id}/download`)).text).toContain("Monoblock pump 3 HP,18400");
+    expect((await sara(`/files/${id}`)).text).toContain("Monoblock pump");
     expect((await admin("/d/marketing")).text).toContain("Logo sample.png");
 
     // Parcels in every status, and the one waiting for Sales is in its Courier.
     expect((await sara("/")).text).toContain("1 new in the Courier");
-    expect((await sara("/d/sales/courier")).text).toContain("Sales team holiday dates");
+    expect((await sara("/d/sales/courier")).text).toContain("Sales team leave dates for the dealer meet");
     const sent = await Promise.all(["sales", "hr", "marketing", "finance", "procurement", "front_desk"].map(async (d) => (await admin(`/d/${d}/courier?box=sent`)).text));
     for (const status of ["New", "Accepted", "Returned", "Withdrawn"]) expect(sent.join(), status).toContain(`>${status}</td>`);
 
@@ -108,7 +108,7 @@ describe("the workspace demo", () => {
 
     const operator = new ConsoleClient(/Owner's console: +(http:\S+)/.exec(text)![1]!);
     expect(await operator.login("owner", /username owner +password (\S+)/.exec(text)![1]!)).toBe(303);
-    expect((await operator.get("/companies")).text).toContain("Demo Company");
+    expect((await operator.get("/companies")).text).toContain("Aravali Flow Controls (made up)");
     const data = JSON.parse((await operator.get("/owner/dashboard.json")).text);
     expect([data.feedback.length, data.training.queued, data.payments.totals.netPaise, data.payments.unmatched.length]).toEqual([6, 1, 1_500_000, 1]);
     expect((await operator.get("/owner")).text).toContain("File Sorter (agent)");

@@ -11,6 +11,7 @@ export const FRONT_PICTURES = [
   "hero", "dawn", "ask", "work", "check", "answer", "departments", "ambrose", "night", // the still page
   "p-town", "p-ask", "p-ask-line", "p-work", "p-work-white", "p-work-roof", "p-ring", "p-hall", "p-hall-blue", "p-depts-white", "p-depts", "p-evening", "p-arcs", "p-night", // layers for small screens
   "d-hall", "d-files", "d-line", "d-door", "d-roofs", // details for the other pages
+  "door", "door-lit", // beside the forms before sign-in
 ] as const;
 
 export function frontFiles(): readonly SceneFolder[] {

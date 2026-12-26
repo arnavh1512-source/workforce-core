@@ -10,7 +10,7 @@ import { csrfField, html, Safe } from "../console/html.ts";
 import { breakPanel } from "./look/activities.ts";
 import { FACES } from "./look/art.ts";
 import { mochi, mochiPage } from "./look/mochi.ts";
-import { emptyScene, festivalMark, townOverlay, townStrip } from "./look/scenes.ts";
+import { emptyScene, festivalMark, townStrip } from "./look/scenes.ts";
 import { greeting, momentAt, SEASONS, THEMES, type Moment, type Theme } from "./look/seasons.ts";
 import { seasonCss } from "./look/season-css.ts";
 import { tokenHash, type Me } from "./store.ts";
@@ -104,12 +104,6 @@ export function dressPage(o: { me: Me; path: string; body: Safe; look: Look; now
 export function noteAccept(method: string, path: string, cookies: Cookies): void {
   const id = method === "POST" ? /^\/outcome\/results\/([0-9a-f-]+)\/accept$/.exec(path)?.[1] : undefined;
   if (id) cookies.set("wfw_done", id, 30);
-}
-
-/** The sign-in page's town picture in the season. */
-export function welcome(now: Date): { theme: Theme; over: Safe } {
-  const m = momentAt(now);
-  return { theme: m.theme, over: new Safe(townOverlay(m)) };
 }
 
 /** The files the dressing needs: all our own, made here. */

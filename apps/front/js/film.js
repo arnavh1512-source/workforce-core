@@ -2,28 +2,39 @@
 // everything on the stage is worked out from it, so scrolling back plays it backwards. A frame is drawn only
 // when something has changed. The camera is composed for the screen it is on: the words' side stays bare paper.
 import * as THREE from 'three';
-import { createModel, breathe } from './model.js';
+import { createModel, breathe, CUT_GLSL } from './model.js';
 
 const ramp = (t, a, b) => { const q = Math.min(1, Math.max(0, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
 const lerp = (a, b, q) => a + (b - a) * q;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const FOV = 23;
 
-// What each shot holds: the point looked at, from which way (degrees from the south) and how high, half the width
-// and height of the subject in metres, and the distance from it at which the paper begins and ends to take over.
-const DAWN = { at: [-2, 2, 6], az: -22, el: 21, rw: 64, rh: 27, hero: true, fade: [200, 260] };
-const ASK = { at: [-30, 0, 14], az: -6, el: 47, rw: 40, rh: 34, fade: [44, 66] };
-const WORK = { at: [-45, 7.5, -19], az: 58, el: 30, rw: 15.5, rh: 13.5, fade: [17, 27] };
-const CHECK = { at: [-45, 6.5, -19], az: 44, el: 40, rw: 16.5, rh: 14.5, fade: [18, 28] };
-const ANSWER = { at: [0, 2.8, 67.5], az: -19, el: 9, rw: 10.8, rh: 6, fade: [13, 28] };
-const DEPTS = { at: [0, 0, 11], az: 0, el: 57, rw: 68, rh: 60, fade: [82, 98], keep: 88 };
-const BOSS = { at: [0, 6, -2], az: 16, el: 38, rw: 68, rh: 48, fade: [78, 96], keep: 90 };
-const NIGHT = { at: [-2, 2, 11], az: -34, el: 25, rw: 76, rh: 40, fade: [84, 102], keep: 96 };
+// What each shot holds: the point looked at, from which way (degrees from the south) and how high, and the block
+// of the model it shows: middle x and z, half width and depth, how square its corners, and how tall it stands.
+const TOWN = { tile: [0, 11, 76, 79, 4] };
+const BLOCK = { tile: [-44.5, -19, 11.5, 14, 8], top: 19 };
+const DAWN = { at: [-2, 2, 6], az: -22, el: 21, rw: 64, rh: 27, hero: true, ...TOWN, top: 16 };
+const ASK = { at: [-30, 0, 6], az: -7, el: 47, tile: [-31, 6, 26, 37, 8], top: 10 };
+const WORK = { at: [-45, 7.5, -19], az: 56, el: 30, ...BLOCK };
+const CHECK = { at: [-45, 6.5, -19], az: 44, el: 40, ...BLOCK };
+const ANSWER = { at: [0, 2.8, 67.5], az: -19, el: 9, tile: [0, 67.5, 12.4, 8.2, 8], top: 7 };
+const DEPTS = { at: [0, 0, 11], az: 0, el: 57, ...TOWN, top: 8 };
+const BOSS = { at: [0, 6, -2], az: 16, el: 38, ...TOWN, top: 30 };
+const NIGHT = { at: [-2, 2, 11], az: -34, el: 26, ...TOWN, top: 16 };
 const KEYS = [
-  [0, DAWN], [0.6, { ...DAWN, az: -18, rw: 61 }], [1, ASK], [1.66, { ...ASK, rw: 37 }], [2, WORK], [2.62, { ...WORK, az: 52 }],
-  [3, CHECK], [3.6, { ...CHECK, az: 38 }], [4, ANSWER], [4.62, { ...ANSWER, az: -11 }], [5, DEPTS], [5.66, { ...DEPTS, az: 4 }],
+  [0, DAWN], [0.6, { ...DAWN, az: -18, rw: 61 }], [1, ASK], [1.66, { ...ASK, az: -4 }], [2, WORK], [2.62, { ...WORK, az: 51 }],
+  [3, CHECK], [3.6, { ...CHECK, az: 39 }], [4, ANSWER], [4.62, { ...ANSWER, az: -13 }], [5, DEPTS], [5.66, { ...DEPTS, az: 4 }],
   [6, BOSS], [6.6, { ...BOSS, az: 10 }], [7, NIGHT],
 ];
+/** Points round the edge of a block. */
+function outline([cx, cz, hx, hz, n], steps = 72) {
+  return Array.from({ length: steps }, (_, i) => {
+    const a = i / steps * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    return [cx + Math.sign(c) * Math.abs(c) ** (2 / n) * hx, cz + Math.sign(s) * Math.abs(s) ** (2 / n) * hz];
+  });
+}
+/** The block's own thickness, below the ground. */
+const DEEP = -2.6;
 // The day: paper colour behind the model, sun, sky light, how far into the night.
 const PALE = { bg: '#e9e6e1', sun: '#fff0dc', sunI: 2.6, sky: '#dbe3f6', ground: '#ada599', hemiI: 1.6, night: 0 };
 const DAY = [
@@ -36,12 +47,12 @@ const DAY = [
 /** The departments in the order they light up: round the town, clockwise from the north west. */
 export const ORDER = ['support', 'finance', 'sales', 'legal', 'marketing', 'reports', 'it', 'operations', 'inventory', 'frontdesk', 'procurement', 'hr', 'invoice'];
 /** Where the three example sheets stand, and what is on them. */
-export const EXAMPLE = [['Sample Cafe', '18,000', '42 days late'], ['Sample Stores', '7,500', '12 days late'], ['Sample Traders', '12,250', '27 days late']];
+export const EXAMPLE = [['Sample Distributors', '18,40,000', '42 days late'], ['Sample Retail', '7,25,000', '12 days late'], ['Sample Exports', '12,60,000', '27 days late']];
 
 const INK_BLUE = new THREE.Color('#3f5bd0'), SECOND = new THREE.Color('#6e8cf0');
 
 /** A line of light: a tube that is drawn up to `uP` of its length; `uWave` above zero is a pulse on its way. */
-function lineMesh(G, curves, radius, color, opacity = 1) {
+function lineMesh(cut, curves, radius, color, opacity = 1) {
   const parts = curves.map((c) => new THREE.TubeGeometry(c, Math.max(24, Math.round(c.getLength() * 1.2)), radius, 7));
   const pos = [], uv = [], index = [];
   for (const g of parts) {
@@ -53,12 +64,13 @@ function lineMesh(G, curves, radius, color, opacity = 1) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uP: { value: 0 }, uA: { value: opacity }, uWave: { value: -1 }, uC: { value: color.clone() }, uFocus: G.uFocus },
+    transparent: true, depthWrite: false, uniforms: { uP: { value: 0 }, uA: { value: opacity }, uWave: { value: -1 }, uC: { value: color.clone() }, ...cut },
     vertexShader: 'varying float u; varying vec2 w; void main(){ u = uv.x; w = (modelMatrix * vec4(position, 1.0)).xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uP, uA, uWave; uniform vec3 uC; uniform vec4 uFocus; varying float u; varying vec2 w;
-      void main(){ if (u > uP) discard; float head = smoothstep(uP - 0.07, uP, u);
+    fragmentShader: `uniform float uP, uA, uWave, uCutN; uniform vec3 uC; uniform vec4 uCut; varying float u; varying vec2 w;
+      ${CUT_GLSL}
+      void main(){ if (u > uP || cutAt(w, uCut, uCutN) > 0.0) discard; float head = smoothstep(uP - 0.07, uP, u);
       float pulse = uWave < 0.0 ? 0.0 : smoothstep(0.09, 0.0, abs(u - uWave));
-      gl_FragColor = vec4(mix(uC, vec3(1.0), max(head * 0.55, pulse * 0.85)), uA * (1.0 - smoothstep(uFocus.z, uFocus.w, length(w - uFocus.xy))));
+      gl_FragColor = vec4(mix(uC, vec3(1.0), max(head * 0.55, pulse * 0.85)), uA);
       #include <colorspace_fragment>
       }`,
   });
@@ -89,7 +101,7 @@ function paper(width, height, paint) {
 }
 const sheetTexture = (name, amount, late) => paper(384, 512, (g) => {
   g.fillStyle = '#fbfaf7'; g.fillRect(0, 0, 384, 512);
-  g.fillStyle = '#1b2033'; g.textAlign = 'left'; g.font = '600 40px "WF Text", sans-serif'; g.fillText(name, 34, 76);
+  g.fillStyle = '#1b2033'; g.textAlign = 'left'; g.font = '600 32px "WF Text", sans-serif'; g.fillText(name, 34, 76);
   g.fillStyle = '#5b6178'; g.font = '400 30px "WF Text", sans-serif'; g.fillText('Invoice, example', 34, 122);
   g.fillStyle = '#d9d6cf'; for (let i = 0; i < 4; i++) { g.fillRect(34, 166 + i * 40, 200 - (i % 3) * 30, 13); g.fillRect(278, 166 + i * 40, 72, 13); }
   g.fillStyle = '#5b6178'; g.fillText(late, 34, 368);
@@ -120,7 +132,7 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  const { scene, houses, G } = await createModel();
+  const { scene, houses, G, cut, shadowCut } = await createModel();
   await breathe();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 4, 3000);
 
@@ -136,26 +148,55 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   // the table the model stands on: only the shadow of it is seen, the paper behind shows through
   const tableMaterial = new THREE.ShadowMaterial({ opacity: 0.13 });
   tableMaterial.onBeforeCompile = (sh) => {
-    sh.uniforms.uFocus = G.uFocus;
+    Object.assign(sh.uniforms, cut);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform vec4 uFocus;').replace('#include <dithering_fragment>', 'gl_FragColor.a *= 1.0 - smoothstep(uFocus.z, uFocus.w, length(vW - uFocus.xy));\n#include <dithering_fragment>');
+    // a soft shadow close round the base, and nothing thrown further
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vW; uniform vec4 uCut; uniform float uCutN;\n${CUT_GLSL}`).replace('#include <fog_fragment>', 'gl_FragColor.a *= 1.0 - smoothstep(0.0, 0.16, cutAt(vW, uCut, uCutN));\n#include <fog_fragment>');
   };
   const table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), tableMaterial);
-  table.position.y = -3.4; table.receiveShadow = true; scene.add(table);
+  table.position.y = DEEP; table.receiveShadow = true; scene.add(table);
+  // the side of the block, where the base is cut
+  const side = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: '#d5cec3', dithering: true, side: THREE.DoubleSide }));
+  side.frustumCulled = false; scene.add(side);
+  let sideFor = '';
+  // the corners of every house: it stands on the block whole or not at all
+  const footprints = Object.values(houses).map((house) => {
+    const { x, z, ry, w } = house.place, c = Math.cos(ry), s = Math.sin(ry);
+    return { house, corners: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [x + (i * w / 2) * c + j * 4.5 * s, z - (i * w / 2) * s + j * 4.5 * c]) };
+  });
+  function block(tile) {
+    cut.uCut.value.set(tile[0], tile[1], tile[2], tile[3]); cut.uCutN.value = tile[4];
+    // each house is judged by its corner farthest out
+    const out = ([x, z]) => (Math.abs(x - tile[0]) / tile[2]) ** tile[4] + (Math.abs(z - tile[1]) / tile[3]) ** tile[4];
+    for (const { house, corners } of footprints) {
+      const [x, z] = corners.reduce((a, b) => (out(b) > out(a) ? b : a));
+      for (const m of house.mats) m.userData.middle.value.set(x, z, 1);
+    }
+    side.visible = tile[2] < 60; // the whole town has its own shore
+    const key = tile.map((v) => v.toFixed(2)).join();
+    if (!side.visible || key === sideFor) return;
+    sideFor = key;
+    const round = outline(tile, 144), pos = [], index = [];
+    for (const [x, z] of round) pos.push(x, -0.02, z, x, DEEP, z);
+    for (let i = 0; i < round.length; i++) { const a = i * 2, b = ((i + 1) % round.length) * 2; index.push(a, a + 1, b, b, a + 1, b + 1); }
+    side.geometry.dispose();
+    side.geometry = new THREE.BufferGeometry();
+    side.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); side.geometry.setIndex(index); side.geometry.computeVertexNormals();
+  }
 
   // ---- the question runs along the streets to one building, and the answer from it to Outcome
   const asked = street([[14, 71], [3, 57], [3, 46], [-32, 46], [-32, -19], [-39.5, -19]]);
   const answered = street([[-39.5, -16], [-30, -16], [-30, 44], [-3, 44], [-3, 61.5]]);
-  const q = lineMesh(G, [asked], 0.55, INK_BLUE), qGlow = lineMesh(G, [asked], 1.5, INK_BLUE, 0.16), a = lineMesh(G, [answered], 0.55, INK_BLUE), aGlow = lineMesh(G, [answered], 1.5, INK_BLUE, 0.16);
+  const q = lineMesh(cut, [asked], 0.55, INK_BLUE), qGlow = lineMesh(cut, [asked], 1.5, INK_BLUE, 0.16), a = lineMesh(cut, [answered], 0.55, INK_BLUE), aGlow = lineMesh(cut, [answered], 1.5, INK_BLUE, 0.16);
   const ringCurve = new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => V(-47 + Math.cos(i / 40 * Math.PI * 2) * 7.6, 0.8, -19 + Math.sin(i / 40 * Math.PI * 2) * 11.6)), true);
-  const ring = lineMesh(G, [ringCurve], 0.34, SECOND), ringGlow = lineMesh(G, [ringCurve], 1.1, SECOND, 0.2);
+  const ring = lineMesh(cut, [ringCurve], 0.34, SECOND), ringGlow = lineMesh(cut, [ringCurve], 1.1, SECOND, 0.2);
   const hallPlace = houses.townhall.place;
   const arcs = ORDER.map((id) => {
     const p = houses[id].place, from = V(p.x, p.h + 2, p.z), to = V(hallPlace.x, hallPlace.h + 9, hallPlace.z), mid = from.clone().lerp(to, 0.5);
     mid.y += 10 + from.distanceTo(to) * 0.22;
     return new THREE.QuadraticBezierCurve3(from, mid, to);
   });
-  const boss = lineMesh(G, arcs, 0.22, new THREE.Color('#ffd6a8'), 0.95);
+  const boss = lineMesh(cut, arcs, 0.22, new THREE.Color('#ffd6a8'), 0.95);
   scene.add(q, qGlow, a, aGlow, ring, ringGlow, boss);
   const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 12), new THREE.MeshBasicMaterial({ color: '#dbe3ff', toneMapped: false })); head.visible = false; scene.add(head);
 
@@ -183,8 +224,8 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   await breathe();
   // ---- state
   const state = { t: 0, w: 1, h: 1, textRight: 0, heroBottom: 0, top: 70, bottom: 58, picked: null, lift: Object.fromEntries(Object.keys(houses).map((id) => [id, 0])), dim: 0, accepted: 0, decided: false, still: null };
-  const bg = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color(), target = V(0, 0, 0), qa = new THREE.Quaternion(), rgb = {};
-  let queued = 0, lidOn = true, timer = 0;
+  const bg = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color(), target = V(0, 0, 0), qa = new THREE.Quaternion();
+  let queued = 0, lidOn = true, timer = 0, shadowsFor = '';
   const lidMeshes = inside.lid.children;
 
   const between = (list, t) => {
@@ -193,43 +234,74 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     return [p0, p1, x * x * x * (x * (x * 6 - 15) + 10)];
   };
 
-  /** Fits a shot to the screen: the subject in the part the words leave free, the paper taking over before the words. */
+  /** Fits a shot to the screen: the whole block in the part the words leave free. */
   function fit(shot) {
-    const { w, h } = state;
-    let x0 = state.textRight ? state.textRight + 16 : 0, x1 = w - (state.textRight ? 4 : 0), y0 = state.top, y1 = h - state.bottom, cx, ppu;
+    const { w, h } = state, half = Math.tan(FOV * Math.PI / 360);
     if (shot.hero && state.heroBottom) {
-      y0 = state.heroBottom + h * 0.015; y1 = h * 1.12;
-      ppu = Math.min(w / (2 * shot.rw * 0.92), (y1 - y0) / (2 * shot.rh)); cx = w * 0.54;
-    } else {
-      ppu = Math.min((x1 - x0) / (2 * shot.rw), (y1 - y0) / (2 * shot.rh)); cx = (x0 + x1) / 2;
+      const y0 = state.heroBottom + h * 0.015, y1 = h * 1.12, ppu = Math.min(w / (2 * shot.rw * 0.92), (y1 - y0) / (2 * shot.rh));
+      return { dist: h / (2 * half * ppu), sx: 0.04, sy: (y0 + y1) / 2 / h - 0.5 };
     }
-    const room = state.textRight && !shot.hero ? (cx - state.textRight) / ppu : Infinity;
-    const free = state.still?.fade === 'edge' ? Math.min(cx, (y1 - y0) / 2 / Math.sin(shot.el * Math.PI / 180)) / ppu * 1.02 : Infinity;
-    // a whole-town shot keeps its far houses even where the island comes near the words
-    const end = Math.max(Math.min(shot.fade[1], room, free), Math.min(shot.keep || 0, free)), start = Math.min(shot.fade[0], end * (shot.keep ? 0.86 : 0.72));
-    return { dist: h / (2 * Math.tan(FOV * Math.PI / 360) * ppu), sx: cx / w - 0.5, sy: (y0 + y1) / 2 / h - 0.5, start, end };
+    const az = shot.az * Math.PI / 180, el = shot.el * Math.PI / 180, pad = state.still ? Math.min(w, h) * 0.03 : 8;
+    const x0 = state.textRight ? state.textRight + 18 : pad, x1 = w - pad, y0 = state.top || pad, y1 = h - (state.bottom || pad);
+    const to = V(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)), right = V(Math.cos(az), 0, -Math.sin(az)), up = V().crossVectors(to, right);
+    const [cx, cz, hx, hz] = shot.tile, points = [];
+    for (const [x, z] of outline(shot.tile)) points.push(V(x, DEEP, z), V(x, 0, z));
+    // what stands on it rises in the middle part only
+    for (const i of [-1, 1]) for (const j of [-1, 1]) points.push(V(cx + i * hx * 0.62, shot.top, cz + j * hz * 0.62));
+    const at = V(...shot.at);
+    let dist = 1e5, box;
+    for (let pass = 0; pass < 3; pass++) {
+      box = [1e9, -1e9, 1e9, -1e9];
+      for (const p of points) {
+        const d = p.clone().sub(at), k = dist / Math.max(1, dist - d.dot(to)), u = d.dot(right) * k, q = d.dot(up) * k;
+        box = [Math.min(box[0], u), Math.max(box[1], u), Math.min(box[2], q), Math.max(box[3], q)];
+      }
+      const ppu = Math.min((x1 - x0) / (box[1] - box[0]), (y1 - y0) / (box[3] - box[2]));
+      dist = h / (2 * half * ppu);
+    }
+    const ppu = h / (2 * half * dist);
+    return { dist, sx: ((x0 + x1) / 2 - (box[0] + box[1]) / 2 * ppu) / w - 0.5, sy: ((y0 + y1) / 2 + (box[2] + box[3]) / 2 * ppu) / h - 0.5 };
+  }
+
+  /** Between two shots: rise, travel, come down; the block in between is itself a whole, composed shot. */
+  function between2(p0, p1, x) {
+    const travel = Math.hypot(p1.tile[0] - p0.tile[0], p1.tile[1] - p0.tile[1]), arc = Math.sin(Math.PI * x);
+    const tile = p0.tile.map((v, i) => lerp(v, p1.tile[i], x));
+    tile[2] += arc * travel * 0.22; tile[3] += arc * travel * 0.22;
+    return { at: p0.at.map((v, i) => lerp(v, p1.at[i], x)), az: lerp(p0.az, p1.az, x), el: lerp(p0.el, p1.el, x) + arc * Math.min(1, travel / 45) * 13, top: lerp(p0.top, p1.top, x), tile };
   }
 
   function pose(t) {
     const still = state.still || {};
     const [p0, p1, x] = still.shot ? [still.shot, still.shot, 0] : between(KEYS, t);
-    const f0 = fit(p0), f1 = fit(p1);
-    const dist = lerp(f0.dist, f1.dist, x);
-    const az = lerp(p0.az, p1.az, x) * Math.PI / 180, el = lerp(p0.el, p1.el, x) * Math.PI / 180;
-    target.set(lerp(p0.at[0], p1.at[0], x), lerp(p0.at[1], p1.at[1], x), lerp(p0.at[2], p1.at[2], x));
-    camera.position.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(dist).add(target);
+    let shot, f;
+    if (p0.hero || p1.hero) {
+      // from the first screen the model has moved clear before the words beside it arrive
+      const y = ramp(x, 0, 0.55), f0 = fit(p0), f1 = fit(p1);
+      shot = { at: p0.at.map((v, i) => lerp(v, p1.at[i], x)), az: lerp(p0.az, p1.az, x), el: lerp(p0.el, p1.el, x), tile: p0.tile.map((v, i) => lerp(v, p1.tile[i], y)) };
+      f = { dist: lerp(f0.dist, f1.dist, y), sx: lerp(f0.sx, f1.sx, y), sy: lerp(f0.sy, f1.sy, y) };
+    } else {
+      shot = between2(p0, p1, x);
+      f = fit(shot);
+    }
+    const az = shot.az * Math.PI / 180, el = shot.el * Math.PI / 180;
+    target.set(...shot.at);
+    camera.position.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(f.dist).add(target);
     camera.lookAt(target);
     camera.aspect = state.w / state.h;
-    camera.setViewOffset(state.w, state.h, -lerp(f0.sx, f1.sx, x) * state.w, -lerp(f0.sy, f1.sy, x) * state.h, state.w, state.h);
+    camera.setViewOffset(state.w, state.h, -f.sx * state.w, -f.sy * state.h, state.w, state.h);
     camera.updateMatrixWorld();
-    // on the way between two places the whole town between them is there to be seen
-    const open = Math.sin(Math.PI * x) * Math.hypot(p1.at[0] - p0.at[0], p1.at[2] - p0.at[2]) * 0.9;
-    G.uFocus.value.set(target.x, target.z, lerp(f0.start, f1.start, x) + open, lerp(f0.end, f1.end, x) + open + 0.01);
+    block(shot.tile);
+    // shadows: of the whole town while the block is changing, of the block once it rests
+    const moving = x > 0.001 && x < 0.999 && p0.tile.some((v, i) => v !== p1.tile[i]);
+    const thrown = moving ? [0, 11, 1e3, 1e3, 4] : shot.tile;
+    const key = thrown.map((v) => v.toFixed(1)).join();
+    if (key !== shadowsFor) { shadowsFor = key; shadowCut.uCut.value.set(thrown[0], thrown[1], thrown[2], thrown[3]); shadowCut.uCutN.value = thrown[4]; renderer.shadowMap.needsUpdate = true; }
   }
 
   function light(t) {
     const [p0, p1, x] = between(DAY, t);
-    bg.set(p0.bg).lerp(c1.set(p1.bg), x); bg.getRGB(rgb, THREE.SRGBColorSpace); G.uPaper.value.set(rgb.r, rgb.g, rgb.b);
+    bg.set(p0.bg).lerp(c1.set(p1.bg), x);
     sun.color.set(p0.sun).lerp(c1.set(p1.sun), x); sun.intensity = lerp(p0.sunI, p1.sunI, x);
     hemi.color.set(p0.sky).lerp(c1.set(p1.sky), x); hemi.groundColor.set(p0.ground).lerp(c2.set(p1.ground), x); hemi.intensity = lerp(p0.hemiI, p1.hemiI, x);
     G.uNight.value = lerp(p0.night, p1.night, x);
@@ -309,12 +381,12 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
   }
 
   /** For the layered pictures: draws one kind of thing alone, everything else only hiding what is behind it. */
-  const groups = { model: () => Object.values(houses).flatMap((h) => h.group.children.filter((c) => c.isMesh && !sheets.includes(c))).concat(scene.children.filter((c) => c.isMesh && ![head, work, table, q, qGlow, a, aGlow, ring, ringGlow, boss].includes(c))), roof: () => lidMeshes, line: () => [q, qGlow], ring: () => [ring, ringGlow], arcs: () => [boss] };
+  const groups = { model: () => Object.values(houses).flatMap((h) => h.group.children.filter((c) => c.isMesh && !sheets.includes(c))).concat(scene.children.filter((c) => c.isMesh && ![head, work, table, side, q, qGlow, a, aGlow, ring, ringGlow, boss].includes(c))), roof: () => lidMeshes, line: () => [q, qGlow], ring: () => [ring, ringGlow], arcs: () => [boss] };
   function only(name) {
     const chosen = new Set(groups[name]());
     for (const m of [...groups.model(), ...lidMeshes]) m.material.colorWrite = chosen.has(m);
     for (const m of [q, qGlow, a, aGlow, ring, ringGlow, boss]) if (!chosen.has(m)) m.visible = false;
-    for (const m of [...sheets, head, work, table, ...light3]) m.visible = false;
+    for (const m of [...sheets, head, work, table, side, ...light3]) m.visible = false;
     if (name === 'roof') for (const m of lidMeshes) { m.material.opacity = 1; inside.lid.visible = true; }
   }
 
@@ -354,6 +426,11 @@ export async function createFilm(canvas, { gsap, keep = false, pixelRatio = Math
     const meshes = [];
     scene.traverse((o) => { if (o.isMesh) meshes.push([o, o.visible]); });
     pose(0); light(0);
+    // the pictures the scene uses are sent over one at a time, then each shader is made on its own
+    const textures = new Set([G.uShade.value]);
+    for (const [o] of meshes) for (const m of [o.material].flat()) if (m.map) textures.add(m.map);
+    for (const t of textures) { renderer.initTexture(t); await breathe(); }
+    for (const [o] of meshes) { await renderer.compileAsync(o, camera, scene); await breathe(); }
     renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
     for (const [o] of meshes) o.visible = false;
     renderer.shadowMap.needsUpdate = true; // the shadow picture exists before anything reads it

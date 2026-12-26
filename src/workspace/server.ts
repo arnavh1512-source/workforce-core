@@ -30,14 +30,15 @@ import { newsRoutes, newsStore } from "./news-routes.ts";
 import { reportBox } from "./report-pages.ts";
 import { reportRoutes, reportStore } from "./report-routes.ts";
 import { newForYou, newsChoices } from "./news-pages.ts";
-import { businessStore, chooseKind, firstFiles, kindRoutes } from "./kind-pages.ts";
+import { businessStore, chooseKind, firstFiles, kindRoutes, offered } from "./kind-pages.ts";
 import { checklist, tourCard } from "./tour-pages.ts";
 import { frontSettings, type FrontSettings } from "./front-pages.ts";
 import { signInDoorway } from "./access-pages.ts";
+import { doorDocument } from "./door-page.ts";
 import { accessRoutes } from "./access-routes.ts";
 import { deviceName, KEPT_SECONDS, keptRoutes, keptSection } from "./kept.ts";
 import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
-import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, welcome, type Cookies } from "./look-routes.ts";
+import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, type Cookies } from "./look-routes.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
@@ -448,7 +449,8 @@ export class WorkspaceServer {
     const code = (err as { code?: string })?.code ?? "";
     if (code === "22021" || code === "22P05") return this.plain(res, 400, "Bad request", "That text holds characters that cannot be stored.");
     const known = REFUSED[code];
-    if (known) return this.plain(res, known[0], known[1], known[2]);
+    // a private link that no longer works is answered at the door
+    if (known) return req?.url?.startsWith("/invite/") ? this.turnedAway(res, known[0], known[1], known[2]) : this.plain(res, known[0], known[1], known[2]);
     // Never show internals: the details go to this process's log, the page only a reference.
     const ref = randomBytes(4).toString("hex");
     console.error(`workspace error ${ref}: ${maskPhones(String((err as Error)?.stack ?? err)).slice(0, 2000)}`);
@@ -612,14 +614,21 @@ export class WorkspaceServer {
   /** A page with a form for someone not signed in: a token in a cookie and in the form, against login CSRF. */
   private formPage(res: ServerResponse, status: number, title: string, body: (token: string) => Safe, headers: Record<string, string> = {}): void {
     const token = newToken();
-    const season = title === "Sign in" && status === 200 ? welcome(this.now()) : undefined;
     const door = title === "Sign in" ? signInDoorway(this.front) : "";
-    this.send(res, status, view.signedOut(title, html`${body(token)}${door}`, season, !!door), { "Set-Cookie": this.cookie("wfw_form", token, 600), ...headers });
+    this.door(res, status, title, html`${body(token)}${door}`, { "Set-Cookie": this.cookie("wfw_form", token, 600), ...headers });
+  }
+  /** A page at the door, in the public site's look (ADR-0086). Its policy is every page's. */
+  private door(res: ServerResponse, status: number, title: string, body: Safe, headers: Record<string, string> = {}): void {
+    this.send(res, status, doorDocument(title, body, this.front, !!this.o.frontFiles), headers);
+  }
+  /** Sent away from the door: the same words as anywhere, in the door's look. */
+  private turnedAway(res: ServerResponse, status: number, title: string, text: string, headers: Record<string, string> = {}): void {
+    this.door(res, status, title, html`<p class="warn">${text}</p><p><a href="/">Back to the start</a></p>`, headers);
   }
   private async openForm(c: Ctx): Promise<Map<string, string[]> | null> {
     const f = await readForm(c.req, 8 * 1024);
     if (same(first(f, "form_token"), this.cookies(c.req).get("wfw_form")) && this.sameOrigin(c.req)) return f;
-    this.plain(c.res, 403, "Forbidden", "The form expired. Go back, reload the page and try again.");
+    this.turnedAway(c.res, 403, "Forbidden", "The form expired. Go back, reload the page and try again.");
     return null;
   }
 
@@ -631,7 +640,7 @@ export class WorkspaceServer {
       open: on,
       formPage: (res, status, title, body) => this.formPage(res, status, title, body),
       openForm: (c) => this.openForm(c),
-      page: (res, status, title, body, headers) => this.send(res, status, view.signedOut(title, body), headers),
+      page: (res, status, title, body, headers) => this.door(res, status, title, body, headers),
       redirect: (res, to, headers) => this.redirect(res, to, headers),
       cookie: (name, value, maxAge) => this.cookie(name, value, maxAge),
       address: (req) => this.address(req),
@@ -724,7 +733,7 @@ export class WorkspaceServer {
     if (!known) keys.push([account, ACCOUNT_EVERYWHERE]);
     if (!this.limiter.take(keys)) {
       await this.refuseSignIn(c.req, company);
-      return this.plain(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
+      return this.turnedAway(c.res, 429, "Too many attempts", "Too many failed sign-ins. Wait 15 minutes.", { "Retry-After": "900" });
     }
     this.dummy ??= this.o.passwords.hash(newToken());
     const dummy = await this.dummy;
@@ -829,7 +838,7 @@ export class WorkspaceServer {
       const list = (c.me.isAdmin && setUp) || checklist(c.me, await this.store.tour(c.session));
       const business = c.me.isAdmin ? await businessStore(this.o.pool).get(c.session) : null;
       const files = business ? firstFiles(c.me, business) : "";
-      const ask = list && business && !business.kind ? chooseKind : "";
+      const ask = list && business && !offered(business.kind) ? chooseKind : "";
       // One thing stands beside the desk by itself; with more they share one column.
       const start = ask || (list && files) ? html`<div class="side">${list}${ask}${files}</div>` : list || files;
       const news = newForYou((await newsStore(this.o.pool).list(c.session)).new);

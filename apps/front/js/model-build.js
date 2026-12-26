@@ -54,6 +54,24 @@ const clear = (geometry) => {
   return { ...geometry, attributes: geometry.attributes, index: { array: geometry.index.array.subarray(0, keep.length) }, userData: { only: 0 } };
 };
 
+/**
+ * For every vertex, the middle of the separate piece it belongs to, so that where the model's base is cut, a tree
+ * or a lamp goes or stays whole.
+ */
+function anchored(data) {
+  const n = data.position.length / 3, up = new Int32Array(n).map((_, i) => i);
+  const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  for (let i = 0; i < data.index.length; i += 3) for (let k = 1; k < 3; k++) up[find(data.index[i + k])] = find(data.index[i]);
+  const sum = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = find(i), s = sum.get(r) || sum.set(r, [0, 0, 0]).get(r);
+    s[0] += data.position[i * 3]; s[1] += data.position[i * 3 + 2]; s[2]++;
+  }
+  data.anchor = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const s = sum.get(find(i)); data.anchor[i * 3] = s[0] / s[2]; data.anchor[i * 3 + 1] = s[1] / s[2]; data.anchor[i * 3 + 2] = 1; }
+  return data;
+}
+
 /** Only the vertices a part uses, packed, so that it can be handed over without copying. */
 function part(geometry, pick) {
   const from = geometry.userData.only || 0;
@@ -129,7 +147,7 @@ export function buildShapes() {
   const made = [];
   createPark({ add: (...o) => made.push(...o) }, ctx);
   const still = made.filter((m) => m.isMesh && !m.isInstancedMesh && m.matrixAutoUpdate === false).slice(0, 3);
-  const park = still.map((m, i) => ({ ...part(i ? clear(m.geometry) : m.geometry), at: m.position.toArray() }));
+  const park = still.map((m, i) => ({ ...(i ? anchored(part(clear(m.geometry))) : part(m.geometry)), at: m.position.toArray() }));
 
   // the houses, one by one, so that one can take its colour
   const town = new THREE.Scene();

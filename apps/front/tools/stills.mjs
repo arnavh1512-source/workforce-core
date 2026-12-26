@@ -16,27 +16,32 @@ const { chromium } = createRequire(import.meta.url)(process.env.WF_PLAYWRIGHT ??
 const img = fileURLToPath(new URL("../img/", import.meta.url));
 
 /** name: [t, how it is framed, width, height]. The hero is framed as the film's first frame on a wide screen. */
-const at = (shot, more = {}) => ({ shot, fade: shot.whole ? undefined : "edge", ...more });
-const DAWN = { at: [-2, 2, 6], az: -22, el: 21, rw: 64, rh: 30, fade: [200, 260] };
-const HIGH = { at: [-26, 0, 14], az: -6, el: 47, rw: 46, rh: 44, fade: [60, 84] };
-const WORK = { at: [-45, 8.5, -19], az: 55, el: 32, rw: 14, rh: 16, fade: [20, 30] };
-const HALL = { at: [0, 2.8, 67.5], az: -17, el: 10, rw: 10.5, rh: 9, fade: [14, 28] };
-const TOP = { at: [0, 0, 11], az: 0, el: 58, rw: 80, rh: 76, fade: [200, 260], whole: true };
-const WHOLE = { at: [0, 6, 8], az: 14, el: 40, rw: 84, rh: 66, fade: [200, 260], whole: true };
-const NIGHT = { at: [-2, 2, 11], az: -34, el: 28, rw: 84, rh: 62, fade: [200, 260], whole: true };
+const at = (shot, more = {}) => ({ shot, ...more });
+const TOWN = [0, 11, 76, 79, 4], BLOCK = [-44.5, -19, 11.5, 14, 8], HALL_TILE = [0, 67.5, 12.4, 8.2, 8];
+const DAWN = { at: [-2, 2, 6], az: -22, el: 26, tile: TOWN, top: 16 };
+const HIGH = { at: [-30, 0, 8], az: -7, el: 47, tile: [-31, 6, 26, 37, 8], top: 10 };
+const WORK = { at: [-45, 7.5, -19], az: 55, el: 32, tile: BLOCK, top: 19 };
+const HALL = { at: [0, 2.8, 67.5], az: -17, el: 10, tile: HALL_TILE, top: 7 };
+const TOP = { at: [0, 0, 11], az: 0, el: 58, tile: TOWN, top: 8 };
+const WHOLE = { at: [0, 6, 8], az: 14, el: 40, tile: TOWN, top: 30 };
+const NIGHT = { at: [-2, 2, 11], az: -34, el: 28, tile: TOWN, top: 16 };
+/** The pages of the door: the white town, and the same with one house at work. */
+const DOOR = { at: [0, 2, 8], az: -24, el: 36, tile: TOWN, top: 16 };
 const hero = { heroBottom: 400, top: 70, bottom: 58 };
 const layer = (only, shot, more = {}) => at(shot, { only, clear: true, ...more });
 const SHOTS = {
   hero: [0, hero, 1600, 1000],
   dawn: [0, at(DAWN), 1200, 900],
-  ask: [1.8, at(HIGH, { lines: true }), 1200, 900],
+  ask: [1.8, at(HIGH), 1200, 900],
   work: [2.5, at(WORK), 1200, 900],
   check: [3.45, at({ ...WORK, az: 46, el: 40 }), 1200, 900],
   answer: [4.12, at(HALL, { accepted: true }), 1200, 900],
   departments: [5.55, at(TOP), 1200, 900],
   ambrose: [6.45, at(WHOLE), 1200, 900],
   night: [7, at(NIGHT), 1200, 900],
-  "p-town": [0, at(DAWN), 720, 900],
+  door: [1.2, at(DOOR, { lines: false }), 1200, 1200],
+  "door-lit": [1.9, at(DOOR, { lines: false, sheets: false, roof: true }), 1200, 1200],
+  "p-town": [0, at({ ...DAWN, el: 30 }), 720, 560],
   "p-ask": [1.2, at(HIGH), 720, 900],
   "p-ask-line": [1.8, layer("line", HIGH), 720, 900],
   "p-work": [2.5, at(WORK, { sheets: false, lines: false, roof: false }), 720, 900],
@@ -50,11 +55,11 @@ const SHOTS = {
   "p-evening": [6.45, at(WHOLE, { lines: false }), 720, 900],
   "p-arcs": [6.5, layer("arcs", WHOLE), 720, 900],
   "p-night": [7, at(NIGHT), 720, 900],
-  "d-hall": [4.12, at({ at: [0, 3.2, 67.5], az: -26, el: 11, rw: 14, rh: 6, fade: [16, 34] }, { accepted: true, lines: false }), 1600, 900],
-  "d-files": [2.5, at({ at: [-45, 8, -19], az: 66, el: 40, rw: 16, rh: 12.5, fade: [18, 32] }), 1600, 900],
-  "d-line": [1.62, at({ at: [-32, 1, -8], az: 24, el: 30, rw: 26, rh: 14, fade: [30, 52] }), 1600, 900],
-  "d-door": [0, at({ at: [0, 6, -38], az: -18, el: 14, rw: 17, rh: 11, fade: [20, 40] }), 1600, 900],
-  "d-roofs": [0, at({ at: [30, 2, -28], az: -36, el: 30, rw: 34, rh: 18, fade: [40, 66] }), 1600, 900],
+  "d-hall": [4.12, at({ at: [0, 3.2, 67.5], az: -26, el: 11, tile: HALL_TILE, top: 7 }, { accepted: true, lines: false }), 1600, 900],
+  "d-files": [2.5, at({ at: [-45, 8, -19], az: 66, el: 40, tile: BLOCK, top: 17 }), 1600, 900],
+  "d-line": [1.62, at({ at: [-32, 1, -12], az: 24, el: 32, tile: [-34, -14, 22, 20, 8], top: 9 }), 1600, 900],
+  "d-door": [1.2, at({ at: [0, 6, -38], az: -18, el: 14, tile: [0, -38, 16, 11, 8], top: 17 }), 1600, 900],
+  "d-roofs": [1.2, at({ at: [30, 2, -30], az: -36, el: 30, tile: [31, -31, 28, 19, 8], top: 13 }), 1600, 900],
 };
 
 const scene = loadScene("/front", frontFiles().filter((f) => f.at !== "img/"));
@@ -92,7 +97,7 @@ for (const name of names) {
   const png = join(work, `${name}.png`);
   // drawn at twice the size and brought down, so that no edge is left jagged
   writeFileSync(png, await page.screenshot({ omitBackground: true, scale: "device", timeout: 90_000 }));
-  const quality = name === "hero" ? "80" : name.startsWith("p-") ? "66" : "76";
+  const quality = name === "hero" || name.startsWith("door") ? "78" : name.startsWith("p-") ? "66" : "76";
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-c:v", "libwebp", "-quality", quality, "-compression_level", "6", join(out, `${name}.webp`)]);
   if (process.env.WF_OUT) execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, join(out, `${name}.png`)]);
   console.log(name, `${Date.now() - start} ms`, JSON.stringify(stats));

@@ -59,8 +59,8 @@ const TYPES: Type[] = [
     signs: [[/highlights/i, 3, "highlights"], [/this (week|month|quarter|year)/i, 3, "a period"], [/\bsummary\b/i, 1, "a summary"], [/\bkpi\b|growth/i, 2, "figures"]] },
   { id: "visitor_log", label: "Visitor log", department: "front_desk", heading: /visitor (log|register)|आगंतुक|મુલાકાતી/i, name: /visitor/i,
     signs: [[/check[- ]?in|in time|out time/i, 3, "arrival times"], [/whom to meet|\bhost\b/i, 3, "who is visited"], [/purpose/i, 2, "the purpose"]] },
-  { id: "ops_checklist", label: "Shop checklist", department: "operations", heading: /(opening|closing|daily) checklist|standard operating procedure/i, name: /checklist/i,
-    signs: [[/\bshift\b/i, 3, "a shift"], [/cash|float/i, 2, "cash"], [/cleaning|lights/i, 2, "shop jobs"]] },
+  { id: "ops_checklist", label: "Daily checklist", department: "operations", heading: /(opening|closing|daily) checklist|standard operating procedure/i, name: /checklist/i,
+    signs: [[/\bshift\b/i, 3, "a shift"], [/cash|float/i, 2, "cash"], [/cleaning|lights/i, 2, "opening and closing jobs"]] },
 ];
 
 export type Verdict = {

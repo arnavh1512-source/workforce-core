@@ -121,12 +121,12 @@ describe("Home", () => {
     expect(res).not.toContain("diwali");
   });
 
-  it("dresses the sign-in page, but not a refused sign-in", async () => {
+  it("leaves the sign-in page undressed, and a refused sign-in too", async () => {
     on("2027-03-22T10:00:00");
     const who = new Browser();
     const page = (await who.get("/login")).text;
-    expect(page).toContain('class="town-over season-art"');
-    expect(page).toContain("season-holi.css");
+    // since the public site's look reached the door (ADR-0086), the sign-in page wears no season, festival day or not
+    expect(page).not.toMatch(PLAYFUL);
     const token = /name="form_token" value="([^"]+)"/.exec(page)![1]!;
     const wrong = await (who as unknown as { send(m: string, p: string, b: string): Promise<{ status: number; text: string }> }).send("POST", "/login", new URLSearchParams({ form_token: token, company: "home", email: "x@y.test", password: PW }).toString());
     expect(wrong.status).toBe(401);

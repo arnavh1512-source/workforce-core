@@ -250,7 +250,7 @@ const SIGNED: Record<string, Signed> = {
   // 0068: the town's one reading; its own rules are in town-feed.test.ts.
   ws_town: { args: () => [] },
   ws_business: { args: () => [] },
-  ws_business_set: { args: () => ["clinic"], adminOnly: true },
+  ws_business_set: { args: () => ["manufacturing"], adminOnly: true },
   ws_business_hide: { args: () => [], adminOnly: true },
   // 0062: asking another department for a file; the rules are in messenger.test.ts.
   // 0069: seasons and small fun; its own rules are in workspace-look.test.ts.

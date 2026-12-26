@@ -82,7 +82,7 @@ describe("the home, with no, one and many companies", () => {
 
 describe("the form that adds a company", () => {
   it("is three steps, keeps its fields, and marks what is suggested", () => {
-    const form = String(addForm("t", { ...EMPTY_FORM, kind: "clinic" }, true));
+    const form = String(addForm("t", { ...EMPTY_FORM, kind: "pharma_supply" }, true));
     safe(form);
     for (const name of ["_csrf", "name", "id", "kind", "suggest", "admin_name", "admin_email", "test"]) expect(form).toContain(`name="${name}"`);
     expect((form.match(/class="step"/g) ?? []).length).toBe(3);

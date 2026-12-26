@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUSINESS_KINDS, kindQuestions } from "../../src/workspace/business-kinds.ts";
+import { BUSINESS_KINDS, kindQuestions, RETIRED_KINDS } from "../../src/workspace/business-kinds.ts";
 import { DEPARTMENTS } from "../../src/workspace/guide-words.ts";
+import { kindLabel } from "../../src/workspace/kind-pages.ts";
+import { suggestDepartments } from "../../src/workspace/owner-companies.ts";
 
 /** The ready question sets (ADR-0075), held to the table of what each department's agent does. */
 const NEVER: Record<string, RegExp> = {
@@ -21,18 +25,33 @@ const NEVER: Record<string, RegExp> = {
   "Order stock by itself.": /^(order|buy)\b|\bplace (the|an) order\b/i,
   "Mark a check as done that no one did.": /^(mark|tick)\b/i,
 };
-/** A clinic is asked about its business only. */
+/** A pharma or healthcare supplier is asked about its business only. */
 const HEALTH = /\b(patient|diagnos|disease|illness|symptom|medicine|prescri|treat|cure|test results?|health record|doctor's advice)/i;
 const kinds = Object.entries(BUSINESS_KINDS);
 const everyQuestion = kinds.flatMap(([kind, k]) => Object.entries(k.departments).flatMap(([slug, qs]) => qs.map((q) => ({ kind, slug, q }))));
 
 describe("kinds of business", () => {
-  it("are the ten the database knows", () => {
-    expect(Object.keys(BUSINESS_KINDS)).toEqual(["online_shop", "counter_shop", "clinic", "restaurant", "workshop", "wholesaler", "services", "coaching", "real_estate", "other"]);
+  it("are the ten kinds of established companies the database knows", () => {
+    expect(Object.keys(BUSINESS_KINDS)).toEqual(["manufacturing", "distribution", "consumer_brand", "export_import", "it_services", "construction", "logistics", "pharma_supply", "education", "other"]);
+    const sql = readFileSync(resolve(import.meta.dirname, "../../migrations/0072_established.up.sql"), "utf8");
+    for (const id of [...Object.keys(BUSINESS_KINDS), ...Object.keys(RETIRED_KINDS)]) expect(sql, id).toContain(`'${id}'`);
+  });
+  it("keep a name for the older kinds, which are offered no longer", () => {
+    expect(Object.keys(RETIRED_KINDS)).toEqual(["online_shop", "counter_shop", "clinic", "restaurant", "workshop", "wholesaler", "services", "coaching", "real_estate"]);
+    for (const [id, label] of Object.entries(RETIRED_KINDS)) {
+      expect([id, label.length > 0, id in BUSINESS_KINDS]).toEqual([id, true, false]);
+      expect(kindLabel(id)).toBe(label);
+      expect(kindQuestions(id, "finance")).toBeUndefined();
+      expect(suggestDepartments(id)).toBeNull();
+    }
+    expect(kindLabel("manufacturing")).toBe("Manufacturing");
+    expect(kindLabel("toString")).toBe("not chosen");
   });
   it("each have a sentence, five files and five to seven departments that exist", () => {
     for (const [id, k] of kinds) {
       expect([id, k.about.length > 10, k.files.length]).toEqual([id, true, 5]);
+      // Each of the first files is for a department the kind asks questions in.
+      for (const f of k.files) expect([id, f.name, f.department in k.departments]).toEqual([id, f.name, true]);
       for (const f of k.files) expect([id, f.name.length > 0, f.where.length > 0, f.department in DEPARTMENTS]).toEqual([id, true, true, true]);
       expect(new Set(k.files.map((f) => f.name)).size).toBe(5);
       const slugs = Object.keys(k.departments);
@@ -59,13 +78,12 @@ describe("kinds of business", () => {
     expect("Send a reminder to everyone.").toMatch(NEVER["Send or pay anything."]!);
     expect("Who should we hire?").toMatch(NEVER["Decide who is hired or let go."]!);
   });
-  it("ask a clinic about its business only, and promise nobody a result", () => {
-    const clinic = BUSINESS_KINDS.clinic!;
-    for (const q of Object.values(clinic.departments).flat()) expect(q).not.toMatch(HEALTH);
+  it("ask a healthcare supplier about its business only, and promise nobody a result", () => {
+    for (const q of Object.values(BUSINESS_KINDS.pharma_supply!.departments).flat()) expect(q).not.toMatch(HEALTH);
     for (const x of everyQuestion) expect(x.q).not.toMatch(/guarantee|cure|win the case/i);
   });
   it("give a department its own questions only when the kind has them", () => {
-    expect(kindQuestions("clinic", "finance")).toBe(BUSINESS_KINDS.clinic!.departments.finance);
-    for (const [kind, slug] of [["clinic", "legal"], [null, "finance"], ["nope", "finance"], ["toString", "finance"], ["clinic", "toString"]] as const) expect(kindQuestions(kind, slug)).toBeUndefined();
+    expect(kindQuestions("manufacturing", "finance")).toBe(BUSINESS_KINDS.manufacturing!.departments.finance);
+    for (const [kind, slug] of [["manufacturing", "legal"], [null, "finance"], ["nope", "finance"], ["toString", "finance"], ["manufacturing", "toString"]] as const) expect(kindQuestions(kind, slug)).toBeUndefined();
   });
 });

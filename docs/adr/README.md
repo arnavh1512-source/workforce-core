@@ -90,5 +90,7 @@ Each record states the decision, why, and **what is implemented now versus plann
 | [0086](0086-public-site.md) | The public site: six pages, and a home that is one film of the town as a white model, with a still page for those without it | Built, tested with made-up data. Not tried on a real computer |
 | [0087](0087-agents-take-over-repeated-work.md) | Repeated work is noticed by code; the department's agent brings a blueprint and, on one press, takes it over as regular work | Built, tried with made-up requests; no real AI |
 | [0088](0088-no-custom-agents.md) | No custom agents: the Agent Maker is gone from every page and no role can call it; what is stored is kept | Done |
+| [0089](0089-public-site-for-the-one-who-decides.md) | Behind the film: what it does, each department, how a company starts, and the door in the same look | Built, tested with made-up data |
+| [0090](0090-established-companies.md) | Made for established companies: ten kinds of business, practice files and a demo of a manufacturer, and Outcome, worth and the owner's pages made quick with much stored work | Built, tried with made-up data only |
 
 Older records name reports under `docs/milestones/` and `docs/reviews/`. Those were build diaries and were removed on 2026-12-24; they are in the git history up to commit `3a01170`.

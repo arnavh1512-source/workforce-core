@@ -335,7 +335,7 @@ describe("every signed-in page and action, against other companies and other peo
     news_read_all: { path: "/news/read-all" },
     news_choices: { path: "/news/choices" },
     "GET ^/business$": { path: "/business", adminOnly: true },
-    business_set: { path: "/business", fields: [["kind", "clinic"]], adminOnly: true },
+    business_set: { path: "/business", fields: [["kind", "manufacturing"]], adminOnly: true },
     business_hide: { path: "/business/hide", adminOnly: true },
     "GET ^/feedback$": { path: "/feedback" },
     "POST ^/feedback/preview$": { path: "/feedback/preview" },

@@ -1,85 +1,61 @@
-/* The public front (decision 52): the dashboard's own colours, type, buildings and faces. No scripts, nothing from outside. */
-.public { background: var(--paper); }
-.front-head, .public main, .front-foot { width: 100%; max-width: 68rem; margin: 0 auto; padding-inline: 1.5rem; }
-.front-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding-block: .75rem; }
-.front-head .brand { display: flex; align-items: center; gap: .625rem; min-height: 44px; color: var(--ink); text-decoration: none; font: 700 1.125rem/1.2 var(--display); }
-.front-head .mark { width: 2.25rem; height: 2.25rem; }
-.front-head nav { display: flex; flex-wrap: wrap; flex: 1; gap: 0 .25rem; }
-.front-head nav a, .front-foot nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .625rem; color: var(--ink); font-weight: 700; text-decoration: none; border-bottom: 3px solid transparent; }
-.front-head nav a:hover, .front-foot nav a:hover { border-bottom-color: var(--line-strong); }
-.front-head [aria-current="page"], .front-foot [aria-current="page"] { border-bottom-color: var(--ink); }
-.front-head .doors { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
-.public main { max-width: 68rem; margin: 0 auto; padding: .5rem 1.5rem 3rem; }
-.public main > h1 { margin-top: 1rem; }
-.public main > h2 { margin: 2.25rem 0 .75rem; }
-.public main p, .public main li { max-width: 68ch; }
-.public main > ul:not([class]) { padding-left: 1.25rem; }
-.public main .links { margin-block: 1.25rem; }
-.front-foot { border-top: 1px solid var(--line); padding-block: .75rem 2rem; }
-.front-foot nav { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
-.front-foot p { color: var(--soft); font-size: .8125rem; margin: .25rem .625rem; }
-
-/* ---- the top of a page: words on the sky, the town under them ---- */
-.hero { border-radius: var(--r); overflow: hidden; background: #e2edf5; }
-.hero.sky-spring { background: #e4f2ee; } .hero.sky-summer { background: #fdefcd; } .hero.sky-monsoon { background: #d5dde6; } .hero.sky-autumn { background: #f8eadb; }
-.hero.sky-night { background: #34314f; color: var(--on-ink); }
-.sky-night .btn { background: transparent; border-color: var(--on-ink); color: var(--on-ink); }
-.sky-night .btn:hover { background: var(--ink-hover); }
-.sky-night .btn.go { background: var(--on-ink); color: var(--ink); }
-.sky-night .btn.go:hover { background: var(--well); }
-.sky-night :focus-visible { outline-color: #ffd66b; }
-.hero-words { padding: 2rem 2rem .5rem; }
-.hero h1 { font-size: 2.125rem; max-width: 30ch; margin: 0 0 .75rem; }
-.hero p { margin: 0 0 .5rem; max-width: 56ch; }
-.hero .links { margin: 1rem 0 0; }
-.public main .hero .town-strip { height: 9rem; max-width: none; margin: 0; border-radius: 0; }
-.public main .hero .town-strip > .street { width: 90rem; margin-left: calc(50% - 45rem); }
-
-.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
-.public main .cards > li { max-width: none; min-width: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
-.cards h2, .cards h3 { margin: .5rem 0 .375rem; font-size: 1.0625rem; }
-.cards p:last-child { margin-bottom: 0; }
-.cards ul { padding-left: 1.125rem; margin: 0 0 .75rem; }
-.public main .depts > li { box-shadow: inset 0 .25rem 0 var(--d); }
-.depts > li > svg { display: block; width: 8rem; }
-.depts h2 { display: flex; align-items: center; gap: .625rem; }
-
-.steps-list { list-style: none; counter-reset: step; margin: 0; padding: 0; }
-.steps-list > li { counter-increment: step; position: relative; padding: 0 0 .75rem 3rem; min-height: 3rem; }
-.steps-list > li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--ink); color: var(--on-ink); font: 700 .875rem var(--display); }
-.steps-list h3 { margin: .25rem 0; }
-.steps-list p { margin: 0; }
-
-.qa .fold { margin-top: .5rem; }
-.asking { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
-.asking > div { flex: 1 1 18rem; min-width: 0; }
-
-/* ---- Try it: four steps by radio buttons alone ---- */
-.try { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .5rem; }
-.try > .made-up { flex-basis: 100%; max-width: none; padding: .625rem .875rem; border-radius: var(--r-s); background: var(--wait-soft); }
-.public main .try > label { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 1rem; border: 1px solid var(--line-strong); border-radius: 999px; font-weight: 700; cursor: pointer; }
-.public main .try > label:hover { background: var(--well); }
-.try > input:checked + label { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
-.public main .try > input:checked + label:hover { background: var(--ink-hover); }
-.try > input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 2px; }
-.try > section { display: none; order: 2; flex-basis: 100%; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
-.try > section > div { flex: 1 1 16rem; min-width: 0; }
-.try .bubble { display: inline-block; }
-.public main .try .next { margin: 0 0 0 auto; align-self: flex-end; }
-.try > .t1:checked ~ .stage-1, .try > .t2:checked ~ .stage-2, .try > .t3:checked ~ .stage-3, .try > .t4:checked ~ .stage-4 { display: flex; }
-
-.welcome .doorway a { margin-right: 1rem; display: inline-block; padding-block: .625rem; }
-.welcome .doorway .owner { color: var(--soft); font-size: .8125rem; }
-
-@media (max-width: 47.5rem) {
-  .front-head, .public main, .front-foot { padding-inline: .75rem; }
-  .front-head { gap: .25rem .5rem; }
-  .front-head nav { order: 3; flex-basis: 100%; gap: 0; }
-  .front-head nav a { padding: 0 .375rem; font-size: .875rem; }
-  .front-head .doors { gap: .375rem; }
-  .front-head .btn { padding-inline: .625rem; font-size: .875rem; }
-  .hero-words { padding: 1.25rem 1rem .25rem; }
-  .hero h1 { font-size: 1.5rem; }
-  .public main .hero .town-strip { height: 5rem; }
-  .public main .hero .town-strip > .street { width: 50rem; margin-left: calc(50% - 25rem); }
+/* The pages at the door: sign-in, a private link, asking for access. Laid over the public site's stylesheet
+   (apps/front/front.css), which gives the paper, the type, the header and the colours. */
+[hidden] { display: none !important; }
+.door *, .door *::before, .door *::after { box-sizing: border-box; }
+.hp { position: absolute; left: -200vw; width: 1px; height: 1px; overflow: hidden; }
+.door main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 5vw; align-content: start; padding-bottom: 72px; }
+.door .model { order: -1; display: block; width: 100%; height: 150px; object-fit: cover; }
+.door .desk { width: 100%; max-width: 30rem; min-width: 0; }
+.door h1 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); margin: 0.3em 0 0.5em; }
+@media (min-width: 900px) {
+  .door main { grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); align-items: start; min-height: 74vh; }
+  .door .model { order: 0; height: auto; aspect-ratio: 1; position: sticky; top: 16px; align-self: start; max-height: 82vh; object-fit: contain; }
+  .door h1 { margin-top: 0.7em; }
 }
+
+.door form { display: grid; gap: 16px; margin: 1.4em 0; }
+.door label { display: grid; gap: 6px; font-weight: 600; font-size: 0.95rem; }
+.door input[type="text"], .door input[type="email"], .door input[type="password"], .door textarea {
+  width: 100%; min-height: 48px; padding: 10px 14px; font: 400 1rem/1.4 "WF Text", system-ui, sans-serif; color: inherit;
+  background: #fbfaf7; border: 1px solid rgb(22 26 43 / 0.28); border-radius: 10px; }
+.door input:focus-visible, .door textarea:focus-visible { outline: 3px solid var(--blue, #2f49a8); outline-offset: 1px; border-color: transparent; }
+.door textarea { resize: vertical; }
+/* a box to tick: the box first, its words beside it */
+.door label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 400; }
+.door input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #161a2b; }
+.door .help { margin: -12px 0 0 32px; font-size: 0.88rem; color: var(--soft, #474d63); }
+
+/* the department choice: calm tiles, and a tile takes its colour when it is chosen */
+.door fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.door legend { font-weight: 600; font-size: 0.95rem; padding: 0; margin-bottom: 10px; }
+.door fieldset.wanted { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 8px; }
+.door .wanted legend { float: left; width: 100%; grid-column: 1 / -1; }
+.door .wanted label { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; margin: 0; padding: 8px 12px; border-radius: 12px; background: #dfdad2; font-weight: 600; font-size: 0.9rem; line-height: 1.2; cursor: pointer; transition: background-color 0.09s linear; }
+.door .wanted input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.door .wanted svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: #6a6e7e; }
+.door .wanted span { min-width: 0; }
+.door .wanted label:hover { background: #d5cfc5; }
+.door .wanted label:has(> input:checked) { background: color-mix(in srgb, var(--hue) 20%, #fbfaf7); box-shadow: inset 0 0 0 2px var(--hue); }
+.door .wanted label:has(> input:checked) svg { color: var(--hue); }
+.door .wanted label:has(> input:focus-visible) { outline: 3px solid var(--blue, #2f49a8); outline-offset: 2px; }
+.door .d-invoices { --hue: #2f78d8; } .door .d-customer_support { --hue: #47912a; } .door .d-front_desk { --hue: #c98d10; }
+
+.door button { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 50px; padding: 0 22px; border: 1px solid #161a2b; border-radius: 999px; background: #161a2b; color: #f4f1ea; font: 600 1rem/1.2 "WF Text", system-ui, sans-serif; cursor: pointer; transition: transform 0.09s; }
+.door button::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: #2f49a8; transform: translateY(102%); transition: transform 0.1s; }
+.door button:hover::before { transform: none; }
+.door button:active { transform: scale(0.98); }
+.door [data-passkey] { display: grid; gap: 8px; }
+.door .warn, .door .ok { display: block; padding: 14px 16px; border-radius: 12px; font-weight: 600; }
+.door .warn { background: #f0d9d2; color: #6f1c10; }
+.door .ok { background: #d6e6da; color: #17492c; }
+.door .warn-text { color: #6f1c10; margin: 0; }
+.door .warn-text:empty { display: none; }
+.door .desk details { border: 0; margin: 1em 0; }
+.door .desk summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 0.2em; }
+.door code { white-space: nowrap; font-size: 1em; background: #dfdad2; border-radius: 6px; padding: 1px 7px; }
+.door .doorway a { display: inline-block; padding-block: 10px; margin-right: 1rem; }
+.door .doorway .owner { color: var(--soft, #474d63); font-size: 0.85rem; }
+
+/* without the public stylesheet the header's links still wrap; with it, its own rules win */
+:where(.door .head nav, .door .foot nav, .door .head .menu div) { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+:where(.door .head) .wide { display: contents; }

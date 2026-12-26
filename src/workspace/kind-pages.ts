@@ -3,7 +3,7 @@ import type { Pool } from "pg";
 import { BadRequest, first } from "../console/body.ts";
 import { callFn } from "../console/db.ts";
 import { csrfField, html, Safe } from "../console/html.ts";
-import { BUSINESS_KINDS, type FirstFile } from "./business-kinds.ts";
+import { BUSINESS_KINDS, RETIRED_KINDS, type FirstFile } from "./business-kinds.ts";
 import { DEPARTMENTS } from "./guide-words.ts";
 import { tokenHash, type Me } from "./store.ts";
 import { icon, key } from "./ui.ts";
@@ -20,9 +20,11 @@ export const businessStore = (pool: Pool) => {
   };
 };
 
-export const kindLabel = (kind: string | null | undefined): string => (kind && Object.hasOwn(BUSINESS_KINDS, kind) ? BUSINESS_KINDS[kind]!.label : "not chosen");
+export const offered = (kind: string | null | undefined): boolean => !!kind && Object.hasOwn(BUSINESS_KINDS, kind);
+export const kindLabel = (kind: string | null | undefined): string =>
+  offered(kind) ? BUSINESS_KINDS[kind!]!.label : kind && Object.hasOwn(RETIRED_KINDS, kind) ? RETIRED_KINDS[kind]! : "not chosen";
 
-/** Under "Getting started", while no kind is chosen. */
+/** Under "Getting started", while no kind that is offered is chosen. */
 export const chooseKind = html`<p class="choose-kind"><a href="/business">What kind of business are you?</a> Choose it to see the first files to add and questions that fit.</p>`;
 
 /** Only for the departments that are on. */
@@ -42,7 +44,8 @@ export function firstFiles(me: Me, b: Business): Safe | "" {
 
 export function businessPage(me: Me, b: Business, notice?: Safe): Safe {
   const kind = b.kind && Object.hasOwn(BUSINESS_KINDS, b.kind) ? BUSINESS_KINDS[b.kind]! : null;
-  return html`${notice ?? ""}<p>Choose what fits best. It changes only the example questions and the list of first files. You can change it any time, and undo it in <a href="/changes">Changes</a>.</p>
+  const retired = b.kind && !offered(b.kind) ? html`<p class="warn">Your company chose "${kindLabel(b.kind)}", which is no longer offered. Choose the one that fits best now.</p>` : "";
+  return html`${notice ?? ""}${retired}<p>Choose what fits best. It changes only the example questions and the list of first files. You can change it any time, and undo it in <a href="/changes">Changes</a>.</p>
     <form method="post" action="/business">${csrfField(me.csrf)}<fieldset><legend>Kind of business</legend>${Object.entries(BUSINESS_KINDS).map(([id, k]) =>
       html`<label><input type="radio" name="kind" value="${id}" required ${b.kind === id ? html`checked` : ""}> <span><strong>${k.label}.</strong> ${k.about}</span></label>`)}</fieldset><button class="go">Save</button></form>
     ${kind ? html`<h2>Files to add first</h2><ul class="list rows">${filesOn(me, kind.files).map((f) => html`<li>${key(f.department)}<div class="grow"><span class="name">${f.name}</span><span class="meta">${DEPARTMENTS[f.department]!.name}: ${f.where}</span></div><a class="btn" href="/d/${f.department}">Open ${DEPARTMENTS[f.department]!.name}</a></li>`)}</ul>` : ""}`;
