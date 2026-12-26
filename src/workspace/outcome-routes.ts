@@ -205,7 +205,9 @@ export function outcomeRoutes(site: OutcomeSite): void {
     site.redirect(c.res, field(c, "then") === "start" ? "/" : `/d/${c.params[0]}/ask`);
   });
   on("POST", "/ask", async (c) => {
-    await store.askAdvisor(c.session, field(c, "question"));
+    // From the desk of somebody who is no admin: one of their departments.
+    if (c.form.has("department")) await store.askRole(c.session, field(c, "department"), field(c, "question"));
+    else await store.askAdvisor(c.session, field(c, "question"));
     site.redirect(c.res, field(c, "then") === "start" ? "/" : "/outcome#asked");
   });
   on("POST", `/d/(${SLUG})/regular`, async (c) => {

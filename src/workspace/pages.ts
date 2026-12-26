@@ -144,7 +144,7 @@ function switchedOffWords(me: Me): string | null {
 }
 
 /** In the owner's order: drop files, my departments, then what waits for me. `drop`: whether files can be added here. */
-export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = "", /** the first day (ADR-0094): then the rest of the desk is folded away */ first: { card: Safe; tour: Safe | "" } | null = null, /** Find my money (ADR-0095) */ find: Safe | "" = ""): Safe {
+export function homePage(me: Me, waiting: Record<string, number> = {}, counts: AgentCounts | null = null, drop = false, desk: Desk = { suggestions: [], results: [], rooms: [] }, start: Safe | "" = "", news: Safe | "" = "", report: Safe | "" = "", /** the first day (ADR-0094): then the rest of the desk is folded away */ first: { card: Safe; tour: Safe | "" } | null = null, /** Find my money (ADR-0095) */ find: Safe | "" = "", /** the box, questions and answers of everybody (ADR-0094) */ ask: Safe | "" = "", tour: Safe | "" = ""): Safe {
   const row = (who: Safe, title: Safe | string, meta: Safe | string, href: string, button: string, dept?: Safe) =>
     html`<li>${who}<div class="grow"><span class="name">${title}</span><span class="meta">${meta}</span></div>${dept ?? ""}<a class="btn" href="${href}">${button}</a></li>`;
   const slugOf = (name: string) => me.departments.find((d) => d.name === name)?.slug;
@@ -172,16 +172,18 @@ export function homePage(me: Me, waiting: Record<string, number> = {}, counts: A
     ${rows.length ? html`<section><h2>Waiting for you</h2>${waitingRows}</section>` : ""}
     <details class="more"><summary>Everything else on your desk</summary>${first.tour}${ambrose}${find}${goals}${report}${news}${drop ? uploadForm(me, "/drop") : ""}${start}</details>
     <form class="inline" method="post" action="/checklist/hide">${csrfField(me.csrf)}<button class="quiet">Skip this and show me everything</button></form>${hello}</div>`;
-  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${find}${goals}${news}${drop && me.departments.length ? html`<h2 class="sr">Drop files</h2>${uploadForm(me, "/drop")}` : ""}${start}
+  return html`<div class="desk${start ? " with-side" : ""}">${ambrose}${ask}
+    ${rows.length ? html`<section><h2>Waiting for you</h2>${waitingRows}</section>` : ""}
+    ${find}${drop && me.departments.length ? html`<h2>Add a file</h2>${uploadForm(me, "/drop", "Add it")}` : ""}${tour}${start}
     ${!me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>${switchedOffWords(me) ?? "You are not in a department yet. Ask a company admin to add you."}</p></div>`
       : desk.rooms.length ? html`<h2 class="sr">Your departments</h2><div class="floorplan">${desk.rooms.map(room)}</div>`
       : html`<h2 class="only-phone">Your departments</h2>
         <ul class="chips only-phone">${inTownOrder(me.departments).map((d) => html`<li class="d-${d.slug}"><a href="/d/${d.slug}">${key(d.slug)}<span>${d.name}${waiting[d.slug] ? html`<small>${waiting[d.slug]} new in the Courier</small>` : ""}</span></a></li>`)}</ul>`}
-    <section><h2>Waiting for you</h2>
+    <section>${rows.length ? "" : html`<h2>Waiting for you</h2>`}
     ${counts && counts.suggestions + counts.questions ? html`<p><a href="/suggestions">${plural(counts.suggestions, "suggestion")} waiting</a> · <a href="/questions">${plural(counts.questions, "question")} waiting</a></p>` : ""}
-    ${waitingRows || (me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>Nothing waits for you.</p><p>Drop a file or ask a department for work whenever you like.</p></div>` : html`<p class="empty">Nothing waits for you.</p>`)}
+    ${rows.length ? "" : (me.departments.length ? html`<div class="empty-room">${building("outcome")}<p>Nothing waits for you.</p><p>Drop a file or ask a department for work whenever you like.</p></div>` : html`<p class="empty">Nothing waits for you.</p>`)}
     ${drop && me.departments.length ? html`<p><a href="/drop">Your files that are not filed yet</a></p>` : ""}</section>
-    ${hello}</div>`;
+    ${goals || news ? html`<details class="more"><summary>More on your desk</summary>${goals}${news}</details>` : ""}${hello}</div>`;
 }
 
 export function accountPage(me: Me, notice?: Safe, news: Safe | "" = ""): Safe {

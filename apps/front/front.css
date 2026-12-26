@@ -65,6 +65,7 @@ main:focus { outline: none; }
 .glance h2 a:hover { text-decoration: underline; }
 .glance h2 a::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--hue, #2f49a8); }
 .glance p { margin: 0; color: #474d63; }
+.glance .top { font-weight: 600; color: #161a2b; margin-bottom: 10px; }
 .glance .source { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(22 26 43 / 0.12); font-size: 0.88rem; }
 .glance .source a { white-space: nowrap; margin-left: 10px; }
 @media (max-width: 760px) { .glance ul { grid-template-columns: 1fr; gap: 10px; } .glance .source a { display: block; margin: 0; padding: 8px 0 0; } }
@@ -135,7 +136,7 @@ html:not(.film) .ch-night { background: #121a33; --sky: #121a33; }
 html:not(.film) .ch-ambrose { --sky: #2b3961; }
 html:not(.film) .ch .answer { color: #161a2b; }
 html:not(.film) .ch-dawn .words { max-width: 1080px; }
-html:not(.film) .ch-dawn h1 { max-width: 9.8em; }
+html:not(.film) .ch-dawn h1 { max-width: 13em; }
 html:not(.film) .ch-dawn .glance { margin-top: 24px; box-shadow: none; }
 html:not(.film) .ch-dawn .pin { padding-top: 20px; }
 @media (min-width: 900px) {
@@ -184,7 +185,7 @@ html.stills .depts li:not(.on) .what { display: none; }
 .film .ch-night { height: 100vh; min-height: 640px; }
 .film .ch-dawn .pin { align-items: flex-start; padding-top: clamp(84px, 13vh, 150px); }
 .film .ch-dawn .words { width: 100%; display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 4fr); gap: 0 3vw; align-items: end; }
-.film .ch-dawn h1 { margin: 0; max-width: 9.8em; font-size: clamp(2.5rem, min(5vw, 9vh), 5.2rem); }
+.film .ch-dawn h1 { margin: 0; max-width: 13em; font-size: clamp(2.5rem, min(5vw, 9vh), 5.2rem); }
 .film .ch-dawn .after p:last-child { margin-bottom: 0; }
 .film .ch-dawn .glance { grid-column: 1 / -1; margin-top: clamp(14px, 2.6vh, 28px); }
 .film .ch-dawn .lead { font-size: clamp(1.05rem, 1.35vw, 1.3rem); }

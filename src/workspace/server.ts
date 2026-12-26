@@ -40,10 +40,10 @@ import { deviceName, KEPT_SECONDS, keptRoutes, keptSection } from "./kept.ts";
 import { frontHome, frontRoutes, frontStyle } from "./front-routes.ts";
 import { dressPage, lookChoices, lookFiles, lookRoutes, lookStore, noteAccept, playful, type Cookies } from "./look-routes.ts";
 import { BUSINESS_KINDS } from "./business-kinds.ts";
-import { pick } from "./file-questions.ts";
+import { examplesFor, pick } from "./file-questions.ts";
 import { findBox } from "./find-pages.ts";
 import { findRoutes, findStore } from "./find-routes.ts";
-import { firstAnswer, firstDay, startCard } from "./start-pages.ts";
+import { askHome, firstAnswer, firstDay, startCard } from "./start-pages.ts";
 import { searchWords } from "./guide-topics.ts";
 import { passkeys as passkeysAt, type Passkeys } from "../passkeys/config.ts";
 import { PASSKEY_SCRIPT_TAG } from "../passkeys/script.ts";
@@ -861,10 +861,15 @@ export class WorkspaceServer {
       const tour = await this.store.tour(c.session), desk = await this.desk(c);
       const day = this.files ? firstDay(c.me, tour, business, this.o.realAi === true, []) : null;
       if (day?.step === "ask") day.questions = pick(await this.files!.tables(c.session), 3);
-      const answer = day ? "" : firstAnswer(c.me, tour, await this.store.outcome(c.session));
-      if (day || answer) c.ownTour = true;
+      const done = await this.store.outcome(c.session), answer = day ? "" : firstAnswer(c.me, tour, done);
+      // What the person's own files can answer; without such files, our examples for their first department.
+      const own = day || answer || !this.files ? [] : pick(await this.files.tables(c.session), 3), home = c.me.departments[0]?.slug;
+      const offer = own.length || day || answer || !home ? own : examplesFor(business?.kind ?? (await businessStore(this.o.pool).get(c.session)).kind, home).slice(0, 3).map((question) => ({ department: home, question }));
+      const box = day || answer ? "" : askHome(c.me, offer, done.asks, this.o.realAi === true, !c.me.isAdmin);
+      // Everybody's desk begins with the box; the tour stands lower down.
+      c.ownTour = true;
       const first = answer ? { card: answer, tour: tourCard(c.me, tour, "/") } : day ? { card: startCard(c.me, day, beforeLine({ jobs: 0, averageMicro: null }, this.o.realAi === true)), tour: tourCard(c.me, tour, "/") } : null;
-      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, desk, start, news, report, first, this.files ? findBox(c.me, await findStore(this.o.pool).home(c.session)) : "")}`);
+      await this.show(c, "Your desk", html`${this.o.town ? townNote(c.url.searchParams.get("why")) : ""}${c.me.isAdmin ? "" : setUp}${view.homePage(c.me, await this.store.parcelCounts(c.session), await this.store.agentCounts(c.session), !!this.o.masterKeyFile, desk, start, news, report, first, this.files ? findBox(c.me, await findStore(this.o.pool).home(c.session)) : "", box, first ? "" : tourCard(c.me, tour, "/"))}`);
     });
     on("GET", /^\/guide$/, async (c) => {
       const q = (c.url.searchParams.get("q") ?? "").replaceAll("\u0000", "").slice(0, 200);

@@ -19,7 +19,7 @@ export const face = (a: KeyAgent): string => FACES[a.id].replace("<svg ", `<svg 
 const waiting = (a: KeyAgent, counts: AgentCounts | null) => (a.id === "sorter" && counts ? counts.suggestions + counts.questions : 0);
 
 /** The agents at work, with the Guide's ask box. */
-export const askForm: Safe = html`<form class="ask" role="search" method="get" action="/guide"><input type="text" name="q" maxlength="200" aria-label="Ask the Guide" placeholder="Where is ...? How do I ...?"><button>Ask</button></form>`;
+export const askForm: Safe = html`<form class="ask" role="search" method="get" action="/guide"><input type="text" name="q" maxlength="200" aria-label="Ask the Guide" placeholder="Where is ...? How do I ...?"><button>Find</button></form>`;
 export const agentBar = (counts: AgentCounts | null, ask = true): Safe => html`<div class="agent-bar"><div class="who">${KEY_AGENTS.map((a) => {
   const inner = html`<span class="face"></span> ${a.name}${waiting(a, counts) ? html` <span class="count">${waiting(a, counts)}</span>` : ""}`;
   return html`<a class="agent-${a.id}" href="${a.href}">${inner}</a>`;

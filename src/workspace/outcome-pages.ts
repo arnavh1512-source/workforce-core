@@ -129,17 +129,18 @@ export function resultPage(me: Me, r: Result, canKeep: boolean, notice?: Safe, m
       ${text !== null ? html`<label>Text <textarea name="text" rows="10" maxlength="50000">${masked(text)}</textarea></label>` : ""}<button>Save my version</button></form></details>
     <details><summary>Not right</summary><form method="post" action="${at}/not-right">${csrfField(me.csrf)}<label>What is not right <input type="text" name="reason" required maxlength="500"></label><button>Not right</button></form></details>` : ""}
     </div>
-    ${weekly}${worth ?? ""}
+    ${worth ?? ""}
     ${text !== null ? html`<h2>Text</h2><pre>${masked(text)}</pre>${original("Text", r.sections.at(-1)?.text ?? "", r.edited?.text !== undefined)}` : ""}
     ${(r.kind === "text" ? r.sections.slice(0, -1) : r.sections.filter((s) => s.text !== r.answer)).map((s) => html`<h2>${masked(s.heading)}</h2>${r.kind === "report" ? prose(s.text, sites) : html`<pre>${masked(s.text)}</pre>`}`)}
     ${r.table ? html`<h2>The list</h2>${table(r.table.columns.map((c) => masked(c)), r.table.rows.map((row) => row.map((c) => masked(c))))}` : ""}
+    ${weekly}
     ${r.practice ? "" : html`<section class="further"><h2>Ask further</h2><ul class="list rows asks">${nextQuestions(r).map((q) => html`<li><span class="grow">${q}</span>${post(me, `${at}/ask`, html`<input type="hidden" name="question" value="${q}"><button>Ask this<span class="sr">: ${q}</span></button>`)}</li>`)}</ul><form method="post" action="${at}/ask">${csrfField(me.csrf)}<label>Or in your own words <textarea name="question" rows="2" required maxlength="2000" placeholder="Why? Show me the list. Write that message for me."></textarea></label><button>Ask further</button></form></section>`}
     </article><aside>
     <h2>Take it with you</h2><p class="links">${formats.map(([ext, label]) => html`<a class="btn" href="${at}/${ext}">${label}</a>`)}<a class="btn" href="${at}/copy">Copy the text</a>${formats[0]![0] === "pdf" ? "" : " (no PDF: it holds letters the PDF font cannot write)"}</p>
     ${canKeep && !r.adminsOnly && !r.practice ? post(me, `${at}/keep`, html`<label>As <select name="format">${formats.map(([ext, label]) => html`<option value="${ext}">${label}</option>`)}</select></label><button name="then" value="save">Save to ${r.departmentName} files</button><button name="then" value="send">Send with the Courier</button>`) : ""}
     <h2>Evidence</h2><ul class="list rows">${r.sources.map((s, i) => html`<li>${fileIcon("file")}<a class="name grow" href="${at}/evidence/${i}">${t(s.label)}</a></li>`)}</ul>
-    <h2>History</h2>${table(["When", "Who", "What", "Note"], r.history.map((h) => [day(h.at), h.by ?? "-", `${HISTORY[h.action]}${h.undoneBy ? " (undone)" : ""}`, h.note ? t(h.note) : ""]))}
-    <p><small>Receipt ${r.receipt}: delivered once by Dash.</small></p><p><a href="/outcome">Back to Outcome</a></p></aside></div>`;
+    <details class="more"><summary>History</summary>${table(["When", "Who", "What", "Note"], r.history.map((h) => [day(h.at), h.by ?? "-", `${HISTORY[h.action]}${h.undoneBy ? " (undone)" : ""}`, h.note ? t(h.note) : ""]))}
+    <p><small>Receipt ${r.receipt}: delivered once by Dash.</small></p></details><p><a href="/outcome">Back to Outcome</a></p></aside></div>`;
 }
 
 export function copyPage(r: Result): Safe {

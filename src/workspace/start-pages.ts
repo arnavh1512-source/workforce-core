@@ -5,7 +5,7 @@ import { examplesFor, type Asked } from "./file-questions.ts";
 import { DEPARTMENTS } from "./guide-words.ts";
 import type { Business } from "./kind-pages.ts";
 import { why } from "./outcome-pages.ts";
-import type { Me, OutcomePage, Tour } from "./store.ts";
+import type { AskLine, Me, OutcomePage, Tour } from "./store.ts";
 import { icon, tag } from "./ui.ts";
 
 /** The easy start (ADR-0094): one step at a time until the first question is asked, and questions with one press to ask them. No scripts. */
@@ -68,4 +68,23 @@ export function firstAnswer(me: Me, tour: Tour, page: OutcomePage): Safe | "" {
     : under ? ["Your first answer is being made", reason ?? "It arrives here by itself, usually in a few minutes. You can close this page.", "/outcome#asked", "See where it is"]
     : ["Your first question was not answered", reason ?? "Ask it again, or ask something else.", `/d/${a.department}/ask`, "Ask again"];
   return html`<section class="panel first-day"><h2>${head}</h2><p>${say}</p><p class="links"><a class="btn go" href="${href}">${go}</a></p></section>`;
+}
+
+/** Where a request is, for somebody who only wants to know: is my answer there? */
+const WHERE: Readonly<Record<AskLine["state"], string>> = {
+  asked: "Being worked on", working: "Being worked on", being_carried: "Nearly there", arrived: "Ready", sent_back: "Not finished. Ask again", cancelled: "Cancelled", failed: "It did not work. Ask again", nothing_new: "Nothing new",
+};
+/**
+ * The one thing on the desk that everybody needs (ADR-0094): a box to ask in, questions to press, and one's own
+ * answers. An admin's box is Ambrose's, above this; `box` is for everybody else.
+ */
+export function askHome(me: Me, questions: readonly Asked[], asks: readonly AskLine[], real: boolean, box: boolean): Safe | "" {
+  if (!me.departments.length) return "";
+  const mine = asks.filter((a) => a.state !== "cancelled" && !a.practice && !a.regular && a.by === me.name).slice(0, 3);
+  const one = me.departments.length === 1 ? html`<input type="hidden" name="department" value="${me.departments[0]!.slug}">`
+    : html`<label>Who should do it? <select name="department">${me.departments.map((d) => html`<option value="${d.slug}">${d.name}</option>`)}</select></label>`;
+  return html`<section class="ask-home">${box ? html`<form method="post" action="/ask">${csrfField(me.csrf)}${THEN}
+      <label for="ask-box">What would you like to know, or get done?</label><textarea id="ask-box" name="question" rows="3" required maxlength="2000" placeholder="Write it as you would say it"></textarea>${one}<button class="go">Ask</button></form>` : ""}
+    ${questions.length ? html`<h2>Or press one of these</h2>${askList(me, questions, true)}<p class="quiet-line">${real ? "Each question costs your company about $0.25." : "Asking costs nothing now: real AI is switched off."}</p>` : ""}
+    ${mine.length ? html`<h2>Your answers</h2><ul class="list rows">${mine.map((a) => html`<li><div class="grow"><span class="name"><bdi>${a.question.length > 120 ? `${a.question.slice(0, 119)}…` : a.question}</bdi></span><span class="meta">${a.why && !a.result && Object.hasOwn(why(), a.why) ? why()[a.why] : WHERE[a.state]}</span></div>${a.result ? html`<a class="btn go" href="/outcome/results/${a.result}">Read it</a>` : ""}</li>`)}</ul>` : ""}</section>`;
 }

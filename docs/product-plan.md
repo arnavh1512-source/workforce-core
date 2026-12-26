@@ -174,6 +174,8 @@ Also decided and still to be built: made agents doing real work (19), late payme
 
 71. **Simple for somebody who knows nothing about AI** (2026-12-27, the owner: "i want things simple for the companies so anyone can use this even though they dont know anything about ai"). The pages of every day use no technical word; a test holds them to it. The AI key page says what a key is, how to get one in four steps, and offers to do it together. A department's page leads with two buttons, the rest under More.
 
+72. **"So simple that my mother can use it easily"** (2026-12-27, the owner; and of the public site: "if my mother goes to it she should know what this does"). The desk begins for everybody with one box, three questions to press and their own answers. The public site says in one sentence what it is: an assistant that has read all your company's files. Open: whether people should land on the simple page instead of the town (46), which the owner decides.
+
 ## Ready to sell
 No company pays until every line of [before-launch.md](before-launch.md) is true and has been checked. The owner makes the final decision. First comes a pilot with one friendly company, on real but low-risk work.
 

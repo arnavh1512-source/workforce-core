@@ -17,6 +17,8 @@ The owner's fear: companies will not know how to use this at its best. Going thr
 
 9. **No AI word on the pages of every day** (2026-12-27, product plan 71). A test reads them as an admin and as staff and fails on words such as model, token, prompt or API. Only AI key and AI money may name the maker and its models. On a department's page and on the desk what is used less is folded away.
 
+10. **The desk begins with one box for everybody** (2026-12-27, product plan 72): what would you like to know, or get done; three questions to press; one's own answers. Staff had no box there before. The tour, goals and news stand lower. On a result the details come before the offers, and its history is folded.
+
 ## Limits
 - The questions are fixed sentences. A table with columns the code does not know gets none, and the general examples are shown.
 - Column names are understood in English and a few words such as "party" and "udhaar". Hindi and Gujarati headings are not.

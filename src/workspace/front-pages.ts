@@ -53,20 +53,20 @@ const layers = (files: boolean, id: string, alt: string, pictures: ReadonlyArray
 const scene = (files: boolean, id: string, alt: string, pictures: ReadonlyArray<[name: string, layer: string]>, over: Safe | string = "") =>
   html`${still(files, id, alt)}${layers(files, id, alt, pictures, over)}`;
 
-/** The product in one look, on the first screen: what the agents of six departments make better. The rest are one press away. */
+/** The product in one look, on the first screen: what one can ask six of the departments. The rest are one press away. */
 export const GLANCE: ReadonlyArray<[slug: string, helps: string]> = [
-  ["sales", "Why sales fell, and what to do next."],
-  ["customer_support", "What customers complain about most, and how to stop it."],
-  ["operations", "Where orders get stuck, and the steps that fix it."],
-  ["inventory", "What to order this week, and what does not move."],
-  ["invoices", "Who pays late, what may be the reason, and a polite reminder."],
-  ["hr", "A job post, a fair comparison, a plan for the first week."],
+  ["sales", "\u201cWhy did sales fall, and what should we do?\u201d"],
+  ["customer_support", "\u201cWhat do our customers complain about most?\u201d"],
+  ["operations", "\u201cWhich orders are stuck, and why?\u201d"],
+  ["inventory", "\u201cWhat should we order this week?\u201d"],
+  ["invoices", "\u201cWho has not paid us? Write them a polite note.\u201d"],
+  ["hr", "\u201cWrite a job post for a new salesman.\u201d"],
 ];
-const glance = (): Safe => html`<div class="glance"><ul>${GLANCE.map(([slug, helps]) => {
+const glance = (): Safe => html`<div class="glance"><p class="top">Things people can ask it</p><ul>${GLANCE.map(([slug, helps]) => {
   const d = PUBLIC_DEPARTMENTS.find((x) => x.slug === slug)!;
   return html`<li class="d-${d.house}"><h2><a href="${d.path}">${DEPARTMENTS[slug]!.name}</a></h2><p>${helps}</p></li>`;
 })}</ul>
-    <p class="source">You ask in your own words, a person decides. It never sends or pays. <a href="/departments">All thirteen departments</a> <a href="/find-my-money">An example, start to end</a></p></div>`;
+    <p class="source">It prepares, and you decide. It never sends or pays. <a href="/departments">All thirteen departments</a> <a href="/find-my-money">An example, start to end</a></p></div>`;
 
 // ---- the home page -----------------------------------------------------------
 /** The made-up job the film does. The total is worked out here, as the product works its sums out in code. */
@@ -92,8 +92,8 @@ const chapter = (id: string, extra: Safe | string, words: Safe) =>
 const home = (s: FrontSettings, files: boolean): Safe => html`
   ${files ? html`<div class="stage" aria-hidden="true"><canvas id="town"></canvas><img class="poster" src="/front/img/hero.webp" width="1600" height="1000" fetchpriority="high" alt=""></div>` : ""}
   ${chapter("dawn", scene(files, "dawn", "A white model of a small town at dawn: a house for each department around a park.", [["town", "base"]]), html`
-    <h1 id="h-dawn">Your files go in. Finished work comes out.</h1>
-    <div class="after"><p class="lead">An AI agent for each department of your company. It reads your Excel files, Tally exports and documents, finds what could be better, and does the desk work.</p>
+    <h1 id="h-dawn">An assistant that has read all your company's files.</h1>
+    <div class="after"><p class="lead">Ask it in plain words, as you would ask a person. It looks in your Excel and Tally lists and your papers, finds the answer, and writes it up for you. There is one for each department.</p>
     <p class="actions">${askButton}<a class="button" href="#ask">See it work</a></p></div>
     ${glance()}`)}
   ${chapter("ask", scene(files, "ask", "A line of blue light runs along the streets of the model to one building.", [["ask", "base"], ["ask-line", "line"]]), html`
@@ -255,7 +255,7 @@ const terms = (s: FrontSettings): Safe => html`${opening("Terms.", "Short, for n
   ])}<p>Questions: <a href="mailto:${s.contact}">${s.contact}</a>.</p>`;
 
 export const FRONT: readonly FrontPage[] = [
-  { path: "/", title: "AI agents for your departments", description: "Your files go in, finished work comes out: an AI agent for each department of your company reads your Excel files and Tally exports and says what needs doing.", body: home },
+  { path: "/", title: "AI agents for your departments", description: "An AI assistant for each department of your company. Ask in plain words; it looks in your Excel and Tally lists, finds the answer and writes it up.", body: home },
   { path: "/find-my-money", title: "Find my money", description: "Where a company's money is stuck or lost, what may be the reason and who should act, from lists out of Tally or Excel.", body: findMyMoney },
   { path: "/what-it-does", title: "What it does", description: "The whole product: asking, answers, decisions, files, regular work, tools, and for whom it fits.", body: whatItDoes },
   { path: "/departments", title: "Departments", description: "The thirteen departments and what each one's agent looks after.", body: departmentIndex },

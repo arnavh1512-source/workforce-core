@@ -187,6 +187,27 @@ describe("nobody has to know anything about AI", () => {
   });
 });
 
+describe("the desk of somebody who only wants an answer", () => {
+  it("staff have one box, questions to press, and their own answers, in that order", async () => {
+    const boss = await company("mother");
+    const sam = await staff(boss, "mother", "sam", ["sales"]), two = await staff(boss, "mother", "two", ["sales", "hr"]);
+    const before = (await sam.get("/")).text;
+    expect(before).toContain("What would you like to know, or get done?");
+    expect(before).toContain(DEPARTMENTS.sales!.examples[2]);
+    expect(before.match(/<textarea/g)).toHaveLength(1);
+    await boss.upload("/d/sales/files", "o.csv", ORDERS);
+    expect((await sam.get("/")).text).toContain("How did sales in November 2026 compare with October 2026");
+    expect((await sam.act("/ask", [["question", "How are we doing?"], ["department", "sales"], ["then", "start"]])).location).toBe("/");
+    const after = (await sam.get("/")).text;
+    expect(after.slice(after.indexOf("Your answers"))).toMatch(/How are we doing\?[\s\S]*(?:Being worked on|admin must add)/);
+    // Another person's question is not among mine, and a department I am not in is refused.
+    expect((await two.get("/")).text).not.toContain("Your answers");
+    expect((await two.get("/")).text).toContain("Who should do it?");
+    expect((await sam.act("/ask", [["question", "x y z"], ["department", "finance"]])).status).toBe(404);
+    expect((await sam.act("/ask", [["question", "x y z"]])).status).toBe(403);
+  });
+});
+
 describe("nobody has to know what to ask", () => {
   it("Ask for work always has examples, and questions the department's own files can answer", async () => {
     const boss = await company("know");

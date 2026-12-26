@@ -640,3 +640,9 @@ form.answers fieldset { margin-bottom: .625rem; }
 .roof details.more { margin: .5rem 0 0; }
 .roof details.more .links { margin-top: .5rem; }
 .desk > .goalbox > form { margin-top: .5rem; }
+.ask-home { margin-bottom: 1.75rem; }
+.ask-home > form { padding: 1.5rem; border: 2px solid var(--ink); border-radius: var(--r); background: var(--paper); }
+.ask-home label[for] { display: block; font: 700 1.5rem/1.25 var(--display); margin-bottom: .75rem; }
+.ask-home textarea { width: 100%; font-size: 1.125rem; }
+.ask-home > form button { min-height: 3rem; padding-inline: 2rem; font-size: 1.0625rem; margin-top: .75rem; }
+.desk > .ask-home > h2 { margin: 1.5rem 0 .5rem; }

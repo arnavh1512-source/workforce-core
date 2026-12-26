@@ -121,10 +121,10 @@ const first = (text: string, re: RegExp) => re.exec(text)![1]!;
 const UUID = "([0-9a-f-]{36})";
 
 describe("Home", () => {
-  it("is drop files, then my departments, then what waits, with no cards and nothing that is coming soon", async () => {
+  it("is the box to ask in, then adding a file, then my departments, then what waits, with no cards and nothing that is coming soon", async () => {
     const text = (await sam.browser.get("/")).text;
     const main = text.slice(text.indexOf("<main"));
-    const order = ["Drop files</h2>", 'action="/drop"', "Your departments</h2>", 'href="/d/sales"', "Waiting for you</h2>", "Nothing waits for you.", "Hello sam"].map((s) => main.indexOf(s));
+    const order = ["What would you like to know, or get done?", "Add a file</h2>", 'action="/drop"', "Your departments</h2>", 'href="/d/sales"', "Waiting for you</h2>", "Nothing waits for you.", "Hello sam"].map((s) => main.indexOf(s));
     expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!)), String(order)).toBe(true);
     expect(text).not.toMatch(/Coming soon|\(soon\)|Advisor|Trainer|agent-card/);
     for (const id of ["guide", "sorter"]) {

@@ -132,11 +132,11 @@ describe("over HTTP", () => {
   });
 
   it("shows the public home without a cookie, takes one step for a link from elsewhere, and never two", async () => {
-    expect(await (await get("/")).text()).toContain("An AI agent for each department");
+    expect(await (await get("/")).text()).toContain("An assistant that has read all your company");
     const from = { "sec-fetch-site": "cross-site" };
     const hop = await (await get("/", from)).text();
     expect(hop).toContain('content="0; url=/?hop=1"');
-    expect(await (await get("/?hop=1", from)).text()).toContain("An AI agent for each department");
+    expect(await (await get("/?hop=1", from)).text()).toContain("An assistant that has read all your company");
     for (const site of ["same-origin", "none"]) expect(await (await get("/", { "sec-fetch-site": site })).text(), site).not.toContain("hop=1");
     // A cookie that is no longer good still goes to sign in, as before.
     const stale = await get("/", { cookie: `wfw_session=${randomBytes(32).toString("base64url")}` });
@@ -169,7 +169,7 @@ describe.skipIf(!playwright)("in a real browser", () => {
     };
     await follow();
     await page.waitForURL(`${base}/?hop=1`); // not signed in: one step, then the public home, and no loop
-    expect(await page.locator("h1", { hasText: "Finished work" }).count()).toBe(1);
+    expect(await page.locator("h1", { hasText: "An assistant that has read" }).count()).toBe(1);
 
     await page.goto(`${base}/login`);
     await page.fill('input[name="company"]', company);
